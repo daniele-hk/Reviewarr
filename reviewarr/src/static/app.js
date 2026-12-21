@@ -24,7 +24,7 @@ const isoDay = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2,
 const parseDay = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
 
 let CSRF = "", ME = { user: null, role: null, required: false, mfa: false }, STATE = {}, VERSION = "";
-const APP_JS = "0.9.4";   // must match reviewarr/__init__.py VERSION (and the ?v= in index.html)
+const APP_JS = "0.9.5";   // must match reviewarr/__init__.py VERSION (and the ?v= in index.html)
 const isAdmin = () => ME.role === "admin";
 /* links built from server data: only http(s), app pages (#/...) and app paths (/...); anything else (javascript:, data:) becomes "#" */
 // http(s), an in-page hash or a path of this site; never "//host", "/\host" or control characters (tab, new line),
@@ -128,7 +128,6 @@ const RSRC = { me: "Your rating", imdb: "IMDb audience", mal: "MyAnimeList score
   meta: "Metascore (critics)", mdb: "MDBList score", popcorn: "Rotten Tomatoes Popcornmeter", lb: "Letterboxd", trakt: "Trakt", al: "AniList" };
 const RSRC_SHORT = { me: "yours", imdb: "IMDb", mal: "MyAnimeList", tmdb: "TMDB", tvdb: "TVDB", rt: "Rotten Tomatoes",
   meta: "Metascore", mdb: "MDBList", popcorn: "Popcornmeter", lb: "Letterboxd", trakt: "Trakt", al: "AniList" };   // 0.8.3: the MDBList sources
-/* rateOf / rateLegend (the rating on the posters while sorting by a rating): see library.js */
 function card(it, meta, opt = {}) {
   const p = progressPct(it);
   // opt.rate: {src, txt} shown small in the bottom right corner, coloured by its source (sorting by rating)
@@ -136,7 +135,9 @@ function card(it, meta, opt = {}) {
     : it.my_rating != null && !opt.noRating ? `<span class="rb ${esc(mrc(it.my_rating))}">${fmtN(it.my_rating)}</span>` : "";
   const extra = watchedMark(it.status === "watched")   // 0.8.4: ✓ = watched (To review lists the ones to review) + (it.new && !opt.noNew ? '<span class="nb">NEW</span>' : "") +
     rate + (p != null ? `<div class="pbar"><i style="width:${p}%"></i></div>` : "");
-  return `<a class="card" href="${titleHref(it)}">${poster(it.poster, it.title || it.label, extra)}<div class="t" title="${esc(it.label)}">${esc(it.title || it.label)}</div><div class="m${opt.metaRight ? " split" : ""}"><span>${esc(meta != null ? meta : (it.year || "") + (p != null ? " · " + p + "%" : ""))}</span>${opt.metaRight ? `<span class="mr">${esc(opt.metaRight)}</span>` : ""}</div></a>`;   // 0.8.2: metaRight, e.g. the ✎ of quick notes
+  // opt.aud: {src, txt} the audience rating at the right end of the year's line (library.js, 0.9.5)
+  const aud = opt.aud && opt.aud.txt ? `<span class="mr arate" title="${esc(RSRC[opt.aud.src] || "")}"><i class="${esc(opt.aud.src)}"></i>${esc(opt.aud.txt)}</span>` : "";
+  return `<a class="card" href="${titleHref(it)}">${poster(it.poster, it.title || it.label, extra)}<div class="t" title="${esc(it.label)}">${esc(it.title || it.label)}</div><div class="m${opt.metaRight || aud ? " split" : ""}"><span>${esc(meta != null ? meta : (it.year || "") + (p != null ? " · " + p + "%" : ""))}</span>${opt.metaRight ? `<span class="mr">${esc(opt.metaRight)}</span>` : ""}${aud}</div></a>`;   // 0.8.2: metaRight, e.g. the ✎ of quick notes
 }
 let rowSeq = 0;
 function rowHTML(inner, cls = "") {

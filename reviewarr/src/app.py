@@ -14,7 +14,7 @@ from flask.sessions import SecureCookieSessionInterface
 from werkzeug.exceptions import HTTPException
 from werkzeug.routing import IntegerConverter
 
-from reviewarr import VERSION, ai, auth, routes, routes_admin, routes_care, routes_diary, routes_me, routes_media, routes_notify, routes_recap, routes_requests, routes_security, routes_tools, routes_tracearr, secretbox, system
+from reviewarr import VERSION, ai, auth, routes, routes_admin, routes_care, routes_diary, routes_library, routes_me, routes_media, routes_notify, routes_recap, routes_requests, routes_security, routes_tools, routes_tracearr, secretbox, system
 from reviewarr.logs import log
 from reviewarr.db import db, init_db
 from reviewarr.library import load_lib
@@ -107,6 +107,7 @@ app.register_blueprint(routes_care.bp)   # 0.8.9: Library care
 app.register_blueprint(routes_tracearr.bp)   # 0.8.10: Tracearr
 app.register_blueprint(routes_tools.bp)   # 0.8.14: Ratings sync for every user
 app.register_blueprint(routes_diary.bp)   # 0.9.0: the Diary
+app.register_blueprint(routes_library.bp)   # 0.9.5: Library › Select
 app.register_blueprint(routes_recap.bp)   # 0.9.1: the year in review
 
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "

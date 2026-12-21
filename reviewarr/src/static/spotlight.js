@@ -138,29 +138,18 @@ async function viewHeadlines() {
   $("nwtools").innerHTML = `<span class="chips"><span class="chip ${esc(mine ? "on" : "")}" id="hlmine" title="Headlines that name a title of your library or something you follow">About you</span>
     ${langs.length > 1 ? `<select id="hllang"><option value="">All languages</option>${langs.map(l => `<option value="${esc(l)}" ${l === lang ? "selected" : ""}>${esc(l.toUpperCase())}</option>`).join("")}</select>` : ""}
     <button class="btn-g btn-s" id="hlref" title="Read the feeds now (they are also read every 30 minutes)">↻</button><button class="btn-g btn-s" id="hlfeeds">Feeds…</button></span>`;
-  const items = j.items || [];
+  const items = (j.items || []).slice().sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));   // by day, the newest first (hlpage.js)
   if ($("nwcount")) $("nwcount").textContent = items.length || "";
   // a colour per source (the same source always gets the same one)
   const tint = s => "t" + ([...(s || "")].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % 6);
-  let bigs = 0;
-  const bubble = (h, i) => {
-    const big = h.image && (bigs === 0 || i % 7 === 3) && bigs < 6 && ++bigs;
-    // 0.6.8: in the full list, a headline about something you follow is a little larger (a livelier mosaic)
-    const fol = !mine && !big && (h.about || []).some(a => a.followed);
-    return `<a class="hbub ${esc(big ? "big" : fol ? "hfol" : "")}" href="${esc(safeHref(h.link))}" data-hid="${esc(h.id)}" target="_blank" rel="noopener noreferrer">
-      ${h.image ? `<span class="hbim"><img data-qsrc="/api/headlines/img?id=${esc(h.id)}" alt=""></span>` : ""}
-      <span class="hbx"><span class="hbm"><span class="hsrc ${tint(h.source)}">${esc(h.source)}</span><span class="dim">${esc(ago(h.at))}</span>${h.lang !== "en" ? `<span class="hlg">${esc(h.lang.toUpperCase())}</span>` : ""}</span>
-      <b>${esc(h.title)}</b>${h.summary && (!h.image || big) ? `<small>${esc(h.summary)}</small>` : ""}
-      ${(h.about || []).length ? `<span class="hla">${h.about.map(a => `<span class="hlt ${a.followed ? "fol" : ""}">${a.followed ? "🔔 " : ""}${esc(a.name)}</span>`).join("")}</span>` : ""}</span></a>`;
-  };
-  $("nwbody").innerHTML = items.length ? `<div class="hltip">Click a headline to read it here · <kbd>Ctrl</kbd>+click opens the site</div><div class="hlwrap" id="hlwrap"><div class="hmos" id="hmos">${items.map(bubble).join("")}</div></div>`
+  $("nwbody").innerHTML = items.length ? `<div class="hltip">Click a headline to read it here · <kbd>Ctrl</kbd>+click opens the site</div><div class="hlpage" id="hmos">${hlPage(items, tint)}</div>`
     : `<div class="empty">${mine ? "No headline names your titles or what you follow yet." : (j.feeds || []).some(f => f.on) ? "No headlines yet: feeds are read every 30 minutes (the first time a minute after start)." : "All feeds are off. Turn some on in Feeds…"}</div>`;
   if ($("hmos")) {
     // pictures load a few at a time, as they come into view: the browser keeps room for the article you open
     imgQ.list = []; imgQ.paused = false;
     const io = new IntersectionObserver(es => es.forEach(x => { if (x.isIntersecting) { io.unobserve(x.target); imgQ.list.push(x.target); qPump(); } }), { rootMargin: "400px" });
     $("hmos").querySelectorAll("img[data-qsrc]").forEach(im => io.observe(im));
-    $("hmos").addEventListener("error", e => { if (e.target.tagName === "IMG") { const b = e.target.closest(".hbub"); e.target.parentNode.remove(); if (b) b.classList.remove("big"); } }, true);
+    $("hmos").addEventListener("error", e => { if (e.target.tagName === "IMG") { const b = e.target.closest(".hlc"); e.target.parentNode.remove(); if (b) b.classList.add("noim"); } }, true);
     // pointing at a headline already asks the server to read it: by the click it is often ready
     const warm = new Set();
     $("hmos").addEventListener("mouseover", debounce(e => { const a = e.target.closest && e.target.closest("[data-hid]"); if (!a || warm.has(a.dataset.hid)) return;
@@ -168,7 +157,7 @@ async function viewHeadlines() {
     $("hmos").onclick = e => {
       const a = e.target.closest("[data-hid]"); if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;   // Ctrl+click still opens the site
       e.preventDefault();
-      document.querySelectorAll(".hbub.sel").forEach(x => x.classList.remove("sel")); a.classList.add("sel");
+      document.querySelectorAll(".hlc.sel").forEach(x => x.classList.remove("sel")); a.classList.add("sel");
       readHeadline(items.find(h => h.id === a.dataset.hid), tint);
     };
   }
@@ -179,7 +168,7 @@ async function viewHeadlines() {
 }
 document.addEventListener("error", e => { const b = e.target && e.target.closest && e.target.closest(".hrim"); if (b) b.remove(); }, true);
 /* the reader: on wide screens the panel on the right, on phones a window */
-/* a small queue for the mosaic's pictures (three at a time); it pauses while an article is being opened */
+/* a small queue for the page's pictures (three at a time); it pauses while an article is being opened */
 const imgQ = { active: 0, max: 3, list: [], paused: false };
 function qPump() {
   while (!imgQ.paused && imgQ.active < imgQ.max && imgQ.list.length) {
@@ -213,7 +202,7 @@ async function readHeadline(h, tint) {
   out(head + `${h.summary ? `<p class="hrlede">${esc(h.summary)}</p>` : ""}<div class="hrwait"><i></i><i></i><i style="width:70%"></i><span>Reading the article on ${esc(h.source)}…</span></div></div>`);
   const r = await api("/api/headlines/read?id=" + encodeURIComponent(h.id));
   imgQ.paused = false; setTimeout(qPump, 400);
-  if (!$("hrov") || !document.querySelector(`.hbub.sel[data-hid="${CSS.escape(h.id)}"]`)) return;   // closed, or another headline was picked meanwhile
+  if (!$("hrov") || !document.querySelector(`.hlc.sel[data-hid="${CSS.escape(h.id)}"]`)) return;   // closed, or another headline was picked meanwhile
   const site = esc(h.source);
   const blk = b => b.t === "h" ? `<h4>${esc(b.x)}</h4>` : b.t === "li" ? `<p class="hrli">${esc(b.x)}</p>` : b.t === "q" ? `<blockquote>${esc(b.x)}</blockquote>` : b.t === "more" ? `<p class="small muted">… the article goes on.</p>` : `<p>${esc(b.x)}</p>`;
   const body = r.ok ? `${r.lede ? `<p class="hrlede">${esc(r.lede)}</p>` : ""}${(r.blocks || []).map(blk).join("")}
@@ -225,12 +214,12 @@ async function readHeadline(h, tint) {
 }
 document.addEventListener("keydown", e => { if (e.key === "Escape" && $("hrov")) closeReader(); });
 window.addEventListener("hashchange", () => { if ($("hrov")) closeReader(); });
-/* the reader slides away; the mosaic takes the whole width again */
+/* the reader slides away */
 function closeReader() {
   const ov = $("hrov"); if (!ov) return;
   ov.classList.remove("open"); ov.id = "";
   document.body.classList.remove("noscroll");
-  document.querySelectorAll(".hbub.sel").forEach(x => x.classList.remove("sel"));
+  document.querySelectorAll(".hlc.sel").forEach(x => x.classList.remove("sel"));
   setTimeout(() => ov.remove(), 420);
 }
 async function feedsModal() {

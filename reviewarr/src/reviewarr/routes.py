@@ -1066,17 +1066,6 @@ def seen_one():
     return jsonify(ok=True)
 
 
-@bp.post("/api/seen/all")
-def seen_all():
-    who = owner()
-    own, _ = new_keys(who)
-    ts = now()
-    with db() as c:
-        c.executemany("INSERT OR REPLACE INTO seen (owner, key, at) VALUES (?,?,?)", [(who, k, ts) for k in own])
-        c.commit()
-    return jsonify(ok=True, cleared=len(own))
-
-
 # --------------------------------------------------------------------------
 # Reviews and drafts
 # --------------------------------------------------------------------------

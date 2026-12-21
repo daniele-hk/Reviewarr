@@ -2,9 +2,12 @@
 
 Versions 0.x are beta. 1.0.0 will be the first stable release.
 
-## Unreleased
+## 0.9.5 · Not released yet
 
 - **Reinstalling the container**: when the master key file is not connected again, Reviewarr now says so, at sign-in, in Settings › Security and in the container's log. Before, the codes of the authenticator app were only called wrong.
+- **Headlines**: a new page, like a magazine, day by day: a large story, rows of pictures, wide bands and short lists.
+- **Library**: *★ Ratings* shows the audience rating beside the year, whatever the sort, and lets you choose which one (IMDb, Metascore, Rotten Tomatoes, Letterboxd…).
+- **Library › Select**: pick many titles and change them together: watched or unwatched, tags, watchlist, follow, NEW marks, or export the list as a CSV file. Admins can also keep them from Library care and move them between Anime and Movies / Shows. *Mark all as seen* is now in there.
 - **Stats**: the first row is now made of rings. When you pass the year before, a second lap starts over the first in a colour that goes with your accent.
 - **Unraid**: Community Apps asks whether to install *latest* or *develop*.
 
