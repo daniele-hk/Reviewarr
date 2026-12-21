@@ -1069,8 +1069,7 @@ async function viewStats() {
   const s = await api("/api/stats?" + qs);
   if (s.login) return;
   statPeriod = s.period;
-  const k = s.kpis, prev = k.prev, py = s.period !== "all" ? Number(s.period) - 1 : null;
-  const kpi = (label, val, d, note) => `<div class="kpi"><small>${esc(label)}</small><b>${esc(val)}${d || ""}</b>${note ? `<span class="vs">${esc(note)}</span>` : ""}</div>`;
+  const k = s.kpis;
   const tl = s.timeline, tmax = Math.max(1, ...tl.map(t => t.hours));
   const vs = s.vs, vmax = Math.max(1, ...vs.mine, ...vs.imdb);
   const gmax = Math.max(1, ...s.genres.map(g => g.n));
@@ -1082,9 +1081,7 @@ async function viewStats() {
   page.innerHTML = `<h1 class="h1">Stats</h1><p class="sub">${s.period === "all" ? "Everything you watched" : "Your " + esc(s.period) + " in movies, shows and reviews"}${s.source === "plex" ? " · based on the last watch date kept by the media server (connect Tautulli for every viewing)" : s.source === "none" ? " · your viewing history appears here once an admin links your account to its Tautulli user (Settings › Users)" : " · viewing history from Tautulli, reviews and ratings from your Reviewarr account"}</p>
   <div class="bar"><div class="chips" id="speriod"><span class="chip ${esc(s.period === "all" ? "on" : "")}" data-p="all">All time</span>${s.years.map(y => `<span class="chip ${String(y) === s.period ? "on" : ""}" data-p="${y}">${y}</span>`).join("")}</div>
     <span class="sp"></span>${s.users.length > 1 ? `<span class="small muted" title="Viewing history comes from ${esc(s.history || "Tautulli")}: these are the people of your media servers, not Reviewarr accounts">Plays of</span><select id="suser" title="Each Reviewarr user with all their accounts, then the people of your servers without a Reviewarr account">${histPickerOptions(s.users, s.user === "all" || !s.user ? "all" : (s.users.some(u => String(u.id) === String(s.user)) ? s.user : s.me))}</select>` : ""}</div>
-  <div class="kpis">${kpi("Titles watched", k.titles, prev ? delta(k.titles, prev.titles) : "", "movies and shows" + (prev ? " · " + py + ": " + prev.titles : ""))}
-    ${kpi("Hours watched", k.hours.toLocaleString(), prev ? delta(k.hours, prev.hours) : "", prev ? py + ": " + prev.hours.toLocaleString() : "")}
-    ${kpi("Episodes", k.episodes.toLocaleString(), "", "counted apart from titles")}${kpi("Reviews written", k.reviews)}${kpi("Average rating", k.avg != null ? k.avg : "–", "", "of the titles you watched")}${kpi("Streak in days", k.streak_now || 0, "", (s.period === "all" ? "Best ever: " : "Best in " + s.period + ": ") + Math.max(k.streak, k.streak_now || 0))}</div>
+  ${statRings(s)}
   ${empty ? '<div class="empty">Nothing watched in this period yet.</div>' : `<div class="dash">
    <div class="panel c12"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Activity</h3><span class="hleg">Less <i style="background:var(--bg2)"></i><i style="background:color-mix(in srgb,var(--acc) 22%,var(--bg2))"></i><i style="background:color-mix(in srgb,var(--acc) 45%,var(--bg2))"></i><i style="background:color-mix(in srgb,var(--acc) 72%,var(--bg2))"></i><i style="background:var(--acc2)"></i> More</span></div>
      <div class="scrollx heatwrap" style="margin-top:12px">${heatHTML(s.heat)}</div></div>
