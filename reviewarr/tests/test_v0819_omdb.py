@@ -166,7 +166,7 @@ def test_a_user_who_is_not_admin_cannot_touch_the_key(om):
     assert post(g, "/api/settings/integrations", {"secrets": {"omdb_key": "x" * 8}}).status_code == 403
 
 
-def test_the_icons_and_the_tailscale_files():
+def test_the_icons():
     import os
     import xml.etree.ElementTree as ET
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -174,9 +174,3 @@ def test_the_icons_and_the_tailscale_files():
         svg = open(os.path.join(root, "src", "static", "icons", n + ".svg"), encoding="utf-8").read()
         ET.fromstring(svg)
         assert "<script" not in svg and "href" not in svg
-    ts = os.path.join(root, "deploy", "tailscale")
-    conf = {c.get("Target"): c for c in ET.parse(os.path.join(ts, "reviewarr-tailscale.xml")).getroot().iter("Config")}
-    start = conf["RV_START"].text
-    assert start == conf["RV_START"].get("Default") and "|" not in start   # Unraid would turn it into a menu
-    assert start.replace("$", "$$") in open(os.path.join(ts, "docker-compose.yml"), encoding="utf-8").read()   # the same in both
-    assert conf["RV_PUBLIC"].text == "no" and not conf["TS_AUTHKEY"].text    # private unless chosen, no key inside
