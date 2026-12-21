@@ -2,6 +2,11 @@
 
 Versions 0.x are beta. 1.0.0 will be the first stable release.
 
+## Unreleased
+
+- **Reinstalling the container**: when the master key file is not connected again, Reviewarr now says so, at sign-in, in Settings › Security and in the container's log. Before, the codes of the authenticator app were only called wrong.
+- **Unraid**: Community Apps asks whether to install *latest* or *develop*.
+
 ## 0.9.4 · 2026-12-21 · An independent security review
 
 - **Security**: an independent review of the whole project found no serious problem. Its useful suggestions are in this version.

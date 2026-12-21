@@ -244,6 +244,20 @@ def _readable(val, key):
         return False
 
 
+def unreadable():
+    """How many stored values the current master key cannot open: all of them when there is no key. More than 0 usually
+    means the container was reinstalled without its master key file (a new key is then made in the data folder)."""
+    with db() as c:
+        vals = [val for *_x, (_k, val) in _stored_rows(c) if val and val[:3] in ("v1:", "v2:")]
+    if not vals:
+        return 0
+    try:
+        key = master_key()
+    except MasterKeyError:
+        return len(vals)
+    return sum(1 for val in vals if not _readable(val, key))
+
+
 def only_old(old, new):
     """How many stored values can still be read only with the old key (data/master.key)."""
     with db() as c:

@@ -516,6 +516,7 @@
   <li><b>Full backups are locked with it</b> and do not contain it: a backup file alone is useless to anyone else. To restore one on a new server you need the key you saved.</li>
   <li>Lost it? Enter your API keys again and turn two-factor authentication on again. Your reviews are never lost.</li>
   <li>Never change or remove the master key once set: stored keys would no longer open.</li>
+  <li id="help-reinstall"><b>Reinstalling the container</b>: write down every field of the old one first (folders, port, both <i>Master key file</i> fields, your own variables) and fill in the same ones in the new. If the key file is not connected again, API keys stop working and the codes of your authenticator app are refused. Connect it again and everything works as before.</li>
 </ul>
 <h3 id="help-container">Recommended container settings</h3>
 <p>Settings › Security shows a checklist. The safest setup keeps the key in a separate read-only file, mounted into the container and pointed to by <code>REVIEWARR_MASTER_KEY_FILE</code>, outside the folders you back up. It is optional: without it the key is created in the data folder at the first start. On Unraid the template has two fields for it (<i>Master key file</i>, in the Advanced view). The template and the compose file also set these protections: a read-only container, no extra privileges, no Linux capabilities, a limit on processes. Updates come from the Docker image: in Unraid open Docker › reviewarr and apply the update (a restart keeps the old version).</p>
@@ -565,6 +566,7 @@
   <li>Ask <b>another admin</b> to press <i>Reset 2FA</i> next to your name in Settings › Users (it asks for their password again).</li>
   <li>If you are the only admin: on the server (Unraid › Docker › reviewarr › Console, or a terminal) run <code>docker exec reviewarr python /app/app.py --reset-2fa NAME</code>.</li>
 </ol>
+<p><b>Codes refused after reinstalling the container</b>: the master key file is probably not connected any more. See <a href="#help-reinstall">Reinstalling the container</a> before resetting anything.</p>
 <p><b>After restoring a full backup from another installation</b>, the codes of your app may stop working: sign in with a recovery code and set two-factor authentication up again, or use the steps above.</p>
 <p><b>The only admin forgot the password</b>: on the server run <code>docker exec reviewarr python /app/app.py --reset-password NAME</code>. It prints a temporary password, to be changed at the next sign-in. These commands work only for someone who controls the server, which is what makes them safe.</p>
 </details>

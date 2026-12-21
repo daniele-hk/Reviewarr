@@ -1691,7 +1691,7 @@
 "secsettings.js | s.idle_choices.map(d => `<option value=\"${esc(String(d))}\" ${d === s.idle_days ? \"selected\" : \"\"}>${esc(d ? plural(d, \"day\") + \" without activity\" : \"Never (stay signed in for 30 days)\")}</option>`).join(\"\")": 1,
 "secsettings.js | s.key_revealed ? \"once, \" + esc(fmtWhen(s.key_revealed_at)) : \"not yet\"": 1,
 "secsettings.js | s.key_revealed ? '<p class=\"note\" style=\"margin-top:12px\">It cannot be shown again. If you lost it, a full backup contains it (protected by your passphrase). Without either, just enter your API keys a …4b50b6fcbd": 1,
-"secsettings.js | s.master_ok ? '<span class=\"ok\">readable</span>' : '<span class=\"bad\">missing or unreadable</span>'": 1,
+"secsettings.js | !s.master_ok ? '<span class=\"bad\">missing or unreadable</span>' : s.unreadable ? '<span class=\"bad\">does not open the stored keys</span>' : '<span class=\"ok\">readable</span>'": 1,
 "secsettings.js | s.master_source === \"data\" ? '<p class=\"note\" style=\"margin-top:12px\"><span class=\"bad\">The key sits next to your data.</span> Move it to a separate file: the guide explains how in a few steps.</p>' : \"\"": 1,
 "secsettings.js | srow(\"Sign out after\", \"Saved as soon as you choose.\", `<select id=\"idle\">${s.idle_choices.map(d => `<option value=\"${esc(String(d))}\" ${d === s.idle_days ? \"selected\" : \"\"}>${esc(d ? plural(d, \"day\") …48bd4e5de4": 1,
 "serverwatch.js | (f.files || []).map(x => (x.example ? '<div class=\"small muted\" style=\"margin-top:6px\">The biggest episode file:</div>' : \"\") + file(x)).join(\"\")": 1,

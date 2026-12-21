@@ -255,6 +255,12 @@ def startup():
     upgraded = secretbox.upgrade_v1()
     if upgraded:
         log("security", "%d stored keys re-encrypted with the new key derivation" % upgraded, user="", ip="")
+    stuck = secretbox.unreadable()
+    if stuck:
+        text = ("%d stored keys (API keys, two-factor secrets) cannot be opened with the current master key: it has changed or "
+                "is missing. If the container was reinstalled, connect the old master key file again" % stuck)
+        log("security", text, "error", user="", ip="")
+        print("Reviewarr: " + text, flush=True)   # in the container's log too: maybe nobody can sign in
     secretbox.register_all()
     if auth.user_count() == 0:   # only on the server: proof that whoever creates the first admin owns the install
         code = auth.setup_code()
