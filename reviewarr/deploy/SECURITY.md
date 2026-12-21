@@ -64,8 +64,6 @@ The template also has these settings, under "Show more settings". All are option
 ## 4. Reaching it from outside
 
 - **The simplest way: don't publish Reviewarr to the internet.** Use a VPN such as Tailscale or WireGuard.
-  [`tailscale/`](tailscale/README.md) has a ready-made container that opens Reviewarr, and nothing else, through
-  Tailscale: for your own devices, or with a public https link.
 - **For a public address**: use a reverse proxy with HTTPS. See [`nginx/`](nginx/README.md): it adds HTTPS, HSTS,
   a rate limit on sign-in, invite links, the setup code and the other requests that check a password or a code, and
   a cap on requests that make Reviewarr wait for other sites. Then:

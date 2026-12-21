@@ -107,17 +107,3 @@ def test_nginx_limits_the_requests_that_check_a_password():
                      "/api/me/ai/key", "/api/me/media/jellyfin", "/api/me/media/emby"}
     assert "zone=rv_sensitive:" in _read("deploy", "nginx", "reviewarr.conf")
 
-
-# ---------------------------------------------------------------- the Tailscale companion
-def test_the_tailscale_companion_is_ready_to_install():
-    import xml.etree.ElementTree as ET  # nosec B405 (our own files)
-    r = ET.fromstring(_read("deploy", "tailscale", "reviewarr-tailscale.xml"))
-    assert "--security-opt=no-new-privileges" in r.findtext("ExtraParams")
-    assert "no-new-privileges:true" in _read("deploy", "tailscale", "docker-compose.yml")
-    assert r.findtext("Privileged") == "false" and r.findtext("Network") == "container:reviewarr"
-    for tag, end in (("TemplateURL", "reviewarr/deploy/tailscale/reviewarr-tailscale.xml"), ("Icon", "reviewarr/assets/icon-tailscale.png")):
-        assert r.findtext(tag) == "https://raw.githubusercontent.com/daniele-hk/reviewarr/main/" + end
-        assert os.path.exists(os.path.join(os.path.dirname(APP), *end.split("/")))
-    empty = [c.get("Target") for c in r.iter("Config") if not (c.text or "").strip()]
-    assert empty == ["TS_AUTHKEY"]   # the only empty field, and it may stay empty
-    assert next(c for c in r.iter("Config") if c.get("Target") == "TS_AUTHKEY").get("Required") == "false"

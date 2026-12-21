@@ -90,8 +90,6 @@ The key that encrypts your API keys is created by itself at the first start. If 
 
 Use the template [`reviewarr.xml`](reviewarr/reviewarr.xml): copy it to `/boot/config/plugins/dockerMan/templates-user/my-reviewarr.xml`, then Docker › Add Container and choose it. The fields already filled in are enough.
 
-To open it from outside your home, without a domain or open ports, there is an optional [Tailscale companion](reviewarr/deploy/tailscale/README.md).
-
 ### After the first sign-in
 
 A short introduction helps you connect a media server. The other services are in Settings › Integrations, and all of them are optional. The full guide is in the app, under **Help**.

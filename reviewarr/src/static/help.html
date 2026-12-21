@@ -519,7 +519,7 @@
 </ul>
 <h3 id="help-container">Recommended container settings</h3>
 <p>Settings › Security shows a checklist. The safest setup keeps the key in a separate read-only file, mounted into the container and pointed to by <code>REVIEWARR_MASTER_KEY_FILE</code>, outside the folders you back up. It is optional: without it the key is created in the data folder at the first start. On Unraid the template has two fields for it (<i>Master key file</i>, in the Advanced view). The template and the compose file also set these protections: a read-only container, no extra privileges, no Linux capabilities, a limit on processes. Updates come from the Docker image: in Unraid open Docker › reviewarr and apply the update (a restart keeps the old version).</p>
-<p id="help-https">Reviewarr is meant for your home network or Tailscale, where plain HTTP is fine. To reach it from the internet, put it behind a reverse proxy with HTTPS: see <a href="#help-reverse-proxy">Using a reverse proxy</a>. Without a domain or a proxy of your own, see <a href="#help-tailscale">Opening it from outside with Tailscale</a>.</p>
+<p id="help-https">Reviewarr is meant for your home network or Tailscale, where plain HTTP is fine. To reach it from the internet, put it behind a reverse proxy with HTTPS: see <a href="#help-reverse-proxy">Using a reverse proxy</a>.</p>
 <h3>Sign-in protections</h3>
 <ul>
   <li>Sign-in is always required. Each sign-in is a session kept on the server: <b>Sign out</b> really ends it, and a copied cookie is worth nothing afterwards.</li>
@@ -552,15 +552,6 @@
 <p><b>Nginx Proxy Manager</b> (Unraid app): add a Proxy Host with your domain, scheme <i>http</i>, forward host the Unraid IP, port <i>8099</i> (or your mapping), tick <i>Block Common Exploits</i> and <i>Websockets Support</i>; in the SSL tab request a Let's Encrypt certificate and tick <i>Force SSL</i>. Then in the reviewarr container add <code>TRUSTED_PROXIES</code> = the IP of the Nginx Proxy Manager container (Unraid › Docker, the IP column) or its Docker network, for example <code>172.18.0.0/16</code>.</p>
 <p><b>Traefik</b>: route your domain to the container with labels such as <code>traefik.http.routers.reviewarr.rule=Host(`reviews.example.com`)</code>, <code>traefik.http.routers.reviewarr.tls.certresolver=letsencrypt</code> and <code>traefik.http.services.reviewarr.loadbalancer.server.port=8099</code>. Traefik sends X-Forwarded-For and X-Forwarded-Proto by itself; set <code>TRUSTED_PROXIES</code> to the Traefik container's address or network.</p>
 <p><b>Caddy / others</b>: any proxy that sets <code>X-Forwarded-For</code> and <code>X-Forwarded-Proto</code> works the same way.</p>
-<h3 id="help-tailscale">Opening it from outside with Tailscale</h3>
-<p><b>Experimental.</b> No domain, no open ports on the router: a small second container next to Reviewarr gives it an https address of its own and opens nothing else of the server. You choose who can use it: only your own <b>Tailscale</b> devices (and the people you share it with), or anyone through a <b>public link</b>, who then finds Reviewarr's sign-in page and needs no app.</p>
-<ol>
-  <li>In the Tailscale admin console (a free account is enough), under DNS, check that <b>MagicDNS</b> and <b>HTTPS Certificates</b> are on.</li>
-  <li>Start the <code>reviewarr-tailscale</code> container: on Unraid it is an app of its own, with Docker Compose a small file. Both are in the project's <code>deploy/tailscale</code> folder, with the full guide. There is nothing to fill in.</li>
-  <li>Open the log of that container and click the sign-in link. The address is <code>https://reviewarr.your-tailnet.ts.net</code>. After each update of Reviewarr this container has to be rebuilt: on Unraid, open the Docker page and accept when it asks.</li>
-  <li>Only for a public link, or when other people use it: set <code>TRUSTED_PROXIES</code> to <code>127.0.0.1</code> in the Reviewarr container, so that each visitor is seen with their own address. For a public link, also Access controls › Funnel › <b>Add Funnel to policy</b> in the console, then <b>Public link</b> yes in the Tailscale container.</li>
-</ol>
-<p>Before sharing a public link: two-factor sign-in for every admin, and an account of their own, never an admin one, for everybody else. Unraid's <i>Use Tailscale</i> switch does not work with Reviewarr, which on purpose does not run as root.</p>
 </details>
 </section>
 <section class="hsec" data-g="Setup and safety">

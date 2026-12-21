@@ -7,7 +7,6 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Security**: an independent review of the whole project found no serious problem. Its useful suggestions are in this version.
 - **Behind a reverse proxy**: invite links start with `https://` by themselves, and the nginx example no longer stops the import of reviews from a large file. It also limits how often passwords and codes can be tried, and turns away slow or outdated connections.
 - **Docker**: the compose file explains the optional security settings, and the installation guide keeps the data folder private.
-- **Tailscale** (optional): the companion container that opens Reviewarr from outside has almost nothing to fill in: start it and click the sign-in link in its log.
 - **Pictures**: the caches can no longer be filled with copies of the same picture, and their size is checked more often.
 - **Support** page: simpler, with the button right under the words.
 - **Signing out** removes from the browser the impressions typed for the assistant.
