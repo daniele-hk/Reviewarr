@@ -12,13 +12,13 @@
   <Overview>Reviewarr: write and keep your reviews of movies, shows and anime, with your media server library, artwork and an AI writing assistant.</Overview>
   <Category>MediaApp:Other Tools:</Category>
   <WebUI>http://[IP]:[PORT:8099]/</WebUI>
-  <TemplateURL>https://raw.githubusercontent.com/daniele-hk/reviewarr/main/reviewarr/reviewarr.xml</TemplateURL>
+  <TemplateURL>https://raw.githubusercontent.com/daniele-hk/unraid-templates/main/templates/reviewarr.xml</TemplateURL>
   <Icon>https://raw.githubusercontent.com/daniele-hk/reviewarr/main/reviewarr/assets/icon.png</Icon>
   <ExtraParams>--read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=256m --security-opt=no-new-privileges --cap-drop=ALL --pids-limit=256</ExtraParams>
   <PostArgs/>
   <CPUset/>
-  <DonateText/>
-  <DonateLink/>
+  <DonateText>Buy me a coffee</DonateText>
+  <DonateLink>https://ko-fi.com/reviewarr</DonateLink>
   <Config Name="WebUI Port" Target="8099" Default="8099" Mode="tcp" Description="Port of the web interface" Type="Port" Display="always" Required="true" Mask="false">8099</Config>
   <Config Name="Data" Target="/data" Default="/mnt/user/appdata/reviewarr/data" Mode="rw" Description="Reviews, users, settings, artwork cache and backups" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/reviewarr/data</Config>
   <Config Name="Master key file (optional)" Target="/run/secrets/reviewarr_master_key" Default="" Mode="ro" Description="Leave it empty: Reviewarr creates the key that encrypts your API keys by itself, in the data folder. Only to keep that key apart from the data: the path of a file you created before the first start (owner 99:100, mode 400), for example /mnt/user/system/reviewarr-secrets/master.key. Then fill in the next field too. Never change or delete the key afterwards." Type="Path" Display="advanced" Required="false" Mask="false"/>
