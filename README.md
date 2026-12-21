@@ -9,7 +9,7 @@ It reads your media servers, remembers what you watched, and gives you a calm pl
   <img alt="Beta" src="https://img.shields.io/badge/status-beta-ffb000">
   <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-2a6db0"></a>
   <a href="#docker-compose"><img alt="Docker" src="https://img.shields.io/badge/docker-ghcr.io-2496ed?logo=docker&logoColor=white"></a>
-  <a href="#unraid"><img alt="Unraid" src="https://img.shields.io/badge/unraid-template-f15a2c?logo=unraid&logoColor=white"></a>
+  <a href="#unraid"><img alt="Unraid" src="https://img.shields.io/badge/unraid-Community%20Apps-f15a2c?logo=unraid&logoColor=white"></a>
 </p>
 
 <p align="center">
@@ -88,7 +88,7 @@ The key that encrypts your API keys is created by itself at the first start. If 
 
 ### Unraid
 
-Use the template [`reviewarr.xml`](reviewarr/reviewarr.xml): copy it to `/boot/config/plugins/dockerMan/templates-user/my-reviewarr.xml`, then Docker › Add Container and choose it. The fields already filled in are enough.
+Reviewarr is in Community Apps: **Apps** › search **Reviewarr** › **Install**. The fields already filled in are enough.
 
 ### After the first sign-in
 
