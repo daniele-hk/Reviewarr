@@ -74,7 +74,7 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 
 Earlier versions were private betas, from November to December 2026. In short:
 
-- **0.8** · 2026-11-25 to 2026-12-15: Discover, requests through Radarr and Sonarr, the Media hub and Library care; Silo, Emby and Tracearr; a viewing history of its own; *More like this* from your own library; ratings from MDBList and awards from OMDb; quick notes, custom filters, titles added by hand, *Posted?*; several reviews of one title; importing reviews from IMDb, Letterboxd and Trakt; themes, light mode, big screens and a redesigned Settings; a guided first sign-in; a full security audit.
-- **0.7** · 2026-11-22 to 2026-11-24: Jellyfin, each user's own Plex and Jellyfin accounts, your own AI keys, the review sites; a security audit.
-- **0.6** · 2026-11-16 to 2026-11-21: three rounds of security work, About you, the Calendar's day view, trailers everywhere, email notifications, the in-app guide.
-- **0.1 to 0.5** · 2026-11-12 to 2026-11-16: the first versions: library from Plex, reviews, the writing assistant, Stats, the Calendar, users and two-factor sign-in.
+- **0.8** · Discover, requests through Radarr and Sonarr, the Media hub and Library care; Silo, Emby and Tracearr; a viewing history of its own; *More like this* from your own library; ratings from MDBList and awards from OMDb; quick notes, custom filters, titles added by hand, *Posted?*; several reviews of one title; importing reviews from IMDb, Letterboxd and Trakt; themes, light mode, big screens and a redesigned Settings; a guided first sign-in; a full security audit.
+- **0.7** · Jellyfin, each user's own Plex and Jellyfin accounts, your own AI keys, the review sites; a security audit.
+- **0.6** · Three rounds of security work, About you, the Calendar's day view, trailers everywhere, email notifications, the in-app guide.
+- **0.1 to 0.5** · The first versions: library from Plex, reviews, the writing assistant, Stats, the Calendar, users and two-factor sign-in.
