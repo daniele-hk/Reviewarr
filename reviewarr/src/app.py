@@ -1,0 +1,291 @@
+"""Reviewarr entry point (gunicorn app:app)."""
+import os
+import secrets
+import sys
+import time
+import warnings
+
+import defusedxml
+from datetime import timedelta
+
+from flask import Flask, Response, g, has_request_context, jsonify, request, send_from_directory
+from flask.json.provider import DefaultJSONProvider
+from flask.sessions import SecureCookieSessionInterface
+from werkzeug.exceptions import HTTPException
+from werkzeug.routing import IntegerConverter
+
+from reviewarr import VERSION, ai, auth, routes, routes_admin, routes_care, routes_diary, routes_me, routes_media, routes_notify, routes_recap, routes_requests, routes_security, routes_tools, routes_tracearr, secretbox, system
+from reviewarr.logs import log
+from reviewarr.db import db, init_db
+from reviewarr.library import load_lib
+from reviewarr.settings import load_settings, save_settings
+from reviewarr.tmdb import load_tmdb
+from reviewarr.util import DATA, SECRET_PATH, STATIC, prefer_ipv4, redact
+
+
+def load_cookie_secret():
+    """Signs the session cookie: an HKDF sub-key of the master key (so it is not a file in the data folder).
+    Only when the master key cannot be read, a random key kept in data/secret.key."""
+    if secretbox.master_ok():
+        try:
+            os.remove(SECRET_PATH)   # the old file from before 0.6.0
+        except OSError:
+            pass
+        return secretbox.subkey(secretbox.master_key(), "cookie").hex()
+    try:
+        with open(SECRET_PATH, encoding="utf-8") as f:
+            s = f.read().strip()
+        if s:
+            return s
+    except OSError:
+        pass
+    s = secrets.token_hex(32)
+    os.makedirs(DATA, exist_ok=True)
+    fd = os.open(SECRET_PATH, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(s)
+    return s
+
+
+class _Sessions(SecureCookieSessionInterface):
+    """The cookie only carries the random session id and the CSRF token; it is marked Secure by itself on HTTPS
+    (directly or through a trusted reverse proxy), or always with COOKIE_SECURE=1."""
+    def get_cookie_secure(self, app_):
+        return os.environ.get("COOKIE_SECURE") == "1" or (has_request_context() and auth.wants_secure())
+
+
+prefer_ipv4()   # IPv6 announced but broken in the container must not slow every outgoing call
+with warnings.catch_warnings():   # defusedxml warns about its old cElementTree alias while patching
+    warnings.simplefilter("ignore", DeprecationWarning)
+    defusedxml.defuse_stdlib()   # any XML parsed through the standard library (feeds, libraries) goes through defusedxml (no entity tricks)
+app = Flask(__name__, static_folder=None)
+app.secret_key = load_cookie_secret()
+app.session_interface = _Sessions()
+app.config.update(SESSION_COOKIE_NAME="reviewarr_sid", SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
+                  PERMANENT_SESSION_LIFETIME=timedelta(days=auth.SESSION_DAYS), MAX_CONTENT_LENGTH=60 * 1024 * 1024, JSON_SORT_KEYS=False)
+
+
+class _Id(IntegerConverter):
+    """<int:...> in every route: at most what SQLite can hold (64 bits). A longer number is no id: 404, not a 500
+    (0.8.13, hardening). Set before the blueprints, so every rule uses it."""
+    def __init__(self, url_map, *args, **kwargs):
+        kwargs.setdefault("max", 2 ** 63 - 1)
+        super().__init__(url_map, *args, **kwargs)
+
+
+def _no_constant(name):
+    raise ValueError("NaN and Infinity are not JSON values")
+
+
+def _finite(text):
+    v = float(text)
+    if v != v or v in (float("inf"), float("-inf")):   # 1e400 is read as infinity
+        raise ValueError("number out of range")
+    return v
+
+
+class _StrictJSON(DefaultJSONProvider):
+    """Request bodies: NaN, Infinity and numbers too large for a float are refused like broken JSON (json_body() then
+    gives {}). Python reads them, and int(inf) raised OverflowError in routes that expect a number (0.8.13, hardening)."""
+    def loads(self, s, **kwargs):
+        kwargs.setdefault("parse_constant", _no_constant)
+        kwargs.setdefault("parse_float", _finite)
+        return super().loads(s, **kwargs)
+
+
+app.url_map.converters["int"] = _Id
+app.json = _StrictJSON(app)
+app.register_blueprint(auth.bp)
+app.register_blueprint(routes.bp)
+app.register_blueprint(routes_admin.bp)
+app.register_blueprint(routes_me.bp)
+app.register_blueprint(routes_security.bp)
+app.register_blueprint(routes_notify.bp)
+app.register_blueprint(routes_media.bp)
+app.register_blueprint(routes_requests.bp)   # 0.8.7: requests
+app.register_blueprint(routes_care.bp)   # 0.8.9: Library care
+app.register_blueprint(routes_tracearr.bp)   # 0.8.10: Tracearr
+app.register_blueprint(routes_tools.bp)   # 0.8.14: Ratings sync for every user
+app.register_blueprint(routes_diary.bp)   # 0.9.0: the Diary
+app.register_blueprint(routes_recap.bp)   # 0.9.1: the year in review
+
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+       "connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; "
+       # the calendar's Day view plays a trailer only after a click, and only from YouTube's no-cookie player
+       "frame-src https://www.youtube-nocookie.com")
+
+
+_hits = {}          # client address -> [minute, requests in that minute]
+UPLOADS = {"/api/backups/import": 60 * 1024 * 1024, "/api/tools/upload": 21 * 1024 * 1024, "/api/import/read": 21 * 1024 * 1024, "/api/me/avatar": 3 * 1024 * 1024,
+           "/api/notify/channels/icon": 2 * 1024 * 1024}   # every other request: at most SMALL_BODY
+SMALL_BODY = 256 * 1024
+# optional ALLOWED_HOSTS="reviewarr.lan,192.168.1.10": names (no port) the API answers to; empty = any
+ALLOWED_HOSTS = {h.strip().strip("[]").lower() for h in os.environ.get("ALLOWED_HOSTS", "").split(",") if h.strip()}
+
+
+def _host_name(host):
+    """The name of a Host header without its port; an IPv6 literal ([::1] or [::1]:8099) without its brackets."""
+    host = (host or "").strip().lower()
+    if host.startswith("["):
+        return host[1:host.find("]")] if "]" in host else ""
+    return host.rsplit(":", 1)[0]
+API_PER_MINUTE = 1500   # generous (a page loads many pictures): only stops floods and scripted guessing
+
+
+@app.before_request
+def _guard():
+    g._t0 = time.perf_counter()
+    if request.path.startswith("/api/"):
+        g._together = system.enter()   # developer measurements: how many requests run at the same time
+        if ALLOWED_HOSTS and _host_name(request.host) not in ALLOWED_HOSTS:
+            return jsonify(ok=False, msg="Unknown host name"), 400   # optional: blocks DNS rebinding (audit 0.7.0)
+        ip, minute = auth._counter_ip(), int(time.time() // 60)   # an IPv6 address counts as its /64
+        h = _hits.get(ip)
+        if not h or h[0] != minute:
+            if len(_hits) > 5000:   # bounded: forget the addresses of past minutes first
+                for k in [k for k, v in list(_hits.items()) if v[0] != minute]:
+                    _hits.pop(k, None)
+                if len(_hits) > 50000:   # hard cap (audit 0.7.0): a flood rate, not a security counter
+                    _hits.clear()
+            h = _hits[ip] = [minute, 0]
+        h[1] += 1
+        if h[1] > API_PER_MINUTE:
+            return jsonify(ok=False, msg="Too many requests. Wait a minute."), 429
+        limit = UPLOADS.get(request.path, SMALL_BODY)
+        if (request.content_length or 0) > limit:   # no big bodies where none is expected
+            return jsonify(ok=False, msg="The request is too large"), 413
+        request.max_content_length = limit   # also for a body sent without Content-Length (chunked): audit 0.7.0
+    return auth.guard()
+
+
+@app.after_request
+def _headers(resp):
+    h = resp.headers
+    h["Content-Security-Policy"] = CSP
+    h["X-Content-Type-Options"] = "nosniff"
+    h["X-Frame-Options"] = "DENY"
+    h["Referrer-Policy"] = "no-referrer"
+    h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()"
+    h["Cross-Origin-Opener-Policy"] = "same-origin"
+    if auth.is_https():
+        h["Strict-Transport-Security"] = "max-age=31536000"
+    if resp.mimetype == "application/json":
+        h["Cache-Control"] = "no-store"
+    elif request.path in ("/", "/index.html"):   # the page always asks again: after an update it loads the new app.js / app.css
+        h["Cache-Control"] = "no-cache"
+    if getattr(g, "_t0", None) and request.url_rule is not None and not request.path.startswith("/static/"):
+        took = time.perf_counter() - g._t0
+        system.record(request.method + " " + request.url_rule.rule, took)   # developer measurements (off by default), local only
+        system.record_slow(request.method + " " + request.url_rule.rule, took, getattr(g, "_together", 0),
+                           "admin" if auth.is_admin() else "user" if auth.owner() else "anonymous")
+    return resp
+
+
+@app.teardown_request
+def _done(_exc):
+    if getattr(g, "_together", None) is not None:   # 0.8.14: the request counted by _guard ends (even on an error)
+        system.leave()
+
+
+@app.errorhandler(Exception)
+def _error(e):
+    if isinstance(e, HTTPException):
+        if e.code == 413:
+            return jsonify(ok=False, msg="The file is too large"), 413
+        return jsonify(ok=False, msg=e.description or e.name), e.code
+    app.logger.error("Unhandled error: %s", redact(repr(e)))
+    if _error_log_ok():
+        log("app", "Server error: %s" % redact(repr(e))[:300], "error")
+    return jsonify(ok=False, msg="Something went wrong on the server"), 500
+
+
+_err_seen = {}   # client address -> [minute, errors logged in it]
+
+
+def _error_log_ok():
+    """At most 5 "Server error" lines a minute per address in the event log (the server log keeps every one): errors
+    caused on purpose cannot flood the log (audit 0.7.0)."""
+    from reviewarr.auth import client_ip
+    ip, minute = client_ip(), int(time.time() // 60)
+    seen = _err_seen.get(ip)
+    if not seen or seen[0] != minute:
+        if len(_err_seen) > 5000:
+            _err_seen.clear()
+        seen = _err_seen[ip] = [minute, 0]
+    seen[1] += 1
+    return seen[1] <= 5
+
+
+@app.get("/")
+def index():
+    # 0.6.7: a develop image adds its commit to the ?v= of scripts and stylesheets, so every new develop build is loaded
+    # at once (they are cached for an hour, and all the builds of a version share the same ?v=)
+    import reviewarr
+    if reviewarr.CHANNEL != "develop" or not reviewarr.COMMIT:
+        return send_from_directory(STATIC, "index.html", max_age=0)
+    with open(os.path.join(STATIC, "index.html"), encoding="utf-8") as f:
+        html = f.read().replace('?v=%s"' % VERSION, '?v=%s-%s"' % (VERSION, reviewarr.COMMIT))
+    return Response(html, mimetype="text/html")
+
+
+@app.get("/static/<path:name>")
+def static_files(name):
+    return send_from_directory(STATIC, name, max_age=3600)
+
+
+@app.get("/api/version")
+def version():
+    # open for the container's health check, which only needs an answer: the number itself after sign-in (audit 0.7.0)
+    return jsonify(ok=True, version=VERSION if auth.current_user() else None)
+
+
+def startup():
+    init_db()
+    load_lib()
+    load_tmdb()
+    if not secretbox.master_ok():
+        log("security", "Master key file missing or unreadable: stored keys cannot be used", "error", user="", ip="")
+    moved = secretbox.rekey()
+    if moved:
+        log("security", "%d stored keys moved to the new master key" % moved, "warn", user="", ip="")
+    try:
+        os.remove(auth.OLD_SETUP_PATH)   # 0.6.0 / 0.6.1 kept the setup code in the data folder
+    except OSError:
+        pass
+    upgraded = secretbox.upgrade_v1()
+    if upgraded:
+        log("security", "%d stored keys re-encrypted with the new key derivation" % upgraded, user="", ip="")
+    secretbox.register_all()
+    if auth.user_count() == 0:   # only on the server: proof that whoever creates the first admin owns the install
+        code = auth.setup_code()
+        when = "with this setup code" if auth.has_data() else "in the next 15 minutes, or later with this setup code"
+        print("=" * 64 + "\nReviewarr: no account yet. Create the first admin from the web page %s:\n%s\n"
+              "(a new code is made at every restart)\n" % (when, code) + "=" * 64, flush=True)
+    s = load_settings()
+    if "legacy_ai" in s:   # one shared assistant config from the old app: becomes the first user's
+        with db() as c:
+            r = c.execute("SELECT username FROM users ORDER BY rowid LIMIT 1").fetchone()
+        ai.migrate_legacy(r[0] if r else "", s["legacy_ai"])
+        save_settings(s)
+
+
+startup()
+
+if __name__ == "__main__":
+    def _arg(flag):
+        i = sys.argv.index(flag)
+        return sys.argv[i + 1] if len(sys.argv) > i + 1 else ""
+
+    if "--reset-password" in sys.argv:
+        name = _arg("--reset-password")
+        temp = auth.cli_reset_password(name)
+        print("Temporary password for %s: %s\nIt must be changed at the next sign-in." % (name, temp) if temp else "User not found: %s" % name)
+    elif "--reset-2fa" in sys.argv or "--reset-mfa" in sys.argv:
+        name = _arg("--reset-2fa" if "--reset-2fa" in sys.argv else "--reset-mfa")
+        print("Two-factor authentication turned off for %s." % name if auth.cli_reset_2fa(name) else "User not found: %s" % name)
+
+    else:
+        app.run(host="127.0.0.1", port=8099)
+elif os.environ.get("DISABLE_SCHEDULER") != "1":
+    from reviewarr import scheduler
+    scheduler.start()

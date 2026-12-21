@@ -1,0 +1,153 @@
+/* ======================================================================
+   MY REVIEWS (moved out of app.js in 0.6.9)
+   Uses app.js helpers at call time (api, esc, pref, listRow, bannerCard, poster, modal...), so it loads before app.js.
+   0.6.9 Select: pick reviews (in every view) and change them together: Posted on, tags, export, delete.
+   The Posted on marks show outside Select only when the user turns them on (Settings › Account › My reviews).
+   ====================================================================== */
+async function viewReviews() {
+  let j = await api("/api/reviews");
+  let all = j.reviews || [], sites = j.sites || [];
+  const kinds = [["all", "All"], ["movie", "Movies"], ["show", "Shows"], ["season", "Seasons"], ["episode", "Episodes"], ["anime", "Anime"]];
+  const match = (r, k) => k === "all" || (k === "anime" ? r.anime : r.level === k);
+  let q = "", selecting = false, sel = new Set(), vis = [];
+  const allIn = () => vis.length > 0 && vis.every(r => sel.has(r.ref));
+  const allLabel = () => allIn() ? "Deselect all" : "Select all " + vis.length;
+  async function reload() {
+    j = await api("/api/reviews");
+    all = j.reviews || []; sites = j.sites || [];
+    const have = new Set(all.map(r => r.ref));
+    sel = new Set([...sel].filter(x => have.has(x)));
+    render();
+  }
+  function render() {
+    const kind = pref("rvKind", "all"), sort = pref("rvSort", "updated"), mode = pref("rvMode", "cards");
+    const notPosted = pref("rvNotPosted", false);
+    vis = all.filter(r => match(r, kind) && (!notPosted || !(r.posted || []).length)
+      && (!q || (r.label + " " + (r.title || "") + " " + (r.body || "")).toLowerCase().includes(q.toLowerCase())));
+    const key = sort === "name" ? r => (r.label || "").toLowerCase() : sort === "rating" ? r => (r.rating == null ? -1 : r.rating) : sort === "created" ? r => r.created || "" : r => r.updated || "";
+    vis = vis.sort((a, b) => { const x = key(a), y = key(b); return sort === "name" ? (x < y ? -1 : x > y ? 1 : 0) : (x < y ? 1 : x > y ? -1 : 0); });
+    const rated = all.filter(r => r.rating != null), avg = rated.length ? (rated.reduce((s, r) => s + r.rating, 0) / rated.length).toFixed(1) : null;
+    const asItem = r => ({ key: r.key, ref: r.ref, label: r.label, title: r.label, poster: r.poster, reviewed: false, my_rating: r.rating, level: r.level });
+    const showMarks = pref("rvPostedMarks", false);
+    const nNot = all.filter(r => !(r.posted || []).length).length;
+    const marks = r => selecting || showMarks ? (postedMarks(r.posted, sites) || (selecting ? '<span class="dim small">not posted</span>' : "")) : "";
+    // in Select every view carries the review's ref and a tick; clicks pick instead of opening
+    const pick = (html, cls, r) => !selecting ? html : html.replace(`class="${cls}"`, () => `class="${cls}${sel.has(r.ref) ? " sel" : ""}" data-ref="${esc(r.ref)}"`)
+      .replace(">", '><span class="rcchk" aria-hidden="true">✓</span>');
+    let body;
+    if (!vis.length) body = `<div class="empty">${esc(all.length ? "No review matches." : "No reviews yet.")}</div>`;
+    else if (mode === "list") body = `<div class="panel blist">${vis.map(r => pick(listRow(asItem(r), (r.title || "(no title)") + " · " + fmtDate(r.created) + rvMany(r), { status: LEVEL[r.level] || "", noPill: true, score: r.rating })
+      .replace("</small></div>", () => "</small>" + (marks(r) ? `<span class="rlm">${marks(r)}</span>` : "") + "</div>"), "row2", r)).join("")}</div>`;
+    else if (mode === "banner") body = `<div class="banners">${vis.map(r => pick(bannerCard(asItem(r), (LEVEL[r.level] || "") + " · " + fmtDate(r.created) + (r.rating != null ? " · " + fmtN(r.rating) + "/10" : "") + rvMany(r), (r.title ? r.title + " · " : "") + (r.body || ""),
+      `<a class="btn btn-p btn-s" href="${titleHref(r)}">Read</a>${marks(r)}`), "bn", r)).join("")}</div>`;
+    else body = `<div class="rcards">${vis.map(r => `<a class="rc${sel.has(r.ref) ? " sel" : ""}" data-ref="${esc(r.ref)}" href="${titleHref(r)}">${selecting ? `<span class="rcchk" aria-hidden="true">✓</span>` : ""}${poster(r.poster, r.label)}<div class="tx">
+        <div class="row" style="gap:8px">${r.rating != null ? `<span class="score ${esc(mrc(r.rating))}" style="font-size:18px">${fmtN(r.rating)}</span>` : ""}<span class="small muted">${esc(r.label)} · ${esc(LEVEL[r.level] || "")}${esc(rvMany(r))}</span></div>
+        <h4>${esc(r.title || "(no title)")}</h4><p>${esc(r.body || "")}</p>
+        <div class="ft">${marks(r)}${(r.tags || []).slice(0, 3).map(t => `<span class="pill">#${esc(t)}</span>`).join("")}<span style="margin-left:auto">${esc(fmtDate(r.created))}</span></div></div></a>`).join("")}</div>`;
+    page.innerHTML = `<h1 class="h1">My reviews</h1><p class="sub">${plural(all.length, "review")}${avg ? " · average " + avg : ""}</p>
+      <div class="bar"><div class="chips" id="rk">${kinds.map(([k, l]) => `<span class="chip ${kind === k ? "on" : ""}" data-k="${k}">${l}<b>${all.filter(r => match(r, k)).length}</b></span>`).join("")}<span class="chip ${notPosted ? "on" : ""}" id="rnp" title="Reviews not marked as posted on any site">Not posted anywhere<b>${nNot}</b></span></div>
+        <span class="sp"></span><input type="search" id="rq" placeholder="Search reviews…" value="${esc(q)}">
+        <select id="rs">${[["updated", "Last edited"], ["created", "Date written"], ["name", "Title"], ["rating", "My rating"]].map(([k, l]) => `<option value="${k}" ${sort === k ? "selected" : ""}>Sort: ${l}</option>`).join("")}</select>
+        ${viewSwitch("rmode", mode, ["cards", "list", "banner"])}
+        <button type="button" class="${selecting ? "btn-p" : "btn-g"}" id="rsel" title="Pick reviews and change them together">${selecting ? "Done" : "Select"}</button>
+        ${selecting ? "" : `<select id="rx"><option value="">Export…</option><option value="md">Markdown (zip, for Obsidian)</option><option value="csv">CSV</option><option value="json">JSON</option></select>`}</div><div id="rbody" class="${selecting ? "selecting" : ""}">${body}</div>
+      ${selecting ? `<div class="actbar"><b id="rselc">${sel.size} selected</b><button type="button" id="rall">${allLabel()}</button><span style="flex:1"></span>
+        <button type="button" data-b="posted">Posted on ▾</button><button type="button" data-b="tags">Tags ▾</button><button type="button" data-b="export">Export</button><button type="button" class="btn-d" data-b="delete">Delete</button></div>` : ""}`;
+    $("rk").onclick = e => { const c = e.target.closest("[data-k]"); if (c) { setPref("rvKind", c.dataset.k); render(); } };
+    $("rnp").onclick = () => { setPref("rvNotPosted", !notPosted); render(); };
+    const rq = $("rq"); rq.oninput = debounce(() => { q = rq.value; render(); const n = $("rq"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250);
+    $("rs").onchange = e => { setPref("rvSort", e.target.value); render(); };
+    if ($("rmode")) $("rmode").onclick = e => { const m = e.target.closest("[data-m]"); if (m) { setPref("rvMode", m.dataset.m); render(); } };
+    if ($("rx")) $("rx").onchange = e => { if (e.target.value) { location.href = "/api/reviews/export?format=" + e.target.value; e.target.value = ""; } };
+    $("rsel").onclick = () => { selecting = !selecting; if (!selecting) sel.clear(); render(); };
+    if (!selecting) return;
+    $("rbody").onclick = e => {
+      const c = e.target.closest("[data-ref]"); if (!c) return;
+      e.preventDefault();
+      const ref = c.dataset.ref;
+      if (sel.has(ref)) sel.delete(ref); else sel.add(ref);
+      c.classList.toggle("sel", sel.has(ref)); $("rselc").textContent = sel.size + " selected"; $("rall").textContent = allLabel();
+    };
+    // one button: Select all (what the filters show) until all of it is selected, then Deselect all (empties the selection)
+    $("rall").onclick = () => { if (allIn()) sel.clear(); else vis.forEach(r => sel.add(r.ref)); render(); };
+    page.querySelector(".actbar").onclick = e => {
+      const b = e.target.closest("[data-b]"); if (!b) return;
+      if (!sel.size) { toast("Select some reviews first", true); return; }
+      ({ posted: bulkPosted, tags: bulkTags, export: bulkExport, delete: bulkDelete })[b.dataset.b]();
+    };
+  }
+  const chosen = () => all.filter(r => sel.has(r.ref));
+  async function send(action, add, remove) {
+    const r = await api("/api/reviews/bulk", { refs: [...sel], action, add, remove });
+    if (!r.ok) { toast(r.msg || "Could not change them", true); return false; }
+    closeModal();
+    const why = action === "posted" ? " where a site does not fit the title (left out there)" : " would go over 20 tags (left as they were)";
+    toast((action === "delete" ? plural(r.changed, "review") + " deleted" : plural(r.changed, "review") + " changed") + (r.skipped ? " · " + plural(r.skipped, "review") + why : ""), !!r.skipped && action === "tags");
+    await reload();
+    return true;
+  }
+  function bulkPosted() {
+    const rs = chosen();
+    const row = s => { const n = rs.filter(r => (r.posted || []).includes(s.id)).length;
+      return `<div class="bkrow"><span class="pm" style="--c:${esc(siteColor(s.color))}">${esc(siteShort(s))}</span><span class="nm">${esc(s.name)}<span class="small dim"> · on ${n} of ${rs.length}</span></span>
+        <span class="seg" data-site="${esc(s.id)}"><span class="on" data-v="">Leave</span><span data-v="add">Add</span><span data-v="remove">Remove</span></span></div>`; };
+    modal(`<h3>Posted on · ${esc(plural(rs.length, "review"))}</h3><p class="small muted">Add marks only where the site fits the title (for example, no Letterboxd on a series). The reviews' text and dates stay as they are.</p>
+      <div class="bklist" id="bkp">${sites.map(row).join("") || '<div class="small muted">No review sites: add them in Settings › Account › Review buttons.</div>'}</div>
+      <div class="row" style="margin-top:14px"><button class="btn-g" id="bkx">Cancel</button><span class="sp"></span><button class="btn-p" id="bkok">Apply</button></div>`);
+    $("bkp").onclick = e => { const o = e.target.closest("[data-v]"); if (!o) return; o.parentElement.querySelectorAll("[data-v]").forEach(x => x.classList.toggle("on", x === o)); };
+    $("bkx").onclick = closeModal;
+    $("bkok").onclick = () => {
+      const add = [], remove = [];
+      document.querySelectorAll("#bkp .seg").forEach(s => { const v = s.querySelector(".on").dataset.v; if (v === "add") add.push(s.dataset.site); if (v === "remove") remove.push(s.dataset.site); });
+      if (!add.length && !remove.length) { closeModal(); return; }
+      send("posted", add, remove);
+    };
+  }
+  function bulkTags() {
+    const rs = chosen(), count = new Map();
+    rs.forEach(r => (r.tags || []).forEach(t => count.set(t, (count.get(t) || 0) + 1)));
+    const have = [...count.keys()].sort((a, b) => a.toLowerCase() < b.toLowerCase() ? -1 : 1);
+    modal(`<h3>Tags · ${esc(plural(rs.length, "review"))}</h3>
+      <label class="fl" style="margin-top:0">Add tags <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">· separated by commas</span></label><input type="text" id="bkadd" maxlength="300" placeholder="rewatch, favourite">
+      ${have.length ? `<label class="fl">Remove</label><div class="bklist" id="bkrm">${have.map(t => `<label class="chk"><input type="checkbox" value="${esc(t)}"> #${esc(t)} <span class="small dim">· on ${count.get(t)} of ${rs.length}</span></label>`).join("")}</div>` : ""}
+      <div class="row" style="margin-top:14px"><button class="btn-g" id="bkx">Cancel</button><span class="sp"></span><button class="btn-p" id="bkok">Apply</button></div>`);
+    $("bkx").onclick = closeModal;
+    $("bkok").onclick = () => {
+      const add = $("bkadd").value.split(",").map(t => t.trim()).filter(Boolean);
+      const remove = [...document.querySelectorAll("#bkrm input:checked")].map(x => x.value);
+      if (!add.length && !remove.length) { closeModal(); return; }
+      send("tags", add, remove);
+    };
+  }
+  function bulkExport() {
+    modal(`<h3>Export · ${esc(plural(sel.size, "review"))}</h3><div class="bklist" id="bkx2">
+      <button data-f="md">Markdown (zip, for Obsidian)</button><button data-f="csv">CSV</button><button data-f="json">JSON</button></div>
+      <div class="row" style="margin-top:14px"><span class="sp"></span><button class="btn-g" id="bkx">Cancel</button></div>`);
+    $("bkx").onclick = closeModal;
+    $("bkx2").onclick = async e => {
+      const b = e.target.closest("[data-f]"); if (!b) return;
+      const r = await fetch("/api/reviews/export", { method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": CSRF }, body: JSON.stringify({ refs: [...sel], format: b.dataset.f }) });
+      if (!r.ok) { toast("Could not export them", true); return; }
+      const name = ((r.headers.get("Content-Disposition") || "").match(/filename=([\w.-]+)/) || [])[1] || "reviews";
+      const url = URL.createObjectURL(await r.blob()), a = document.createElement("a");
+      a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      closeModal();
+    };
+  }
+  function bulkDelete() {
+    // 0.6.9: a real warning, not a browser confirm: what goes, whether it is everything, and the number typed back for 5 or more, or for all of them
+    const rs = chosen(), n = rs.length, every = n === all.length, typed = n >= 5 || (every && n > 1);
+    const names = rs.slice(0, 5).map(r => `<li>${esc(r.label)}${r.title ? ` <span class="dim">· ${esc(r.title)}</span>` : ""}</li>`).join("");
+    modal(`<h3 class="bad">Delete ${esc(plural(n, "review"))}?</h3>
+      ${every ? `<p class="dwarn"><b>This is every review you have.</b> Check that you did not press Select all by mistake.</p>` : ""}
+      <ul class="dlist">${names}${n > 5 ? `<li class="dim">and ${(n - 5).toLocaleString()} more</li>` : ""}</ul>
+      <p class="small muted">The text, rating, tags and Posted on marks go away. It cannot be undone, except by restoring a backup.</p>
+      ${typed ? `<label class="fl">Type <b>${n}</b> to confirm</label><input type="text" id="bkn" inputmode="numeric" autocomplete="off" placeholder="${n}">` : ""}
+      <div class="row" style="margin-top:14px"><button class="btn-g" id="bkx">Cancel</button><span class="sp"></span><button class="btn-p btn-del" id="bkok" ${typed ? "disabled" : ""}>Delete ${esc(plural(n, "review"))}</button></div>`);
+    $("bkx").onclick = closeModal;
+    if (typed) { $("bkn").oninput = () => { $("bkok").disabled = $("bkn").value.trim() !== String(n); }; $("bkn").focus(); } else $("bkx").focus();
+    $("bkok").onclick = () => { $("bkok").disabled = true; send("delete", [], []).then(ok => { if (ok) sel.clear(); else $("bkok").disabled = false; }); };
+  }
+  render();
+}

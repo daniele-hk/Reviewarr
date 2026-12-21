@@ -1,0 +1,510 @@
+"""Daily database backups, and full encrypted backups protected by a passphrase (portable to a new install)."""
+import base64
+import hashlib
+import hmac
+import io
+import json
+import os
+import re
+import secrets
+import shutil
+import sqlite3
+import stat
+import threading
+import tempfile
+import zipfile
+from contextlib import closing
+from datetime import datetime, timedelta, timezone
+
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
+
+from . import secretbox
+from .db import init_db
+from .settings import load_settings, save_settings, update_section
+from .util import BACKUP_DIR, DATA, DB_PATH, SETTINGS_PATH, local_now, lock, now, read_json
+
+BACKUP_RE = re.compile(r"^reviews-\d{8}-\d{6}(-[a-z]+)?\.db$")
+MAGIC = b"REVIEWARR-BACKUP-1\n"
+MIN_PASSPHRASE = 10
+
+
+# --------------------------------------------------------------------------
+# Where the daily backups go (0.6.7): a folder mapped in the Docker / Unraid template and named by the container
+# variable REVIEWARR_BACKUP_DIR, never a path typed in the page. Without it, or when it cannot be used, data/backups.
+# --------------------------------------------------------------------------
+ENV_DIR = "REVIEWARR_BACKUP_DIR"
+
+
+def backup_dir():
+    """(folder, problem): the folder in use, and why the configured one is not used ('' when all is well)."""
+    want = os.environ.get(ENV_DIR, "").strip()
+    if not want:
+        return BACKUP_DIR, ""
+    path = os.path.realpath(want)
+    if want == "/backups" and not os.path.exists(path):
+        return BACKUP_DIR, ""   # the template's default with its Backup folder left empty: nothing to say
+    if not os.path.isabs(want) or not os.path.isdir(path):
+        return BACKUP_DIR, "The backup folder set in the container (%s) does not exist: backups stay in the data folder." % want
+    if not os.access(path, os.W_OK | os.X_OK):
+        return BACKUP_DIR, ("Reviewarr cannot write to the backup folder set in the container (%s): backups stay in the data folder. "
+                            "Give the folder to user 99, group 100 (nobody:users)." % want)
+    if os.path.exists("/.dockerenv") and not os.path.ismount(path) and not path.startswith(os.path.realpath(DATA) + os.sep):
+        return BACKUP_DIR, ("The backup folder set in the container (%s) is not mapped from the server, so its files would be lost "
+                            "at the next update: backups stay in the data folder. Map it in the template (Path)." % want)
+    return path, ""
+
+
+def _dirs():
+    """The folder in use first, then data/backups (backups made there before the folder changed stay listed)."""
+    d, _ = backup_dir()
+    return [d] if d == BACKUP_DIR else [d, BACKUP_DIR]
+
+
+def backup_files():
+    rows = []
+    for i, d in enumerate(_dirs()):
+        try:
+            names = [n for n in os.listdir(d) if BACKUP_RE.match(n)]
+        except OSError:
+            continue
+        for n in names:
+            if any(r["name"] == n for r in rows):
+                continue
+            try:
+                st = os.lstat(os.path.join(d, n))   # a link is never a backup (it could point at master.key): audit 0.7.0
+            except OSError:
+                continue
+            if not stat.S_ISREG(st.st_mode):
+                continue
+            rows.append({"name": n, "size": st.st_size, "old_place": i > 0, "_ns": st.st_mtime_ns,
+                         "signed": os.path.isfile(os.path.join(d, n) + SIG_EXT),   # claimed; checked in full at restore
+                         "at": datetime.fromtimestamp(st.st_mtime, timezone.utc).isoformat(timespec="seconds")})
+    rows.sort(key=lambda r: (r["_ns"], r["name"]), reverse=True)
+    for r in rows:
+        del r["_ns"]
+    return rows
+
+
+def record(what, ok, msg=""):
+    """The outcome of the last backup or restore, shown in Settings › Backups (a tick, or the reason it failed)."""
+    with lock:
+        update_section("backup", result={"what": what, "ok": bool(ok), "at": now(), "msg": str(msg or "")[:300]})
+
+
+def _fits(section, key, v):
+    """A setting from a restored backup is taken only when it has the kind of value Reviewarr itself writes there:
+    a wrong one (a word where a number goes, an address that is not http/https) would break the app later (audit 0.8.0)."""
+    from .settings import DEFAULTS, INTERVALS, valid_url
+    default = DEFAULTS.get(section, {}).get(key)
+    if section == "schedule" and key == "mode":
+        return v in list(INTERVALS) + ["cron"]
+    if section == "schedule" and key == "cron":
+        from .routes_admin import check_cron
+        return isinstance(v, str) and len(v) <= 200 and not check_cron(v)
+    if isinstance(default, bool):
+        return isinstance(v, bool)
+    if isinstance(default, int):
+        return isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 100000
+    if isinstance(default, str):
+        return isinstance(v, str) and len(v) <= 300 and (not key.endswith("_url") or valid_url(v))
+    if isinstance(default, list):
+        return isinstance(v, list) and len(v) <= 20 and all(isinstance(x, str) and len(x) <= 40 for x in v)
+    if default is None:   # dates written by the app
+        return v is None or (isinstance(v, str) and len(v) <= 40)
+    return False
+
+
+_making = threading.Lock()   # one backup at a time: two at once could pick the same name (audit 0.8.0)
+
+
+def make_backup(tag=""):
+    with _making:
+        return _make_backup(tag)
+
+
+def _make_backup(tag):
+    folder, _ = backup_dir()
+    os.makedirs(folder, exist_ok=True)
+    stamp = local_now().strftime("%Y%m%d-%H%M%S")
+    name = "reviews-%s%s.db" % (stamp, "-" + tag if tag else "")
+    n = 1
+    while os.path.exists(os.path.join(folder, name)):
+        n += 1
+        name = "reviews-%s-%s.db" % (stamp, (tag or "auto") + "x" * (n - 1))
+    dest = os.path.join(folder, name)
+    with closing(sqlite3.connect(DB_PATH)) as src, closing(sqlite3.connect(dest)) as dst:
+        src.backup(dst)
+    os.chmod(dest, 0o600)
+    _sign(dest)
+    with lock:
+        update_section("backup", last=now())
+        prune_backups(load_settings()["backup"]["keep"])
+    from .logs import log
+    log("app", "Backup created: %s" % name)
+    return name
+
+
+def run_backup(tag):
+    """make_backup with its outcome recorded and logged: (name, '') or ('', a plain reason for the page)."""
+    from .logs import log
+    from .util import describe
+    what = "daily" if tag == "auto" else "manual"
+    try:
+        name = make_backup(tag)
+    except (OSError, sqlite3.Error) as e:
+        log("app", "Backup failed: %s" % describe(e), "error")
+        if getattr(e, "errno", None) == 28:
+            reason = "No space left on the disk."
+        elif isinstance(e, PermissionError):
+            reason = "The backup folder cannot be written (permissions)."
+        elif isinstance(e, sqlite3.Error):
+            reason = "The database could not be copied (the log has the details)."
+        else:
+            reason = "The backup file could not be written (the log has the details)."
+        record(what, False, reason)
+        return "", reason
+    record(what, True, name)
+    return name, ""
+
+
+def prune_backups(keep):
+    folder, _ = backup_dir()   # only the folder in use: backups left in another place are never deleted
+    names = [f["name"] for f in backup_files() if not f["old_place"]]
+    for n in names[max(1, int(keep)):]:
+        for p in (os.path.join(folder, n), os.path.join(folder, n) + SIG_EXT):
+            try:
+                os.remove(p)
+            except OSError:
+                pass
+    try:   # signatures whose backup is gone (deleted by hand)
+        for n in os.listdir(folder):
+            if n.endswith(SIG_EXT) and BACKUP_RE.match(n[:-len(SIG_EXT)]) and not os.path.exists(os.path.join(folder, n[:-len(SIG_EXT)])):
+                os.remove(os.path.join(folder, n))
+    except OSError:
+        pass
+
+
+def backup_tick(at=None):
+    at = at or datetime.now(timezone.utc)
+    bk = load_settings()["backup"]
+    if not bk["enabled"]:
+        return None
+    try:
+        last = datetime.fromisoformat(bk["last"]) if bk.get("last") else None
+    except ValueError:
+        last = None
+    if last and at - last < timedelta(hours=24):
+        return None
+    name, _ = run_backup("auto")
+    if not name:   # failed: tried again in an hour, not at every tick of the scheduler
+        update_section("backup", last=(at - timedelta(hours=23)).isoformat(timespec="seconds"))
+    return name or None
+
+
+def backup_path(name):
+    if not isinstance(name, str) or not BACKUP_RE.match(name):
+        return None
+    for d in _dirs():
+        path = os.path.join(d, name)
+        if os.path.isfile(path) and not os.path.islink(path):
+            return path
+    return None
+
+
+# --------------------------------------------------------------------------
+# Signed daily backups (0.8.13, hardening): next to each backup, a .sig file with an HMAC of its bytes made with a key
+# derived from the master key. Whoever can only write into the backup folder (a share, another container) cannot make
+# one, so a database planted or changed there is recognised before it replaces the live one. Backups without a valid
+# signature (made before 0.8.13, copied in by hand, changed since, or after the master key changed) can still be
+# restored, but only after the admin saw what they hold and confirmed it.
+# --------------------------------------------------------------------------
+SIG_EXT = ".sig"
+
+
+class Unsigned(Exception):
+    """A daily backup this installation did not sign; .summary tells what it holds."""
+
+    def __init__(self, summary):
+        super().__init__("This backup is not signed by this Reviewarr")
+        self.summary = summary
+
+
+def _sig_key():
+    return hashlib.sha256(b"reviewarr-daily-backup-sig-v1:" + secretbox.master_key()).digest()
+
+
+def _mac(path, key):
+    h = hmac.new(key, digestmod=hashlib.sha256)
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _sign(path):
+    """Writes path.sig; without a readable master key the backup stays unsigned (it is still made)."""
+    try:
+        mac = _mac(path, _sig_key())
+        with open(path + SIG_EXT, "w", encoding="ascii") as f:
+            f.write(mac)
+        os.chmod(path + SIG_EXT, 0o600)
+        return True
+    except (OSError, secretbox.MasterKeyError):
+        return False
+
+
+def _signed(path, sig_path):
+    """True when sig_path holds this installation's signature of the file at path."""
+    try:
+        st = os.lstat(sig_path)
+        if not stat.S_ISREG(st.st_mode) or st.st_size > 200:   # a link is never a signature
+            return False
+        with open(sig_path, encoding="ascii") as f:
+            want = f.read().strip()
+        return hmac.compare_digest(want, _mac(path, _sig_key()))
+    except (OSError, ValueError, TypeError, secretbox.MasterKeyError):
+        return False
+
+
+def _check_db(path):
+    """A database file is only ever used after these checks."""
+    with closing(sqlite3.connect(path)) as probe:
+        if probe.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+            raise sqlite3.DatabaseError("integrity check failed")
+        # Reviewarr never makes triggers or views: a file that has some was made to run its own SQL later (audit 0.7.0)
+        if probe.execute("SELECT COUNT(*) FROM sqlite_master WHERE type IN ('trigger', 'view')").fetchone()[0]:
+            raise sqlite3.DatabaseError("unexpected objects in the database")
+
+
+def summary(path):
+    """What a database file holds, for the admin to check before it replaces the current one: its accounts (the admins
+    first), the admins this installation does not have, and the number of reviews. Names only, never passwords."""
+    from .auth import users_list
+    out = {"users": [], "users_total": 0, "admins": 0, "new_admins": [], "reviews": 0}
+    try:
+        with closing(sqlite3.connect(path)) as c:
+            rows = c.execute("SELECT username, role FROM users ORDER BY role = 'admin' DESC, username LIMIT 50").fetchall()
+            out["users"] = [{"username": str(u)[:64], "role": "admin" if r == "admin" else "user"} for u, r in rows]
+            out["users_total"] = c.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+            out["admins"] = c.execute("SELECT COUNT(*) FROM users WHERE role = 'admin'").fetchone()[0]
+            out["reviews"] = c.execute("SELECT COUNT(*) FROM reviews").fetchone()[0]
+            admins_there = [str(r[0])[:64] for r in c.execute("SELECT username FROM users WHERE role = 'admin' LIMIT 200")]
+    except sqlite3.Error:
+        return out
+    admins_here = {u["username"].lower() for u in users_list() if u.get("role") == "admin"}
+    out["new_admins"] = [u for u in admins_there if u.lower() not in admins_here][:20]
+    return out
+
+
+def _fingerprint(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def check_local(name):
+    """(signed, summary) of a daily backup, read from a private copy. The summary carries the file's fingerprint: an
+    unsigned backup is restored only if it is still the file the admin saw (restore_local `expect`)."""
+    path = backup_path(name)
+    if not path:
+        raise FileNotFoundError("Backup not found")
+    with tempfile.TemporaryDirectory() as tmp:
+        copy, signed = _private_copy(path, tmp)
+        _check_db(copy)
+        return signed, dict(summary(copy), fingerprint=_fingerprint(copy))
+
+
+def _private_copy(path, tmp):
+    """(copy, signed): the backup and its signature copied first, then the copy checked and used, so the file cannot
+    be swapped between the check and the restore."""
+    copy, sig = os.path.join(tmp, "backup.db"), os.path.join(tmp, "backup.sig")
+    shutil.copyfile(path, copy)
+    try:
+        if stat.S_ISREG(os.lstat(path + SIG_EXT).st_mode):
+            shutil.copyfile(path + SIG_EXT, sig)
+    except OSError:
+        pass
+    return copy, _signed(copy, sig)
+
+
+def _restore_db_from(path, old_key=None):
+    """Copy a database file over the live one (after checking it and saving the current state)."""
+    _check_db(path)
+    saved = make_backup("prerestore")
+    with closing(sqlite3.connect(DB_PATH)) as live:   # the session of whoever restores (the backup's sessions must not come back)
+        try:
+            from flask import has_request_context, session
+            from .auth import _sid_hash
+            mine = live.execute("SELECT * FROM sessions WHERE sid = ?", (_sid_hash(session.get("sid") or ""),)).fetchone() \
+                if has_request_context() else None
+        except sqlite3.Error:
+            mine = None
+    if old_key is not None:
+        init_db(path)
+        with closing(sqlite3.connect(path)) as conn:
+            secretbox.reencrypt_db(conn, old_key, secretbox.master_key())
+            conn.commit()
+    with closing(sqlite3.connect(path)) as src, closing(sqlite3.connect(DB_PATH)) as dst:
+        src.backup(dst)
+    init_db()
+    try:   # 0.8.13: a backup made before the move to server-neutral keys gets the new keys
+        from .keys import catch_up_db
+        catch_up_db()
+    except Exception as e:  # noqa: BLE001  the old keys still open their pages through the aliases
+        from .logs import log
+        log("app", "Restored database: old library keys not moved (%s)" % type(e).__name__, "warn")
+    with closing(sqlite3.connect(DB_PATH)) as live:
+        live.execute("DELETE FROM sessions")
+        if mine:
+            live.execute("INSERT INTO sessions VALUES (%s)" % ",".join("?" * len(mine)), mine)  # nosec B608 (placeholders only)
+        live.commit()
+    secretbox.clear_cache()
+    return saved
+
+
+def restore_local(name, allow_unsigned=False, expect=""):
+    """Restores a daily backup. One without this installation's signature raises Unsigned (with what it holds) unless
+    the admin confirmed it after seeing that (allow_unsigned) and it is still that same file (expect: its fingerprint
+    from check_local)."""
+    path = backup_path(name)
+    if not path:
+        raise FileNotFoundError("Backup not found")
+    with tempfile.TemporaryDirectory() as tmp:
+        copy, signed = _private_copy(path, tmp)
+        if not signed:
+            fp = _fingerprint(copy)
+            if not (allow_unsigned and isinstance(expect, str) and hmac.compare_digest(expect.encode(), fp.encode())):
+                _check_db(copy)
+                raise Unsigned(dict(summary(copy), fingerprint=fp))
+        return _restore_db_from(copy), signed
+
+
+# --------------------------------------------------------------------------
+# Full backup (format 2): database + settings, encrypted with a key derived from the master key.
+# The master key is NOT inside: the file is useless to whoever downloads it without the key,
+# and restoring it on another installation needs the master key you saved.
+# Format 1 (0.2.0, passphrase + key inside) is refused since 0.7.0: it could be forged without the master key.
+# --------------------------------------------------------------------------
+MAGIC2 = b"REVIEWARR-BACKUP-2\n"
+
+
+def _kdf(passphrase, salt):
+    return Scrypt(salt=salt, length=32, n=2 ** 15, r=8, p=1).derive(passphrase.encode())
+
+
+def _backup_key(master):
+    return hashlib.sha256(b"reviewarr-full-backup-v2:" + master).digest()
+
+
+def export_full():
+    buf = io.BytesIO()
+    with tempfile.TemporaryDirectory() as tmp:
+        copy = os.path.join(tmp, "reviews.db")
+        with closing(sqlite3.connect(DB_PATH)) as src, closing(sqlite3.connect(copy)) as dst:
+            src.backup(dst)
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            z.write(copy, "reviews.db")
+            z.writestr("settings.json", json.dumps(read_json(SETTINGS_PATH, {})))
+            z.writestr("meta.json", json.dumps({"app": "reviewarr", "format": 2, "at": now()}))
+    nonce = secrets.token_bytes(12)
+    ct = AESGCM(_backup_key(secretbox.master_key())).encrypt(nonce, buf.getvalue(), MAGIC2)
+    return MAGIC2 + nonce + ct
+
+
+MEMBER_MAX = {"reviews.db": 2 * 1024 ** 3, "settings.json": 5 * 1024 ** 2, "meta.json": 64 * 1024, "master.key": 4096}
+
+
+def _check_members(z):
+    """Only the files a full backup has, each with a size limit and a sane compression ratio (no zip bombs)."""
+    infos = z.infolist()
+    if len(infos) > len(MEMBER_MAX):
+        raise ValueError("This is not a Reviewarr full backup")
+    for i in infos:
+        limit = MEMBER_MAX.get(i.filename)
+        if limit is None or i.file_size > limit or (i.compress_size and i.file_size / i.compress_size > 200):
+            raise ValueError("This is not a Reviewarr full backup")
+
+
+def _hostport(url):
+    import urllib.parse
+    try:
+        return (urllib.parse.urlsplit(url).netloc if isinstance(url, str) and url else "")[:100]
+    except ValueError:
+        return "?"
+
+
+def _integration_changes(data):
+    """The integration addresses a backup's settings would change: [{key, now, then}] (host and port only)."""
+    cur, out = load_settings().get("integrations", {}), []
+    for k, v in sorted(((data or {}).get("integrations") or {}).items()):
+        if not (isinstance(k, str) and k.endswith("_url") and isinstance(v, str) and v and k in cur and _fits("integrations", k, v)) \
+                or v == cur.get(k):   # only what the restore would really apply
+            continue
+        out.append({"key": k[:40], "now": _hostport(cur.get(k)), "then": _hostport(v)})
+    return out[:20]
+
+
+def import_full(blob, master_text="", passphrase="", preview=False):
+    """Restore a full backup. master_text: the master key of the installation that made it, when it is not this one.
+    passphrase: only for files made by 0.2.0. preview: only open it and return what it holds (changes nothing)."""
+    if blob.startswith(MAGIC2):
+        nonce, ct = blob[len(MAGIC2):len(MAGIC2) + 12], blob[len(MAGIC2) + 12:]
+        keys = [secretbox.master_key()]
+        if (master_text or "").strip():
+            keys.insert(0, secretbox._derive(master_text.strip().encode()))
+        plain = old_key = None
+        for k in keys:
+            try:
+                plain = AESGCM(_backup_key(k)).decrypt(nonce, ct, MAGIC2)
+                old_key = k
+                break
+            except Exception:  # noqa: BLE001
+                continue
+        if plain is None:
+            raise ValueError("This backup was made with another master key. Enter that master key to restore it.")
+    elif blob.startswith(MAGIC):
+        # 0.2.0 files carry their own key and a passphrase chosen by whoever made them: anyone could forge one without
+        # this installation's master key (audit 0.7.0), so they are no longer restored
+        raise ValueError("Backups made by version 0.2.0 can no longer be restored: restore it with 0.6.x, then make a new "
+                         "full backup there")
+    else:
+        raise ValueError("This is not a Reviewarr full backup")
+    with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(io.BytesIO(plain)) as z:
+        _check_members(z)
+        names = set(z.namelist())
+        if "reviews.db" not in names:
+            raise ValueError("The backup is incomplete")
+        path = os.path.join(tmp, "reviews.db")
+        with z.open("reviews.db") as src, open(path, "wb") as f:   # streamed, never the whole file in memory
+            shutil.copyfileobj(src, f, 1024 * 1024)
+        if preview:
+            _check_db(path)
+            try:
+                data = json.loads(z.read("settings.json")) if "settings.json" in names else {}
+            except ValueError:
+                data = {}
+            try:
+                made = json.loads(z.read("meta.json")).get("at") if "meta.json" in names else None
+            except (ValueError, AttributeError):
+                made = None
+            return dict(summary(path), other_key=old_key != secretbox.master_key(),
+                        integrations=_integration_changes(data if isinstance(data, dict) else {}),
+                        made=str(made)[:40] if made else None)
+        saved = _restore_db_from(path, old_key=old_key)
+        if "settings.json" in names:
+            try:
+                data = json.loads(z.read("settings.json"))
+                cur = load_settings()
+                for section in ("integrations", "schedule", "backup", "images"):
+                    if isinstance(data.get(section), dict):
+                        cur[section].update({k: v for k, v in data[section].items() if k in cur[section] and _fits(section, k, v)})
+                if isinstance(data.get("tautulli"), dict):
+                    cur["tautulli"].update({k: data["tautulli"][k] for k in ("user_id", "scan_on_new")
+                                            if k in data["tautulli"] and _fits("tautulli", k, data["tautulli"][k])})
+                save_settings(cur)
+            except ValueError:
+                pass
+    return saved

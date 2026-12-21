@@ -1,0 +1,19 @@
+# Keeps the pinned versions fresh (audit 0.7.0: Actions are pinned by commit SHA and the base image by digest, so
+# without this nobody would hear about their security updates). Pull requests go to develop, once a week.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    target-branch: "develop"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "docker"
+    directory: "/reviewarr/src"
+    target-branch: "develop"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "pip"
+    directory: "/reviewarr/src"
+    target-branch: "develop"
+    schedule:
+      interval: "weekly"

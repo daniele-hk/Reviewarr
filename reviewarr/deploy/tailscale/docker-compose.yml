@@ -1,0 +1,27 @@
+# Tailscale next to Reviewarr: an OPTIONAL container that gives it an https address of its own (see README.md here).
+# It shares the network of the Reviewarr container and exposes nothing else of the server. It needs no special rights:
+# the official image runs in "userspace" mode by default.
+#
+#   docker compose up -d && sleep 20 && docker logs reviewarr-tailscale      (then open the sign-in link it shows)
+services:
+  reviewarr-tailscale:
+    image: tailscale/tailscale:stable
+    container_name: reviewarr-tailscale
+    network_mode: "container:reviewarr"      # the name of your Reviewarr container
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:-}            # optional: without it the log shows a link to sign in (once)
+      RV_PUBLIC: ${RV_PUBLIC:-no}            # no: only your Tailscale devices. yes: a public link, for anyone who has it
+      TS_HOSTNAME: reviewarr                 # the first part of the address: https://reviewarr.<your-tailnet>.ts.net
+      TS_STATE_DIR: /var/lib/tailscale       # kept in the folder below: the sign-in is asked once
+      TS_AUTH_ONCE: "true"
+      TS_SERVE_CONFIG: /tmp/serve/serve.json
+    volumes:
+      - ./state:/var/lib/tailscale           # keep it private: whoever has it can pose as this device
+    # writes what to open (Reviewarr's port 8099, private or public), then starts Tailscale as usual
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        mkdir -p /tmp/serve; F=false; if [ "$$RV_PUBLIC" = yes ]; then F=true; fi; printf '{"TCP":{"443":{"HTTPS":true}},"Web":{"$${TS_CERT_DOMAIN}:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8099"}}}},"AllowFunnel":{"$${TS_CERT_DOMAIN}:443":%s}}' "$$F" > /tmp/serve/serve.json; exec /usr/local/bin/containerboot
+    security_opt:
+      - no-new-privileges:true               # no program inside can gain more rights than the container starts with
+    restart: unless-stopped

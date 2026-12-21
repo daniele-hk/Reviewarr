@@ -1,0 +1,13 @@
+__pycache__
+*.pyc
+.pytest_cache
+# never in the image: secrets and runtime data that can sit next to the sources on a developer's machine
+# (the Dockerfile copies only requirements.txt, app.py, reviewarr/ and static/; this is a second fence)
+**/*.key
+**/*.pem
+**/.env
+**/.env.*
+**/data
+**/.git
+**/.venv
+**/venv

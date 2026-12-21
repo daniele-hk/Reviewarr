@@ -1,0 +1,143 @@
+"""0.8.19 several reviews of one title.
+
+The `reviews` table keeps, as before, ONE row per user and title: the newest review (by its own date). Everything that
+reads a title's rating or review (stats, ratings sync, Discover, AI drafts, care...) keeps working on it unchanged. The
+earlier reviews of the same title live in `review_older`, beside it. After every change settle() makes sure the newest
+one is the row in `reviews`.
+
+Rules: never two reviews of one title with the same text (spaces and capitals do not count); a second review is not a
+rewatch (rewatches come only from the plays). Every query is bound to the owner.
+"""
+from .db import db
+
+DDL = """CREATE TABLE IF NOT EXISTS review_older (
+           id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL COLLATE NOCASE, ref TEXT NOT NULL,
+           title TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '', rating REAL, created TEXT NOT NULL DEFAULT '',
+           updated TEXT NOT NULL DEFAULT '')"""
+INDEX = "CREATE INDEX IF NOT EXISTS review_older_ref ON review_older(owner, ref)"
+COLS = ("id", "title", "body", "rating", "created", "updated")
+
+
+def norm(s):
+    """The text as compared: spaces and capitals do not make two reviews different."""
+    return " ".join(str(s or "").split()).casefold()
+
+
+def older(owner, ref, c=None):
+    """The earlier reviews of a title, newest first: [{id, title, body, rating, created, updated}]."""
+    def run(cx):
+        return [dict(zip(COLS, r)) for r in cx.execute(
+            "SELECT id, title, body, rating, created, updated FROM review_older WHERE owner = ? AND ref = ? ORDER BY created DESC, id DESC",
+            (owner, ref))]
+    if c is not None:
+        return run(c)
+    with db() as cx:
+        return run(cx)
+
+
+def counts(owner):
+    """{ref: how many reviews in all} for the titles with more than one (My reviews' badge)."""
+    with db() as c:
+        return {ref: n + 1 for ref, n in c.execute("SELECT ref, COUNT(*) FROM review_older WHERE owner = ? GROUP BY ref", (owner,))}
+
+
+def stack(owner, ref, current=None):
+    """Every review of a title, newest first; the current one has id 0."""
+    from .db import get_review
+    cur = current if current is not None else get_review(ref, owner)
+    out = [] if not cur else [{"id": 0, "title": cur["title"] or "", "body": cur["body"] or "", "rating": cur["rating"],
+                               "created": cur["created"] or "", "updated": cur["updated"] or ""}]
+    return out + older(owner, ref)
+
+
+def same_text(owner, ref, body, skip=None):
+    """The review of this title that already has this text ({id, created}), or None. skip: the id being edited
+    (0 = the current one). An empty text is never "the same" (a rating alone)."""
+    want = norm(body)
+    if not want:
+        return None
+    for r in stack(owner, ref):
+        if r["id"] != skip and norm(r["body"]) == want:
+            return {"id": r["id"], "created": r["created"]}
+    return None
+
+
+def push_down(c, owner, ref):
+    """The current review becomes an earlier one (before a new one is written in its place)."""
+    row = c.execute("SELECT title, body, rating, created, updated FROM reviews WHERE owner = ? AND ref = ?", (owner, ref)).fetchone()
+    if row:
+        c.execute("INSERT INTO review_older (owner, ref, title, body, rating, created, updated) VALUES (?,?,?,?,?,?,?)",
+                  (owner, ref, row[0] or "", row[1] or "", row[2], row[3] or "", row[4] or ""))
+    return bool(row)
+
+
+def settle(c, owner, ref):
+    """The newest review (by date) is the one in `reviews`: swap the contents when an earlier one is newer."""
+    cur = c.execute("SELECT title, body, rating, created, updated FROM reviews WHERE owner = ? AND ref = ?", (owner, ref)).fetchone()
+    if not cur:
+        return
+    top = c.execute("SELECT id, title, body, rating, created, updated FROM review_older WHERE owner = ? AND ref = ? "
+                    "ORDER BY created DESC, id DESC LIMIT 1", (owner, ref)).fetchone()
+    if not top or (top[4] or "") <= (cur[3] or ""):
+        return
+    c.execute("UPDATE reviews SET title = ?, body = ?, rating = ?, created = ?, updated = ? WHERE owner = ? AND ref = ?",
+              (top[1], top[2], top[3], top[4], top[5], owner, ref))
+    c.execute("UPDATE review_older SET title = ?, body = ?, rating = ?, created = ?, updated = ? WHERE id = ? AND owner = ?",
+              (cur[0] or "", cur[1] or "", cur[2], cur[3] or "", cur[4] or "", top[0], owner))
+
+
+def edit_older(c, owner, ref, rid, title, body, rating, created, updated):
+    """Changes one earlier review of the user's own; False when it is not theirs or not of this title."""
+    n = c.execute("UPDATE review_older SET title = ?, body = ?, rating = ?, created = ?, updated = ? WHERE id = ? AND owner = ? AND ref = ?",
+                  (title, body, rating, created, updated, int(rid), owner, ref)).rowcount
+    return n == 1
+
+
+def created_of(c, owner, ref, rid):
+    r = c.execute("SELECT created FROM review_older WHERE id = ? AND owner = ? AND ref = ?", (int(rid), owner, ref)).fetchone()
+    return r[0] if r else None
+
+
+def delete(owner, ref, rid=0):
+    """Deletes one review: an earlier one (rid), or the current one (rid 0), whose place the newest earlier one takes.
+    Returns how many reviews of the title are left, or None when that review is not the user's."""
+    with db() as c:
+        if rid:
+            if not c.execute("DELETE FROM review_older WHERE id = ? AND owner = ? AND ref = ?", (int(rid), owner, ref)).rowcount:
+                return None
+        else:
+            if not c.execute("SELECT 1 FROM reviews WHERE owner = ? AND ref = ?", (owner, ref)).fetchone():
+                return None
+            top = c.execute("SELECT id, title, body, rating, created, updated FROM review_older WHERE owner = ? AND ref = ? "
+                            "ORDER BY created DESC, id DESC LIMIT 1", (owner, ref)).fetchone()
+            if top:
+                c.execute("UPDATE reviews SET title = ?, body = ?, rating = ?, created = ?, updated = ? WHERE owner = ? AND ref = ?",
+                          (top[1], top[2], top[3], top[4], top[5], owner, ref))
+                c.execute("DELETE FROM review_older WHERE id = ?", (top[0],))
+            else:
+                c.execute("DELETE FROM reviews WHERE owner = ? AND ref = ?", (owner, ref))
+        left = c.execute("SELECT (SELECT COUNT(*) FROM reviews WHERE owner = ? AND ref = ?) + "
+                         "(SELECT COUNT(*) FROM review_older WHERE owner = ? AND ref = ?)", (owner, ref, owner, ref)).fetchone()[0]
+        c.commit()
+    return left
+
+
+def drop_titles(c, owner, refs):
+    """Every earlier review of these titles (My reviews › Select › Delete removes the whole title)."""
+    c.executemany("DELETE FROM review_older WHERE owner = ? AND ref = ?", [(owner, r) for r in refs])
+
+
+def add_older(c, owner, ref, title, body, rating, created, updated):
+    """An earlier review from an import (Keep both); settle() puts it in its place by date."""
+    c.execute("INSERT INTO review_older (owner, ref, title, body, rating, created, updated) VALUES (?,?,?,?,?,?,?)",
+              (owner, ref, title or "", body or "", rating, created, updated))
+    settle(c, owner, ref)
+
+
+def set_date(c, owner, ref, rid, created):
+    """One review keeps another date (an import's same review with the file's date); then the newest goes in front."""
+    if rid:
+        c.execute("UPDATE review_older SET created = ? WHERE id = ? AND owner = ? AND ref = ?", (created, int(rid), owner, ref))
+    else:
+        c.execute("UPDATE reviews SET created = ? WHERE owner = ? AND ref = ?", (created, owner, ref))
+    settle(c, owner, ref)

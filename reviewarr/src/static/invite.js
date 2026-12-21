@@ -1,0 +1,93 @@
+/* ======================================================================
+   INVITES AND THE IMPORT FROM TRACEARR (0.8.10)
+   - #/invite/<token>: someone opens their invite link, chooses a password, then signs in as usual. The link works
+     once, for 72 hours; the email of an invite never holds a password.
+   - Settings › Users › Import from Tracearr… (admins): the people on the servers become users (role user) with an
+     invite each, sent by email when Tracearr knows the address and the admin has an email channel; a user with the
+     same name is linked only when ticked. Confirmed with the admin's password.
+   - Invite link next to a user: a new link (the old one stops working).
+   Uses app.js / users.js helpers at call time (api, esc, modal, closeModal, confirmAuth, copy, toast, setUsers, $).
+   ====================================================================== */
+function inviteToken() {
+  const m = /^#\/invite\/([A-Za-z0-9_-]{40,60})$/.exec(location.hash || "");
+  return m ? m[1] : "";
+}
+async function showInvite() {
+  const token = inviteToken();
+  $("login").hidden = true;
+  const r = await api("/api/auth/invite/check", { token });
+  if (!r.ok) {
+    page.innerHTML = `<div class="panel invbox"><h2>Invite</h2><p class="note">${esc(r.msg || "This invite is not valid any more.")}</p><button class="btn-p" id="inv-login">Sign in</button></div>`;
+    $("inv-login").onclick = () => { history.replaceState(null, "", "#/home"); showLogin(); };
+    return;
+  }
+  page.innerHTML = `<form class="panel invbox" id="invform"><h2>Welcome, ${esc(r.username)}</h2>
+    <p class="note">Choose the password of your Reviewarr account. Then sign in with your username <b>${esc(r.username)}</b> and this password.</p>
+    <input type="text" autocomplete="username" value="${esc(r.username)}" hidden>
+    <input type="password" id="inv-p1" placeholder="Password" autocomplete="new-password"><input type="password" id="inv-p2" placeholder="Password again" autocomplete="new-password">
+    <div class="small muted">${esc(PW_HINT)}.</div><div class="row"><button class="btn-p" type="submit">Save my password</button></div><div class="msg" id="inv-msg"></div></form>`;
+  setTimeout(() => $("inv-p1").focus(), 30);
+  $("invform").onsubmit = async e => {
+    e.preventDefault();
+    if ($("inv-p1").value !== $("inv-p2").value) { $("inv-msg").textContent = "The two passwords are not the same"; return; }
+    const a = await api("/api/auth/invite", { token, password: $("inv-p1").value });
+    if (!a.ok) { $("inv-msg").textContent = a.msg; return; }
+    history.replaceState(null, "", "#/home");
+    showLogin("Password saved: sign in");
+    $("l-user").value = a.username; setTimeout(() => $("l-pass").focus(), 40);
+  };
+}
+function inviteLinkModal(who, link, hours) {
+  modal(`<h3>Invite link for ${esc(who)}</h3><p class="note">Send it to ${esc(who)} in a private message. It works once, for ${esc(hours || 72)} hours: they choose their own password, then sign in.</p>
+    <div class="codes invlink"><span>${esc(link)}</span></div><div class="row"><button id="il-copy">Copy</button><button class="btn-p" id="il-ok">Done</button></div>`);
+  $("il-copy").onclick = () => copy(link, "Link");
+  $("il-ok").onclick = () => { closeModal(); setUsers(); };
+}
+async function newInviteLink(who) {
+  const c = await confirmAuth("A new invite link for " + who);
+  if (!c) return;
+  const r = await api("/api/users/invite", Object.assign({ username: who }, c));
+  if (!r.ok) { toast(r.msg, true); return; }
+  inviteLinkModal(who, r.link, r.hours);
+}
+
+/* ---------------------------------------------------------------- the import */
+async function importTracearr() {
+  modal('<h3>Import from Tracearr</h3><p class="note">Reading the people on your servers…</p>');
+  const r = await api("/api/users/tracearr-people");
+  if (!r.ok) { modal(`<h3>Import from Tracearr</h3><p class="note">${esc(r.msg)}</p><div class="row"><button class="btn-p" id="ti-close">Close</button></div>`); $("ti-close").onclick = closeModal; return; }
+  const ppl = r.people || [];
+  const acc = p => (p.accounts || []).map(a => `<span class="tiacc">${esc((SERVER_NAMES[a.type] || a.type) + " " + a.name)}</span>`).join(" ");
+  const row = (p, i) => p.linked
+    ? `<div class="tirow dis"><input type="checkbox" disabled><span><b>${esc(p.name)}</b><br>${acc(p)}</span><span class="small okline">Linked to ${esc(p.linked)}</span></div>`
+    : p.same
+    ? `<div class="tirow"><input type="checkbox" data-ti="${esc(i)}" data-link="${esc(p.same)}"><span><b>${esc(p.name)}</b><br>${acc(p)}</span><span class="small">Same name as <b>${esc(p.same)}</b>: tick to link them (no new account)</span></div>`
+    : `<div class="tirow"><input type="checkbox" data-ti="${esc(i)}"><span><b>${esc(p.name)}</b><br>${acc(p)}</span><span class="small">New user <input type="text" class="tiname" data-tn="${esc(i)}" value="${esc(p.username)}" maxlength="32">${p.email ? ` <small class="muted">${esc(p.email)}</small>` : ""}</span></div>`;
+  modal(`<h3>Import from Tracearr</h3><p class="note">The people on your servers. Tick who should have a Reviewarr account (role user): each one is linked to their Tracearr person, so their viewings count at once, and gets an <b>invite link</b> to choose their own password (it works once, for 72 hours). At most ${esc(r.max || 50)} at a time.</p>
+    <div class="tilist">${ppl.length ? ppl.map(row).join("") : '<div class="empty">Tracearr knows nobody yet.</div>'}</div>
+    <label class="chk" style="margin-top:10px"><input type="checkbox" id="ti-mail" ${r.mailer ? "checked" : "disabled"}> Send each new user their invite by email${r.mailer ? " (to the address Tracearr knows, from your email channel; never a password)" : ": add an email channel in Settings › Notifications first"}</label>
+    <div class="row" style="margin-top:12px"><button class="btn-g" id="ti-all">Tick every new one</button><span class="sp"></span><button class="btn-g" id="ti-no">Cancel</button><button class="btn-p" id="ti-go">Import</button></div><div class="msg" id="ti-msg"></div>`);
+  $("ti-no").onclick = closeModal;
+  $("ti-all").onclick = () => document.querySelectorAll("[data-ti]:not([data-link])").forEach(c => { c.checked = true; });
+  $("ti-go").onclick = async () => {
+    const picks = [...document.querySelectorAll("[data-ti]:checked")].map(c => {
+      const p = ppl[Number(c.dataset.ti)], n = document.querySelector('[data-tn="' + c.dataset.ti + '"]');
+      return c.dataset.link ? { id: p.id, link_to: c.dataset.link } : { id: p.id, username: n ? n.value.trim() : p.username };
+    });
+    if (!picks.length) { $("ti-msg").textContent = "Tick at least one person"; return; }
+    const mail = $("ti-mail").checked;
+    const c = await confirmAuth("Importing " + picks.length + " " + (picks.length === 1 ? "person" : "people") + " from Tracearr");
+    if (!c) return;
+    const res = await api("/api/users/tracearr-import", Object.assign({ people: picks, email: mail }, c));
+    if (!res.ok) { toast(res.msg, true); return; }
+    importResults(res.results || []);
+  };
+}
+function importResults(rows) {
+  const line = x => `<div class="tires"><b>${esc(x.username || "?")}</b><span class="small ${esc(x.ok ? "okline" : "badline")}">${esc(x.ok ? (x.linked ? "linked" : "created") : x.msg || "not imported")}</span>
+    ${x.link ? `<span class="small">${esc(x.mailed ? x.mail : (x.mail ? x.mail + " · " : "") + "give them the link:")}</span><button class="btn-g btn-s" data-cl="${esc(x.link)}">Copy link</button>` : ""}</div>`;
+  modal(`<h3>Imported</h3><p class="note">The links are shown only now. A user opens their link, chooses a password and signs in; a new link can be made later from Settings › Users (Invite link).</p>${rows.map(line).join("")}
+    <div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn-p" id="tr-done">Done</button></div>`);
+  document.querySelectorAll("[data-cl]").forEach(b => b.onclick = () => copy(b.dataset.cl, "Link"));
+  $("tr-done").onclick = () => { closeModal(); setUsers(); };
+}

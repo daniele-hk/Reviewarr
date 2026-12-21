@@ -1,0 +1,80 @@
+# Changelog
+
+Versions 0.x are beta. 1.0.0 will be the first stable release.
+
+## 0.9.4 · 2026-12-21 · An independent security review
+
+- **Security**: an independent review of the whole project found no serious problem. Its useful suggestions are in this version.
+- **Behind a reverse proxy**: invite links start with `https://` by themselves, and the nginx example no longer stops the import of reviews from a large file. It also limits how often passwords and codes can be tried, and turns away slow or outdated connections.
+- **Docker**: the compose file explains the optional security settings, and the installation guide keeps the data folder private.
+- **Tailscale** (optional): the companion container that opens Reviewarr from outside has almost nothing to fill in: start it and click the sign-in link in its log.
+- **Pictures**: the caches can no longer be filled with copies of the same picture, and their size is checked more often.
+- **Support** page: simpler, with the button right under the words.
+- **Signing out** removes from the browser the impressions typed for the assistant.
+- **Diary** and **Year in review**: opening another page while they load no longer leaves them drawn over it.
+- **Title page**: *Watched* is no longer shown twice: *Watched 2 times* says it already. A title marked unwatched after being seen says *Marked unwatched*, not *Not watched yet*.
+- **Sidebar**: the version fits on one line again: just the version, with *develop* on that channel; the build code is in Settings › System.
+
+## 0.9.3 · 2026-12-19 · Your year, second edition
+
+- **Your year in review**, second edition: the average a day and the share of movies and episodes, your **round numbers** with the title that was on, your ratings beside the ones of the other sites, the titles you liked more or less than the audience, and the shows you finished beside the ones left halfway.
+- **Hours and views**: a title marked as watched on Plex days after you saw it is no longer counted as seen twice.
+- **Viewing history** can be searched: type a title to see every play of it, and how much of each one counts in your hours.
+- **Home**: the title of your latest review has its own lettering again, in a lighter grey.
+- **Settings › System** keeps what is useful to run Reviewarr: version and updates, background activity and the picture caches. The beta measurements are off.
+- **ARM64**: the image also runs on a Raspberry Pi (64-bit), ARM NAS and Apple Silicon.
+- **Unraid**: the template no longer asks for a master key file. Reviewarr creates the key by itself; a file of your own stays possible.
+- **Support**: a small heart beside the version opens a page for whoever would like to support the project. Nothing in the app depends on it.
+- Updated libraries.
+
+## 0.9.2 · 2026-12-19 · Your own movie poster, true hours
+
+- **The poster of your year** is drawn for you: six characters, after when and how you watch, in eighteen places, after the genre you watch most.
+- **You beside the year before**: gold, silver and bronze for your first three genres, and the hours under the titles.
+- Reviewarr is now free software under the GNU AGPL-3.0, and gets ready for its public beta.
+- **Discover**: the link above a title you added by hand leads back to Discover, or to any other page you opened it from; it led to Movies.
+- **Hide what is on the servers** is the new name of the switch in Discover: titles added by hand stay visible until the file arrives.
+- **Year in review** opens again when your history holds a title that is no longer on the servers. If one page cannot be told, only that page is skipped. A page of the Diary is called yours only when you really arranged it.
+- **Hours watched** are the time really spent on a title: the pauses, and the same evening written twice, are no longer added up. Stats, the Diary, the Year in review and Server activity are corrected at the first start.
+- **Home**: the title of your latest review can be read again over its picture, and its text no longer stops in the middle of a word.
+
+## 0.9.1 · 2026-12-19 · Your year in review
+
+- **Your year in review**: from 25 December to 7 January Home shows the story of your year, full screen, one page at a time: the title that took most of your time (guess it first), how each month began, your records, the movie your year would be, how your taste changed since the year before, the face you saw most, your words, where you and the audience disagreed, what you left halfway, your own awards in envelopes to open, and three special pages of your Diary.
+- **A picture to share** at the end, with the best of your year. It is made on your device; your name and the line from your review can be left out.
+- After 7 January it stays in the **Diary** (Year in review), with the years before. The story is yours only.
+- **Admins** also get the whole house: the most watched movies, shows and anime, and the totals of everyone together, without names. They can open the current year before 25 December.
+- A notification when your year is ready (Settings › Notifications › Your year in review).
+- **A title not on the server yet** has the whole page: on a movie seen at the cinema, or one in Radarr still without its file, you can take notes, write the review, post it and **Mark watched** on the day you saw it. **＋ Add to my library** is always there, also for titles in Radarr or Sonarr, and a note, a review or Mark watched add it by themselves (only for you).
+- **One row of buttons** on these pages: Not interested and the Blocklist moved into **⋯**; In Radarr, Requested and Downloading are shown under the title.
+- **The day you watched it stays**: when the media server gets a title you added by hand, the day you marked stays in your Diary, Stats and Year in review. The server's own watched mark is not touched: watch it again at home and it counts twice. An open page turns into the library's one by itself when the file arrives.
+- **Mark watched** on a title added by hand uses the app's calendar and your date format; a small icon beside the day changes it, and Remove from my library moved into **⋯**.
+- **Ratings** of a title outside your library are asked as soon as you open its page, IMDb, Metacritic and Rotten Tomatoes included.
+- **Fresher ratings**: every day for 90 days after the release (it was two weeks), every week up to a year. Titles added by hand are refreshed too, and their Details are no longer empty.
+- **Your impressions** for the assistant can stay as a quick note (a switch under the box, on at first), so they are not lost once the review is saved.
+- **Diary**: "Nothing yet today" goes away once the day has something, also on the pages already made.
+- **Where to watch** says when a movie is in cinemas in your country, also after its first day, and no longer names its source.
+- Updated component: the library that sends the notifications (Apprise 2.4).
+
+## 0.9.0 · 2026-12-16 · The Diary, version and updates
+
+- **Diary**: a new page in the menu. Every day gets a page that makes itself, like a hand-made collage: covers cut in different ways, piles of episodes, pieces of your reviews, curiosities about the day, stickers. Turn the pages by pulling a corner, one or two at a time, on pastel or dark paper. Each rating lies on its own cover, and the episodes of a show carry its name. A day with many things fills its page, the book grows on big screens, and **Today** takes you back to the last page. It starts from your whole viewing history.
+- **Themed pages**: a day mostly of one genre (war, science fiction, horror, anime and more) takes after it, always with a different look; Christmas, Halloween and other days have their own.
+- **Arrange** a page your way, with the tools beside the book: move, turn, resize and restyle every piece, add stickers, words (your own too), tapes, your own writing in 16 hands and your own small pictures. What you place stays where it is, and each page can be made again or emptied on its own.
+- **A view is a title really watched again**: a film paused for hours, stopped in the credits or resumed the next day now counts once, everywhere (title pages, Stats, the Diary, Server activity, also with Silo). Before, it could show as seen twice. Your existing history is corrected at the first start; the hours stay the same.
+- **Cast photos**: when the server has the photo of only some people, the others now get theirs from TMDB, as on their own page.
+- **Settings › Integrations**: the window of a service is only as wide as what it holds and opens under its own tile; the help for the Silo key stands beside the fields.
+- **Version and updates** in Settings › System: the version you run and its notes, whether a newer one is out and what it changes, and a notification to the admins when it is. It looks on GitHub once a day and can be turned off; nothing is installed by itself.
+- **Settings**: About this page explains each section, also in Notifications; the preview of Profile & look shows posters, a rating and dates the way you chose them.
+- **Help** is written a step bigger.
+- **Stats**: switching between directors and actors in Your people no longer changes the rest of the page.
+- Updated components: Python 3.15, the web server (gunicorn 27) and the libraries behind schedules, notifications and certificates.
+
+## Before 0.9.0
+
+Earlier versions were private betas, from November to December 2026. In short:
+
+- **0.8** · 2026-11-25 to 2026-12-15: Discover, requests through Radarr and Sonarr, the Media hub and Library care; Silo, Emby and Tracearr; a viewing history of its own; *More like this* from your own library; ratings from MDBList and awards from OMDb; quick notes, custom filters, titles added by hand, *Posted?*; several reviews of one title; importing reviews from IMDb, Letterboxd and Trakt; themes, light mode, big screens and a redesigned Settings; a guided first sign-in; a full security audit.
+- **0.7** · 2026-11-22 to 2026-11-24: Jellyfin, each user's own Plex and Jellyfin accounts, your own AI keys, the review sites; a security audit.
+- **0.6** · 2026-11-16 to 2026-11-21: three rounds of security work, About you, the Calendar's day view, trailers everywhere, email notifications, the in-app guide.
+- **0.1 to 0.5** · 2026-11-12 to 2026-11-16: the first versions: library from Plex, reviews, the writing assistant, Stats, the Calendar, users and two-factor sign-in.

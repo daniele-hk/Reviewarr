@@ -1,0 +1,34 @@
+# Reviewarr with Docker Compose. First create ./data, owned by 99:100 with mode 700 (see the README of the project).
+services:
+  reviewarr:
+    image: ghcr.io/daniele-hk/reviewarr:latest
+    container_name: reviewarr
+    ports:
+      - "8099:8099"
+      # Behind a reverse proxy on this same host, publish the port to the proxy only, or the proxy can be bypassed
+      # (no https, no rate limits): use this line instead of the one above.
+      # - "127.0.0.1:8099:8099"
+    environment:
+      TZ: Europe/Rome
+      # Security settings, all optional (see deploy/SECURITY.md). Leave them commented to open Reviewarr at home
+      # with http://. Remove the # only from the lines that apply to you.
+      # The names/IPs you open Reviewarr with, always plus 127.0.0.1 (the health check uses it): blocks DNS rebinding.
+      # ALLOWED_HOSTS: reviewarr.example.com,192.168.1.10,127.0.0.1
+      # Behind a reverse proxy: the exact address the proxy connects from (never a broad range). Without it every
+      # visitor looks like the proxy, and one person's wrong passwords slow down everybody's sign-in.
+      # TRUSTED_PROXIES: 172.17.0.1
+      # Only when Reviewarr is reached ONLY over https (behind the proxy), or signing in stops working.
+      # COOKIE_SECURE: "1"
+      # REVIEWARR_MASTER_KEY_FILE: /run/secrets/reviewarr_master_key
+    volumes:
+      - ./data:/data   # must belong to 99:100, mode 700 (it holds the database and the password hashes)
+      # - ./secrets/master.key:/run/secrets/reviewarr_master_key:ro   # optional: your own master key, outside the data
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=256m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 256
+    restart: unless-stopped

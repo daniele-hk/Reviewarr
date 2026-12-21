@@ -1,0 +1,6 @@
+# Text files are stored with LF line endings (needed by the .sh scripts and the Docker build)
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.zip binary
+*.woff2 binary

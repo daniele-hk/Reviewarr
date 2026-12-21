@@ -1,0 +1,70 @@
+"""Event log: security events (sign-in, users, keys) and app activity (scans, syncs, backups, errors).
+Kept in data/logs.db for 90 days (at most 50,000 events). Messages are redacted before they are stored."""
+import os
+import sqlite3
+import threading
+from contextlib import closing
+from datetime import datetime, timedelta, timezone
+
+from flask import g, has_request_context
+
+from .util import DATA, now, redact
+
+LOGS_DB = os.path.join(DATA, "logs.db")
+CATS = ("security", "app")
+LEVELS = ("info", "warn", "error")
+_lock = threading.Lock()
+_count = [0]
+
+
+def _conn():
+    c = sqlite3.connect(LOGS_DB, timeout=10)
+    c.execute("""CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, cat TEXT NOT NULL,
+                 level TEXT NOT NULL, msg TEXT NOT NULL, user TEXT DEFAULT '', ip TEXT DEFAULT '')""")
+    c.execute("CREATE INDEX IF NOT EXISTS events_at ON events(at)")
+    return c
+
+
+def log(cat, msg, level="info", user=None, ip=None):
+    """Never raises: logging must not break what it describes."""
+    try:
+        if has_request_context():
+            from . import auth
+            if user is None:
+                u = getattr(g, "rv_user", None) if "rv_user" in g else None
+                user = (u or {}).get("username") or ""
+            if ip is None:
+                ip = auth.client_ip()
+        with _lock, closing(_conn()) as c:
+            c.execute("INSERT INTO events (at, cat, level, msg, user, ip) VALUES (?,?,?,?,?,?)",
+                      (now(), cat if cat in CATS else "app", level if level in LEVELS else "info",
+                       redact(msg)[:600], (user or "")[:40], (ip or "")[:64]))
+            _count[0] += 1
+            if _count[0] % 500 == 1:
+                limit = (datetime.now(timezone.utc) - timedelta(days=90)).isoformat(timespec="seconds")
+                c.execute("DELETE FROM events WHERE at < ?", (limit,))
+                # each category keeps its own 50,000: app events (errors anyone can cause) never push out the security ones
+                for k in CATS:
+                    c.execute("""DELETE FROM events WHERE cat = ? AND id < (SELECT id FROM events WHERE cat = ?
+                                 ORDER BY id DESC LIMIT 1 OFFSET 49999)""", (k, k))
+            c.commit()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def query(cat="", level="", q="", before=None, limit=200):
+    sql, args = "SELECT id, at, cat, level, msg, user, ip FROM events WHERE 1=1", []
+    if cat in CATS:
+        sql += " AND cat = ?"; args.append(cat)
+    if level in LEVELS:
+        sql += " AND level = ?"; args.append(level)
+    if q:
+        like = q[:80].replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")   # typed % and _ are plain characters
+        sql += " AND (msg LIKE ? ESCAPE '\\' OR user LIKE ? ESCAPE '\\')"; args += ["%" + like + "%"] * 2
+    if before:
+        sql += " AND id < ?"; args.append(int(before))
+    sql += " ORDER BY id DESC LIMIT ?"
+    args.append(min(max(int(limit), 1), 500))
+    with closing(_conn()) as c:
+        rows = c.execute(sql, args).fetchall()
+    return [dict(zip(("id", "at", "cat", "level", "msg", "user", "ip"), r)) for r in rows]

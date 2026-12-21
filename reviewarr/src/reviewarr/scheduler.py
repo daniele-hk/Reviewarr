@@ -1,0 +1,174 @@
+"""Background loop (every 20 s): automatic scans, daily backup, TMDB, Tautulli, cleanup."""
+import threading
+import time
+from datetime import datetime, timedelta
+
+from . import backups, images
+from .db import db
+from .library import lib, media_configured, stale, start_scan
+from .routes_admin import compute_next
+from .settings import load_settings, save_settings
+from .tautulli import tautulli_tick
+from .tracearr import tick as tracearr_tick
+from .tmdb import tmdb_refresh
+from .util import local_now, lock
+
+_daily = {"at": 0.0}
+
+
+def scheduler_tick(at=None):
+    at = at or local_now()
+    with lock:
+        s = load_settings()
+        sch = s["schedule"]
+        if not sch["enabled"] or not sch.get("next_run"):
+            return False
+        try:
+            due = datetime.fromisoformat(sch["next_run"])
+        except ValueError:
+            due = at
+        if at < due:
+            return False
+        if not start_scan(bool(sch["include_episodes"]), "auto"):
+            sch["next_run"] = (at + timedelta(minutes=5)).isoformat(timespec="seconds")
+            save_settings(s)
+            return False
+        sch["last_run"] = at.isoformat(timespec="seconds")
+        try:
+            sch["next_run"] = compute_next(sch, at).isoformat(timespec="seconds")
+        except Exception:  # noqa: BLE001
+            sch["enabled"], sch["next_run"] = False, None
+        save_settings(s)
+    return True
+
+
+def daily_cleanup():
+    if time.time() - _daily["at"] < 86400:
+        return
+    _daily["at"] = time.time()
+    limit = (datetime.utcnow() - timedelta(days=90)).isoformat(timespec="seconds")
+    with db() as c:
+        c.execute("DELETE FROM drafts WHERE updated < ?", (limit,))
+        c.commit()
+    images.clean_cache(load_settings()["images"]["keep_days"])
+    from . import notify
+    notify.cleanup()
+
+
+def _ratings():
+    from .activity import paused
+    from . import mdblist
+    if not paused("mdblist"):
+        mdblist.refresh()
+    if not paused("omdb"):
+        from . import omdb
+        omdb.tick()
+
+
+def _loop():
+    # a library written by an older version lacks artwork and new fields: refresh it once at startup
+    if media_configured() and (stale() or not lib["items"]):
+        start_scan(load_settings()["schedule"]["include_episodes"], "upgrade")
+    else:
+        try:   # finish what an interrupted artwork refresh left behind
+            from . import images, tmdb
+            if images.sources()[0] == "tmdb" and tmdb.key():
+                images.start_refresh()
+        except Exception:  # noqa: BLE001
+            pass
+    while True:
+        from .tmdb import flush_meta
+        from .notify import tick as notify_tick
+        from .colls import tick as collections_tick
+        from .likeness import tick as keywords_tick   # 0.8.5: TMDB keywords for More like this
+        from .news import tick as news_tick
+        from .trailers import warm_tick
+        from .activity import paused
+        from .reqs import tick as requests_tick   # 0.8.7: approved requests followed in Radarr / Sonarr
+        from .reqlists import tick as lists_tick   # 0.8.7: requests from lists, once a day each
+        from .care import tick as care_tick   # 0.8.9: Library care, once a day at the admin's hour
+        for job in (scheduler_tick, backups.backup_tick, lambda: paused("tmdb") or tmdb_refresh(25), _ratings, tautulli_tick, tracearr_tick, daily_cleanup,
+                    flush_meta, lambda: paused("notify") or notify_tick(),
+                    collections_tick, lambda: paused("tmdb") or keywords_tick(), news_tick, warm_tick, requests_tick, lists_tick, care_tick):
+            try:
+                job()
+            except Exception:  # noqa: BLE001
+                pass
+        time.sleep(20)
+
+
+def _mal_loop():
+    """MyAnimeList work in its own thread: Jikan is slow and must not hold back scans and backups."""
+    from . import mal
+    time.sleep(30)
+    while True:
+        busy = False
+        try:
+            from .activity import paused
+            if paused("mal"):   # 0.6.9: paused by an admin, until resumed (also after restarts)
+                time.sleep(60)
+                continue
+            busy = mal.enabled() and mal.pending()
+            # while there is work it goes on almost without pauses (the progress bar keeps moving); otherwise once a minute
+            mal.tick(force=busy)
+            if mal.state["error"] and "connect" in mal.state["error"].lower():
+                busy = False   # MAL unreachable: wait before trying again
+        except Exception:  # noqa: BLE001
+            pass
+        time.sleep(5 if busy else 60)
+
+
+def _feeds_loop():
+    """RSS / Atom headlines every 30 minutes, in their own thread (slow sites must not hold back the rest)."""
+    from . import feeds
+    time.sleep(45)
+    while True:
+        try:
+            feeds.tick()
+        except Exception:  # noqa: BLE001
+            pass
+        try:   # once a day: old cached pictures go (Settings › System)
+            from . import system
+            system.tick()
+        except Exception:  # noqa: BLE001
+            pass
+        try:   # 0.9.0: once a day, whether a newer version is out
+            from . import updates
+            updates.tick()
+        except Exception:  # noqa: BLE001
+            pass
+        time.sleep(60)
+
+
+def _plays_loop():
+    """0.8.13: the viewing history Reviewarr records itself (playlog.py), in its own thread: a slow media server never
+    holds back scans and backups, and the look at what is playing keeps its pace (about every 45 s)."""
+    from . import playlog
+    time.sleep(15)
+    while True:
+        started = time.time()
+        try:
+            playlog.tick()
+        except Exception:  # noqa: BLE001
+            pass
+        time.sleep(max(5.0, playlog.POLL - (time.time() - started)))
+
+
+def _warm_loop():
+    """0.8.19: what Home, Calendar, Discover and Following ask other sites for, read ahead (warmup.py), in its own thread."""
+    from . import warmup
+    time.sleep(10)
+    while True:
+        try:
+            warmup.run()
+        except Exception:  # noqa: BLE001
+            pass
+        time.sleep(3 * 3600 + 60)   # a minute after Discover's rows are due
+
+
+def start():
+    threading.Thread(target=_warm_loop, daemon=True).start()
+    threading.Thread(target=_loop, daemon=True).start()
+    threading.Thread(target=_plays_loop, daemon=True).start()
+    threading.Thread(target=_mal_loop, daemon=True).start()
+    threading.Thread(target=_feeds_loop, daemon=True).start()

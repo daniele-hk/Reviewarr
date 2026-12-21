@@ -1,0 +1,11 @@
+name: An idea
+description: Something Reviewarr could do, or do better
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What would you like to do?
+      description: Start from what you need, then how you imagine it.
+    validations:
+      required: true

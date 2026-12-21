@@ -1,0 +1,233 @@
+/* ======================================================================
+   REVIEW (moved out of app.js in 0.6.9): reading the review on the title page, the editor, Posted on.
+   Uses app.js state and helpers at call time (T, E, ASSIST, api, esc, toast, renderTitle, renderTab, datePicker...),
+   so it loads before app.js.
+   ====================================================================== */
+function renderRead() {
+  if (E.target && !E.dirty) { E.target = null; resetEditorFromSource(); }   // back to reading: the editor follows the newest again
+  const rv = rvShown(), box = $("tbody");   // reviewstack.js: the review in front of the fan
+  if (!rv) {
+    box.innerHTML = `<div class="empty"><div style="font-size:16px;color:var(--text);margin-bottom:6px">No review yet</div>
+      ${T.draft ? "You have a draft saved " + esc(ago(T.draft.updated)) + "." : "Write it yourself, or let your AI assistant draft it from your notes."}
+      <div style="margin-top:14px"><button class="btn-p" id="goedit">${esc(T.draft ? "Continue the draft" : "Write a review")}</button></div></div>`;
+    $("goedit").onclick = () => { E.tab = "edit"; renderTab(); };
+    return;
+  }
+  box.innerHTML = rvWrap(`<div class="rev">
+    <div class="head">${rv.rating != null ? `<div class="big ${esc(mrc(rv.rating))}">${fmtN(rv.rating)}<small> /10</small></div>` : ""}<div><div class="rvh"><b>${esc(LEVEL[T.level] || "")} review</b>${postedMarks(rv.posted, T.posted_sites)}</div>
+      <div class="saved">Written ${esc(fmtDate(rv.created))}${rv.updated && rv.updated !== rv.created ? " · edited " + esc(fmtDate(rv.updated)) : ""} · ${plural(Array.from(rv.body || "").length, "character")}${esc(rvCountText())}</div></div></div>
+    <h3>${rv.title ? esc(rv.title) : '<span class="dim">(no title)</span>'}</h3>
+    <div class="body">${rv.body ? esc(rv.body) : '<span class="dim">(no text)</span>'}</div>
+    <div class="tools"><button class="btn-p" id="r-edit">Edit</button><button class="btn-g" id="r-again" title="${esc("Write a new review of this title: this one stays")}">${esc("＋ Review it again")}</button><span style="flex:1"></span>
+      <button id="c-t">Copy title</button><button id="c-b">Copy review</button><button id="c-a">Copy both</button></div></div>`);
+  rvWire(box);
+  $("r-edit").onclick = () => rvEdit(false);
+  $("r-again").onclick = () => rvEdit(true);
+  $("c-t").onclick = () => copy(rv.title || "", "Title");
+  $("c-b").onclick = () => copy(rv.body || "", "Review");
+  $("c-a").onclick = () => copy((rv.title ? rv.title + "\n\n" : "") + (rv.body || ""), "Title and review");
+}
+
+/* ---------- editor ---------- */
+let draftTimer = null;
+/* 0.8.13: a rating picked with the switch on goes to the servers at once (the draft keeps it too), without Save */
+let pushTimer = 0;
+function pushRatingSoon() {
+  clearTimeout(pushTimer);
+  if (!T || !T.can_push || !E || !E.push || E.rating == null || !T.key) return;
+  const key = T.key, rating = E.rating;
+  pushTimer = setTimeout(async () => {
+    const r = await api("/api/reviews/rating-push", { key, rating });
+    if (r && r.ok && r.push_msg) toast(r.push_msg, !r.pushed);
+    else if (r && !r.ok && r.msg) toast(r.msg, true);
+  }, 1500);
+}
+const saveDraftSoon = () => { (draftTimer = draftTimer || debounce(saveDraft, 1200))(); };   // debounce comes from app.js, loaded after this file
+async function saveDraft() {
+  if (!E || !E.dirty || !T || E.target) return;   // 0.8.19: an earlier review or a new one is not the title's draft
+  const r = await api("/api/drafts", { ref: T.ref, key: T.key, title: E.title, body: E.body, notes: E.notes, rating: E.rating });
+  if (r.ok) { E.savedAt = new Date(); const s = $("e-saved"); if (s) s.textContent = "● Draft saved automatically · " + E.savedAt.toLocaleTimeString(); T.draft = { title: E.title, body: E.body, notes: E.notes, rating: E.rating, updated: r.at }; }
+}
+function counterHTML() {
+  const p = ASSIST.prefs, n = Array.from(E.body || "").length;
+  const cls = !n ? "" : n < p.min_chars ? "lowc" : n > p.max_chars ? "lowc" : "okc";
+  return `<span class="${cls}">${n.toLocaleString()} characters · target ${esc(p.min_chars.toLocaleString())} to ${esc(p.max_chars.toLocaleString())}${cls === "okc" ? " ✓" : ""}</span>${imdbHint(n)}`;
+}
+/* IMDb's review form refuses fewer than 300 characters: a hint while IMDb is where this review goes
+   (marked in Posted on, or the title's Review on… button opens IMDb) and the text is still shorter */
+const IMDB_MIN = 300;
+function imdbHint(n) {
+  const first = (((T.review_buttons || {}).buttons || [])[0] || {}).id;
+  if (!n || n >= IMDB_MIN || !((E.posted || []).includes("imdb") || first === "imdb")) return "";
+  return ` <span class="lowc" id="e-imdb-min">· IMDb asks for at least ${IMDB_MIN} (${(IMDB_MIN - n).toLocaleString()} to go)</span>`;
+}
+/* 0.8.13: the user's own Silo rating, suggested while the review has none */
+async function siloRateHint(touch) {
+  if (!T.silo_rate || E.rating != null) return;
+  const key = T.key, r = await api("/api/me/silo-rating?key=" + encodeURIComponent(key));
+  const box = $("silorate");
+  if (!box || !r.ok || r.rating == null || T.key !== key || E.rating != null) return;
+  box.innerHTML = `Your Silo rating: <b>${esc(r.rating)}</b> · <a class="score" href="#" id="silouse">Use it</a>`;
+  box.hidden = false;
+  $("silouse").onclick = e => {
+    e.preventDefault(); E.rating = Number(r.rating);
+    document.querySelectorAll("#rate span").forEach(x => x.classList.toggle("on", Number(x.dataset.v) === E.rating));
+    box.hidden = true; touch();
+  };
+}
+function renderEditor() {
+  const box = $("tbody");
+  const apiOn = (ASSIST.choices || []).length > 0;   // 0.7.4: own keys too
+  const note = rvEditorNote();   // reviewstack.js: which of the title's reviews this is
+  box.innerHTML = `${note ? `<div class="rvnote small">${esc(note)}</div>` : ""}
+    <label class="fl" style="margin-top:0">Your rating</label>
+    <div class="rate" id="rate">${[...Array(10)].map((_, i) => `<span data-v="${i + 1}" class="${E.rating != null && Math.round(E.rating) === i + 1 ? "on" : ""}">${i + 1}</span>`).join("")}</div>
+    <div class="small muted" id="silorate" hidden></div>
+    ${T.can_push ? `<div class="small muted" style="margin-top:8px">${esc(E.push ? "Your rating also goes to the servers as soon as you pick it." : "Your rating stays in Reviewarr.")} <a class="score" href="#/settings/reviews">${esc("Change")}</a></div>` : ""}
+    ${postedRow()}
+    <div class="qnwrap">${qnEditorHTML()}
+    ${T.in_library ? `<div class="ai">
+      <h4>✨ Draft with AI</h4>
+      <div class="small muted">Your instructions from Settings, your rating and your notes go into the prompt. The rating only sets the tone: it never appears in the text.</div>
+      <div class="steps">
+        <div><div style="font-weight:600;margin-bottom:6px"><span class="n">1</span>Your impressions (optional)</div>
+          <textarea id="e-notes" rows="4" placeholder="e.g. slow start, great ending, the lead was wasted">${esc(E.notes)}</textarea>${impSwitchHTML()}${qnAiSwitch()}
+          <div class="row" style="margin-top:8px"><button class="btn-p" id="ai-web">Copy prompt &amp; ${esc(ASSIST.label)} ↗</button>${apiOn ? '<button id="ai-api">Generate here</button>' : ""}<button class="btn-g btn-s" id="ai-copy" title="Only copy the prompt">Copy prompt</button></div></div>
+        <div><div style="font-weight:600;margin-bottom:6px"><span class="n">2</span>Paste the answer</div>
+          <textarea id="e-paste" rows="4" placeholder="TITLE: … REVIEW: …  or: first line = title, the rest = review"></textarea>
+          <div class="row" style="margin-top:8px"><button id="ai-use">Use as review</button><span class="small muted" id="ai-msg"></span></div></div>
+      </div></div>` : ""}
+    <label class="fl">Review title</label><input type="text" id="e-title" maxlength="300" value="${esc(E.title)}"></div>
+    <label class="fl">Review</label><textarea id="e-body" rows="14">${esc(E.body)}</textarea>
+    <div class="cnt"><span class="saved" id="e-saved">${T.draft ? "● Draft saved " + esc(ago(T.draft.updated)) : "Changes are saved as a draft while you type"}</span><span id="e-count">${counterHTML()}</span></div>
+    <div class="row" style="margin-top:16px"><button class="btn-p" id="e-save">Save review</button>
+      <span class="wdate" title="When you wrote it: keep the original date of a review you are bringing over from IMDb or Plex">Written on
+        <span class="dpick" id="e-dp"><input type="hidden" id="e-date" value="${esc(E.written || (T.review && T.review.created ? T.review.created.slice(0, 10) : isoDay(new Date())))}">
+        <button type="button" class="dpbtn" id="e-dpb"></button></span></span>
+      ${T.review || T.draft ? '<button class="btn-g" id="e-cancel">' + (T.draft && !E.target ? "Discard draft" : "Cancel") + "</button>" : ""}
+      <span style="flex:1"></span>${T.review && !(E.target && E.target.mode === "again") ? '<button class="btn-g btn-d" id="e-del">Delete review</button>' : ""}</div>
+    <div class="msg" id="e-msg" style="margin-top:8px"></div>`;
+  const touch = () => { E.dirty = true; saveDraftSoon(); };
+  $("rate").onclick = e => { const s = e.target.closest("[data-v]"); if (!s) return; const v = Number(s.dataset.v); E.rating = E.rating === v ? null : v; document.querySelectorAll("#rate span").forEach(x => x.classList.toggle("on", Number(x.dataset.v) === E.rating)); touch(); pushRatingSoon(); };
+  // 0.8.14: the switch lives in Settings › Reviews (Also set my rating on the servers); a rating goes out as soon as it is picked
+  siloRateHint(touch);   // 0.8.13: "Your Silo rating: N · Use it" while the review has no rating
+  wirePosted();
+  $("e-title").oninput = e => { E.title = e.target.value; touch(); };
+  $("e-body").oninput = e => { E.body = e.target.value; $("e-count").innerHTML = counterHTML(); touch(); };
+  if ($("e-notes")) $("e-notes").oninput = e => { E.notes = e.target.value; touch(); };
+  $("e-save").onclick = saveReview;
+  datePicker($("e-dp"), isoDay(new Date()), v => { E.written = v; });
+  if ($("e-cancel")) $("e-cancel").onclick = async () => {
+    if (E.target) { E.target = null; resetEditorFromSource(); E.tab = "review"; renderTitle(); return; }   // an earlier review, or a new one not saved
+    if (T.draft) { if (!await ask("Throw away the draft and go back to the saved version?", "Throw away", true)) return; await api("/api/drafts/delete", { ref: T.ref }); T.draft = null; }
+    resetEditorFromSource(); E.tab = T.review ? "review" : "edit"; renderTitle();
+  };
+  if ($("e-del")) $("e-del").onclick = async () => {
+    if (!await ask("Delete this review? This cannot be undone (except from a backup).", "Delete", true)) return;
+    await rvDelete();   // reviewstack.js: the next review of the title comes forward
+  };
+  if (T.in_library) wireAssistant();
+  wireQnEditor(); wireQnAi(); wireImpSwitch();   // notes.js
+  leaveHook = async () => { if (E && E.dirty) await saveDraft(); };
+}
+function wireAssistant() {
+  const msg = t => { $("ai-msg").textContent = t; };
+  const prompt = () => api("/api/review-prompt", { key: T.key, notes: E.notes, rating: E.rating, quick_notes: E.qnAi === true });
+  $("ai-web").onclick = async () => {
+    // copy first, while this page still has the focus (a chat opened before steals it and the browser refuses the copy)
+    const r = await prompt();
+    if (!r.ok) { toast(r.msg || "Could not build the prompt", true); return; }
+    await copy(r.prompt, "Prompt");
+    impKeep();   // notes.js
+    const w = window.open(safeHref(r.url), "_blank", "noopener");
+    if (w) { try { w.opener = null; } catch (e) { /* */ } }
+    else { msg(""); $("ai-msg").innerHTML = `Prompt copied. <a class="score" href="${esc(safeHref(r.url))}" target="_blank" rel="noopener noreferrer">Open the chat ↗</a>`; return; }
+    msg(r.prefilled ? "The chat opens with the prompt. Paste the answer here." : "Prompt copied: paste it in the chat, then paste the answer here.");
+  };
+  $("ai-copy").onclick = async () => { const r = await prompt(); if (r.ok) { copy(r.prompt, "Prompt"); impKeep(); } else toast(r.msg, true); };
+  if ($("ai-api")) $("ai-api").onclick = async () => {
+    const b = $("ai-api"); b.disabled = true; msg("Writing…");
+    const r = await api("/api/review-draft", { key: T.key, notes: E.notes, rating: E.rating, quick_notes: E.qnAi === true });
+    b.disabled = false;
+    if (!r.ok) { msg(r.msg || ""); toast(r.msg || "Drafting failed", true); return; }   // 0.7.4: the reason stays under the buttons (monthly limit)
+    impKeep();
+    await useDraft(r.title, r.body); msg("Draft ready: read it, adjust it, then Save.");
+  };
+  $("ai-use").onclick = async () => {
+    const r = await api("/api/parse-draft", { text: $("e-paste").value });
+    if (!r.ok) { msg("Paste the answer first"); return; }
+    if (await useDraft(r.title, r.body)) { $("e-paste").value = ""; msg("Imported: read it, adjust it, then Save."); }
+  };
+}
+async function useDraft(title, body) {
+  if (E.body.trim() && E.body.trim() !== body.trim() && !await ask("Replace the text you already have?", "Replace")) return false;
+  if (title) E.title = title;
+  E.body = body; E.dirty = true;
+  $("e-title").value = E.title; $("e-body").value = E.body; $("e-count").innerHTML = counterHTML();
+  saveDraft();
+  return true;
+}
+async function saveReview(ev, noRating) {
+  // a review without a rating: ask once (can be turned off in Settings › Account › Writing)
+  if (E.rating == null && !noRating && (E.title.trim() || E.body.trim()) && pref("remindRating", true)) {
+    modal(`<h3>No rating yet</h3><p class="small muted">You wrote the review but did not pick a rating. Add one?</p>
+      <div class="rate" id="rr-rate" style="margin:10px 0 16px">${[...Array(10)].map((_, i) => `<span data-v="${i + 1}">${i + 1}</span>`).join("")}</div>
+      <div class="row"><button class="btn-g" id="rr-skip">Save without rating</button><span class="sp"></span><button class="btn-g" id="rr-back">Back</button></div>
+      <div class="small dim" style="margin-top:10px">This reminder can be turned off in Settings › Account › Writing.</div>`);
+    $("rr-rate").onclick = e => { const s = e.target.closest("[data-v]"); if (!s) return; E.rating = Number(s.dataset.v); E.dirty = true; closeModal();
+      document.querySelectorAll("#rate span").forEach(x => x.classList.toggle("on", Number(x.dataset.v) === E.rating)); saveReview(null, true); };
+    $("rr-skip").onclick = () => { closeModal(); saveReview(null, true); };
+    $("rr-back").onclick = closeModal;
+    return;
+  }
+  const data = { ref: T.ref, key: T.key, title: E.title, body: E.body, rating: E.rating, push_rating: !!(T.can_push && E.push),
+    written: ($("e-date") || {}).value || "", ...rvSaveArgs() };
+  if ((T.posted_sites || []).length) data.posted = E.posted || [];
+  const r = await api("/api/reviews", data);
+  if (!r.ok) { if (r.same) rvSame(r, $("e-msg")); else $("e-msg").textContent = r.msg || "Could not save"; return; }
+  await impKeep(true);   // notes.js
+  const wasDraft = !E.target || E.target.mode === "again";   // the server drops the draft unless an earlier review was edited
+  rvAfter(r, data.body.trim());   // reviewstack.js
+  if (wasDraft) T.draft = null;
+  E.dirty = false;
+  toast("Review saved" + (r.push_msg ? " · " + r.push_msg : ""), r.push_msg && !r.pushed);
+  E.tab = "review"; leaveHook = null; renderTitle();
+}
+
+/* ---------- Posted on ---------- */
+const siteColor = c => /^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(c || "") ? c : "#64748b";
+/* on the review: tiny pills in the editor's style, only for the sites the review was posted on (nothing posted = nothing at all);
+   short names keep them discreet, the full name is in the tooltip */
+const SITE_SHORT = { letterboxd: "LB", rt: "RT", mal: "MAL", anilist: "AL" };
+const siteShort = s => SITE_SHORT[s.id] || (s.name.length > 8 ? s.name.slice(0, 7) + "…" : s.name);
+function postedMarks(ids, sites) {
+  const by = new Map((sites || []).map(s => [s.id, s]));
+  const m = (ids || []).map(id => by.get(id)).filter(Boolean)
+    .map(s => `<span class="pm" style="--c:${esc(siteColor(s.color))}" title="Posted on ${esc(s.name)}">${esc(siteShort(s))}</span>`);
+  return m.length ? `<span class="pms">${m.join("")}</span>` : "";
+}
+const SECTION_WORD = { movie: "movies", show: "shows", anime: "anime" };
+function postedRow() {
+  const sites = T.posted_sites || [];
+  if (!sites.length) return "";
+  const sec = SECTION_WORD[(T.review_buttons || {}).section] || "";
+  return `<label class="fl">Posted on <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">· your review sites${sec ? " for " + esc(sec) : ""}; click the ones where you published it</span></label>
+    <div class="posted" id="e-posted">${sites.map(s => { const on = (E.posted || []).includes(s.id);
+      return `<span class="ps ${on ? "on" : ""}" role="button" tabindex="0" aria-pressed="${on}" data-site="${esc(s.id)}" style="--c:${esc(siteColor(s.color))}">${esc(s.name)}</span>`; }).join("")}</div>`;
+}
+function wirePosted() {
+  const box = $("e-posted"); if (!box) return;
+  const flip = el => {
+    const id = el.dataset.site, on = !(E.posted || []).includes(id);
+    E.posted = on ? (E.posted || []).concat(id) : E.posted.filter(x => x !== id);
+    el.classList.toggle("on", on); el.setAttribute("aria-pressed", String(on));
+    if (id === "imdb" && $("e-count")) $("e-count").innerHTML = counterHTML();
+    // a review already saved keeps it at once (no Save needed, its "edited" date stays); a new one sends it with Save
+    if (T.review) api("/api/reviews/posted", { ref: T.ref, posted: E.posted }).then(r => {
+      if (r.ok) { T.review.posted = r.posted; toast(on ? "Marked as posted" : "Mark removed"); }
+      else { toast(r.msg || "Could not save", true); E.posted = (T.review.posted || []).slice(); el.classList.toggle("on", !on); el.setAttribute("aria-pressed", String(!on)); }
+    });
+  };
+  box.onclick = e => { const s = e.target.closest("[data-site]"); if (s) flip(s); };
+  box.onkeydown = e => { const s = e.target.closest("[data-site]"); if (s && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); flip(s); } };
+}

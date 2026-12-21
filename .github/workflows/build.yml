@@ -1,0 +1,177 @@
+name: Test and build
+
+# Two channels:
+# - develop: every push to the develop branch passes the checks, then the image is
+#   published as ghcr.io/<owner>/reviewarr:develop (and :develop-<commit>)
+# - stable: a tag like v0.6.5 on main passes the checks, then the image is published
+#   as :0.6.5 and :latest, and a GitHub release is created with the notes of that
+#   version from reviewarr/CHANGELOG.md
+# Pull requests and pushes to main only run the checks.
+on:
+  push:
+    branches: [main, develop]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: reviewarr
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false   # no job step pushes with git: the token is not left in .git/config
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.15"
+          cache: pip
+          cache-dependency-path: reviewarr/src/requirements.txt
+      - name: Install
+        # check tools pinned: a new release cannot change the checks (or run unreviewed code) without a commit
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r src/requirements.txt pytest==9.2.0 bandit==1.9.4 pip-audit==2.10.1
+      - name: Tests
+        run: python -m pytest -q tests
+      - name: The server starts
+        # the same gunicorn command as the Dockerfile, so an update that cannot start is never published
+        run: |
+          mkdir -p "$RUNNER_TEMP/data"
+          cd src
+          CMD=$(sed -n 's/^CMD //p' Dockerfile | tail -1 | python -c 'import json,shlex,sys; print(shlex.join(json.load(sys.stdin)))')
+          DATA_DIR="$RUNNER_TEMP/data" $CMD > "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:8099/api/version && exit 0
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/server.log"; exit 1
+      - name: Bandit
+        run: python -m bandit -q -ll -r src
+      - name: pip-audit
+        run: python -m pip_audit -r src/requirements.txt
+      - name: File size budget (warning only)
+        # big files cost time and tokens to work on: split them when an area is reworked
+        run: |
+          find src -type f \( -name '*.py' -o -name '*.js' -o -name '*.css' -o -name '*.html' \) -size +60k -print0 |
+            while IFS= read -r -d '' f; do
+              echo "::warning file=reviewarr/$f::$(( $(wc -c < "$f") / 1024 )) KB, over the 60 KB budget: split it when this area is next reworked"
+            done
+
+  image:
+    if: github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/develop')
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0   # to check that a stable tag sits on main
+          persist-credentials: false
+      - name: Stable tags come from main
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::Tag $GITHUB_REF_NAME is not on main: merge develop into main first"; exit 1; }
+      - name: Tag must match the app version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          APP=$(grep -o 'VERSION = "[^"]*"' reviewarr/src/reviewarr/__init__.py | cut -d'"' -f2)
+          DOCKER=$(grep -o 'image.version="[^"]*"' reviewarr/src/Dockerfile | cut -d'"' -f2)
+          echo "tag=$TAG app=$APP dockerfile=$DOCKER"
+          [ "$TAG" = "$APP" ] && [ "$TAG" = "$DOCKER" ] || { echo "::error::Tag v$TAG does not match the version in __init__.py ($APP) or the Dockerfile ($DOCKER)"; exit 1; }
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1  # v4.4.0
+        with:
+          platforms: arm64   # the runner is amd64: the ARM64 image is built and tried in emulation
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302  # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/reviewarr
+          tags: |
+            type=semver,pattern={{version}}
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
+            type=raw,value=develop,enable=${{ github.ref == 'refs/heads/develop' }}
+            type=sha,prefix=develop-,enable=${{ github.ref == 'refs/heads/develop' }}
+      - name: The notes of this version go with the app (Settings, System)
+        run: cp reviewarr/CHANGELOG.md reviewarr/src/reviewarr/CHANGELOG.md
+      - name: Build the amd64 image to try it
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        with:
+          context: reviewarr/src
+          platforms: linux/amd64
+          load: true
+          tags: reviewarr:try-amd64
+          cache-from: type=gha
+      - name: Build the ARM64 image to try it
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        with:
+          context: reviewarr/src
+          platforms: linux/arm64
+          load: true
+          tags: reviewarr:try-arm64
+          cache-from: type=gha
+      - name: A new installation starts (amd64 and ARM64)
+        # the steps of the README with the published compose file, on an empty folder: an image that cannot be
+        # installed from scratch is never published
+        run: bash .github/scripts/try_install.sh reviewarr:try-amd64 reviewarr:try-arm64
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        with:
+          context: reviewarr/src
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            CHANNEL=${{ startsWith(github.ref, 'refs/tags/v') && 'stable' || 'develop' }}
+            COMMIT=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  release:
+    # the release page on GitHub, only for stable tags and after the image is published
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # only this job may create releases
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0   # the previous tag, for the "Full changelog" link
+          persist-credentials: false   # gh below uses GH_TOKEN, not git credentials
+      - name: Notes from CHANGELOG.md
+        id: notes
+        env:
+          DIGEST: ${{ needs.image.outputs.digest }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          PREV=$(git describe --tags --abbrev=0 --match 'v*' "${GITHUB_REF_NAME}^" 2>/dev/null || true)
+          TITLE=$(python3 .github/scripts/release_notes.py "$VERSION" "$PREV" "$DIGEST" notes.md)
+          echo "title=$TITLE" >> "$GITHUB_OUTPUT"
+          cat notes.md
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: ${{ steps.notes.outputs.title }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release edit "$GITHUB_REF_NAME" --title "$TITLE" --notes-file notes.md
+          else
+            gh release create "$GITHUB_REF_NAME" --verify-tag --latest --title "$TITLE" --notes-file notes.md
+          fi

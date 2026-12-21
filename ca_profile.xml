@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CommunityApplications>
+  <Profile>Reviewarr is a self-hosted journal for movies, TV shows and anime: it reads your media servers, remembers what you watched, and gives you a calm place to write about it. It is in beta.</Profile>
+  <Icon>https://raw.githubusercontent.com/daniele-hk/reviewarr/main/reviewarr/assets/icon.png</Icon>
+  <WebPage>https://github.com/daniele-hk/reviewarr</WebPage>
+  <DonateLink>https://ko-fi.com/reviewarr</DonateLink>
+  <DonateText>Buy me a coffee</DonateText>
+</CommunityApplications>

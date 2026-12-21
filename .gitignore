@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
+# Release zips (the image on GitHub replaces them)
+*.zip
+ver/
+
+# Runtime data and secrets: never in the repo
+data/
+*.key
+.env
+
+# Personal notes: kept only on this PC
+private/

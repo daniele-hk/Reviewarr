@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<meta name="referrer" content="no-referrer">
+<title>Reviewarr</title>
+<link rel="icon" href="/static/icon-64.png" type="image/png" sizes="64x64">
+<link rel="apple-touch-icon" href="/static/icon-180.png">
+<link rel="stylesheet" href="/static/app.css?v=0.9.4">
+<script src="/static/theme.js?v=0.9.4"></script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/></symbol>
+  <symbol id="i-movie" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></symbol>
+  <symbol id="i-show" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M8 3l4 3 4-3"/></symbol>
+  <symbol id="i-anime" viewBox="0 0 24 24"><path d="M12 3l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-.5z"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M4 4h12l4 4v12H4z"/><path d="M8 12h8M8 16h5"/></symbol>
+  <symbol id="i-stats" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+  <symbol id="i-crown" viewBox="0 0 24 24"><path d="M12 6l4 6l5 -4l-2 10h-14l-2 -10l5 4z"/></symbol><symbol id="i-hub" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01"/></symbol>
+  <symbol id="i-sync" viewBox="0 0 24 24"><path d="M4 12a8 8 0 0114-5l2 2M20 12a8 8 0 01-14 5l-2-2M20 4v5h-5M4 20v-5h5"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/></symbol>
+  <symbol id="i-lib" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="9" rx="1"/><rect x="3" y="15" width="18" height="6" rx="1"/></symbol>
+  <symbol id="i-diary" viewBox="0 0 24 24"><path d="M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6zM6 3a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2M9 3v18"/><path d="M16.500 12.600c-2.600-1.600-2.400-3.800-1.100-3.800.6 0 1 .4 1.100.9.100-.5.500-.9 1.100-.9 1.300 0 1.500 2.200-1.100 3.800z" transform="translate(-2 0)"/></symbol><symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+  <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></symbol>
+  <symbol id="b-send" viewBox="0 0 24 24"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/></symbol>
+  <symbol id="r-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+  <symbol id="r-inbox" viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/></symbol>
+  <symbol id="r-all" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0112 7.2 4.3 4.3 0 0119.5 10c0 5.4-7.5 10-7.5 10z"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 015 .5c0 1.7-2.5 2-2.5 3.5M12 17h.01"/></symbol>
+  <symbol id="f-flame" viewBox="0 0 24 24"><path d="M12 3c1 4 5 5 5 10a5 5 0 01-10 0c0-3 2-4 2-6 2 1 3 3 3 3s0-4 0-7z"/></symbol>
+  <symbol id="f-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="f-repeat" viewBox="0 0 24 24"><path d="M17 2l3 3-3 3M4 11V9a4 4 0 014-4h12M7 22l-3-3 3-3M20 13v2a4 4 0 01-4 4H4"/></symbol>
+  <symbol id="f-film" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></symbol>
+  <symbol id="f-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h3v3H8z"/></symbol>
+  <symbol id="f-tag" viewBox="0 0 24 24"><path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/></symbol>
+  <symbol id="f-spark" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"/></symbol>
+  <symbol id="f-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/></symbol>
+  <symbol id="f-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></symbol>
+  <symbol id="m-check" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></symbol>
+  <symbol id="m-down" viewBox="0 0 24 24"><path d="M12 4v11m-5-5l5 5 5-5M5 20h14"/></symbol>
+  <symbol id="m-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="m-block" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M6 18L18 6"/></symbol>
+  <symbol id="f-chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+  <symbol id="f-star" viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z"/></symbol>
+  <symbol id="f-bolt" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 9a6 6 0 0112 0c0 6.5 2.5 8 2.5 8h-17S6 15.5 6 9M10 20.5a2 2 0 004 0"/></symbol>
+  <symbol id="i-news" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h10M7 16h6"/></symbol>
+  <symbol id="i-ticket" viewBox="0 0 24 24"><path d="M3 8V6a1 1 0 011-1h16a1 1 0 011 1v2a2.5 2.5 0 000 5v5a1 1 0 01-1 1H4a1 1 0 01-1-1v-5a2.5 2.5 0 000-5z"/><path d="M14 5v14" stroke-dasharray="2 2"/></symbol>
+  <symbol id="i-shield"viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></symbol>
+</svg>
+
+<div class="app">
+  <aside class="side">
+    <a class="logo" href="#/home" title="Home"><img class="logoimg" src="/static/icon-64.png" alt="">Reviewarr</a>
+    <nav class="nav" id="nav">
+      <a href="#/home" data-r="home"><svg><use href="#i-home"/></svg>Home</a>
+      <div class="sec">Library</div>
+      <a href="#/library/movie" data-r="library/movie"><svg><use href="#i-movie"/></svg>Movies</a>
+      <a href="#/library/show" data-r="library/show"><svg><use href="#i-show"/></svg>Shows</a>
+      <a href="#/library/anime" data-r="library/anime"><svg><use href="#i-anime"/></svg>Anime</a>
+      <a href="#/discover" data-r="discover"><svg><use href="#i-compass"/></svg>Discover</a>
+      <div class="sec">Reviews</div>
+      <a href="#/queue" data-r="queue"><svg><use href="#i-pen"/></svg>To review<span class="cnt" data-qn hidden></span></a>
+      <a href="#/reviews" data-r="reviews"><svg><use href="#i-doc"/></svg>My reviews</a>
+      <a href="#/diary" data-r="diary"><svg><use href="#i-diary"/></svg>Diary</a>
+      <a href="#/calendar" data-r="calendar"><svg><use href="#i-cal"/></svg>Calendar</a>
+      <a href="#/theaters" data-r="theaters"><svg><use href="#i-ticket"/></svg>Soon in theaters</a>
+      <a href="#/news" data-r="news"><svg><use href="#i-news"/></svg>Spotlight</a>
+      <a href="#/stats" data-r="stats"><svg><use href="#i-stats"/></svg>Stats</a>
+      <a href="#/following" data-r="following"><svg><use href="#i-bell"/></svg>Following</a>
+      <div class="sec">Tools</div>
+      <a href="#/discover/requests" data-r="hub"><svg><use href="#i-hub"/></svg>Media hub<span class="cnt" data-rqn hidden title="Requests waiting for an answer, or yours on the way"></span></a>
+      <a href="#/settings" data-r="settings"><svg><use href="#i-gear"/></svg>Settings<span class="cnt" data-ain hidden title="AI servers waiting for you"></span></a>
+      <a href="#/help" data-r="help"><svg><use href="#i-help"/></svg>Help</a>
+    </nav>
+    <div class="verrow" id="verrow"><span class="bgdot"></span><div class="ver" id="ver"></div><a class="heart" id="heart" href="#/support" data-support title="Support Reviewarr" aria-label="Support Reviewarr" hidden><svg viewBox="0 0 24 24"><use href="#i-heart"/></svg></a></div>
+    <div class="memenu" id="memenu" hidden><a href="#/settings/look">Profile &amp; look</a><a href="#/settings/reviews">Reviews</a><a href="#/settings/notifications">Notifications</a><a href="#/settings/signin">Sign-in &amp; security</a><button type="button" id="logoutMenu" hidden>Sign out</button></div>
+    <div class="me" id="meBox" role="button" tabindex="0" aria-haspopup="menu" title="Your account"><span class="ava" id="ava">?</span><div style="min-width:0;flex:1"><div id="meName" style="font-weight:600;font-size:13px">Guest</div><div id="meRole" class="dim" style="font-size:11px"></div></div>
+      <button class="btn-g btn-s" id="logout" title="Sign out" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><use href="#i-out"/></svg></button></div>
+  </aside>
+
+  <div class="main">
+    <div class="top">
+      <button class="sbox" id="openSearch" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><use href="#i-search"/></svg>Search titles, reviews, actions…<kbd>Ctrl K</kbd></button>
+      <div class="quote gone" id="quote" aria-live="polite"></div>
+      <div class="scan"><span class="sdot" id="sdot"></span><span id="stxt">…</span><button class="btn-g btn-s" id="scanBtn" type="button" data-admin hidden>↻ Scan</button></div>
+      <button class="bellb" id="bellBtn" type="button" aria-label="Notifications" title="Notifications"><svg viewBox="0 0 24 24"><use href="#i-bell"/></svg><span class="bcnt" id="bellN" hidden></span></button>
+      <div class="prog"><i id="progbar"></i></div>
+    </div>
+    <div class="mtop"><a class="logo" href="#/home" title="Home"><img class="logoimg" src="/static/icon-64.png" alt="">Reviewarr</a><div class="ic"><span class="sdot" id="sdotM"></span><button class="bellb" id="bellBtnM" type="button" aria-label="Notifications"><svg viewBox="0 0 24 24"><use href="#i-bell"/></svg><span class="bcnt" id="bellNM" hidden></span></button><button id="openSearchM" type="button" aria-label="Search">⌕</button><button id="scanBtnM" type="button" aria-label="Scan" data-admin hidden>↻</button></div></div>
+    <div class="page" id="page"></div>
+  </div>
+</div>
+
+<nav class="bnav" id="bnav">
+  <a href="#/home" data-r="home"><svg><use href="#i-home"/></svg>Home</a>
+  <a href="#/library/movie" data-r="library"><svg><use href="#i-lib"/></svg>Library</a>
+  <a href="#/queue" data-r="queue"><svg><use href="#i-pen"/></svg>To review<span class="cnt" data-qn hidden></span></a>
+  <a href="#/reviews" data-r="reviews"><svg><use href="#i-doc"/></svg>Reviews</a>
+  <a id="moreBtn" data-r="more"><svg><use href="#i-more"/></svg>More<span class="bgdot" id="bgdotM"></span><span class="cnt" data-ain hidden></span></a>
+</nav>
+<div class="sheet" id="sheet">
+  <a href="#/library/show"><svg><use href="#i-show"/></svg>Shows</a>
+  <a href="#/library/anime"><svg><use href="#i-anime"/></svg>Anime</a>
+  <a href="#/discover"><svg><use href="#i-compass"/></svg>Discover</a>
+  <a href="#/diary"><svg><use href="#i-diary"/></svg>Diary</a>
+  <a href="#/calendar"><svg><use href="#i-cal"/></svg>Calendar</a>
+  <a href="#/theaters"><svg><use href="#i-ticket"/></svg>Soon in theaters</a>
+  <a href="#/news"><svg><use href="#i-news"/></svg>Spotlight</a>
+  <a href="#/stats"><svg><use href="#i-stats"/></svg>Stats</a>
+  <a href="#/following"><svg><use href="#i-bell"/></svg>Following</a>
+  <a href="#/discover/requests"><svg><use href="#i-hub"/></svg>Media hub<span class="cnt" data-rqn hidden></span></a>
+  <a href="#/settings"><svg><use href="#i-gear"/></svg>Settings</a>
+  <a href="#/help"><svg><use href="#i-help"/></svg>Help</a>
+  <a href="#/support" data-support hidden><svg><use href="#i-heart"/></svg>Support</a>
+  <a id="logoutM" hidden><svg><use href="#i-out"/></svg>Sign out</a>
+</div>
+
+<div class="overlay" id="pal" hidden>
+  <div class="pal"><input id="palin" placeholder="Search titles, reviews, actions…" autocomplete="off"><div class="res" id="palres"></div></div>
+</div>
+<div class="overlay" id="modal" hidden><div class="modal" id="modalbox"></div></div>
+
+<div id="login" hidden>
+  <form class="loginbox" id="loginform" autocomplete="on">
+    <div class="logo"><img class="logoimg" src="/static/icon-64.png" alt="">Reviewarr</div>
+    <div id="l-step1">
+      <input type="text" id="l-user" placeholder="Username" autocomplete="username" style="margin-bottom:10px">
+      <input type="password" id="l-pass" placeholder="Password" autocomplete="current-password">
+    </div>
+    <div id="l-step2" hidden>
+      <div class="muted small" style="margin-bottom:8px">Enter the 6 digit code from your authenticator app, or a recovery code.</div>
+      <input type="text" id="l-code" placeholder="123456" autocomplete="one-time-code" inputmode="numeric">
+    </div>
+    <button class="btn-p" type="submit" style="justify-content:center">Sign in</button>
+    <div class="msg" id="l-msg"></div>
+  </form>
+  <form class="loginbox setupbox" id="setupform" autocomplete="on" hidden>
+    <div class="logo"><img class="logoimg" src="/static/icon-64.png" alt="">Reviewarr</div>
+    <div id="s-open">
+      <b class="s-title">Welcome! Create the admin account</b>
+      <p class="muted small">This is the first start. The first account becomes the admin: it manages users, settings and integrations.</p>
+      <div class="small muted" id="s-left"></div>
+    </div>
+    <div id="s-closed" hidden>
+      <b class="s-title">Let's make sure it's you</b>
+      <div id="s-why"><p class="muted small">The first account can only be created in the 15 minutes after Reviewarr starts. This way nobody else on your network can claim it before you do.</p>
+      <ol class="s-steps small"><li>Open Unraid › <b>Docker</b></li><li>Click on <b>reviewarr</b> › <b>Restart</b></li><li>Come back to this page within 15 minutes</li></ol></div>
+      <p class="muted small" id="s-data" hidden>This Reviewarr already holds reviews or keys, but no account. Whoever creates the admin gets them, so the setup code is needed: only someone who can see the server has it.</p>
+      <a href="#" class="small s-link" id="s-havecode">I have a setup code</a>
+      <div id="s-codebox" hidden>
+        <input type="text" id="s-code" placeholder="Setup code, e.g. ABCD-EFGH-2345-6789" autocomplete="off" spellcheck="false">
+        <div class="small muted" style="margin-top:6px">It is in the container log: Unraid › Docker › reviewarr › Logs (a new code at every restart).</div>
+      </div>
+    </div>
+    <div id="s-fields">
+      <input type="text" id="s-user" placeholder="Username" autocomplete="username" style="margin-bottom:10px">
+      <input type="password" id="s-pass" placeholder="Password" autocomplete="new-password" style="margin-bottom:10px">
+      <input type="password" id="s-pass2" placeholder="Password again" autocomplete="new-password">
+      <p class="small muted" style="margin:8px 0 0">At least 8 characters, with a number and a special character. It protects your reviews and the keys of your services from anyone else on your network.</p>
+      <button class="btn-p" type="submit" style="justify-content:center;width:100%;margin-top:12px">Create admin</button>
+    </div>
+    <div class="msg" id="s-msg"></div>
+  </form>
+</div>
+<div class="npanel" id="npanel" hidden><div class="nhead"><b>Notifications</b><button class="btn-g btn-s" id="nread" type="button">Mark all as read</button></div><div class="ntabs" id="ntabs" role="tablist"></div><div class="nlist" id="nlist"></div><a class="nfoot" href="#/settings/notifications">Notification settings</a></div>
+<div class="toast" id="toast" hidden></div>
+<div class="tip" id="tip" hidden></div>
+<div class="loading" id="loading" hidden><div><span class="spin"></span><b>Loading…</b></div></div>
+<script src="/static/datefmt.js?v=0.9.4"></script>
+<script src="/static/trailer.js?v=0.9.4"></script>
+<script src="/static/calendar.js?v=0.9.4"></script>
+<script src="/static/diary.js?v=0.9.4"></script>
+<script src="/static/recap.js?v=0.9.4"></script>
+<script src="/static/help.js?v=0.9.4"></script>
+<script src="/static/notices.js?v=0.9.4"></script>
+<script src="/static/system.js?v=0.9.4"></script>
+<script src="/static/updates.js?v=0.9.4"></script>
+<script src="/static/support.js?v=0.9.4"></script>
+<script src="/static/notes.js?v=0.9.4"></script>
+<script src="/static/details.js?v=0.9.4"></script>
+<script src="/static/reviewstack.js?v=0.9.4"></script>
+<script src="/static/review.js?v=0.9.4"></script>
+<script src="/static/queue.js?v=0.9.4"></script>
+<script src="/static/newtitles.js?v=0.9.4"></script>
+<script src="/static/spotlight.js?v=0.9.4"></script>
+<script src="/static/myreviews.js?v=0.9.4"></script>
+<script src="/static/tools.js?v=0.9.4"></script>
+<script src="/static/libimport.js?v=0.9.4"></script>
+<script src="/static/onboard.js?v=0.9.4"></script>
+<script src="/static/account.js?v=0.9.4"></script>
+<script src="/static/titlebuttons.js?v=0.9.4"></script>
+<script src="/static/reviewon.js?v=0.9.4"></script>
+<script src="/static/filters.js?v=0.9.4"></script>
+<script src="/static/library.js?v=0.9.4"></script>
+<script src="/static/datepick.js?v=0.9.4"></script>
+<script src="/static/manual.js?v=0.9.4"></script>
+<script src="/static/person.js?v=0.9.4"></script>
+<script src="/static/similar.js?v=0.9.4"></script>
+<script src="/static/serverwatch.js?v=0.9.4"></script>
+<script src="/static/statsplus.js?v=0.9.4"></script>
+<script src="/static/watchchart.js?v=0.9.4"></script>
+<script src="/static/invite.js?v=0.9.4"></script>
+<script src="/static/jumpback.js?v=0.9.4"></script>
+<script src="/static/notifyrules.js?v=0.9.4"></script>
+<script src="/static/discover.js?v=0.9.4"></script>
+<script src="/static/dscedit.js?v=0.9.4"></script>
+<script src="/static/dschide.js?v=0.9.4"></script>
+<script src="/static/notyet.js?v=0.9.4"></script>
+<script src="/static/requests.js?v=0.9.4"></script>
+<script src="/static/care.js?v=0.9.4"></script>
+<script src="/static/hubservers.js?v=0.9.4"></script>
+<script src="/static/nowplaying.js?v=0.9.4"></script>
+<script src="/static/reqcenter.js?v=0.9.4"></script>
+<script src="/static/plexwl.js?v=0.9.4"></script>
+<script src="/static/issues.js?v=0.9.4"></script>
+<script src="/static/dsclist.js?v=0.9.4"></script>
+<script src="/static/libsettings.js?v=0.9.4"></script>
+<script src="/static/history.js?v=0.9.4"></script>
+<script src="/static/backups.js?v=0.9.4"></script>
+<script src="/static/users.js?v=0.9.4"></script>
+<script src="/static/media.js?v=0.9.4"></script>
+<script src="/static/myrating.js?v=0.9.4"></script>
+<script src="/static/ratings.js?v=0.9.4"></script>
+<script src="/static/assistant.js?v=0.9.4"></script>
+<script src="/static/integrations.js?v=0.9.4"></script>
+<script src="/static/integmap.js?v=0.9.4"></script>
+<script src="/static/dropdowns.js?v=0.9.4"></script>
+<script src="/static/settings.js?v=0.9.4"></script>
+<script src="/static/secsettings.js?v=0.9.4"></script>
+<script src="/static/following.js?v=0.9.4"></script>
+<script src="/static/timeline.js?v=0.9.4"></script>
+<script src="/static/app.js?v=0.9.4"></script>
+<script src="/static/fixmatch.js?v=0.9.4"></script>
+<script src="/static/markwatched.js?v=0.9.4"></script>
+<script src="/static/watchlist.js?v=0.9.4"></script>
+<script src="/static/palette.js?v=0.9.4"></script>
+</body>
+</html>

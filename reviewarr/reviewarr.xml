@@ -1,0 +1,31 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>reviewarr</Name>
+  <Repository>ghcr.io/daniele-hk/reviewarr:latest</Repository>
+  <Registry>https://github.com/daniele-hk/reviewarr/pkgs/container/reviewarr</Registry>
+  <Network>bridge</Network>
+  <MyIP/>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/daniele-hk/reviewarr/issues</Support>
+  <Project>https://github.com/daniele-hk/reviewarr</Project>
+  <Overview>Reviewarr: write and keep your reviews of movies, shows and anime, with your media server library, artwork and an AI writing assistant.</Overview>
+  <Category>MediaApp:Other Tools:</Category>
+  <WebUI>http://[IP]:[PORT:8099]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/daniele-hk/reviewarr/main/reviewarr/reviewarr.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/daniele-hk/reviewarr/main/reviewarr/assets/icon.png</Icon>
+  <ExtraParams>--read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=256m --security-opt=no-new-privileges --cap-drop=ALL --pids-limit=256</ExtraParams>
+  <PostArgs/>
+  <CPUset/>
+  <DonateText/>
+  <DonateLink/>
+  <Config Name="WebUI Port" Target="8099" Default="8099" Mode="tcp" Description="Port of the web interface" Type="Port" Display="always" Required="true" Mask="false">8099</Config>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/reviewarr/data" Mode="rw" Description="Reviews, users, settings, artwork cache and backups" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/reviewarr/data</Config>
+  <Config Name="Master key file (optional)" Target="/run/secrets/reviewarr_master_key" Default="" Mode="ro" Description="Leave it empty: Reviewarr creates the key that encrypts your API keys by itself, in the data folder. Only to keep that key apart from the data: the path of a file you created before the first start (owner 99:100, mode 400), for example /mnt/user/system/reviewarr-secrets/master.key. Then fill in the next field too. Never change or delete the key afterwards." Type="Path" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Master key file, inside the container (optional)" Target="REVIEWARR_MASTER_KEY_FILE" Default="" Mode="" Description="Only together with the field above: /run/secrets/reviewarr_master_key. Leave it empty otherwise." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Backup folder" Target="/backups" Default="" Mode="rw" Description="Optional: where the daily backups go, outside the data folder (another disk, a share you copy elsewhere). Leave empty to keep them in data/backups. The folder must belong to 99:100 (nobody:users)." Type="Path" Display="always" Required="false" Mask="false"></Config>
+  <Config Name="Backup folder (inside the container)" Target="REVIEWARR_BACKUP_DIR" Default="/backups" Mode="" Description="Do not change. Used only when Backup folder is filled in." Type="Variable" Display="advanced" Required="false" Mask="false">/backups</Config>
+  <Config Name="Allowed host names (security, optional)" Target="ALLOWED_HOSTS" Default="" Mode="" Description="Optional. Comma-separated names or IP addresses (no port) you use to open Reviewarr, for example reviewarr.example.com,192.168.1.10,127.0.0.1. When filled in, the API answers only to these names (protection against DNS rebinding). Always include 127.0.0.1, or the container health check fails. Leave empty to answer to any name." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="Trusted reverse proxies (security, optional)" Target="TRUSTED_PROXIES" Default="" Mode="" Description="Optional. Only when Reviewarr sits behind a reverse proxy: the IP address or network of that proxy, as Reviewarr sees it (for example 172.17.0.1 or 172.18.0.0/16). Then the real visitor address and HTTPS are read from X-Forwarded-For / X-Forwarded-Proto. Never put a broad range or the networks your visitors come from. Leave empty without a proxy." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="HTTPS-only cookie (security, optional)" Target="COOKIE_SECURE" Default="" Mode="" Description="Optional. Set to 1 when Reviewarr is reached only over HTTPS (behind a reverse proxy with a certificate): the sign-in cookie is then never sent over plain HTTP. Leave empty when you open Reviewarr with http:// (at home, through Tailscale), or you will not be able to sign in." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+</Container>

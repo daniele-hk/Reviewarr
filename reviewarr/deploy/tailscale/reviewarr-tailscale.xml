@@ -1,0 +1,29 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>reviewarr-tailscale</Name>
+  <Repository>tailscale/tailscale:stable</Repository>
+  <Registry>https://hub.docker.com/r/tailscale/tailscale</Registry>
+  <Network>container:reviewarr</Network>
+  <MyIP/>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/daniele-hk/reviewarr/issues</Support>
+  <Project>https://github.com/daniele-hk/reviewarr/tree/main/reviewarr/deploy/tailscale</Project>
+  <Overview>Optional companion of Reviewarr: opens it from outside your home through Tailscale, with an https address of its own and no open ports. Install Reviewarr first. Press Apply, then open the log of this container and click the sign-in link: that is all. Only your own Tailscale devices can open it, unless you choose a public link. It shares the network of the container named reviewarr: change Network if yours has another name.</Overview>
+  <Category>Network:VPN</Category>
+  <WebUI/>
+  <TemplateURL>https://raw.githubusercontent.com/daniele-hk/reviewarr/main/reviewarr/deploy/tailscale/reviewarr-tailscale.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/daniele-hk/reviewarr/main/reviewarr/assets/icon-tailscale.png</Icon>
+  <ExtraParams>--restart=unless-stopped --entrypoint=/bin/sh --security-opt=no-new-privileges</ExtraParams>
+  <PostArgs>-c 'eval "$RV_START"'</PostArgs>
+  <CPUset/>
+  <Requires>Reviewarr, and a free Tailscale account with MagicDNS and HTTPS certificates turned on.</Requires>
+  <Config Name="Auth key" Target="TS_AUTHKEY" Default="" Mode="" Description="Leave it empty: the log of this container shows a link to sign in. Or paste a key made in the Tailscale console" Type="Variable" Display="always" Required="false" Mask="true"></Config>
+  <Config Name="Public link" Target="RV_PUBLIC" Default="no|yes" Mode="" Description="no: only your Tailscale devices. yes: anyone with the address reaches Reviewarr's sign-in page (Tailscale Funnel)" Type="Variable" Display="always" Required="true" Mask="false">no</Config>
+  <Config Name="Name on Tailscale" Target="TS_HOSTNAME" Default="reviewarr" Mode="" Description="The first part of the address: https://reviewarr.your-tailnet.ts.net" Type="Variable" Display="always" Required="true" Mask="false">reviewarr</Config>
+  <Config Name="State" Target="/var/lib/tailscale" Default="/mnt/user/appdata/reviewarr-tailscale" Mode="rw" Description="Keeps the sign-in. Private: whoever has it can pose as this device" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/reviewarr-tailscale</Config>
+  <Config Name="State folder (inside the container)" Target="TS_STATE_DIR" Default="/var/lib/tailscale" Mode="" Description="Do not change" Type="Variable" Display="advanced" Required="true" Mask="false">/var/lib/tailscale</Config>
+  <Config Name="Sign in once" Target="TS_AUTH_ONCE" Default="true" Mode="" Description="Do not change" Type="Variable" Display="advanced" Required="true" Mask="false">true</Config>
+  <Config Name="Serve file" Target="TS_SERVE_CONFIG" Default="/tmp/serve/serve.json" Mode="" Description="Do not change" Type="Variable" Display="advanced" Required="true" Mask="false">/tmp/serve/serve.json</Config>
+  <Config Name="Start" Target="RV_START" Default="mkdir -p /tmp/serve; F=false; if [ &quot;$RV_PUBLIC&quot; = yes ]; then F=true; fi; printf &apos;{&quot;TCP&quot;:{&quot;443&quot;:{&quot;HTTPS&quot;:true}},&quot;Web&quot;:{&quot;${TS_CERT_DOMAIN}:443&quot;:{&quot;Handlers&quot;:{&quot;/&quot;:{&quot;Proxy&quot;:&quot;http://127.0.0.1:8099&quot;}}}},&quot;AllowFunnel&quot;:{&quot;${TS_CERT_DOMAIN}:443&quot;:%s}}&apos; &quot;$F&quot; &gt; /tmp/serve/serve.json; exec /usr/local/bin/containerboot" Mode="" Description="Do not change: writes what to open (port 8099, private or public), then starts Tailscale" Type="Variable" Display="advanced" Required="true" Mask="false">mkdir -p /tmp/serve; F=false; if [ "$RV_PUBLIC" = yes ]; then F=true; fi; printf '{"TCP":{"443":{"HTTPS":true}},"Web":{"${TS_CERT_DOMAIN}:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8099"}}}},"AllowFunnel":{"${TS_CERT_DOMAIN}:443":%s}}' "$F" &gt; /tmp/serve/serve.json; exec /usr/local/bin/containerboot</Config>
+</Container>
