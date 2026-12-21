@@ -49,3 +49,11 @@ def test_both_architectures_are_tried_before_they_are_published():
     w = _read(".github", "workflows", "build.yml")
     assert "platforms: linux/amd64,linux/arm64" in w
     assert w.index("try_install.sh reviewarr:try-amd64 reviewarr:try-arm64") < w.index("push: true")
+
+
+def test_community_apps_offers_both_images():
+    """Community Apps asks which image to install only when the template lists more than the default one."""
+    root = ET.fromstring(_read("reviewarr", "reviewarr.xml"))
+    assert root.findtext("Repository") == "ghcr.io/daniele-hk/reviewarr:latest"
+    assert [b.findtext("Tag") for b in root.findall("Branch")] == ["latest", "develop"]
+    assert all(b.findtext("TagDescription") for b in root.findall("Branch"))
