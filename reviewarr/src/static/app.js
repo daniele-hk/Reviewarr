@@ -671,7 +671,7 @@ async function viewHome(soft) {
   const span = m.upto && m.upto < 28 ? " 1–" + m.upto : "";   // 0.8.13: the same days of the previous month
   const vs = v => `<span class="vs">${esc(prevName + span)}: ${v == null ? "–" : v.toLocaleString()}</span>`;
   h += `<div class="h2">This month <span class="small muted" style="font-weight:400">· ${esc(m.month)}, compared with ${esc(prevName + span)}</span></div>
-    <div class="mstrip" style="margin-top:0">
+    <div class="mstrip">
     <div class="kpi"><small>Titles watched</small><b>${esc(c.titles)}${delta(c.titles, p.titles)}</b>${vs(p.titles)}</div>
     <div class="kpi"><small>Hours</small><b>${esc(c.hours.toLocaleString())}${delta(c.hours, p.hours)}</b>${vs(p.hours)}</div>
     <div class="kpi"><small>Reviews written</small><b>${esc(c.reviews)}${delta(c.reviews, p.reviews)}</b>${vs(p.reviews)}</div>
