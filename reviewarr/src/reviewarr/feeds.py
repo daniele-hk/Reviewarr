@@ -27,7 +27,7 @@ UA = "Reviewarr/0.5 (self-hosted review journal; feed reader)"
 MAX_BYTES = 2 * 1024 * 1024
 MAX_CUSTOM = 20
 KEEP_DAYS = 7      # headlines kept (for "About you" and the In the news notifications)
-SHOW_DAYS = 3      # headlines listed: news is daily, older ones are not shown
+SHOW_DAYS = 3      # headlines looked at for the notifications (the page goes back as far as they are kept)
 DEFAULT_FEEDS = [
     {"id": "variety", "name": "Variety", "url": "https://variety.com/feed/", "lang": "en", "topic": "Movies & TV"},
     {"id": "deadline", "name": "Deadline", "url": "https://deadline.com/feed/", "lang": "en", "topic": "Movies & TV"},
@@ -415,15 +415,26 @@ def on_topic(title, summary=""):
 
 
 def headlines(who, lang="", mine=False, limit=120):
+    return page(who, lang, mine, limit=limit, days=SHOW_DAYS)[0]
+
+
+CURSOR = re.compile(r"([0-9T:.+-]{19,40})~([0-9a-f]{24})")
+
+
+def page(who, lang="", mine=False, before="", limit=60, days=KEEP_DAYS):
+    """(headlines, cursor): the newest ones, or those after the cursor of the page before; no cursor = nothing older."""
     feeds = {fid(f["url"]): f for f in user_feeds(who) if f["on"]}
     if not feeds:
-        return []
+        return [], ""
+    cur = CURSOR.fullmatch(before)
+    at0, guid0 = cur.groups() if cur else ("9999", "")
     with db() as c:
-        since = (datetime.now(timezone.utc) - timedelta(days=SHOW_DAYS)).isoformat(timespec="seconds")
-        q = "SELECT feed, guid, title, link, at, summary, image FROM feed_items WHERE feed IN (%s) AND at >= ? ORDER BY at DESC LIMIT 600" % ",".join("?" * len(feeds))  # nosec B608 (placeholders only)
-        rows = c.execute(q, list(feeds) + [since]).fetchall()
-    out = []
-    for feed, guid, title, link, at, summary, image in rows:
+        since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(timespec="seconds")
+        q = "SELECT feed, guid, title, link, at, summary, image FROM feed_items WHERE feed IN (%s) AND at >= ? AND (at < ? OR (at = ? AND guid > ?)) ORDER BY at DESC, guid LIMIT 600" % ",".join("?" * len(feeds))  # nosec B608 (placeholders only)
+        rows = c.execute(q, list(feeds) + [since, at0, at0, guid0]).fetchall()
+    out, last = [], ""
+    for n, (feed, guid, title, link, at, summary, image) in enumerate(rows, 1):
+        last = "%s~%s" % (at, guid) if n < len(rows) or len(rows) == 600 else ""
         f = feeds[feed]
         if (lang and f["lang"] != lang) or not on_topic(title, summary):
             continue
@@ -434,7 +445,7 @@ def headlines(who, lang="", mine=False, limit=120):
                     "topic": f.get("topic") or "", "about": ab, "image": bool(image)})
         if len(out) >= limit:
             break
-    return out
+    return out, last
 
 
 # --------------------------------------------------------------------------

@@ -132,14 +132,15 @@ async function viewNews() {
 async function viewHeadlines() {
   const mine = pref("hlMine", false), lang = pref("hlLang", "");
   $("nwbody").innerHTML = '<div class="small muted">Loading…</div>';
-  const j = await api("/api/headlines?mine=" + (mine ? 1 : 0) + "&lang=" + encodeURIComponent(lang));
+  const j = await hlFetch(mine, lang);
   if (!$("nwbody")) return;
   const langs = [...new Set((j.feeds || []).filter(f => f.on).map(f => f.lang))];
   $("nwtools").innerHTML = `<span class="chips"><span class="chip ${esc(mine ? "on" : "")}" id="hlmine" title="Headlines that name a title of your library or something you follow">About you</span>
     ${langs.length > 1 ? `<select id="hllang"><option value="">All languages</option>${langs.map(l => `<option value="${esc(l)}" ${l === lang ? "selected" : ""}>${esc(l.toUpperCase())}</option>`).join("")}</select>` : ""}
     <button class="btn-g btn-s" id="hlref" title="Read the feeds now (they are also read every 30 minutes)">↻</button><button class="btn-g btn-s" id="hlfeeds">Feeds…</button></span>`;
-  const items = (j.items || []).slice().sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));   // by day, the newest first (hlpage.js)
-  if ($("nwcount")) $("nwcount").textContent = items.length || "";
+  const items = (j.items || []).slice();   // the newest first; older ones are added while you scroll (hlpage.js)
+  const count = more => { if ($("nwcount")) $("nwcount").textContent = items.length ? items.length + (more ? "+" : "") : ""; };
+  count(j.next);
   // a colour per source (the same source always gets the same one)
   const tint = s => "t" + ([...(s || "")].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % 6);
   $("nwbody").innerHTML = items.length ? `<div class="hltip">Click a headline to read it here · <kbd>Ctrl</kbd>+click opens the site</div><div class="hlpage" id="hmos">${hlPage(items, tint)}</div>`
@@ -147,8 +148,14 @@ async function viewHeadlines() {
   if ($("hmos")) {
     // pictures load a few at a time, as they come into view: the browser keeps room for the article you open
     imgQ.list = []; imgQ.paused = false;
-    const io = new IntersectionObserver(es => es.forEach(x => { if (x.isIntersecting) { io.unobserve(x.target); imgQ.list.push(x.target); qPump(); } }), { rootMargin: "400px" });
-    $("hmos").querySelectorAll("img[data-qsrc]").forEach(im => io.observe(im));
+    const io = new IntersectionObserver(es => es.forEach(x => { if (x.isIntersecting) { io.unobserve(x.target); imgQ.list.push(x.target); qPump(); } }), { rootMargin: "1200px" });
+    const box = $("hmos"), watch = () => box.querySelectorAll("img[data-qsrc]:not([data-w])").forEach(im => { im.dataset.w = 1; io.observe(im); });
+    watch();
+    box.addEventListener("hlmore", e => {
+      const fresh = e.detail.fresh, day = hlDay(items[items.length - 1].at);
+      items.push(...fresh); box.insertAdjacentHTML("beforeend", hlPage(fresh, tint, day)); watch(); count(e.detail.next);
+    });
+    hlEndless(box, items, j.next, before => hlFetch(mine, lang, before));
     $("hmos").addEventListener("error", e => { if (e.target.tagName === "IMG") { const b = e.target.closest(".hlc"); e.target.parentNode.remove(); if (b) b.classList.add("noim"); } }, true);
     // pointing at a headline already asks the server to read it: by the click it is often ready
     const warm = new Set();
@@ -176,6 +183,7 @@ function qPump() {
     imgQ.active++;
     const done = () => { imgQ.active--; qPump(); };
     im.addEventListener("load", done, { once: true }); im.addEventListener("error", done, { once: true });
+    im.decoding = "async";   // large pictures are decoded aside: scrolling stays smooth
     im.src = im.dataset.qsrc; delete im.dataset.qsrc;
   }
 }

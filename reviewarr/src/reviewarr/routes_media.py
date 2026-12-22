@@ -350,7 +350,9 @@ def headlines_get():
     from . import feeds
     who = owner()
     lang = request.args.get("lang") or ""
-    return jsonify(items=feeds.headlines(who, lang=lang if re.fullmatch(r"[a-z]{2}", lang) else "", mine=request.args.get("mine") == "1"),
+    items, older = feeds.page(who, lang=lang if re.fullmatch(r"[a-z]{2}", lang) else "", mine=request.args.get("mine") == "1",
+                              before=request.args.get("before") or "")
+    return jsonify(items=items, next=older,
                    feeds=[{k: f[k] for k in ("id", "name", "lang", "on", "ok", "error", "topic")} for f in feeds.user_feeds(who)])
 
 

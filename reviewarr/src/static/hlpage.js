@@ -2,7 +2,8 @@
    SPOTLIGHT › HEADLINES, THE PAGE (0.9.5): a magazine by day. Each day opens with a large story and a short list beside
    it, then rows of pictures, a wide band and lists, repeated while there are stories, so no two stretches look the same.
    Stories with a picture take the picture places and the others the lists; what you follow is first in line for the
-   large ones. Inside a block the newest comes first. spotlight.js reads the feeds, opens the reader and loads the pictures.
+   large ones. Inside a block the newest comes first. Older headlines are added while you scroll (hlEndless), as far
+   back as they are kept (7 days). spotlight.js reads the feeds, opens the reader and loads the pictures.
    ====================================================================== */
 function hlDay(at) {
   const d = new Date(at), today = new Date(), y = new Date(); y.setDate(y.getDate() - 1);
@@ -23,11 +24,13 @@ function hlStory(h, kind, tint) {
   const words = `<span class="hltx">${hlMeta(h, tint)}<b>${esc(h.title)}</b>${text}${hlAbout(h)}</span>`;
   return `<a class="hlc ${esc(kind)}${h.image ? "" : " noim"}" href="${esc(safeHref(h.link))}" data-hid="${esc(h.id)}" target="_blank" rel="noopener noreferrer">${kind === "row" ? words + img : img + words}</a>`;
 }
-function hlPage(items, tint) {
+/* contDay: the day the page ends with; its other stories go on under it, without a second heading */
+function hlPage(items, tint, contDay) {
   const days = [];
   items.forEach(h => { const d = hlDay(h.at), last = days[days.length - 1]; if (last && last.name === d) last.list.push(h); else days.push({ name: d, list: [h] }); });
   const followed = h => (h.about || []).some(a => a.followed);
   return days.map(day => {
+    const cont = day.name === contDay;
     const left = day.list.slice();
     const withPic = () => left.filter(h => h.image).length;
     // the next story with a picture; for a large place, one you follow when it is among the next ten
@@ -38,7 +41,7 @@ function hlPage(items, tint) {
     const two = l => l.length < 2 ? `<div class="hlcols one">${rows(l)}</div>` : `<div class="hlcols">${rows(l.slice(0, Math.ceil(l.length / 2)))}${rows(l.slice(Math.ceil(l.length / 2)))}</div>`;
     const strip = n => `<div class="hlrow n${esc(n)}">${pics(n).map(h => st(h, "pic")).join("")}</div>`;
     let out = "";
-    if (withPic() && left.length >= 4) { const lead = pic(true); out += `<div class="hltop">${st(lead, "lead")}${rows(next(4))}</div>`; }
+    if (!cont && withPic() && left.length >= 4) { const lead = pic(true); out += `<div class="hltop">${st(lead, "lead")}${rows(next(4))}</div>`; }
     for (let n = 0; left.length; n++) {
       const step = n % 4, p = withPic();
       if (step === 0 && p >= 4) out += strip(4);
@@ -46,6 +49,35 @@ function hlPage(items, tint) {
       else if (step === 2 && p >= 3) out += strip(3);
       else if (step === 3 || !p || left.length < 4) out += p === left.length && p >= 2 ? strip(p > 4 ? 4 : p) : two(next(6));
     }
-    return `<section class="hlday"><h2>${esc(day.name)}</h2>${out}</section>`;
+    return `<section class="hlday ${esc(cont ? "cont" : "")}">${cont ? "" : `<h2>${esc(day.name)}</h2>`}${out}</section>`;
   }).join("");
+}
+/* the next headlines, newest first; a stretch where nothing matches ("About you") is stepped over */
+async function hlFetch(mine, lang, before) {
+  for (;;) {
+    const j = await api("/api/headlines?mine=" + (mine ? 1 : 0) + "&lang=" + encodeURIComponent(lang) + "&before=" + encodeURIComponent(before || ""));
+    if (!j.next || (j.items || []).length) return j;
+    before = j.next;
+  }
+}
+/* adds older headlines well before the end of the page comes into view; items is the list the reader looks into */
+function hlEndless(box, items, next, more) {
+  const end = document.createElement("div"); end.className = "hlend"; box.after(end);
+  let busy = false;
+  const done = () => { io.disconnect(); end.textContent = "That's all: headlines are kept for 7 days."; };
+  const io = new IntersectionObserver(async es => {
+    if (busy || !es.some(x => x.isIntersecting)) return;
+    if (!box.isConnected) return io.disconnect();
+    busy = true; end.textContent = "Loading…";
+    const j = await more(next).catch(() => ({}));
+    if (!box.isConnected) return io.disconnect();
+    busy = false; end.textContent = "";
+    if (!j.items) { io.disconnect(); end.innerHTML = '<button class="btn-g btn-s">Load more</button>'; end.firstChild.onclick = () => { end.textContent = ""; io.observe(end); }; return; }
+    next = j.next;
+    const known = new Set(items.map(h => h.id)), fresh = j.items.filter(h => !known.has(h.id));
+    box.dispatchEvent(new CustomEvent("hlmore", { detail: { fresh, next } }));
+    if (!next) return done();
+    io.unobserve(end); io.observe(end);   // still in view? go on
+  }, { rootMargin: "1800px" });
+  if (next) io.observe(end); else done();
 }
