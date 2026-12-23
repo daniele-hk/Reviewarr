@@ -22,6 +22,7 @@
     [() => $("npanel") && !$("npanel").hidden, () => closeBell()],
     [() => $("sheet").classList.contains("open") || !$("libpop").hidden, () => closeSheet()],
     [() => LP.open && $("lpsheet"), () => lpClose()],
+    [() => document.querySelector(".dystage.dyzoom"), () => DY.zoom.off(true)],   // the enlarged page of the Diary
   ];
   const phone = () => DEVICE === "mobile" || lpOn();
   const top = () => LAYERS.find(l => l[0]());

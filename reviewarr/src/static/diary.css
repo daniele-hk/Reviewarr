@@ -190,3 +190,6 @@
 /* the cinema ticket, for the curiosities */
 .d-admit{display:grid;grid-template-columns:30px 1fr;background:#e9b44c;color:#3a2410;-webkit-mask:radial-gradient(circle at 0 6px,transparent 3.5px,#000 4px) 0 0/51% 12px repeat-y,radial-gradient(circle at 100% 6px,transparent 3.5px,#000 4px) 100% 0/51% 12px repeat-y;mask:radial-gradient(circle at 0 6px,transparent 3.5px,#000 4px) 0 0/51% 12px repeat-y,radial-gradient(circle at 100% 6px,transparent 3.5px,#000 4px) 100% 0/51% 12px repeat-y}
 .d-admit>i{writing-mode:vertical-rl;transform:rotate(180deg);text-align:center;font:10.5px/1 var(--type);letter-spacing:.1em;padding:8px 6px 8px 4px;border-left:2px dashed rgba(58,36,16,.55)}.d-admit>div{padding:10px 15px 9px 11px;text-align:center;font:15px/1.15 var(--type)}.d-admit small{display:block;font:italic 11.5px/1 "Playfair Display",Georgia,serif;margin-bottom:6px;opacity:.85}.d-admit b{display:block;font:30px/1 var(--fat)}
+/* closer to the page (diaryzoom.js) */
+.dystage.dyzoom{overflow:hidden;border-radius:9px}.dyzoom .dybook{transform-origin:0 0;touch-action:none;cursor:grab}
+.dywhole{position:absolute;right:10px;bottom:10px;z-index:30;min-height:38px;border-radius:99px;padding:0 15px;background:rgba(20,22,28,.86);color:#fff;border:1px solid rgba(255,255,255,.25)}

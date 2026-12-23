@@ -582,3 +582,13 @@ def test_the_diary_is_prepared_in_the_background():
     js = {n: open(os.path.join(d, n + ".js"), encoding="utf-8").read() for n in ("app", "diary", "diarybook", "diarypage")}
     assert js["app"].count("diaryAhead()") == 2 and "await DY.prepare()" in js["diary"] and "DY.prepare = async" in js["diarybook"]
     assert "async function flush() {\n  await null;" in js["diarypage"].replace("\r\n", "\n")
+
+
+def test_the_page_can_be_enlarged_with_two_fingers():
+    """0.9.5: diaryzoom.js, loaded before the book that uses it; every way of changing page starts from the whole page."""
+    import os
+    d = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "static")
+    js = {n: open(os.path.join(d, n + ".js"), encoding="utf-8").read() for n in ("diary", "diarybook", "diaryzoom", "phoneback")}
+    assert js["diary"].index('"diaryzoom"') < js["diary"].index('"diarybook"')
+    assert js["diarybook"].count("DY.zoom.off()") == 2 and "busy || DY.arr" in js["diarybook"]   # redraw and flip; never in Arrange
+    assert js["diaryzoom"].count("{ passive: false }") == 2 and ".dystage.dyzoom" in js["phoneback"]
