@@ -195,7 +195,7 @@ def dashboard(who, period="", uid=""):
         per_day[p["dt"].date()]["m" if p["kind"] == "movie" else "s"].add(p["top"])
     heat = []
     for d, v in sorted(per_day.items()):
-        names = [_label(k, by_top.get(k) or [{"label": "?"}]) for k in list(v["m"]) + list(v["s"])]
+        names = [_label(k, by_top.get(k) or [{"label": "?"}]) for k in sorted(v["m"]) + sorted(v["s"])]   # sorted: the same order after a restart
         heat.append({"d": d.isoformat(), "m": len(v["m"]), "s": len(v["s"]), "t": names[:6]})
 
     # watch time per month (a year) or per year (all time)

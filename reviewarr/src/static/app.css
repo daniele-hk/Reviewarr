@@ -3164,3 +3164,4 @@ body.obopen{overflow:hidden}
 /* keys.js: the ring of the keyboard on chips, switches, tabs and ratings */
 [data-kb]:focus{outline:none}[data-kb]:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 @media (max-width:480px){.obwin .obfoot{gap:6px;padding:14px 16px}.obwin .obfoot button{padding-left:11px;padding-right:11px;white-space:nowrap}}
+.sheet .wide{grid-column:1/-1}

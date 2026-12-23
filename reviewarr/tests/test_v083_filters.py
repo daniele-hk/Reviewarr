@@ -189,12 +189,12 @@ def test_the_editor_has_every_piece_on_the_phone_and_on_the_computer():
 
 
 def test_the_phone_menus_reach_every_page():
-    """0.9.5: the menu of the three dots has every page of the side menu that the bottom bar lacks, and can scroll;
+    """0.9.5: the menu of the three dots has every page of the side menu (open, it covers the bottom bar), and can scroll;
     Library asks which one."""
     html, css = (STATIC / "index.html").read_text(encoding="utf-8"), (STATIC / "app.css").read_text(encoding="utf-8")
     links = lambda a, z: set(re.findall(r'href="(#/[^"]+)"', html[html.index(a):html.index(z, html.index(a))]))
     side, bar = links('id="nav"', "</nav>"), links('id="bnav"', "</nav>")
     choice, more = links('id="libpop"', "</div>"), links('id="sheet"', 'id="logoutM"')
-    assert side <= bar | choice | more and choice == {"#/library/movie", "#/library/show", "#/library/anime"} and choice <= more
+    assert side | bar <= more and choice == {"#/library/movie", "#/library/show", "#/library/anime"} and choice <= more
     sheet = css[css.rindex(".sheet.open{"):]
     assert "max-height" in sheet[:400] and "overflow-y:auto" in sheet[:400]

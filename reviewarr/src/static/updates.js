@@ -3,9 +3,9 @@
    with the notes of each version, the daily check, and a few facts useful when asking for help. Nothing is installed
    from here. Uses app.js helpers at call time (api, esc, toast, safeHref, srow, prefSwitch, bytes), so it loads before app.js.
    ====================================================================== */
-/* the notes are Markdown written for GitHub: only lists, small titles, **bold** and `code`; every piece escaped, links as text */
+/* the notes are Markdown written for GitHub: only lists, small titles, **bold**, *italic* and `code`; every piece escaped, links as text */
 function notesHTML(t) {
-  const inline = s => String(s).replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").split(/(\*\*[^*]+\*\*|`[^`]+`)/).map(p => /^\*\*.+\*\*$/.test(p) ? `<b>${esc(p.slice(2, -2))}</b>` : /^`.+`$/.test(p) ? `<code>${esc(p.slice(1, -1))}</code>` : esc(p)).join("");
+  const inline = s => String(s).replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").split(/(\*\*[^*]+\*\*|`[^`]+`|\*[^*\s][^*]*\*)/).map(p => /^\*\*.+\*\*$/.test(p) ? `<b>${esc(p.slice(2, -2))}</b>` : /^`.+`$/.test(p) ? `<code>${esc(p.slice(1, -1))}</code>` : /^\*[^*]+\*$/.test(p) ? `<i>${esc(p.slice(1, -1))}</i>` : esc(p)).join("");
   let out = "", open = false;
   const end = () => { if (open) out += "</ul>"; open = false; };
   for (const l of String(t || "").split("\n")) {

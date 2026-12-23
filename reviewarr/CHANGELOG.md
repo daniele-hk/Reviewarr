@@ -4,37 +4,28 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 
 ## 0.9.5 · Not released yet
 
-- **Reinstalling the container**: when the master key file is not connected again, Reviewarr now says so, at sign-in, in Settings › Security and in the container's log. Before, the codes of the authenticator app were only called wrong.
-- **Headlines**: a new page, like a magazine, day by day: a large story, rows of pictures, wide bands and short lists, with the large story changing side as you go down. Older headlines are added while you scroll, up to 7 days back.
-- **Library**: *★ Ratings* shows the audience rating beside the year, whatever the sort, and lets you choose which one (IMDb, Metascore, Rotten Tomatoes, Letterboxd…).
-- **Library › Select**: pick many titles and change them together: watched or unwatched, tags, watchlist, follow, NEW marks, or export the list as a CSV file. Admins can also keep them from Library care and move them between Anime and Movies / Shows. *Mark all as seen* is now in there.
-- **Diary**: a review written on another day than the viewing no longer shows the cover again, as if you had watched it twice. It is a card with the title, the day you saw it, your rating and your words, in eighteen styles (a clapperboard, a school report, a film strip, a postcard…). Pages you arranged stay as they are. Curiosities can also come as a cinema ticket.
-- **Diary**: it opens at once. The latest pages are prepared in the background while you use the rest of the app, and a page no longer waits for other sites about reviews of titles outside your library, which could take minutes.
-- **Diary › Arrange**: smaller buttons to add a picture or put your words on the page.
-- **Library care**: Overview shows how it works in three steps, with the switch of the daily run (*Preview* / *On*) in the middle, and a rule that is on says when it is waiting for it. The columns are aligned again.
-- **Library on the phone**: the covers start at the top. Search, *Filters* and the status stay in view; genre, custom filters, sort, view, ratings, cover size and Select are in the panel that *Filters* opens. *Collections* and *Franchises* work the same way, with two piles a row.
-- **More room on the phone**: *Settings* has one button that opens all its sections, *My reviews* keeps the search and four groups in view, *Discover* has its options under ☰, and on a title page the name is beside the poster, so your review starts higher. *Settings › Users* fits the screen, and *Media hub* has its menu on one button.
-- **Menus on the phone**: *Library* asks which one to open (Movies, Shows or Anime), and the menu of the three dots is in two columns, all in view: the first lines, *Shows* included, were cut off the top. Long labels fit the library's status buttons, and every kind of channel in *Settings › Notifications* can be reached. The notifications under the bell are no longer cut on the left.
-- **The phone's Back button** closes the open window, panel or menu first, and the page stays where it was. Small buttons and switches are easier to press.
-- **Closer to the Diary**: pinch with two fingers to enlarge a page, move it with one, tap twice to see it whole again.
-- **Viewing history on the phone**: one compact line per play, grouped by day; tap it for the quality, the progress and the title. The caches in *Settings › System* have *Clear* in view too.
-- **Writing on the phone**: the text is right under the rating, *Save review* is always in view and the AI assistant opens in a panel from its button beside it. The banner of the title is smaller while you write.
-- **On the phone's home screen**: add Reviewarr from the browser's menu and it opens like an app, without the browser's bar (on Android it needs an https address).
-- **Faster to load**: the files of the app are sent compressed, less than a third of the size, and are downloaded again only after an update.
-- **Keyboard and screen readers**: filters, switches, tabs, colours, service tiles and the 1 to 10 of a rating are reached with *Tab* and pressed with *Enter* or *Space*, and every field says its name.
-- **Year in review**: after closing it, Back no longer opens it again.
-- **First setup**: an address typed without `http://` is accepted, *Continue* tests what you typed instead of losing it, *Enter* goes on, and Home asks for a server only once, whichever it is.
-- **Copy** says so when the browser did not copy, for example the master key.
-- **Large libraries**: the list of *Movies*, *Shows* and *Anime* is less than half the size, and is not downloaded again when nothing changed.
-- **Empty pages** have a button that takes you where to start.
-- **Collections and Franchises**: a search by name, on the computer too. Before, a word typed in the search of *Posters* kept hiding collections without being shown.
-- **Light themes**: buttons and fields have an edge you can see, the genres on a title page are readable. In every theme the buttons that delete are red.
-- **Settings › Integrations**: the Plex token field says where to find the token, and the hints of the other services are short enough to be read whole.
-- **Titles added by hand**: their page shows the cast.
-- **Home**: the boxes of *This month* are centred, with more space between them.
-- **Support**: GitHub Sponsors beside Ko-fi, every month or once.
-- **Stats**: the first row is now made of rings, episodes too. When you pass the year before, a second lap starts over the first in a colour that goes with your accent.
-- **Unraid**: Community Apps asks whether to install *latest* or *develop*.
+### New
+- **Headlines**: a page like a magazine, day by day, up to 7 days back.
+- **Library › Select**: pick many titles and change them together (watched, tags, watchlist, follow), or export them as a CSV file.
+- **Library**: *★ Ratings* shows the rating you choose beside the year; *Collections* and *Franchises* can be searched by name.
+- **Diary**: it opens at once. A review written on another day than the viewing has its own card, in eighteen styles, instead of the cover shown twice.
+- **Stats**: the first row is made of rings, with a second lap when you pass the year before.
+
+### On the phone
+- *Library*, *Settings*, *My reviews*, *Discover*, *Media hub* and the title page are redrawn: what matters is at the top, the rest is in a panel.
+- **Writing**: the text is right under the rating, and the AI assistant opens in a panel.
+- **Menus**: *Library* asks which one to open, and the menu of the three dots has every page.
+- **Back** closes the open window or panel first.
+- **Diary**: pinch with two fingers to enlarge a page.
+- Add Reviewarr to the home screen and it opens like an app (on Android it needs an https address).
+
+### Better
+- **Faster**: smaller downloads, above all with a large library.
+- **First setup**: addresses work without `http://`, and *Continue* tests what you typed.
+- **Reinstalling the container**: when the master key file is missing, Reviewarr says so.
+- **Library care**: how it works in three steps, with the switch of the daily run in the middle.
+- **Keyboard and screen readers**: filters, tabs and ratings work without the mouse.
+- Light themes are easier to read, empty pages say where to start, titles added by hand show their cast, and other small fixes.
 
 ## 0.9.4 · 2026-12-21 · An independent security review
 
