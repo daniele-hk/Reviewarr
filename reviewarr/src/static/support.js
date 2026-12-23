@@ -5,7 +5,7 @@
    ====================================================================== */
 const SUPPORT_WAYS = [
   { url: "https://ko-fi.com/reviewarr", text: "Once, the amount you like", open: "Open Ko-fi" },
-  { url: "", text: "Every month or once", open: "Open GitHub Sponsors" }
+  { url: "https://github.com/sponsors/daniele-hk", text: "Every month or once", open: "Open GitHub Sponsors" }
 ];
 const SUPPORT_REPO = "https://github.com/daniele-hk/reviewarr";
 const supportWays = () => SUPPORT_WAYS.filter(w => /^https:\/\//.test(w.url));

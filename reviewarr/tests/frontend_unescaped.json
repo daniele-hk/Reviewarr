@@ -2133,7 +2133,7 @@
 "spotlight.js | site": 2,
 "spotlight.js | tab === \"headlines\" ? ' <em id=\"nwcount\"></em>' : \"\"": 1,
 "spotlight.js | tint(h.source)": 1,
-"statrings.js | [ statRing(\"Titles watched\", k.titles.toLocaleString(), prev ? py + \": \" + prev.titles.toLocaleString() : \"movies and shows\", against(k.titles, prev && prev.titles), prev ? delta(k.titles, prev.titles …7fa5f6c184": 1,
+"statrings.js | [ statRing(\"Titles watched\", k.titles.toLocaleString(), prev ? py + \": \" + prev.titles.toLocaleString() : \"movies and shows\", against(k.titles, prev && prev.titles), prev ? delta(k.titles, prev.titles …1a065660a6": 1,
 "statrings.js | diff || \"\"": 1,
 "statrings.js | full ? `<circle class=\"f\" cx=\"62\" cy=\"62\" r=\"57\" pathLength=\"100\" stroke-dasharray=\"${esc(full)} ${esc(full === 100 ? 0 : 100)}\"/>` : \"\"": 1,
 "statrings.js | lap ? `<i class=\"lap\" style=\"--n:${esc(lap)}\"></i><i class=\"lapend\" style=\"--n:${esc(lap)}\"></i>` : \"\"": 1,

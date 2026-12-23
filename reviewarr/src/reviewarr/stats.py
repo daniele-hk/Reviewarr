@@ -177,7 +177,8 @@ def dashboard(who, period="", uid=""):
     if period != "all":
         py = int(period) - 1
         prev_tops = {p["top"] for p in plays if p["dt"].year == py}
-        prev = {"titles": len(prev_tops), "hours": round(sum(p["secs"] for p in plays if p["dt"].year == py) / 3600, 1)}
+        prev = {"titles": len(prev_tops), "hours": round(sum(p["secs"] for p in plays if p["dt"].year == py) / 3600, 1),
+                "episodes": len({p["ep"] for p in plays if p["dt"].year == py and p["kind"] == "show"})}
     kpis = {"titles": len(by_top), "movies": len(movies), "shows": len(shows), "hours": round(secs / 3600, 1),
             "episodes": len({p["ep"] for p in sel if p["kind"] == "show"}), "reviews": len(rv_period),
             "avg": round(sum(s for _, s in scored) / len(scored), 1) if scored else None, "streak": _streak(days), "streak_now": _streak_now({p["dt"].date() for p in plays}), "prev": prev}

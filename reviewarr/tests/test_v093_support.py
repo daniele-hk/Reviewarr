@@ -40,5 +40,7 @@ def test_nothing_about_donations_is_sent_as_a_notification():
 def test_the_same_address_everywhere():
     repo = os.path.dirname(os.path.dirname(os.path.dirname(STATIC)))
     assert 'url: "https://ko-fi.com/reviewarr"' in _read("support.js")
-    assert "ko_fi: reviewarr" in open(os.path.join(repo, ".github", "FUNDING.yml"), encoding="utf-8").read()
+    funding = open(os.path.join(repo, ".github", "FUNDING.yml"), encoding="utf-8").read()
+    assert "ko_fi: reviewarr" in funding and "github: daniele-hk" in funding
+    assert 'url: "https://github.com/sponsors/daniele-hk"' in _read("support.js")
     assert "<DonateLink>https://ko-fi.com/reviewarr</DonateLink>" in open(os.path.join(repo, "ca_profile.xml"), encoding="utf-8").read()

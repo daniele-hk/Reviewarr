@@ -1,6 +1,6 @@
 /* ======================================================================
-   STATS, THE FIRST ROW: six numbers in rings. The ring says how the number stands against its own measure: titles
-   and hours against the year before, reviews against the titles watched, the rating out of 10, the streak against
+   STATS, THE FIRST ROW: six numbers in rings. The ring says how the number stands against its own measure: titles,
+   hours and episodes against the year before, reviews against the titles watched, the rating out of 10, the streak against
    the best one. Above the year before the ring is full and a second lap starts again from the top over it, as long
    as the increase, blending from the accent into its neighbour colour (--acc3, theme.js). No measure: an empty ring.
    Uses app.js helpers at call time (esc, delta).
@@ -18,7 +18,7 @@ function statRings(s) {
   return `<div class="srgs">${[
     statRing("Titles watched", k.titles.toLocaleString(), prev ? py + ": " + prev.titles.toLocaleString() : "movies and shows", against(k.titles, prev && prev.titles), prev ? delta(k.titles, prev.titles) : "", tip),
     statRing("Hours watched", k.hours.toLocaleString(), prev ? py + ": " + prev.hours.toLocaleString() : "", against(k.hours, prev && prev.hours), prev ? delta(k.hours, prev.hours) : "", tip),
-    statRing("Episodes", k.episodes.toLocaleString(), "counted apart from titles", null),
+    statRing("Episodes", k.episodes.toLocaleString(), prev ? py + ": " + prev.episodes.toLocaleString() : "counted apart from titles", against(k.episodes, prev && prev.episodes), prev ? delta(k.episodes, prev.episodes) : "", tip),
     statRing("Reviews written", k.reviews.toLocaleString(), cov + "% of watched titles", cov / 100),
     statRing("Average rating", k.avg != null ? k.avg : "–", "of the titles you watched", k.avg != null ? k.avg / 10 : null),
     statRing("Streak in days", now, (s.period === "all" ? "Best ever: " : "Best in " + s.period + ": ") + best, best ? now / best : null)
