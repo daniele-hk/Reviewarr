@@ -3101,3 +3101,25 @@ body.obopen{overflow:hidden}
 .cstep.hold{border-color:color-mix(in srgb,var(--amber) 60%,transparent)}.cstep.hold u{background:color-mix(in srgb,var(--amber) 18%,transparent);color:var(--amber)}.cstep.hold small{color:var(--amber);font-weight:600}
 .cseg{display:inline-flex;border:1px solid color-mix(in srgb,var(--text) 27%,transparent);border-radius:9px;overflow:hidden}.cseg button{border:0;border-radius:0;background:none;padding:5px 11px;font-size:12.5px}.cseg button.on{background:var(--amber);color:#16120a;font-weight:700}[data-mode="light"] .cseg button.on{color:#fff}.cseg button.on.live{background:var(--acc);color:var(--onacc)}
 @media (max-width:1350px){.cflow{grid-template-columns:1fr;justify-items:stretch}.cflow>i{transform:rotate(90deg);line-height:1;padding:3px}}
+
+/* 0.9.5: the library on the phone (libphone.js): search + Filters, the status, the panel from the bottom */
+.lprow{display:flex;gap:8px;align-items:center;margin:12px 0 10px}.lprow input{flex:1;min-width:0;width:auto}.lprow button{flex:none;height:40px}
+#lpopen em{font-style:normal;background:var(--acc);color:var(--onacc);border-radius:99px;font-size:11px;font-weight:800;min-width:18px;height:18px;display:inline-grid;place-items:center}
+.lpst{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0 0 14px}.lpst .chip{display:flex;justify-content:center;align-items:center;padding:6px 4px;font-weight:400;overflow:hidden}
+.lpst.four{grid-template-columns:repeat(4,minmax(0,1fr))}.lpst.four .chip{flex-direction:column;gap:0;font-size:12px;line-height:1.3;border-radius:12px;padding:5px 2px}.lpst.four .chip b{margin:0}
+.lptags{gap:6px;margin:-4px 0 12px}.lptags .chip{max-width:100%;overflow:hidden;text-overflow:ellipsis;font-weight:400}.lpleg{margin:-4px 0 12px}
+#lpsheet{visibility:hidden}#lpsheet.open{visibility:visible}
+.lpshade{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.5);touch-action:none}
+.lpbox{position:fixed;left:0;right:0;bottom:0;z-index:61;max-height:calc(88vh / var(--zf));overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;outline:0;background:var(--panel);border-top:1px solid var(--line);border-radius:20px 20px 0 0;padding:14px 16px calc(14px + env(safe-area-inset-bottom))}
+.lpbox::-webkit-scrollbar{display:none}
+#lpsheet.rise .lpbox{animation:lprise .26s cubic-bezier(.2,.8,.3,1)}#lpsheet.rise .lpshade{animation:lpfade .2s}
+@keyframes lprise{from{transform:translateY(100%)}}@keyframes lpfade{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){#lpsheet.rise :is(.lpbox,.lpshade){animation:none}}
+.lph{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}.lph b{font-size:17px}
+.lpf{display:grid;grid-template-columns:92px minmax(0,1fr);gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}.lpf>span:first-child{color:var(--mute);font-size:13px}
+.lpf .chips{gap:6px}.lpf .chip{font-weight:400}.lpf select{width:100%;min-width:0}.lpsort{display:flex;gap:8px}.lpsort select{flex:1}.lpsort button{flex:none}
+.lpf .lfdd{display:flex;flex-wrap:wrap;width:100%}.lpf .lfname{flex:1;min-width:0}.lpf .lfmenu{position:static;width:100%;border:0;border-top:1px solid var(--line);border-radius:0 0 10px 10px;box-shadow:none}
+.lpf .seg{display:flex}.lpf .seg>span{flex:1;display:flex;flex-direction:column;align-items:center;gap:1px;padding:5px 0;font-size:14px;line-height:1.2}.lpf .seg>span::after{content:attr(title);font-size:11px}
+.lpf .csize{font-size:0;gap:0;width:100%}.lpf .csize input[type=range]{width:100%}
+.lpgo{display:flex;gap:8px;margin-top:12px}.lpgo button{flex:1;justify-content:center;height:42px}
+[data-mode="light"] .lrate:not(.on){background:var(--pop);border-color:color-mix(in srgb,var(--text) 27%,transparent)}

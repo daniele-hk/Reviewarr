@@ -128,3 +128,12 @@ def test_jellyfin_collections_never_enter_the_library(client, monkeypatch):
     assert not any("Collection" in (i.get("title") or "") for i in library.lib["items"].values())
     items_calls = [u for _, u, _, _ in calls if "/Items?" in u]
     assert items_calls and all("CollapseBoxSetItems=false" in u for u in items_calls)
+
+
+def test_the_phone_layout_keeps_the_controls_of_the_library():
+    """0.9.5: libphone.js only moves the controls; each one library.js wires must still be drawn there."""
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    assert html.index("/static/filters.js") < html.index("/static/libphone.js") < html.index("/static/library.js")
+    phone = (STATIC / "libphone.js").read_text(encoding="utf-8")
+    for piece in ("p.search", "p.genreSel", "p.sortSel", "p.dirBtn", "p.views", "p.filter", "p.slider", "p.legend", 'id="lstat"', 'id="lman"', 'id="lsel"'):
+        assert piece in phone, piece
