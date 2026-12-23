@@ -115,3 +115,23 @@ def test_giving_memory_back_works_on_every_system():
     from reviewarr.util import give_back
     give_back()
     give_back()
+
+
+def test_memory_is_tidied_every_five_minutes(monkeypatch):
+    from reviewarr import scheduler
+    calls = []
+    monkeypatch.setattr(scheduler, "give_back", lambda: calls.append(1))
+    monkeypatch.setitem(scheduler._tidied, "at", 0)
+    scheduler.tidy_memory()
+    scheduler.tidy_memory()
+    assert calls == [1]
+
+
+def test_repeated_texts_are_kept_once_with_the_same_values():
+    import json
+    raw = {str(n): {"key": str(n), "show_title": "A long title %d" % (n % 2), "genres": ["Drama", "Crime %d" % (n % 2)], "season": n, "parts": [{"a": 1}, None], "x": None} for n in range(6)}
+    a, before = json.loads(json.dumps(raw)), json.dumps(raw)
+    lists = a["0"]["genres"]
+    library.share_texts(a)
+    assert json.dumps(a) == before and a["0"]["genres"] is lists   # the same lists: nobody is left with an old one
+    assert a["0"]["show_title"] is a["2"]["show_title"] and a["1"]["genres"][0] is a["4"]["genres"][0]

@@ -33,6 +33,7 @@ def load_lib():
         _log("Could not move old keys of the database: %s" % safe_error(e), "warn")
     apply_kind(lib["items"])
     recount(lib["items"])
+    share_texts(lib["items"])
 
 
 def _season_part(name, show_title):
@@ -374,6 +375,19 @@ def countries_from_tmdb(items):
             i["anime"] = is_anime(i.get("genres") or [], got, i.get("section") or "", i.get("lang") or "")
             n += 1
     return n
+
+
+def share_texts(items):
+    """0.9.6: a text many titles repeat (a show's title on its episodes, genres, countries, people, dates) is kept in
+    memory once. Same values, about a quarter less memory with a large library."""
+    seen = {}
+    one = seen.setdefault
+    for i in items.values():
+        for k, v in i.items():
+            if type(v) is str:
+                i[k] = one(v, v)
+            elif type(v) is list:
+                v[:] = [one(x, x) if type(x) is str else x for x in v]
 
 
 def finalize(items):
@@ -1205,6 +1219,7 @@ def _scan(include_episodes, trigger, fresh):
             msg += " · " + ", ".join(notes)
         with lock:
             lib.update(scanned_at=now(), machine=machine, jf_server=jf_server, em_server=em_server, items=items, keys=keys.VERSION)
+            share_texts(items)
             save_lib()
             try:   # 0.8.3: titles added by hand that reached the library move there
                 from . import manual

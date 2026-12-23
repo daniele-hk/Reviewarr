@@ -1,7 +1,6 @@
 """How much memory Reviewarr keeps with a large library: `python tests/memload.py [movies] [shows]` prints one JSON line.
 A made-up library, viewing history and scans, and pages opened together like in a real house; no network."""
 import datetime as dt
-import gc
 import json
 import os
 import sys
@@ -133,7 +132,10 @@ for _ in range(3):
     scan()
     busy(1)
 mark("scans and pages")
-gc.collect()
-time.sleep(1)
+from reviewarr.util import give_back  # noqa: E402
+
+t = time.time()
+give_back()   # what the background loop does every five minutes
+tidy = round(1000 * (time.time() - t))
 mark("at rest")
-print(json.dumps({"titles": len(library.lib["items"]), "bad": sorted(bad), "mb": out}))
+print(json.dumps({"titles": len(library.lib["items"]), "bad": sorted(bad), "tidy_ms": tidy, "mb": out}))
