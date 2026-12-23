@@ -1,12 +1,20 @@
 /* ======================================================================
-   LIBRARY ON THE PHONE (0.9.5): one row with the search and "Filters", the status under it, everything else in a
+   THE PHONE LAYOUT (0.9.5) of Movies / Shows / Anime, and the panel from the bottom shared with Collections, My
+   reviews, Discover and Settings (lpPanel, lpPanelWire, lpLine, lpRedraw). In the library: one row with the search and "Filters", the status under it, everything else in a
    panel that rises from the bottom. The controls keep the ids library.js wires; here is only what the phone adds.
    Uses app.js / filters.js helpers at call time; loads before library.js.
    ====================================================================== */
-const LP = { q: window.matchMedia("(max-width: 820px)"), open: false, rise: false };
+const LP = { q: window.matchMedia("(max-width: 820px)"), open: false, rise: false, redraw: null };
 const lpOn = () => LP.q.matches;
 /* turning the phone or resizing the window across the limit draws the other layout */
-LP.q.addEventListener("change", () => { LP.open = false; if ($("lbody") && libCache.cat) viewLibrary(libCache.cat, true); });
+LP.q.addEventListener("change", () => {
+  LP.open = false;
+  if ($("lbody") && libCache.cat) viewLibrary(libCache.cat, true);
+  else if (LP.redraw && $(LP.redraw.id)) LP.redraw.run();
+});
+/* the other pages: run draws the page again while the element id is on it */
+function lpRedraw(id, run) { LP.redraw = { id, run }; }
+window.addEventListener("hashchange", () => { LP.open = false; });   // another page never starts with the panel open
 document.addEventListener("keydown", e => { if (e.key === "Escape" && LP.open && !$("lfveil")) lpClose(); });
 
 /* p: what library.js knows of the page (st, stats, manual, genreSel, sortSel, dirBtn, views, filter, name, rates, now, forced, slider, search, legend, count) */
@@ -20,7 +28,7 @@ function lpBar(p) {
 const lpStats = p => p.stats.map(([k, label, n]) => `<button type="button" class="chip ${esc(p.st.status === k ? "on" : "")}" data-s="${esc(k)}">${esc(label)}<b>${esc(n)}</b></button>`).join("");
 
 function lpSheet(p) {
-  const row = (label, html) => `<div class="lpf"><span>${esc(label)}</span>${html}</div>`;
+  const row = lpLine;
   const rates = [["", "Off"]].concat(p.rates.map(s => [s, s === "auto" ? "Automatic" : RSRC_SHORT[s] || s]));
   return lpPanel(`${row("Show", `<div class="chips" id="lpstat">${lpStats(p)}<button type="button" class="chip ${esc(p.st.manual ? "on" : "")}" id="lman">Manual<b>${esc(p.manual)}</b></button></div>`)}
     ${p.genreSel ? row("Genre", p.genreSel) : ""}
@@ -31,16 +39,19 @@ function lpSheet(p) {
     ${p.slider ? row("Cover size", p.slider) : ""}
     <div class="lpgo">${LS.on ? "" : '<button type="button" id="lsel">Select titles</button>'}<button type="button" class="btn-p" id="lpgo">Show ${esc(plural(p.count, "title"))}</button></div>`);
 }
-/* the panel itself, for the titles and for Collections / Franchises (collections.js); rows: html made with esc */
-function lpPanel(rows) {
+/* one line of the panel; html made with esc */
+function lpLine(label, html) { return `<div class="lpf"><span>${esc(label)}</span>${html}</div>`; }
+/* the panel itself; rows: html made with esc; reset: the link at the top */
+function lpPanel(rows, title = "Filters", reset = true) {
   return `<div id="lpsheet" class="${esc((LP.open ? "open" : "") + (LP.rise ? " rise" : ""))}"><div class="lpshade" id="lpshade"></div>
-    <div class="lpbox" id="lpbox" role="dialog" aria-label="Filters" tabindex="-1"><div class="lph"><b>Filters</b><button type="button" class="qnlink" id="lpreset">Reset</button></div>
+    <div class="lpbox" id="lpbox" role="dialog" aria-label="${esc(title)}" tabindex="-1"><div class="lph"><b>${esc(title)}</b>${reset ? '<button type="button" class="qnlink" id="lpreset">Reset</button>' : ""}</div>
     ${rows}</div></div>`;
 }
 function lpPanelWire() {
   LP.rise = false;
   $("lpopen").onclick = () => { LP.open = true; $("lpsheet").classList.add("open", "rise"); $("lpbox").focus({ preventScroll: true }); };
-  $("lpshade").onclick = lpClose; $("lpgo").onclick = lpClose;
+  $("lpshade").onclick = lpClose;
+  if ($("lpgo")) $("lpgo").onclick = lpClose;
 }
 function lpClose() { LP.open = false; const s = $("lpsheet"); if (s) s.classList.remove("open", "rise"); if ($("lpopen")) $("lpopen").focus({ preventScroll: true }); }
 

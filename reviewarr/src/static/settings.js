@@ -3,6 +3,7 @@
    readable column in the middle and a help / preview column on the right where the screen allows it.
    Every tab keeps its own renderer (account.js, assistant.js, users.js, integrations.js, libsettings.js, system.js,
    notifyrules.js, app.js); the panels it draws into #sbox are stacked in one column and listed in the index.
+   0.9.5: on the phone the tabs are one button that opens them in a panel (libphone.js).
    Uses app.js helpers at call time (api, esc, go, isAdmin, $), so it loads before app.js.
    ====================================================================== */
 const SET_TABS = [
@@ -47,15 +48,21 @@ async function drawSettings(tab) {
   if (!tabs.some(t => t.k === tab)) tab = tabs[0].k;
   const T = tabs.find(t => t.k === tab);
   setTab = T;
-  page.innerHTML = `<h1 class="h1">Settings</h1><p class="sub">${admin ? "Your account, your reviews, and how Reviewarr connects to your apps." : "Your account and your reviews."}</p>
-    <div id="aiwait"></div><div class="tabsline stabs3" id="stabs2">${tabs.map((t, i) => `${i && t.g !== tabs[i - 1].g ? '<i class="tsep" aria-hidden="true"></i><em class="tgrp">Server</em>' : ""}<span data-k="${esc(t.k)}" class="${esc(t.k === tab ? "on" : "")}">${esc(t.t)}${t.k === "users" ? '<span class="cnt" data-ain hidden></span>' : ""}</span>`).join("")}</div>
-    <div class="sethead"><h2>${esc(T.t)}</h2><p>${esc(T.d)}</p></div>
+  const phone = lpOn();
+  const phoneTabs = g => { const mine = tabs.filter(t => t.g === g); return mine.length ? `<h4 class="lpgrp">${esc(g === "you" ? "You" : "Server")}</h4><div class="lpsecs">${mine.map(t => `<button type="button" data-k="${esc(t.k)}" class="${esc(t.k === tab ? "on" : "")}" ${esc(t.k === tab ? "aria-current=page" : "")}>${esc(t.t)}${t.k === "users" ? '<span class="cnt" data-ain hidden></span>' : ""}</button>`).join("")}</div>` : ""; };
+  page.innerHTML = phone ? `<h1 class="h1">Settings</h1><div id="aiwait"></div>
+    <button type="button" class="lpsec" id="lpopen" aria-haspopup="dialog">☰ <b>${esc(T.t)}</b><span class="cnt" data-ain hidden></span><small>all sections ▾</small></button>${lpPanel(`<div id="stabs2">${phoneTabs("you")}${phoneTabs("srv")}</div>`, "Settings", false)}`
+    : `<h1 class="h1">Settings</h1><p class="sub">${admin ? "Your account, your reviews, and how Reviewarr connects to your apps." : "Your account and your reviews."}</p>
+    <div id="aiwait"></div><div class="tabsline stabs3" id="stabs2">${tabs.map((t, i) => `${i && t.g !== tabs[i - 1].g ? '<i class="tsep" aria-hidden="true"></i><em class="tgrp">Server</em>' : ""}<span data-k="${esc(t.k)}" class="${esc(t.k === tab ? "on" : "")}">${esc(t.t)}${t.k === "users" ? '<span class="cnt" data-ain hidden></span>' : ""}</span>`).join("")}</div>`;
+  page.insertAdjacentHTML("beforeend", `<div class="sethead">${phone ? "" : `<h2>${esc(T.t)}</h2>`}<p>${esc(T.d)}</p></div>
     <div class="setC ${esc(T.wide ? "wide" : "")} ${esc(T.noAside ? "noas" : T.roomy ? "roomy" : "")}" ${T.cw ? `style="--cw:${Number(T.cw)}px"` : ""}>
       ${T.wide ? "" : '<nav class="six" id="six" aria-label="Sections"></nav>'}<div class="sbody" id="sbox"></div>
-      ${T.wide || T.noAside ? "" : `<aside class="sas" id="sas">${T.aside ? "" : setAboutHTML(T)}</aside>`}</div>`;
+      ${T.wide || T.noAside ? "" : `<aside class="sas" id="sas">${T.aside ? "" : setAboutHTML(T)}</aside>`}</div>`);
   if (admin) { setAiWaiting(STATE.ai_waiting || 0); aiWaitBar(); }   // users.js
   if (admin && tab !== "system") actPreload();   // system.js: Background activity is ready before System opens
-  $("stabs2").onclick = e => { const s = e.target.closest("[data-k]"); if (s) go("settings/" + s.dataset.k); };
+  $("stabs2").onclick = e => { const s = e.target.closest("[data-k]"); if (s) { if (phone) lpClose(); go("settings/" + s.dataset.k); } };
+  if (phone) lpPanelWire();
+  lpRedraw("stabs2", () => viewSettings(T.k));
   setWatch(T);
   await T.run();
   setIndex();

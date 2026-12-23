@@ -13,6 +13,7 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Diary › Arrange**: smaller buttons to add a picture or put your words on the page.
 - **Library care**: Overview shows how it works in three steps, with the switch of the daily run (*Preview* / *On*) in the middle, and a rule that is on says when it is waiting for it. The columns are aligned again.
 - **Library on the phone**: the covers start at the top. Search, *Filters* and the status stay in view; genre, custom filters, sort, view, ratings, cover size and Select are in the panel that *Filters* opens. *Collections* and *Franchises* work the same way, with two piles a row.
+- **More room on the phone**: *Settings* has one button that opens all its sections, *My reviews* keeps the search and four groups in view, *Discover* has its options under ☰, and on a title page the name is beside the poster, so your review starts higher. *Settings › Users* fits the screen.
 - **Collections and Franchises**: a search by name, on the computer too. Before, a word typed in the search of *Posters* kept hiding collections without being shown.
 - **Light themes**: buttons and fields have an edge you can see, the genres on a title page are readable. In every theme the buttons that delete are red.
 - **Settings › Integrations**: the Plex token field says where to find the token, and the hints of the other services are short enough to be read whole.

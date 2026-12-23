@@ -67,12 +67,12 @@ function careBanner(j, flow) {   // flow: the page says by itself that the daily
 /* 0.9.5: how it works, in three steps; the switch of the daily run (Preview / On) is the second one */
 function careFlowHTML(j) {
   const s = j.settings || {}, live = !s.preview_only, n = st => j.rules.filter(r => (r.state || "preview") === st).length, on = n("on"), pre = n("preview"), leaving = (j.kpis || {}).leaving || 0;
-  const step = (k, hold, title, text, side) => '<div class="cstep' + (hold ? " hold" : "") + '"><u>' + esc(k) + "</u><b>" + esc(title) + "</b><small>" + esc(text) + "</small>" + side + "</div>";
-  const mode = (v, l) => '<button type="button" data-care="mode" data-live="' + esc(v) + '" aria-pressed="' + esc(live === (v === 1)) + '" class="' + esc(live === (v === 1) ? (v ? "on live" : "on") : "") + '">' + esc(l) + "</button>";
+  const step = (k, title, text, side) => '<div class="cstep"><u>' + esc(k) + "</u><b>" + esc(title) + "</b><small>" + esc(text) + "</small>" + side + "</div>";
+  const mode = (v, l) => '<button type="button" data-care="mode" data-live="' + esc(v) + '" aria-pressed="' + esc(live === (v === 1)) + '" class="' + esc(live === (v === 1) ? "on" : "") + '">' + esc(l) + "</button>";
   return '<div class="cflow">' +
-    step(1, live && !on, "Rules choose the titles", [on ? on + " on" : "none on", pre ? pre + " in preview" : ""].filter(Boolean).join(" · "), '<a class="btn btn-s" href="#/discover/requests/care-rules">Deletion rules</a>') + "<i>→</i>" +
-    step(2, !live, "The daily run applies them", live ? "Every day at " + String(s.hour).padStart(2, "0") + ":00" : "Preview: nothing is deleted", '<span class="cseg" role="group" aria-label="The daily run">' + mode(0, "Preview") + mode(1, "On") + "</span>") + "<i>→</i>" +
-    step(3, false, s.ask_first ? "7 days' notice, then you decide" : "7 days' notice, then deleted", leaving ? plural(leaving, "title") + " leaving" : "Nothing leaving", '<a class="btn btn-s" href="#/discover/requests/care-soon">Leaving soon</a>') + "</div>";
+    step(1, "Rules choose the titles", [on ? on + " on" : "none on", pre ? pre + " in preview" : ""].filter(Boolean).join(" · "), '<a class="btn btn-s" href="#/discover/requests/care-rules">Deletion rules</a>') + "<i>→</i>" +
+    step(2, "The daily run applies them", live ? "Every day at " + String(s.hour).padStart(2, "0") + ":00" : "Preview: nothing is deleted", '<span class="cseg" role="group" aria-label="The daily run">' + mode(0, "Preview") + mode(1, "On") + "</span>") + "<i>→</i>" +
+    step(3, s.ask_first ? "7 days' notice, then you decide" : "7 days' notice, then deleted", leaving ? plural(leaving, "title") + " leaving" : "Nothing leaving", '<a class="btn btn-s" href="#/discover/requests/care-soon">Leaving soon</a>') + "</div>";
 }
 /* the settings as they stand on the page, with the daily run in Preview or On */
 function careSettingsNow(live) {

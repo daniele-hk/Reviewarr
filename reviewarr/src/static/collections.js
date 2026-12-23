@@ -19,7 +19,7 @@ const clSort = () => { const k = pref("collSort", "name"); return CL_SORT[k] ? k
 function clBar(p) {
   const sort = `<select id="csort" aria-label="Sort by">${Object.entries(CL_SORT).map(([k, [label]]) => `<option value="${esc(k)}" ${esc(clSort() === k ? "selected" : "")}>${esc((p.phone ? "" : "Sort: ") + label)}</option>`).join("")}</select>`;
   if (!p.phone) return `<div class="bar">${p.search}<span class="sp"></span>${sort}${p.views}</div><div class="bar clbar"><div class="chips" id="clshow"></div><span class="sp"></span>${sizeSlider()}</div>`;
-  const row = (label, html) => `<div class="lpf"><span>${esc(label)}</span>${html}</div>`;
+  const row = lpLine;
   return `<div class="lprow">${p.search}<button type="button" id="lpopen" aria-haspopup="dialog">☰ Filters<em id="clnum" hidden>1</em></button></div>
     <div class="lpst" id="clst"></div><div class="chips lptags" id="cltag" hidden></div>
     ${lpPanel(`${row("Show", '<div class="chips" id="clshow"></div>')}${row("Sort by", sort)}${row("View", p.views)}${row("Cover size", sizeSlider())}

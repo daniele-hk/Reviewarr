@@ -126,7 +126,7 @@ document.addEventListener("pointerdown", e => {
   if (!integOpen || !$("drawer") || !e.target.isConnected) return;
   if (e.target.closest("#drawer, [data-tile], #modal, .toast, .tmenu, select")) return;
   integOpen = "";
-  if (!e.target.closest("#stabs2, nav, a[href]")) setIntegrations(true);   // a click that opens another page draws nothing here
+  if (!e.target.closest("#stabs2, #lpopen, nav, a[href]")) setIntegrations(true);   // a click that opens another page draws nothing here
 });
 window.addEventListener("resize", () => { if (integOpen) integTip(); });
 /* 0.8.19: how to make the key, right where it is typed (here and in the first setup); **bold** in the texts above */

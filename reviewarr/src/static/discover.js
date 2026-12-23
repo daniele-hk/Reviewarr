@@ -97,10 +97,13 @@ async function viewDiscover(kind) {
     if (!j.tmdb && kind !== "anime") body = needBox("Discover", "tmdb", "Movies and shows come from TMDB; anime work without it.") + body;   // integmap.js (0.8.17)
     if (!body) body = '<div class="empty">' + (hide ? "Everything here is already on the servers." : "Nothing to show right now. Try again later.") + "</div>";
   }
-  page.innerHTML = '<h1 class="h1">Discover</h1><div class="dscbar">' + seg +
-    '<span class="switch ' + (hide ? "on" : "") + '" id="dschide" role="switch" tabindex="0" aria-checked="' + (hide ? "true" : "false") +
-    '"><i></i>Hide what is on the servers</span><span class="sp"></span>' +
-    dscEditBadge() + dhButtons(j, "dsc") + "</div>" + (dscEditing ? "" : legend) + body;   // dschide.js, dscedit.js
+  const phone = lpOn(), hideSw = '<span class="switch ' + (hide ? "on" : "") + '" id="dschide" role="switch" tabindex="0" aria-checked="' + (hide ? "true" : "false") + '"><i></i>Hide what is on the servers</span>';
+  // 0.9.5, the phone: the four kinds and ☰; the rest in the panel of libphone.js (while editing: ✓ Done in its place)
+  const bar = !phone ? '<div class="dscbar">' + seg + hideSw + '<span class="sp"></span>' + dscEditBadge() + dhButtons(j, "dsc") + "</div>" + (dscEditing ? "" : legend)
+    : '<div class="lprow dscp">' + seg + (dscEditing ? dscEditBadge() : '<button type="button" id="lpopen" aria-haspopup="dialog" aria-label="Options" title="Options">☰' + (hide ? "<em>1</em>" : "") + "</button>") + "</div>" +
+      (dscEditing ? "" : lpPanel(lpLine("Servers", hideSw) + lpLine("Left out", '<div class="lpbtns">' + dhButtons(j, "dsc") + "</div>") + (isAdmin() ? lpLine("Page", '<div class="lpbtns">' + dscEditBadge() + "</div>") : "") +
+        lpLine("Marks", legend) + '<div class="lpgo"><button type="button" class="btn-p" id="lpgo">Done</button></div>', "Options", false));
+  page.innerHTML = '<h1 class="h1">Discover</h1>' + bar + '<div id="dscbody">' + body + "</div>";   // dschide.js, dscedit.js
   syncArrows(page);
   page.querySelectorAll("a.card[data-row]").forEach(a => a.addEventListener("click", () => {
     const k = (a.getAttribute("href") || "").replace(/^#\/title\//, "");
@@ -108,8 +111,13 @@ async function viewDiscover(kind) {
   }));
   dscWireSeg();
   dhWireButtons("dsc");   // dschide.js
+  if ($("lpsheet")) {
+    lpPanelWire();
+    ["dsc-ni", "dsc-bl", "dscedit"].forEach(id => { if ($(id)) $(id).addEventListener("click", lpClose, true); });   // they open their own window or page
+  }
+  lpRedraw("dsckind", () => viewDiscover(kind));
   dscEditWire(kind, () => { const y = window.scrollY; viewDiscover(kind).then(() => window.scrollTo(0, y)); });   // dscedit.js
-  const sw = $("dschide");
+  const sw = $("dschide"); if (!sw) return;
   sw.onclick = () => { const y = window.scrollY; setPref("dscHide", !hide); viewDiscover(kind).then(() => window.scrollTo(0, y)); };
   sw.onkeydown = e => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); sw.click(); } };
 }
