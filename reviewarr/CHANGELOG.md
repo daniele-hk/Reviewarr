@@ -2,6 +2,31 @@
 
 Versions 0.x are beta. 1.0.0 will be the first stable release.
 
+## 0.9.5 · 2026-12-23 · Lighter, faster, tidier
+
+### New
+- **Headlines**: a page like a magazine, day by day, up to 7 days back.
+- **Library › Select**: pick many titles and change them together (watched, tags, watchlist, follow), or export them as a CSV file.
+- **Library**: *★ Ratings* shows the rating you choose beside the year; *Collections* and *Franchises* can be searched by name.
+- **Diary**: it opens at once. A review written on another day than the viewing has its own card, in eighteen styles, instead of the cover shown twice.
+- **Stats**: the first row is made of rings, with a second lap when you pass the year before.
+
+### On the phone
+- *Library*, *Settings*, *My reviews*, *Discover*, *Media hub* and the title page are redrawn: what matters is at the top, the rest is in a panel.
+- **Writing**: the text is right under the rating, and the AI assistant opens in a panel.
+- **Menus**: *Library* asks which one to open, and the menu of the three dots has every page.
+- **Back** closes the open window or panel first.
+- **Diary**: pinch with two fingers to enlarge a page.
+- Add Reviewarr to the home screen and it opens like an app (on Android it needs an https address).
+
+### Better
+- **Faster**: smaller downloads, above all with a large library.
+- **First setup**: addresses work without `http://`, and *Continue* tests what you typed.
+- **Reinstalling the container**: when the master key file is missing, Reviewarr says so.
+- **Library care**: how it works in three steps, with the switch of the daily run in the middle.
+- **Keyboard and screen readers**: filters, tabs and ratings work without the mouse.
+- Light themes are easier to read, empty pages say where to start, titles added by hand show their cast, and other small fixes.
+
 ## 0.9.4 · 2026-12-21 · An independent security review
 
 - **Security**: an independent review of the whole project found no serious problem. Its useful suggestions are in this version.

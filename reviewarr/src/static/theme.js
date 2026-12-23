@@ -8,6 +8,10 @@
 const ACCENTS = {
   amber: "#f2b33d", crimson: "#f0546b", violet: "#9b7bff", ocean: "#3fa9f5", emerald: "#34c98a", rose: "#f472b6", teal: "#2dd4bf"
 };
+/* the colour each accent blends into (--acc3), a neighbour of it: the second lap of the rings in Stats */
+const ACCENT_NEXT = {
+  amber: "#ff6f3c", crimson: "#ffa15c", violet: "#f27be0", ocean: "#4fe3cf", emerald: "#bfe64c", rose: "#a78bfa", teal: "#4f9dff"
+};
 const LOOK_THEMES = { dark: ["midnight", "black", "slate", "ember", "forest", "plum"], light: ["paper", "linen", "harbor", "sage"] };
 const LOOK_DEFAULT = { mode: "system", dark: "midnight", light: "paper", glare: false, white: false };
 const LOOK_SYS = window.matchMedia("(prefers-color-scheme: light)");
@@ -20,6 +24,14 @@ const cHex = a => "#" + a.map(v => Math.round(Math.max(0, Math.min(255, v))).toS
 const cLum = c => cRgb(c).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0);
 const cCon = (a, b) => { const x = cLum(a), y = cLum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
 const cMix = (a, b, t) => { const x = cRgb(a), y = cRgb(b); return cHex(x.map((v, i) => v + (y[i] - v) * t)); };
+const cHue = c => { const [r, g, b] = cRgb(c), x = Math.max(r, g, b), d = x - Math.min(r, g, b); return !d ? 0 : (x === r ? (g - b) / d + 6 : x === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60 % 360; };
+/* the neighbour of an accent; a colour of your own takes the one of the named accent nearest to it, a grey a lighter or darker grey */
+function accentNext(acc) {
+  const rgb = cRgb(acc);
+  if (Math.max(...rgb) - Math.min(...rgb) < 24) return cMix(acc, cLum(acc) > .4 ? "#000000" : "#ffffff", .45);
+  const far = n => { const d = Math.abs(cHue(ACCENTS[n]) - cHue(acc)); return Math.min(d, 360 - d); };
+  return ACCENT_NEXT[Object.keys(ACCENTS).sort((a, b) => far(a) - far(b))[0]];
+}
 /* the accent as text on a surface: itself when it reads well, else darkened (light surface) or lightened (dark) */
 function inkOn(c, surf, min) {
   const toward = cLum(surf) > .4 ? "#000000" : "#ffffff";
@@ -55,6 +67,7 @@ function applyLook() {
   const panel = tokenHex("--panel") || (mode === "light" ? "#ffffff" : "#1a1e28"), light = mode === "light";
   st.setProperty("--acc", acc);
   st.setProperty("--acc2", light ? cMix(acc, "#000000", .14) : cMix(acc, "#ffffff", .3));
+  st.setProperty("--acc3", light ? cMix(accentNext(acc), "#000000", .14) : accentNext(acc));
   st.setProperty("--accbg", acc + (light ? "26" : "1f"));
   st.setProperty("--onacc", cCon(acc, "#ffffff") >= cCon(acc, "#14161c") ? "#ffffff" : "#14161c");
   /* links sit on the page, on panels and on accent-tinted chips: the ink is measured on the hardest of them */

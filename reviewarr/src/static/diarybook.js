@@ -18,7 +18,22 @@ DY.here = here;
 DY.scale = () => sc;
 
 /* ---------- the page around the book ---------- */
+/* 0.9.5: the last pages made ready while something else is on screen (diary.js calls it): one at a time, only when the
+   browser has nothing better to do; opening the Diary stops it, and finds what is done */
+const AHEAD = 12;
+let asked = false;
+DY.prepare = async () => {
+  const free = () => new Promise(r => window.requestIdleCallback ? requestIdleCallback(r, { timeout: 3000 }) : setTimeout(r, 200));
+  if (asked) return;
+  const j = await api("/api/diary/days");
+  if (asked || !Array.isArray(j.days)) return;
+  idx.splice(0, idx.length, ...j.days);
+  const from = Math.max(0, idx.length - AHEAD);
+  if (!await DY.need(idx.slice(from).map((d, k) => from + k))) return;
+  for (let n = from; n < idx.length; n++) { await free(); if (asked) return; DY.pageHTML(n, "n"); }
+};
 DY.view = async (arg, still = () => true) => {
+  asked = true;
   await DY.flushed();
   const j = await api("/api/diary/days");
   if (!still()) return;   // another page was opened meanwhile
@@ -52,12 +67,13 @@ DY.view = async (arg, still = () => true) => {
     if (slow && DY.arr && $q(".dywork.dyside")) $q(".dytray").animate([{ transform: "translateX(-40px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 320, easing: "ease-out" });
   };
   wire(book());
-  leaveHook = async () => { DY.arr = false; cancelAnimationFrame(raf); L = null; drag = null; busy = false; DY.saveNow(); await DY.flushed(); };
+  leaveHook = async () => { DY.arr = false; cancelAnimationFrame(raf); L = null; drag = null; busy = false; DY.saveNow(); await Promise.race([DY.flushed(), new Promise(r => setTimeout(r, 1500))]); };   // the saving goes on by itself
   await redraw();
 };
 const lit = (sel, v) => $q(sel).querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.v === String(v)));
 async function redraw() {
   if (!open()) return;
+  DY.zoom.off();
   $q(".dystage").hidden = !!month; $q(".dymonth").hidden = !month; $q("#dyAll").textContent = month ? "Back to the book" : "All pages";
   $q("#dyArr").textContent = DY.arr ? "Done" : "Arrange"; $q("#dyArr").hidden = !!month;
   if (month) { $q(".dytray").hidden = true; await drawMonth(); return; }
@@ -200,6 +216,7 @@ async function flip(d, to) {
   if (busy || drag) return;
   const g = to != null ? to : first() + d * step();
   if (g < 0 || g >= idx.length) return;
+  DY.zoom.off();
   DY.unselect();
   busy = true;
   await DY.need([g - 1, g, g + 1, first(), first() + 1].filter(n => n >= 0 && n < idx.length));
@@ -212,15 +229,27 @@ async function flip(d, to) {
 
 /* ---------- the hand on the book: pull a corner, click a page to turn it, click a title to open it ---------- */
 const point = e => { const r = book().rvRect(), z = ZF(); return { x: e.clientX / z - r.left, y: e.clientY / z - r.top, w: r.width, h: r.height }; };   // in page pixels, zoomed or not (app.js)
+function openTitle(key) {   // Back, and "Go back to Diary", return to this very page
+  current = "diary/" + keyOf(first()); history.replaceState(null, "", "#/" + current);
+  location.hash = "#/title/" + encodeURIComponent(key);
+}
 function wire(b) {
+  DY.zoom.wire(b, () => {   // two fingers: the page being pulled goes back; not while one turns, nor in Arrange (diaryzoom.js)
+    if (busy || DY.arr) return false;
+    drag = null; if (L) render();
+    return true;
+  });
   b.addEventListener("pointerdown", e => {
     if (busy || e.button) return;
     if (DY.arr) { DY.grab(e); return; }
+    if (!e.isPrimary || DY.zoom.busy()) return;   // a second finger never turns a page
+    if (DY.zoom.on()) { DY.zoom.down(e); return; }
     const p = point(e), it = e.target.closest(".d-it[data-key]");
     drag = { x: e.clientX, y: e.clientY, d: p.x > p.w * (two() ? .5 : .35) ? 1 : -1, top: p.y < p.h * .35, key: it && it.dataset.key, id: e.pointerId };
   });
   b.addEventListener("pointermove", e => {
     if (DY.arr) { DY.move(e); return; }
+    if (DY.zoom.on()) { DY.zoom.move(e); return; }
     if (!drag) { ear(e); return; }
     const dx = (e.clientX - drag.x) / ZF(), p = point(e);
     if (!drag.on) {
@@ -237,14 +266,12 @@ function wire(b) {
   });
   const drop = e => {
     if (DY.arr) { DY.drop(e); return; }
+    if (DY.zoom.on()) { const key = DY.zoom.up(e); drag = null; if (key) openTitle(key); return; }
     const g = drag, up = e.type === "pointerup";
     drag = null;
     if (!g) return;
     if (g.on) { if (L) finish(up && (e.clientX - g.x) / ZF() * -L.d > L.W * .18); }
-    else if (up && g.key) {   // Back, and "Go back to Diary", return to this very page
-      current = "diary/" + keyOf(first()); history.replaceState(null, "", "#/" + current);
-      location.hash = "#/title/" + encodeURIComponent(g.key);
-    }
+    else if (up && g.key) openTitle(g.key);
     else if (up && L && L.d === g.d) finish(true);
     else if (up) flip(g.d);
   };
@@ -263,6 +290,6 @@ document.addEventListener("keydown", e => {
   if (DY.arr) DY.key(e);
   else if (d) { e.preventDefault(); if (month) turnMonth(d); else flip(d); }
 });
-let rt = 0;
-window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (open() && !month && !busy && !drag && document.activeElement.id !== "dyWr") redraw(); }, 150); });
+let rt = 0, wide = innerWidth;   // a phone changes height when its bar hides: the enlarged page stays
+window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (open() && !month && !busy && !drag && !(DY.zoom.on() && innerWidth === wide) && document.activeElement.id !== "dyWr") redraw(); wide = innerWidth; }, 150); });
 })();

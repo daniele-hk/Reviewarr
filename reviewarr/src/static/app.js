@@ -24,7 +24,7 @@ const isoDay = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2,
 const parseDay = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
 
 let CSRF = "", ME = { user: null, role: null, required: false, mfa: false }, STATE = {}, VERSION = "";
-const APP_JS = "0.9.4";   // must match reviewarr/__init__.py VERSION (and the ?v= in index.html)
+const APP_JS = "0.9.5";   // must match reviewarr/__init__.py VERSION (and the ?v= in index.html)
 const isAdmin = () => ME.role === "admin";
 /* links built from server data: only http(s), app pages (#/...) and app paths (/...); anything else (javascript:, data:) becomes "#" */
 // http(s), an in-page hash or a path of this site; never "//host", "/\host" or control characters (tab, new line),
@@ -88,7 +88,9 @@ async function copy(text, what) {
   } catch (e) { /* fall back */ }
   const t = document.createElement("textarea"); t.value = text; t.style.position = "fixed"; t.style.opacity = "0";
   document.body.appendChild(t); t.select();
-  try { document.execCommand("copy"); done(); } catch (e) { toast("Copy failed, select the text manually", true); }
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch (e) { /* said below */ }
+  if (ok) done(); else toast("Copy failed, select the text manually", true);
   document.body.removeChild(t);
 }
 
@@ -109,6 +111,10 @@ function poster(url, title, extra = "") {
   return `<div class="poster"><div class="ph" style="${grad(title)}"><span>${esc(title)}</span></div>${url ? `<img loading="lazy" src="${esc(url)}" alt="">` : ""}${extra}</div>`;
 }
 document.addEventListener("error", e => { if (e.target && e.target.tagName === "IMG") e.target.classList.add("bad"); }, true);
+/* an empty page that says where to go: links are [address, label] of the app itself */
+function emptyGo(text, ...links) {
+  return `<div class="empty">${esc(text)}<div class="emgo">${links.map(([href, label], i) => `<a class="btn${i ? "" : " btn-p"}" href="${esc(href)}">${esc(label)}</a>`).join("")}</div></div>`;
+}
 const titleHref = it => it.key ? "#/title/" + encodeURIComponent(it.key) : "#/ref/" + encodeURIComponent(it.ref);
 
 function statusText(it) {
@@ -128,7 +134,6 @@ const RSRC = { me: "Your rating", imdb: "IMDb audience", mal: "MyAnimeList score
   meta: "Metascore (critics)", mdb: "MDBList score", popcorn: "Rotten Tomatoes Popcornmeter", lb: "Letterboxd", trakt: "Trakt", al: "AniList" };
 const RSRC_SHORT = { me: "yours", imdb: "IMDb", mal: "MyAnimeList", tmdb: "TMDB", tvdb: "TVDB", rt: "Rotten Tomatoes",
   meta: "Metascore", mdb: "MDBList", popcorn: "Popcornmeter", lb: "Letterboxd", trakt: "Trakt", al: "AniList" };   // 0.8.3: the MDBList sources
-/* rateOf / rateLegend (the rating on the posters while sorting by a rating): see library.js */
 function card(it, meta, opt = {}) {
   const p = progressPct(it);
   // opt.rate: {src, txt} shown small in the bottom right corner, coloured by its source (sorting by rating)
@@ -136,7 +141,9 @@ function card(it, meta, opt = {}) {
     : it.my_rating != null && !opt.noRating ? `<span class="rb ${esc(mrc(it.my_rating))}">${fmtN(it.my_rating)}</span>` : "";
   const extra = watchedMark(it.status === "watched")   // 0.8.4: ✓ = watched (To review lists the ones to review) + (it.new && !opt.noNew ? '<span class="nb">NEW</span>' : "") +
     rate + (p != null ? `<div class="pbar"><i style="width:${p}%"></i></div>` : "");
-  return `<a class="card" href="${titleHref(it)}">${poster(it.poster, it.title || it.label, extra)}<div class="t" title="${esc(it.label)}">${esc(it.title || it.label)}</div><div class="m${opt.metaRight ? " split" : ""}"><span>${esc(meta != null ? meta : (it.year || "") + (p != null ? " · " + p + "%" : ""))}</span>${opt.metaRight ? `<span class="mr">${esc(opt.metaRight)}</span>` : ""}</div></a>`;   // 0.8.2: metaRight, e.g. the ✎ of quick notes
+  // opt.aud: {src, txt} the audience rating at the right end of the year's line (library.js, 0.9.5)
+  const aud = opt.aud && opt.aud.txt ? `<span class="mr arate" title="${esc(RSRC[opt.aud.src] || "")}"><i class="${esc(opt.aud.src)}"></i>${esc(opt.aud.txt)}</span>` : "";
+  return `<a class="card" href="${titleHref(it)}">${poster(it.poster, it.title || it.label, extra)}<div class="t" title="${esc(it.label)}">${esc(it.title || it.label)}</div><div class="m${opt.metaRight || aud ? " split" : ""}"><span>${esc(meta != null ? meta : (it.year || "") + (p != null ? " · " + p + "%" : ""))}</span>${opt.metaRight ? `<span class="mr">${esc(opt.metaRight)}</span>` : ""}${aud}</div></a>`;   // 0.8.2: metaRight, e.g. the ✎ of quick notes
 }
 let rowSeq = 0;
 function rowHTML(inner, cls = "") {
@@ -177,9 +184,9 @@ document.addEventListener("click", e => {
 window.addEventListener("resize", debounce(() => syncArrows(), 200));
 
 /* view switcher (posters / list / banners), remembered per account and device */
-function viewSwitch(id, mode, modes = ["grid", "list", "banner"], extra = {}) {
+function viewSwitch(id, mode, modes = ["grid", "list", "banner"], extra = {}, icons = DEVICE === "mobile") {
   const names = Object.assign({ grid: "▦ Posters", cards: "▤ Cards", list: "☰ List", banner: "▭ Banners" }, extra);
-  return `<div class="seg" id="${id}">${modes.map(m => `<span data-m="${m}" class="${m === mode ? "on" : ""}" title="${names[m].slice(2)}">${DEVICE === "mobile" ? names[m].slice(0, 1) : names[m]}</span>`).join("")}</div>`;
+  return `<div class="seg" id="${id}">${modes.map(m => `<span data-m="${m}" class="${m === mode ? "on" : ""}" title="${names[m].slice(2)}">${icons ? names[m].slice(0, 1) : names[m]}</span>`).join("")}</div>`;
 }
 function listRow(it, sub, right = {}) {
   return `<a class="row2" href="${titleHref(it)}">${poster(it.poster, it.title || it.label)}<div class="tx"><b>${esc(it.label)}</b><small>${esc(sub)}</small></div>
@@ -272,7 +279,7 @@ $("setupform").addEventListener("submit", async e => {
   if (!r.ok) { $("s-msg").textContent = r.msg || "Could not create the account"; return; }
   clearInterval(setupTimer); if (r.csrf) CSRF = r.csrf;
   $("login").hidden = true; $("setupform").hidden = true; $("loginform").hidden = false;
-  await refreshAuth(); await loadPrefs(); setAvatar(); await poll(); await route(); pollNotices(); maybeOnboard();
+  await refreshAuth(); await loadPrefs(); setAvatar(); await poll(); await route(); pollNotices(); maybeOnboard(); diaryAhead();
 });
 /* a temporary password given by an admin (or the command line) must be replaced before anything else */
 function showMustChange() {
@@ -508,14 +515,21 @@ function startLoading(ms = 350) {
 function stopLoading() { clearTimeout(loadT); clearInterval(loadNext); $("loading").hidden = true; }
 window.addEventListener("hashchange", () => route());
 document.addEventListener("click", e => {   // instant feedback on the menus, before the page is ready
-  const a = e.target.closest("#nav a[data-r], #bnav a[data-r], #sheet a"); if (!a) return;
+  const a = e.target.closest("#nav a[data-r], #bnav a[data-r], #sheet a, #libpop a"); if (!a || a.id === "libBtn") return;   // Library only opens its choice
   menuNav = true;
   document.querySelectorAll("#nav a, #bnav a").forEach(x => x.classList.toggle("on", x === a));
 });
 const go = h => { if (location.hash === "#/" + h) route(); else location.hash = "#/" + h; };
 
-function closeSheet() { $("sheet").classList.remove("open"); }
-$("moreBtn").onclick = e => { e.preventDefault(); $("sheet").classList.toggle("open"); };
+function closeSheet() { $("sheet").classList.remove("open"); libPop(false); }
+$("moreBtn").onclick = e => { e.preventDefault(); libPop(false); $("sheet").classList.toggle("open"); };
+/* 0.9.5: Library in the bottom bar asks which one; the one on screen is marked */
+function libPop(open) {
+  $("libpop").hidden = !open; $("libBtn").setAttribute("aria-expanded", String(open));
+  if (open) document.querySelectorAll("#libpop a").forEach(a => a.classList.toggle("on", location.hash.startsWith(a.getAttribute("href"))));
+}
+$("libBtn").onclick = e => { e.preventDefault(); const open = $("libpop").hidden; closeSheet(); libPop(open); };
+document.addEventListener("click", e => { if (!$("libpop").hidden && !e.target.closest("#libpop,#libBtn")) libPop(false); else if (e.target.closest("#libpop a, #sheet a[href]")) closeSheet(); });
 document.addEventListener("click", e => { if ($("sheet").classList.contains("open") && !e.target.closest("#sheet,#moreBtn")) closeSheet(); });
 function setQueueCount(n) { document.querySelectorAll("[data-qn]").forEach(el => { el.hidden = !n; el.textContent = n > 99 ? "99+" : n; }); }
 
@@ -655,13 +669,13 @@ async function viewHome(soft) {
   const greet = `<h1 class="h1">${hello}${ME.user ? ", " + esc(ME.user) : ""}</h1>
     <p class="sub">${plural(j.queue_n, "title")} waiting for a review · ${plural(j.reviews_n, "review")} written</p>`;
   let h = `${j.recap ? `<div class="rchome"><div>${greet}</div>${recapBox(j.recap)}</div>` : greet}<div id="gsbox"></div>`;   // 0.9.1: the year in review beside the greeting (recap.js); Getting started is onboard.js
-  if (!STATE.plex && isAdmin()) h += `<div class="banner"><b>Connect your media server</b><span class="muted">Reviewarr reads your library from Plex. Add its address and token to get started.</span><a class="btn btn-p" href="#/settings/integrations">Set up</a></div>`;
+  if (!STATE.plex && isAdmin()) h += j.library_n ? "" : `<div class="banner" id="nosrv"><b>Your library is empty</b><span class="muted">Connect Plex, Jellyfin, Emby or Silo, import a file of your ratings, or add titles by hand.</span><a class="btn btn-p" href="#/settings/integrations">Set up</a></div>`;
   else if (!j.library_n && STATE.plex) h += isAdmin() ? `<div class="banner"><b>Your library is empty</b><span class="muted">Run the first scan to read your movies and shows.</span><button class="btn-p" data-act="scan">Scan now</button></div>`
     : `<div class="banner"><b>Your library is empty</b><span class="muted">An admin runs the first scan; after that it stays up to date by itself.</span></div>`;
 
   h += `<div class="h2">To review <span class="pill">${esc(j.queue_n)}</span><a class="more" href="#/queue">See all →</a></div>`;
   h += j.queue.length ? rowHTML(j.queue.map(it => card(it, (LEVEL[it.level] || "") + (it.watched_at ? " · " + fmtDate(it.watched_at) : ""), { noNew: true })).join(""), "one")
-    : `<div class="empty">Everything you finished has a review. Nice.</div>`;
+    : `<div class="empty">${esc(j.library_n ? "Everything you finished has a review. Nice." : "What you finish watching waits here for its review.")}</div>`;
   if (j.new.length) h += `<div class="h2">New since the last scan<a class="more" href="#/new">See all →</a></div>` + rowHTML(j.new.map(it => card(it, null, { noNew: true })).join(""), "one");
   if (j.drafts.length) h += `<div class="h2">Continue writing</div><div class="panel list">${j.drafts.map(d => `<a class="it" href="${d.key ? "#/title/" + encodeURIComponent(d.key) + "/edit" : "#/ref/" + encodeURIComponent(d.ref)}">${poster(d.poster, d.label)}<div class="tx"><b>${esc(d.label)}</b><small>Draft · ${d.chars ? plural(d.chars, "character") : "notes only"} · edited ${esc(ago(d.updated))}</small></div><span class="btn btn-s">Continue</span></a>`).join("")}</div>`;
 
@@ -670,7 +684,7 @@ async function viewHome(soft) {
   const span = m.upto && m.upto < 28 ? " 1–" + m.upto : "";   // 0.8.13: the same days of the previous month
   const vs = v => `<span class="vs">${esc(prevName + span)}: ${v == null ? "–" : v.toLocaleString()}</span>`;
   h += `<div class="h2">This month <span class="small muted" style="font-weight:400">· ${esc(m.month)}, compared with ${esc(prevName + span)}</span></div>
-    <div class="mstrip" style="margin-top:0">
+    <div class="mstrip">
     <div class="kpi"><small>Titles watched</small><b>${esc(c.titles)}${delta(c.titles, p.titles)}</b>${vs(p.titles)}</div>
     <div class="kpi"><small>Hours</small><b>${esc(c.hours.toLocaleString())}${delta(c.hours, p.hours)}</b>${vs(p.hours)}</div>
     <div class="kpi"><small>Reviews written</small><b>${esc(c.reviews)}${delta(c.reviews, p.reviews)}</b>${vs(p.reviews)}</div>
@@ -685,7 +699,7 @@ async function viewHome(soft) {
       <div class="row" style="gap:8px">${rbadge(f.rating)}<span class="small muted">${esc(LEVEL[f.level] || "")} · ${esc(ago(f.updated))}</span></div><h4>${esc(f.title || f.label)}</h4><div class="small muted">${esc(f.label)}</div>${f.excerpt ? `<p>${esc(f.excerpt)}</p>` : ""}</div></div></a>
       ${rest.map(r => `<a class="rrow rrow2" href="${titleHref(r)}">${poster(r.poster, r.label)}<div class="rr-t"><b>${esc(r.label)}</b><small>${esc(ago(r.updated))}</small></div>
         <i class="rr-q">${r.title ? "“" + esc(r.title) + "”" : ""}</i>${r.rating != null ? rbadge(r.rating) : '<span class="rbadge none" title="No rating">–</span>'}</a>`).join("")}</div>`;
-  } else h += `<div class="empty">No reviews yet. Pick something from To review to start.</div>`;
+  } else h += j.library_n ? emptyGo("No reviews yet. Pick something you watched to start.", ["#/queue", "Open To review"]) : emptyGo("No reviews yet. Do you keep them somewhere else?", ["#/discover/requests/sync-reviews", "Import my reviews"]);
   const onlyF = pref("comingFollowed", false);
   h += `</div><div><div class="h2">Coming up<span class="chip ${esc(onlyF ? "on" : "")}" id="conly" style="margin-left:12px;font-size:11.5px;font-weight:500">Only followed</span><a class="more" href="#/calendar">Calendar →</a></div>`;
   if (!anySrc) h += `<div class="empty small">New episodes and movie releases from Radarr and Sonarr. ${isAdmin() ? 'Connect them in <a class="score" href="#/settings/integrations">Settings › Integrations</a>.' : "Ask an admin to connect them."}</div>`;
@@ -879,6 +893,7 @@ async function loadCast(key) {
 }
 function renderTab() {
   document.querySelectorAll("#ttabs span").forEach(s => s.classList.toggle("on", s.dataset.t === E.tab));
+  const hero = document.querySelector(".hero"); if (hero) hero.classList.toggle("hwrite", E.tab === "edit");   // small on the phone while you write
   if (E.tab === "none") { $("tbody").innerHTML = ""; return; }   // 0.8.9: a title that is not yours, without seasons
   if (E.tab === "edit") renderEditor(); else if (E.tab === "kids") renderKids(); else renderRead();
 }
@@ -1069,8 +1084,7 @@ async function viewStats() {
   const s = await api("/api/stats?" + qs);
   if (s.login) return;
   statPeriod = s.period;
-  const k = s.kpis, prev = k.prev, py = s.period !== "all" ? Number(s.period) - 1 : null;
-  const kpi = (label, val, d, note) => `<div class="kpi"><small>${esc(label)}</small><b>${esc(val)}${d || ""}</b>${note ? `<span class="vs">${esc(note)}</span>` : ""}</div>`;
+  const k = s.kpis;
   const tl = s.timeline, tmax = Math.max(1, ...tl.map(t => t.hours));
   const vs = s.vs, vmax = Math.max(1, ...vs.mine, ...vs.imdb);
   const gmax = Math.max(1, ...s.genres.map(g => g.n));
@@ -1082,9 +1096,7 @@ async function viewStats() {
   page.innerHTML = `<h1 class="h1">Stats</h1><p class="sub">${s.period === "all" ? "Everything you watched" : "Your " + esc(s.period) + " in movies, shows and reviews"}${s.source === "plex" ? " · based on the last watch date kept by the media server (connect Tautulli for every viewing)" : s.source === "none" ? " · your viewing history appears here once an admin links your account to its Tautulli user (Settings › Users)" : " · viewing history from Tautulli, reviews and ratings from your Reviewarr account"}</p>
   <div class="bar"><div class="chips" id="speriod"><span class="chip ${esc(s.period === "all" ? "on" : "")}" data-p="all">All time</span>${s.years.map(y => `<span class="chip ${String(y) === s.period ? "on" : ""}" data-p="${y}">${y}</span>`).join("")}</div>
     <span class="sp"></span>${s.users.length > 1 ? `<span class="small muted" title="Viewing history comes from ${esc(s.history || "Tautulli")}: these are the people of your media servers, not Reviewarr accounts">Plays of</span><select id="suser" title="Each Reviewarr user with all their accounts, then the people of your servers without a Reviewarr account">${histPickerOptions(s.users, s.user === "all" || !s.user ? "all" : (s.users.some(u => String(u.id) === String(s.user)) ? s.user : s.me))}</select>` : ""}</div>
-  <div class="kpis">${kpi("Titles watched", k.titles, prev ? delta(k.titles, prev.titles) : "", "movies and shows" + (prev ? " · " + py + ": " + prev.titles : ""))}
-    ${kpi("Hours watched", k.hours.toLocaleString(), prev ? delta(k.hours, prev.hours) : "", prev ? py + ": " + prev.hours.toLocaleString() : "")}
-    ${kpi("Episodes", k.episodes.toLocaleString(), "", "counted apart from titles")}${kpi("Reviews written", k.reviews)}${kpi("Average rating", k.avg != null ? k.avg : "–", "", "of the titles you watched")}${kpi("Streak in days", k.streak_now || 0, "", (s.period === "all" ? "Best ever: " : "Best in " + s.period + ": ") + Math.max(k.streak, k.streak_now || 0))}</div>
+  ${statRings(s)}
   ${empty ? '<div class="empty">Nothing watched in this period yet.</div>' : `<div class="dash">
    <div class="panel c12"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Activity</h3><span class="hleg">Less <i style="background:var(--bg2)"></i><i style="background:color-mix(in srgb,var(--acc) 22%,var(--bg2))"></i><i style="background:color-mix(in srgb,var(--acc) 45%,var(--bg2))"></i><i style="background:color-mix(in srgb,var(--acc) 72%,var(--bg2))"></i><i style="background:var(--acc2)"></i> More</span></div>
      <div class="scrollx heatwrap" style="margin-top:12px">${heatHTML(s.heat)}</div></div>
@@ -1186,8 +1198,17 @@ function secretField(name, label, src, placeholder) {
   const badge = src === "app" ? '<span class="src ok">● Configured</span>' : src === "env" ? '<span class="src ok">● From container variable</span>' : '<span class="src dim">Not set</span>';
   return `<label class="fl">${esc(label)} ${badge}</label><div class="secret"><input type="password" data-secret="${name}" placeholder="${src ? "Enter a new value to replace it" : esc(placeholder || "Paste the key")}" autocomplete="new-password" spellcheck="false">${src === "app" ? `<button class="btn-g btn-s" data-clear="${name}" title="Remove the stored value">Remove</button>` : ""}</div>`;
 }
+/* 0.9.5: an address typed without http:// gets it: http for a server at home (a private IP, a plain name), https for the others */
+function fullAddress(v) {
+  const t = v.trim();
+  if (!t || /^[a-z][a-z0-9+.-]*:\/\//i.test(t) || !/^[\w.-]+(:\d+)?(\/\S*)?$/.test(t)) return v;
+  const host = t.split(/[:/]/)[0].toLowerCase();
+  const home = !host.includes(".") || /^(10|127|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(host) || /\.(local|lan|home|internal)$/.test(host);
+  return (home ? "http://" : "https://") + t;
+}
 function collect(root) {
   const values = {}, secrets = {};
+  root.querySelectorAll('[data-val$="_url"]').forEach(i => { const v = fullAddress(i.value); if (v !== i.value) i.value = v; });
   root.querySelectorAll("[data-val]").forEach(i => { values[i.dataset.val] = i.value; });
   root.querySelectorAll("[data-secret]").forEach(i => { if (i.value.trim()) secrets[i.dataset.secret] = i.value; });
   return { values, secrets };
@@ -1406,51 +1427,7 @@ function wireSize() {
   if ($("lsize")) $("lsize").oninput = e => { const v = Number(e.target.value); e.target.style.setProperty("--p", (v - 50) / 120); page.style.setProperty("--csz", v / 100); setPref("coverSize", v); };
 }
 
-/* Movies › Collections, Anime › Franchises: piles of covers, how many you have, what comes next */
-async function loadCollections(cat, st) {
-  const j = await api("/api/collections?cat=" + cat);
-  const box = $("colbox"); if (!box) return;
-  // filters and sorting just for this view (remembered per device)
-  const cf = pref("collFilter", "all"), cs = pref("collSort", "name");
-  const FILT = { all: ["All", () => true], complete: ["Complete", c => c.owned >= c.total], missing: ["Missing some", c => c.owned < c.total],
-    coming: ["Coming soon", c => !!c.next], unwatched: ["Not all watched", c => c.watched < c.owned], watched: ["All watched", c => c.watched >= c.owned] };
-  const SORT = { name: ["Name", (a, b) => a.name.localeCompare(b.name)], size: ["Size", (a, b) => b.total - a.total || a.name.localeCompare(b.name)],
-    missing: ["Most missing", (a, b) => (b.total - b.owned) - (a.total - a.owned) || a.name.localeCompare(b.name)],
-    year: ["First release", (a, b) => (a.year || "9999").localeCompare(b.year || "9999")] };
-  const all = (j.items || []).filter(c => !st.q || c.name.toLowerCase().includes(st.q.toLowerCase()));
-  const list = all.filter((FILT[cf] || FILT.all)[1]).sort((SORT[cs] || SORT.name)[1]);
-  // two covers for a pair, three for anything bigger, never the same picture twice
-  const pile = c => {
-    const n = Math.min(c.total >= 3 ? 3 : 2, c.posters.length) || 1;
-    const slots = n === 3 ? ["b2", "b1", "f"] : n === 2 ? ["b1", "f"] : ["f"];
-    const pics = n === 3 ? [c.posters[2], c.posters[1], c.posters[0]] : n === 2 ? [c.posters[1], c.posters[0]] : [c.posters[0] || ""];
-    return `<a class="coll n${n}" href="#/collection/${esc(c.id)}"><div class="stack3">${slots.map((s, k) => `<div class="pl ${s}">${poster(pics[k], c.name)}</div>`).join("")}</div>
-    <b>${esc(c.name)}</b><small>${c.owned >= c.total ? `${c.total} of ${c.total} · complete ✓` : `${c.owned} of ${c.total} in library`}${c.next ? " · next: " + esc(c.next.title) + (c.next.date ? ", " + esc(fmtDate(c.next.date + "T12:00:00")) : "") : ""}</small></a>`;
-  };
-  const what = cat === "anime" ? "franchises" : "collections";
-  const st2 = j.stats || {}, pr = j.progress || {};
-  // what is still being looked up, with a bar; the list refreshes by itself meanwhile
-  const busy = cat === "anime" ? (st2.todo > 0 || st2.franchise_todo > 0) : (pr.running || j.left > 0);
-  const frDone = st2.franchise_todo != null ? Math.max(0, (st2.matched || 0) - st2.franchise_todo) : 0;
-  const pct = cat === "anime" ? (st2.todo > 0 ? (st2.total ? Math.round(100 * (st2.matched + st2.missing) / st2.total) : 0) : (st2.matched ? Math.round(100 * frDone / st2.matched) : 0))
-    : (pr.total ? Math.round(100 * pr.done / pr.total) : 0);
-  const note = cat === "anime"
-    ? (st2.todo > 0 ? `Matching your anime on MyAnimeList: ${st2.matched + st2.missing} of ${st2.total} done. Franchises are built right after.`
-      : busy ? `Building franchises from MyAnimeList relations: ${st2.franchise_todo} entries left. They appear as they are ready.` : st2.error ? st2.error : "")
-    : !j.tmdb ? "Collections need TMDB (Settings › Integrations)." : busy ? `Looking up collections on TMDB, only the first time: ${pr.done || 0} of ${pr.total || j.left} movies.` : pr.error || "";
-  $("lsub").textContent = (cat === "anime" ? "Franchises from MyAnimeList" : "Collections from TMDB") + " · " + plural(list.length, cat === "anime" ? "franchise" : "collection");
-  box.innerHTML = `${busy ? `<div class="cbusy"><div class="mprog"><i style="width:${pct}%"></i></div><small class="muted">${esc(note)}</small></div>` : note ? `<div class="small muted" style="margin-bottom:12px">${esc(note)}</div>` : ""}
-    <div class="bar" style="margin:0 0 18px"><div class="chips" id="cfilt">${Object.entries(FILT).map(([k, [l, f]]) => `<span class="chip ${cf === k ? "on" : ""}" data-k="${k}">${l}<b>${all.filter(f).length}</b></span>`).join("")}</div>
-      <span class="sp"></span>${sizeSlider()}</div>
-    ${list.length ? `<div class="cgrid2">${list.map(pile).join("")}</div>` : `<div class="empty">${all.length ? "Nothing in this group." : `No ${what} yet.`}</div>`}`;
-  if ($("csortslot")) $("csortslot").innerHTML = `<select id="csort">${Object.entries(SORT).map(([k, [l]]) => `<option value="${k}" ${cs === k ? "selected" : ""}>Sort: ${l}</option>`).join("")}</select>`;
-  wireSize();
-  $("cfilt").onclick = e => { const c = e.target.closest("[data-k]"); if (c) { setPref("collFilter", c.dataset.k); loadCollections(cat, st); } };
-  $("csort").onchange = e => { setPref("collSort", e.target.value); loadCollections(cat, st); };
-  clearTimeout(loadCollections.t);
-  if (busy) loadCollections.t = setTimeout(() => { if ($("colbox")) loadCollections(cat, st); }, 3000);
-}
-
+/* MOVIES › COLLECTIONS, ANIME › FRANCHISES (the list): see collections.js (0.9.5) */
 /* TIMELINE / FRANCHISE PAGE (viewCollection, Replay your journey): see timeline.js (0.8.16) */
 
 /* SPOTLIGHT (Lists, Headlines, the reader): see spotlight.js (0.8.7) */
@@ -1610,4 +1587,5 @@ async function saveRules(part) {
   await route();
   pollNotices();
   maybeOnboard();
+  diaryAhead();   // diary.js
 })();

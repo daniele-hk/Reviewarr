@@ -79,6 +79,30 @@ def test_headlines_about_you(client, monkeypatch):
     assert any("In the news: Dune: Part Three" == n["title"] for n in notify.notices(OWNER)[0])
 
 
+def test_headlines_go_on_page_by_page(client):
+    """Every headline kept is reached exactly once, also when many carry the same time; a made-up cursor is ignored."""
+    from datetime import datetime, timedelta, timezone
+    now = datetime.now(timezone.utc)
+    url = feeds.DEFAULT_FEEDS[0]["url"]
+    feeds.store(url, [{"guid": "g%d" % i, "title": "Film news %d" % i, "link": "https://ex.com/%d" % i, "summary": "",
+                       "at": (now - timedelta(hours=i // 70 * 40 + 1)).isoformat(timespec="seconds")} for i in range(200)])
+    seen, before = [], ""
+    for _ in range(9):
+        j = client.get("/api/headlines", query_string={"before": before}).json
+        seen += [h["title"] for h in j["items"] if h["title"].startswith("Film news")]
+        before = j["next"]
+        if not before:
+            break
+    assert not before and len(seen) == len(set(seen)) == 200
+    first = client.get("/api/headlines").json["items"]
+    assert len(first) == 60
+    assert client.get("/api/headlines", query_string={"before": "' OR 1=1 --"}).json["items"] == first
+
+
+def test_headlines_need_a_login(anon):
+    assert anon.get("/api/headlines?before=x").status_code == 401
+
+
 def test_user_feeds(client):
     r = post(client, "/api/me/feeds", {"off": ["variety"]}).json
     assert r["ok"] and not next(f for f in r["items"] if f["id"] == "variety")["on"]

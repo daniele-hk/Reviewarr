@@ -5,7 +5,7 @@
    ====================================================================== */
 const SUPPORT_WAYS = [
   { url: "https://ko-fi.com/reviewarr", text: "Once, the amount you like", open: "Open Ko-fi" },
-  { url: "", text: "Every month or once", open: "Open GitHub Sponsors" }
+  { url: "https://github.com/sponsors/daniele-hk", text: "Every month or once", open: "Open GitHub Sponsors" }
 ];
 const SUPPORT_REPO = "https://github.com/daniele-hk/reviewarr";
 const supportWays = () => SUPPORT_WAYS.filter(w => /^https:\/\//.test(w.url));
@@ -14,7 +14,7 @@ function supportHearts() { document.querySelectorAll("[data-support]").forEach(a
 
 function viewSupport() {
   const out = (url, text, cls) => `<a class="${esc(cls)}" href="${esc(safeHref(url))}" target="_blank" rel="noopener noreferrer">${esc(text)} ↗</a>`;
-  const ways = supportWays().map((w, i) => `<div>${out(w.url, w.open, i ? "btn" : "btn btn-p")}<small>${esc(w.text)}</small></div>`).join("");
+  const ways = supportWays().map(w => `<div>${out(w.url, w.open, "btn")}<small>${esc(w.text)}</small></div>`).join("");
   page.innerHTML = `<div class="sppage">
     <div class="sphero"><img src="/static/icon-180.png" alt="" width="104" height="104"><div><h1>Thank you for using Reviewarr</h1>
       <p>I build it in my free time, because I love movies and I like to remember them. It is free, with every feature included. If it has earned a place in your evenings and you feel like buying me a coffee, it really makes my day.</p></div></div>

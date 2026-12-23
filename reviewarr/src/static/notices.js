@@ -18,7 +18,7 @@ async function openBell(btn) {
   const p = $("npanel");
   if (!p.hidden) { closeBell(); return; }
   const b = btn.rvRect();
-  p.style.top = (b.bottom + 8) + "px"; p.style.right = Math.max(8, zW() - b.right - 6) + "px";
+  p.style.top = (b.bottom + 8) + "px"; p.style.right = Math.max(8, Math.min(zW() - b.right - 6, zW() - Math.min(380, zW() - 16) - 8)) + "px";   // never past the left edge: the panel is min(380px, screen - 16px) wide
   p.hidden = false;
   $("ntabs").innerHTML = ""; $("nlist").innerHTML = '<div class="small muted" style="padding:14px">Loading…</div>';
   const r = await api("/api/notices");

@@ -1,8 +1,27 @@
-"""Local demo: runs Reviewarr on http://127.0.0.1:8099 with a fake library (no Plex needed)."""
+"""Local demo: runs Reviewarr on http://127.0.0.1:8099 with a fake library (no Plex needed).
+--day 2026-12-25: the whole app believes it is that day (the year in review opens on 25 December, the calendar moves...)."""
+import datetime as _dt
 import os
 import shutil
 import sys
 import tempfile
+import time
+
+if "--day" in sys.argv:   # before the app is imported: its modules take date and datetime by name
+    _real, _Date, _DateTime = time.time, _dt.date, _dt.datetime
+    _shift = (_Date.fromisoformat(sys.argv[sys.argv.index("--day") + 1]) - _Date.today()).days * 86400
+
+    class _Day(_DateTime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls.fromtimestamp(_real() + _shift, tz)
+
+        @classmethod
+        def utcnow(cls):
+            return cls.now(_dt.timezone.utc).replace(tzinfo=None)
+
+    time.time = lambda: _real() + _shift   # date.today() asks it too
+    _dt.datetime = _Day
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(tempfile.gettempdir(), "reviewarr-demo")

@@ -195,7 +195,7 @@ def test_email_in_guide_and_form():
 def test_headline_bubble_class_defined_once():
     import re
     css = _read("app.css")
-    assert len(re.findall(r"(?m)^\.hbx\{", css)) == 1   # a leftover rule with the same name put source, time and title on one line
+    assert all(len(re.findall(r"(?m)^\.%s\{" % c, css)) == 1 for c in ("hlc", "hltx")) and ".hbx{" not in css   # a leftover rule with the same name put source, time and title on one line
     assert not hasattr(feeds, "prepictures")   # pictures only when the feed has them (a tidier mosaic)
 
 

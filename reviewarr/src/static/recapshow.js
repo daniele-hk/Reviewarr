@@ -42,7 +42,7 @@ const PAGES = {
       ${w.word ? `<p>Your word of the year: <mark>${esc(w.word.w)}</mark>, ${esc(w.word.n)} times. ${esc(w.word.line)}</p>` : ""}${w.quotes.length > 1 ? '<button type="button" class="rc-more" data-q>Another line</button>' : ""}</div>`; },
   jury: () => { const j = P.jury, most = j.votes[j.most - 1];
     return `<h2>You, the jury</h2><div class="jury ${esc(j.others.length ? "" : "alone")}"><div><div class="seats">${j.votes.map((v, i) => `<div class="${esc(v === most ? "max" : "")}"><small>${esc(v ? NUM(v) : "")}</small>${"<i></i>".repeat(v ? Math.max(1, Math.round(v / j.per)) : 0)}<b>${esc(i + 1)}</b></div>`).join("")}</div>
-      <p>${esc(j.per > 1 ? "One seat is " + j.per + " ratings. " : "")}${esc(NUM(j.n))} ratings, ${esc(fmtN(j.avg))} on average, most often ${esc(j.most)}.</p></div>
+      <p>${esc(j.per > 1 ? "One seat is " + j.per + " ratings. " : "")}${esc(NUM(j.n))} ratings, ${esc(fmtN(j.avg))} on average${esc(most > 1 ? ", most often " + j.most : "")}.</p></div>
       ${j.others.length ? `<div><h3>You beside the others</h3><div class="src">${j.others.map(s => `<span>${esc(s[0])}</span><u class="${esc(s[1] < 0 ? "neg" : "")}" style="--d:${esc(Math.min(2.5, Math.abs(s[1])))}"></u><b>${esc((s[1] > 0 ? "+" : s[1] < 0 ? "−" : "") + Math.abs(s[1]).toFixed(1))}</b>`).join("")}</div><p>${esc(j.line)}</p></div>` : ""}</div>`; },
   against: () => { const a = P.against, side = (rows, h, p) => rows.length ? `<div class="ag"><div><h2>${esc(h)}</h2><p>${esc(p)}</p></div><ul>${rows.map(x => `<li>${link(x, pic(x))}<div><b>${esc(fmtN(x.mine))}</b><small>others ${esc(fmtN(x.aud))}</small></div></li>`).join("")}</ul></div>` : "";
     return side(a.up, "Your hidden gems", "You saw something in them that most people missed.") + side(a.down, "Not your cup of tea", "Others rated them higher. Tastes are tastes."); },
@@ -96,7 +96,7 @@ function save() {
     document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   }, "image/png");
 }
-const close = () => { location.hash = recapFrom; };
+const close = () => { location.replace(recapFrom); };   // in the place of the show: Back does not open it again
 function click(e) {
   const b = e.target.closest("button"); if (!b) return;
   const d = b.dataset;

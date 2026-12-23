@@ -160,3 +160,20 @@ def test_the_other_parts_of_the_page_work(client, fake_tmdb, monkeypatch):
     for path in ("/api/cast?key=", "/api/item/extra?key="):
         r = g.get(path + key)
         assert r.status_code != 500
+
+
+def test_the_cast_of_a_title_added_by_hand(client, fake_tmdb, monkeypatch):
+    """0.9.5: TMDB's, for the show and its seasons too; only for who added it."""
+    monkeypatch.setattr(tmdb, "movie_cast", lambda tid: {"cast": [{"name": "Junko Iwao", "role": "Mima", "photo": "/api/tmdb-img?p=/j.jpg"}, {"name": "Rica M", "role": "Rumi", "photo": ""}],
+                                                         "directors": ["Satoshi Kon"], "writers": []} if str(tid) == "10494" else {})
+    monkeypatch.setattr(tmdb, "tv_cast", lambda tid: [{"name": "Yuto Nakano", "role": "Ginko", "photo": ""}] if str(tid) == "777" else [])
+    key = _add(client).json["key"]
+    j = client.get("/api/cast?key=" + key).json
+    assert [(c["name"], c["img"]) for c in j["cast"]] == [("Junko Iwao", "/api/tmdb-img?p=/j.jpg"), ("Rica M", "/api/person-img?name=Rica%20M")] and j["directors"] == ["Satoshi Kon"]
+    show = _add(client, "show", 777).json["key"]
+    manual.fetch_seasons(OWNER, int(show[1:]))
+    for k in (show, show + "s1"):
+        assert [c["name"] for c in client.get("/api/cast?key=" + k).json["cast"]] == ["Yuto Nakano"]
+    assert client.get("/api/cast?key=" + key + "9").json["cast"] == []
+    assert _guest(client).get("/api/cast?key=" + key).json["cast"] == []
+    assert new_client(client).get("/api/cast?key=" + key).status_code == 401

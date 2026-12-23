@@ -706,6 +706,20 @@ def _text(v):
     return v if isinstance(v, str) else ""
 
 
+KEY_CHANGED = ("The codes of your authenticator app cannot be checked: the master key of this server has changed or is missing. "
+               "Use a recovery code, or have the master key file connected again (container settings).")
+
+
+def code_problem(u, default):
+    """The message for a refused two-factor code: says so when no code could be right, because the secret does not open
+    with the current master key. Only for who has already given the right password; the code stays required."""
+    try:
+        decrypt(u["mfa_secret"])
+        return default
+    except Exception:  # noqa: BLE001
+        return KEY_CHANGED if u["mfa_secret"] else default
+
+
 def verify_second_factor(u, code):
     """True when code is a valid TOTP code or an unused recovery code (which is then consumed)."""
     code = _text(code).strip()[:32]
@@ -758,7 +772,7 @@ def reauth_problem(b, action):
         return "Wrong password"
     if me["mfa_enabled"] and not verify_second_factor(me, b.get("code")):
         failed(me["username"], "two-factor code to confirm: %s" % action)
-        return "Wrong two-factor code"
+        return code_problem(me, "Wrong two-factor code")
     succeeded(me["username"])
     return None
 
@@ -833,7 +847,7 @@ def auth_mfa():
     code = json_body().get("code")
     if not u or not verify_second_factor(u, code):
         failed(name, "two-factor code")
-        return jsonify(ok=False, msg="Wrong code"), 401
+        return jsonify(ok=False, msg=code_problem(u, "Wrong code") if u else "Wrong code"), 401
     succeeded(name)
     _pending.pop(tok, None)
     login_session(u)
@@ -1240,9 +1254,10 @@ def mfa_disable():
     wait = throttled(me["username"])
     if wait:
         return jsonify(ok=False, msg=wait), 429
-    if not check_password_hash(me["pw"], _text(b.get("password"))[:256]) or not verify_second_factor(me, b.get("code")):
+    right = check_password_hash(me["pw"], _text(b.get("password"))[:256])
+    if not right or not verify_second_factor(me, b.get("code")):
         failed(me["username"], "two-factor change")
-        return jsonify(ok=False, msg="Wrong password or code"), 400
+        return jsonify(ok=False, msg=code_problem(me, "Wrong password or code") if right else "Wrong password or code"), 400
     succeeded(me["username"])
     with db() as c:
         c.execute("UPDATE users SET mfa_secret = '', mfa_enabled = 0, recovery = '[]' WHERE username = ?", (me["username"],))
@@ -1263,7 +1278,7 @@ def mfa_recovery():
         return jsonify(ok=False, msg=wait), 429
     if not verify_second_factor(me, b.get("code")):
         failed(me["username"], "recovery codes")
-        return jsonify(ok=False, msg="Wrong code"), 400
+        return jsonify(ok=False, msg=code_problem(me, "Wrong code")), 400
     succeeded(me["username"])
     codes, hashes = new_recovery_codes()
     with db() as c:

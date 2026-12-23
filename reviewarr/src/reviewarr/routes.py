@@ -346,6 +346,9 @@ def api_library():
     om = omdb.entries()
     out = [_with_filter_data(brief(i, rolled, tm, rv), i, rv, nn, om) for i in list(lib["items"].values()) + manual.tops(who, cat) if wanted(i)]
     out.sort(key=lambda x: x["label"].lower())
+    if request.args.get("slim") == "1":   # 0.9.5: what the page asks; "have" is only compared
+        from . import slimlist
+        return jsonify(slimlist.answer(out, cat, request.args.get("have", "")))
     return jsonify(items=out)
 
 
@@ -818,6 +821,14 @@ def api_cast():
             return jsonify(cast=[], directors=[])
         from . import external
         return jsonify(**external.cast(ext))
+    if not item and (mine := any_item(key)) and mine.get("manual"):   # 0.9.5: a title of the user's own added by hand: TMDB's cast
+        if too_often("cast-ext", 60, 60):
+            return jsonify(cast=[], directors=[], msg="Too many requests: wait a minute"), 429
+        from . import external
+        d = external.cast(any_item(mine["show_key"]) or mine if mine["level"] != "movie" else mine)
+        for c in d["cast"]:
+            c["img"] = c["img"] or "/api/person-img?name=" + urllib.parse.quote(c["name"][:120], safe="")
+        return jsonify(**d)
     if not item:
         return jsonify(cast=[], directors=[])
     data = _cast_data(item) or {}
@@ -1064,17 +1075,6 @@ def seen_one():
             c.execute("INSERT OR REPLACE INTO seen (owner, key, at) VALUES (?,?,?)", (owner(), key, now()))
             c.commit()
     return jsonify(ok=True)
-
-
-@bp.post("/api/seen/all")
-def seen_all():
-    who = owner()
-    own, _ = new_keys(who)
-    ts = now()
-    with db() as c:
-        c.executemany("INSERT OR REPLACE INTO seen (owner, key, at) VALUES (?,?,?)", [(who, k, ts) for k in own])
-        c.commit()
-    return jsonify(ok=True, cleared=len(own))
 
 
 # --------------------------------------------------------------------------

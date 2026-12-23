@@ -35,6 +35,7 @@ def hardening():
     """What can be checked from inside the container."""
     uid = os.getuid() if hasattr(os, "getuid") else -1
     src = secretbox.master_source()
+    stuck = secretbox.unreadable()
     return [
         {"id": "nonroot", "ok": uid != 0, "label": "Runs as a normal user, not root", "help": "container",
          "tip": "Even if something went wrong inside Reviewarr, it could not change your server."},
@@ -43,8 +44,10 @@ def hardening():
         {"id": "keyfile", "ok": src == "file", "label": "Master key in a separate read-only file", "help": "master-key",
          "tip": "The key that locks your API keys lives outside the data folder and the container settings, so a copy of either reveals nothing.",
          "hint": "" if src == "file" else "Set REVIEWARR_MASTER_KEY_FILE (see the guide)"},
-        {"id": "keyok", "ok": secretbox.master_ok(), "label": "Master key readable", "help": "master-key",
-         "tip": "If this is red, the key file is missing or unreadable: stored API keys cannot be used until it is back."},
+        {"id": "keyok", "ok": secretbox.master_ok() and not stuck, "label": "Master key opens the stored keys", "help": "master-key",
+         "tip": "If this is red, the master key is missing or is not the one the stored keys were saved with: they cannot be used until it is back.",
+         "hint": "%d stored %s cannot be opened. Connect the old master key file again, or enter the API keys again." % (
+             stuck, "key" if stuck == 1 else "keys") if stuck else ""},
         {"id": "keylen", "ok": _key_long(), "label": "Master key at least 32 characters long", "help": "master-key",
          "tip": "A short key is easier to guess. The update script creates a 64 character one; a key written by hand should be as long."},
         {"id": "nodatakey", "ok": src != "data", "label": "No master key stored in the data folder", "help": "master-key",
@@ -60,7 +63,7 @@ def hardening():
 @admin_required
 def security_get():
     s = load_settings()["security"]
-    return jsonify(master_source=secretbox.master_source(), master_ok=secretbox.master_ok(), key_revealed=bool(s["key_revealed"]),
+    return jsonify(master_source=secretbox.master_source(), master_ok=secretbox.master_ok(), unreadable=secretbox.unreadable(), key_revealed=bool(s["key_revealed"]),
                    key_revealed_at=s["key_revealed_at"], acknowledged=bool(s["acknowledged"]), idle_days=s["idle_days"],
                    idle_choices=IDLE_CHOICES, checks=hardening(), connection=auth.proxy_info())
 

@@ -1055,6 +1055,22 @@ def spare(by, ref):
     return None
 
 
+def spare_keys(by, keys):
+    """0.9.5 Library › Select: the titles of these library keys that Library care looks after will not be deleted.
+    How many titles; None when Radarr / Sonarr cannot be read."""
+    ents = entities()
+    if ents is None:
+        return None
+    mine = [e for e in ents if e["key"] in keys]
+    for e in mine:
+        _drop_plan(e["ref"])
+        _put_plan(e["ref"], mode="spare", set_by=by, set_at=now())
+    done = len({e["key"] for e in mine})
+    if done:
+        log("app", "Library care: %d titles will not be deleted (by %s)" % (done, by))
+    return done
+
+
 def move_date(by, ref, day):
     try:
         d = date.fromisoformat(str(day or "")[:10])

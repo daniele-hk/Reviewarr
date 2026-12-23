@@ -131,7 +131,7 @@ def test_the_notes_of_this_version_come_with_the_app():
     import os
     from reviewarr import VERSION, updates
     when, notes = updates.changelog(VERSION)
-    assert when and notes.startswith("- ")
+    assert when and notes.startswith(("- ", "### "))   # a list, or a list under small titles
     flow = open(os.path.join(os.path.dirname(__file__), "..", "..", ".github", "workflows", "build.yml"), encoding="utf-8").read()
     assert "cp reviewarr/CHANGELOG.md reviewarr/src/reviewarr/CHANGELOG.md" in flow
 

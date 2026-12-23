@@ -13,7 +13,7 @@ async function setSecurity() {
     <div class="panel" style="margin-top:20px"><h3>Sessions</h3><p class="note">Sign users out automatically when they have not used Reviewarr for a while.</p>
       ${srow("Sign out after", "Saved as soon as you choose.", `<select id="idle">${s.idle_choices.map(d => `<option value="${esc(String(d))}" ${d === s.idle_days ? "selected" : ""}>${esc(d ? plural(d, "day") + " without activity" : "Never (stay signed in for 30 days)")}</option>`).join("")}</select>`)}</div></div>
     <div class="panel"><h3>Master key</h3><p class="note">Encrypts the API keys stored in Settings and the two-factor secrets. Your reviews are not encrypted and never depend on it.</p>
-      <div class="kv"><span>Stored in</span><span>${esc(src)}</span><span>Status</span><span>${s.master_ok ? '<span class="ok">readable</span>' : '<span class="bad">missing or unreadable</span>'}</span>
+      <div class="kv"><span>Stored in</span><span>${esc(src)}</span><span>Status</span><span>${!s.master_ok ? '<span class="bad">missing or unreadable</span>' : s.unreadable ? '<span class="bad">does not open the stored keys</span>' : '<span class="ok">readable</span>'}</span>
         <span>Shown</span><span>${s.key_revealed ? "once, " + esc(fmtWhen(s.key_revealed_at)) : "not yet"}</span></div>
       ${s.key_revealed ? '<p class="note" style="margin-top:12px">It cannot be shown again. If you lost it, a full backup contains it (protected by your passphrase). Without either, just enter your API keys again: nothing else is lost.</p>'
         : '<div style="margin-top:12px"><button class="btn-p" id="mk-open">Show it once and save it</button></div>'}

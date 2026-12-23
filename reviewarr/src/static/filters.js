@@ -31,8 +31,7 @@ function fmtRating(s, v) {
    one the title has, as before 0.8.3 */
 const audSrc = sec => (AUD_SRC && AUD_SRC[sec]) || "auto";
 const secOf = i => (i.anime ? "anime" : i.level === "movie" ? "movie" : "show");
-function audOf(i) {
-  const s = audSrc(secOf(i));
+function audOf(i, s = audSrc(secOf(i))) {   // s: another source, chosen in the library (0.9.5)
   if (s === "auto" || !LF_SOURCES[s]) return { src: i.aud_src || "", txt: i.aud_txt || "", v: i.aud != null ? i.aud : null };
   const v = ratingOf(i, s);
   return { src: s, txt: v == null ? "" : fmtRating(s, v), v };

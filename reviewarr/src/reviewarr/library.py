@@ -171,6 +171,16 @@ def set_kind(key, anime):
     return ov
 
 
+def set_kinds(keys, anime):
+    """0.9.5: set_kind for many titles, written once."""
+    ov = kind_overrides()
+    ov.update({str(k): bool(anime) for k in keys})
+    write_json(KIND_PATH, ov)
+    for k in keys:
+        if str(k) in lib["items"]:
+            lib["items"][str(k)]["anime"] = bool(anime)
+
+
 def save_lib():
     write_json(LIB_PATH, lib)
 

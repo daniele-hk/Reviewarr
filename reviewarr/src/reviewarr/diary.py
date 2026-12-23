@@ -14,12 +14,15 @@ import json
 import math
 import re
 import secrets
+import threading
+import time
 from bisect import bisect_left
 from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import date, datetime, timedelta
 
 from .db import db, review_rows
-from .library import any_item, by_ref, find, genres_of, img_url, lib
+from .library import any_item, by_ref, external_item, genres_of, img_url, lib
 from .util import listing, mapping, now, text
 
 DDL_PAGES = """CREATE TABLE IF NOT EXISTS diary_pages (owner TEXT NOT NULL COLLATE NOCASE, day TEXT NOT NULL,
@@ -36,7 +39,10 @@ MAX_STICKERS = 60        # per user
 MAX_STICKER = 100 * 1024
 MAX_WORDS = 60           # of the user's own, for the Words of Arrange
 WORD_LEN = 24
-MAX_REVIEWED = 8         # covers added to a day for titles only reviewed on it (an import can date hundreds the same day)
+MAX_REVIEWED = 8         # cards of a day for titles only reviewed on it (an import can date hundreds the same day)
+PATIENCE = 3.0           # seconds one request waits, in all, for what TMDB / MAL tell of titles outside the library
+ASK_AGAIN = 600          # seconds an answer (or none) is remembered
+OUTSIDE = ("tmdb:", "mal:")
 MAX_DAYS = 40            # days asked for in one request (a month of small pages)
 DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 STICKER_ID = re.compile(r"[A-Za-z0-9_-]{16}")
@@ -150,6 +156,39 @@ def _all_reviews(who):
     return out
 
 
+# 0.9.5: titles outside the library are asked to TMDB / MAL here, never by the page itself: one slow site kept a page
+# waiting for minutes (dozens of titles, one after the other)
+_pool = ThreadPoolExecutor(max_workers=3, thread_name_prefix="diary-outside")
+_asked, _ask_lock = {}, threading.Lock()   # key -> (when, the answer to come)
+
+
+def _quiet_item(key):
+    try:
+        return external_item(key)
+    except Exception:  # noqa: BLE001  an unreachable site: the page does without
+        return None
+
+
+def _ask(key):
+    """The answer to come about a title outside the library, asked once however many pages want it; None when the user
+    asked for too many in a minute."""
+    from .auth import too_often
+    t = time.time()
+    with _ask_lock:
+        hit = _asked.get(key)
+        if hit and (t - hit[0] < ASK_AGAIN or not hit[1].done()):
+            return hit[1]
+    if too_often("diary-ext", 60, 60):
+        return None
+    with _ask_lock:
+        if len(_asked) >= 500:
+            for k in [k for k, v in _asked.items() if v[1].done()]:
+                del _asked[k]
+        f = _pool.submit(_quiet_item, key)
+        _asked[key] = (t, f)
+    return f
+
+
 class Book:
     """Everything of one user laid out by day. Built once per request."""
 
@@ -174,16 +213,40 @@ class Book:
                 r["day"] = at.date()
                 self.all_reviews.append(r)
                 self.reviews[r["day"]].append(r)
-        self._items, self._themes = {}, {}
+        self._items, self._themes, self._outside, self.patience = {}, {}, None, PATIENCE
 
     def item(self, key):
         if key not in self._items:
-            i = any_item(key)
-            if i is None and str(key or "").startswith(("tmdb:", "mal:")):   # reviewed from a page outside the library: TMDB / MAL tell it
-                from .auth import too_often
-                i = None if too_often("diary-ext", 60, 60) else find(key)
+            i = any_item(key) or self.arrived(key)
+            if i is None and str(key or "").startswith(OUTSIDE):   # reviewed from a page outside the library: TMDB / MAL tell it
+                f, t = _ask(key), time.monotonic()
+                if f:
+                    wait([f], timeout=max(0, self.patience))
+                    self.patience -= time.monotonic() - t
+                    i = f.result() if f.done() else None
             self._items[key] = i
         return self._items[key]
+
+    def arrived(self, key):
+        """The library's title of a tmdb: / mal: key, when it is there (nobody is asked), or None."""
+        p = str(key or "").split(":")
+        if p[0] not in ("tmdb", "mal") or len(p) < 2:
+            return None
+        if self._outside is None:
+            self._outside = m = {}
+            for i in lib["items"].values():
+                if i["level"] in ("movie", "show") and i.get("tmdb"):
+                    m.setdefault(("movie" if i["level"] == "movie" else "tv", str(i["tmdb"]), ""), i)
+            shows = {i["key"]: t for (kind, t, _s), i in m.items() if kind == "tv"}
+            for i in lib["items"].values():
+                if i.get("show_key") in shows and i.get("season") is not None:
+                    part = "s%s" % i["season"] + ("e%s" % i["episode"] if i["level"] == "episode" else "")
+                    m.setdefault(("tv", shows[i["show_key"]], part), i)
+            from .mal import matches
+            for k, x in matches().items():
+                if x.get("mal") and k in lib["items"]:
+                    m.setdefault(("mal", str(x["mal"]), ""), lib["items"][k])
+        return self._outside.get(("mal", p[1], "") if p[0] == "mal" else (p[1], p[2] if len(p) > 2 else "", p[3] if len(p) > 3 else ""))
 
     def reviewed(self, r, outside=True):
         """The title of a review: by its key, else by its ref like everywhere else (a title that came into the library
@@ -191,9 +254,9 @@ class Book:
         from . import manual
         from .keys import alias_ref
         key, ref = r["plex_key"] or "", r["ref"] or ""
-        i = any_item(key) or by_ref().get(ref) or by_ref().get(alias_ref(ref)) or manual.by_ref(self.who, ref)
+        i = any_item(key) or by_ref().get(ref) or by_ref().get(alias_ref(ref)) or manual.by_ref(self.who, ref) or self.arrived(key) or self.arrived(ref)
         if i is None and outside:
-            i = self.item(key if key.startswith(("tmdb:", "mal:")) else ref)
+            i = self.item(key if key.startswith(OUTSIDE) else ref)
         return i
 
     def themes_of(self, key):
@@ -250,6 +313,18 @@ class Book:
         i = self.item(key)
         return (i.get("title") or label) if i else label
 
+    plays, _seen = (), None
+
+    def seen_before(self, top, d):
+        """The last day before this one a title was watched, or ''."""
+        if not top:
+            return ""
+        if self._seen is None:
+            self._seen = defaultdict(set)
+            for p in self.plays:
+                self._seen[p["top"]].add(p["day"])
+        return max((x.isoformat() for x in self._seen.get(top, ()) if x < d), default="")
+
     def pieces(self, d):
         """What the page of a day must show: covers, episodes, reviews, ratings and, on a full day, the receipt. Each
         has an id, so a piece already on the page is known when the day goes on."""
@@ -280,24 +355,29 @@ class Book:
         for x in out:
             names.setdefault(_plain(x["title"]), x["id"])
         for r in self.reviews.get(d) or []:
-            i = self.reviewed(r, added < MAX_REVIEWED)
+            i = self.reviewed(r, False)   # 0.9.5: a review knows its title already: a page waits for no other site
+            out_key = next((k for k in (r["plex_key"], r["ref"]) if not i and str(k or "").startswith(OUTSIDE)), "")
             if ((i or {}).get("key") or r["ref"]) in told:   # the same title reviewed twice on one day: the newest, which comes first
                 continue
             told.add((i or {}).get("key") or r["ref"])
             title = (i or {}).get("label") or r["label"] or ""
             rid = "%s|%s" % (r["ref"], r["created"])
-            top = (i or {}).get("show_key") or (i or {}).get("key")
-            of = next((x["id"] for x in out if x["k"] in ("cover", "eps") and x["key"] == top), "c:" + top) if top else names.get(_plain(title), "")   # the cover it belongs to
+            top = (i or {}).get("show_key") or (i or {}).get("key") or out_key
+            of = next((x["id"] for x in out if x["k"] in ("cover", "eps") and x["key"] == top), "") if top else names.get(_plain(title), "")   # the cover it belongs to
             body = excerpt(r["body"])
+            if not of and added < MAX_REVIEWED and (body or r["rating"] is not None):
+                # 0.9.5: not watched that day, so no cover (it looked like a second viewing): one card says it all
+                added += 1
+                card = {"id": "r:" + rid, "k": "card", "key": (i or {}).get("key") or out_key, "title": title, "text": body, "seen": self.seen_before(top, d)}
+                if r["rating"] is not None:
+                    card["n"] = round(float(r["rating"]), 1)
+                out.append(card)
+                continue
             if body:
                 out.append({"id": "r:" + rid, "k": "review", "key": (i or {}).get("key") or "", "title": title, "head": text(r["title"], 80) or title, "text": body, "of": of})
             if r["rating"] is not None:
                 seen_rating.add(r["ref"])
                 out.append({"id": "n:" + rid, "k": "rating", "n": round(float(r["rating"]), 1), "title": title, "of": of, "what": _what(i)})
-            if top and top not in movies and top not in shows and not any(x["id"] == "c:" + top for x in out):
-                if added < MAX_REVIEWED:
-                    added += 1
-                    out.append({"id": "c:" + top, "k": "cover", "key": top, "title": self.title_of(top, title), "night": "", "times": 1, "small": 1})
         secs = [(self.title_of(k, e["label"]), sum(p["secs"] for p in plays if p["top"] == k), len(e["eps"]) if k in shows else 0) for k, e in list(movies.items()) + list(shows.items())]
         if len(secs) >= 3 and all(s for _t, s, _n in secs):
             rows = [[((t if len(t) <= 24 else t[:23].rstrip() + "…") + (" x%d" % n if n > 1 else "")), _hm(s)] for t, s, n in secs[:6]]
@@ -578,7 +658,7 @@ NAME = re.compile(r"[a-z][a-z0-9]{0,23}")
 KEY = re.compile(r"[A-Za-z0-9:._~-]{1,240}")   # keys.KEY, and ':' of the titles outside the library
 FORMAT = 5               # of a saved page. 1: the episodes were lost and sittings counted as views; 2 and 3: ratings far from their covers; 4: full pages with everything small
 COLOR = re.compile(r"auto|#[0-9a-fA-F]{6}")
-KINDS = ("cover", "eps", "review", "rating", "receipt", "fact", "date", "sticker", "doodle", "word", "tape", "own", "text")
+KINDS = ("cover", "eps", "review", "card", "rating", "receipt", "fact", "date", "sticker", "doodle", "word", "tape", "own", "text")
 TEXTS = {"what": 40, "id": 400, "of": 400, "title": 200, "night": 5, "head": 80, "text": 400, "big": 16, "seed": 40}
 
 
@@ -607,6 +687,11 @@ def clean_piece(p):
         out["bg"] = p["bg"]
     if kind == "rating":
         out["n"] = _num(p.get("n"), 0, 10)
+    if kind == "card":
+        if p.get("n") is not None:
+            out["n"] = _num(p["n"], 0, 10)
+        if DAY.fullmatch(text(p.get("seen"))):
+            out["seen"] = p["seen"]
     if kind in ("cover", "eps"):
         out["times"] = int(_num(p.get("times"), 1, 99, 1.0))
         if p.get("small"):
@@ -685,6 +770,14 @@ def repair(page, pieces):
     page["seen"] = [s for s in page["seen"] if not (s.startswith("e:") and s in now_ and s not in have)]
 
 
+def old_reviews(page, pieces):
+    """0.9.5: a page kept with the cover of a title only reviewed that day is made again with its card; one arranged by
+    hand stays as it is."""
+    cards = {p["id"] for p in pieces if p["k"] == "card"}
+    if cards and not page["hand"] and any(i.get("small") or (i["k"] != "card" and i.get("id") in cards) for i in page["items"]):
+        page["remake"] = 1
+
+
 EMPTY = {"Nothing yet today", "Nothing on that day", "The screen took a holiday"}
 
 
@@ -707,6 +800,7 @@ def day_view(book, d, quiet, page):
         drop_empty(page, d, quiet, book.today)
         if page["f"] < FORMAT:
             repair(page, pieces)
+        old_reviews(page, pieces)
         seen = {p["id"]: p["times"] for p in pieces if p["k"] == "cover"}
         for i in page["items"]:   # how many times is never a choice of the user: always today's count (a copy found later)
             if i["k"] == "cover" and i.get("id") in seen:
@@ -717,7 +811,8 @@ def day_view(book, d, quiet, page):
                 i["of"] = of[i["id"]]
             if i.get("id") in what:
                 i["what"] = what[i["id"]]
-        add_pictures(book, page["items"])
+        if not page.get("remake"):   # made again: its old pictures are of no use
+            add_pictures(book, page["items"])
     return {"day": d.isoformat(), "quiet": quiet, "theme": book.theme(d), "pieces": pieces, "facts": book.facts(d, quiet), "page": page,
             "over": d < book.today, "late": (book.today - d).days <= 2}
 

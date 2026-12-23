@@ -92,7 +92,7 @@ function pieceName(p) {
   if (p.k === "cover") return p.title;
   if (p.k === "eps") return p.title + " · " + p.eps.length + (p.eps.length === 1 ? " episode" : " episodes");
   if (p.k === "fact") return flat(content(p));
-  return { date: "The date", review: "Review: " + p.title, rating: "Rating " + p.n, receipt: "Receipt" }[p.k] || "";
+  return { date: "The date", review: "Review: " + p.title, card: "Review: " + p.title, rating: "Rating " + p.n, receipt: "Receipt" }[p.k] || "";
 }
 const ofDay = n => [DY.dateItem(n), ...info[keyOf(n)].pieces, ...info[keyOf(n)].facts.map(f => Object.assign({ k: "fact" }, f))];
 function themeTab(n) {
@@ -264,7 +264,7 @@ async function click(e) {
   else if (d.rm) removeMine(d.rm);
   else if (d.piece != null) {
     const p = content(ofDay(target())[+d.piece]), k = Object.keys(S[p.k]).filter(v => !ONLY[v] && suits(p, v));
-    add(Object.assign(p, { v: k[Math.floor(Math.random() * k.length)], ww: { cover: 170, eps: 210, fact: 165, review: 215, receipt: 165 }[p.k] || 0, p: 1 }));
+    add(Object.assign(p, { v: k[Math.floor(Math.random() * k.length)], ww: { cover: 170, eps: 210, fact: 165, review: 215, card: 230, receipt: 165 }[p.k] || 0, p: 1 }));
   } else if (d.new != null) {
     const t = page.querySelector("#dyWr").value.trim();
     if (t) add(Object.assign({ k: "text", text: t, ww: t.length > 14 ? 210 : 0 }, hand));

@@ -3,6 +3,14 @@
   <Name>reviewarr</Name>
   <Repository>ghcr.io/daniele-hk/reviewarr:latest</Repository>
   <Registry>https://github.com/daniele-hk/reviewarr/pkgs/container/reviewarr</Registry>
+  <Branch>
+    <Tag>latest</Tag>
+    <TagDescription>Stable, tested releases (recommended)</TagDescription>
+  </Branch>
+  <Branch>
+    <Tag>develop</Tag>
+    <TagDescription>Every change as soon as it is made: it may have bugs</TagDescription>
+  </Branch>
   <Network>bridge</Network>
   <MyIP/>
   <Shell>sh</Shell>

@@ -5,7 +5,7 @@
    only when a year is opened.
    ====================================================================== */
 "use strict";
-const RECAP_V = (document.currentScript.src.split("?")[1] || "") + "&r=2";   // r: raised when those files change within a version
+const RECAP_V = (document.currentScript.src.split("?")[1] || "") + "&r=3";   // r: raised when those files change within a version
 let recapReady = null, recapFrom = "#/home";   // where the close button leads back to
 /* Home, in the free place beside the greeting */
 function recapBox(r) {
