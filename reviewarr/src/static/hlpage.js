@@ -1,6 +1,7 @@
 /* ======================================================================
    SPOTLIGHT › HEADLINES, THE PAGE (0.9.5): a magazine by day. Each day opens with a large story and a short list beside
-   it, then rows of pictures, a wide band and lists, repeated while there are stories, so no two stretches look the same.
+   it, then rows of pictures, a wide band and lists, repeated while there are stories: at every round the large story and
+   its list come back on the other side, so no two stretches look the same.
    Stories with a picture take the picture places and the others the lists; what you follow is first in line for the
    large ones. Inside a block the newest comes first. Older headlines are added while you scroll (hlEndless), as far
    back as they are kept (7 days). spotlight.js reads the feeds, opens the reader and loads the pictures.
@@ -24,8 +25,9 @@ function hlStory(h, kind, tint) {
   const words = `<span class="hltx">${hlMeta(h, tint)}<b>${esc(h.title)}</b>${text}${hlAbout(h)}</span>`;
   return `<a class="hlc ${esc(kind)}${h.image ? "" : " noim"}" href="${esc(safeHref(h.link))}" data-hid="${esc(h.id)}" target="_blank" rel="noopener noreferrer">${kind === "row" ? words + img : img + words}</a>`;
 }
-/* contDay: the day the page ends with; its other stories go on under it, without a second heading */
-function hlPage(items, tint, contDay) {
+/* side: {left}: where the short list of the next large story goes, kept by the page from one stretch to the next;
+   contDay: the day the page ends with; its other stories go on under it, without a second heading */
+function hlPage(items, tint, side, contDay) {
   const days = [];
   items.forEach(h => { const d = hlDay(h.at), last = days[days.length - 1]; if (last && last.name === d) last.list.push(h); else days.push({ name: d, list: [h] }); });
   const followed = h => (h.about || []).some(a => a.followed);
@@ -41,9 +43,12 @@ function hlPage(items, tint, contDay) {
     const two = l => l.length < 2 ? `<div class="hlcols one">${rows(l)}</div>` : `<div class="hlcols">${rows(l.slice(0, Math.ceil(l.length / 2)))}${rows(l.slice(Math.ceil(l.length / 2)))}</div>`;
     const strip = n => `<div class="hlrow n${esc(n)}">${pics(n).map(h => st(h, "pic")).join("")}</div>`;
     let out = "";
-    if (!cont && withPic() && left.length >= 4) { const lead = pic(true); out += `<div class="hltop">${st(lead, "lead")}${rows(next(4))}</div>`; }
+    const top = () => { const lead = pic(true), flip = side.left; side.left = !flip; return `<div class="hltop ${esc(flip ? "flip" : "")}">${st(lead, "lead")}${rows(next(4))}</div>`; };
     for (let n = 0; left.length; n++) {
-      const step = n % 4, p = withPic();
+      const step = n % 4;
+      if (step === 0 && withPic() && left.length >= (n || cont ? 5 : 4)) out += top();
+      const p = withPic();
+      if (!left.length) break;
       if (step === 0 && p >= 4) out += strip(4);
       else if (step === 1 && p >= 1 && left.length >= 3) out += st(pic(true), "band");
       else if (step === 2 && p >= 3) out += strip(3);

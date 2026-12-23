@@ -143,7 +143,8 @@ async function viewHeadlines() {
   count(j.next);
   // a colour per source (the same source always gets the same one)
   const tint = s => "t" + ([...(s || "")].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % 6);
-  $("nwbody").innerHTML = items.length ? `<div class="hltip">Click a headline to read it here · <kbd>Ctrl</kbd>+click opens the site</div><div class="hlpage" id="hmos">${hlPage(items, tint)}</div>`
+  const side = { left: false };   // hlpage.js: the short list starts at the right
+  $("nwbody").innerHTML = items.length ? `<div class="hltip">Click a headline to read it here · <kbd>Ctrl</kbd>+click opens the site</div><div class="hlpage" id="hmos">${hlPage(items, tint, side)}</div>`
     : `<div class="empty">${mine ? "No headline names your titles or what you follow yet." : (j.feeds || []).some(f => f.on) ? "No headlines yet: feeds are read every 30 minutes (the first time a minute after start)." : "All feeds are off. Turn some on in Feeds…"}</div>`;
   if ($("hmos")) {
     // pictures load a few at a time, as they come into view: the browser keeps room for the article you open
@@ -153,7 +154,7 @@ async function viewHeadlines() {
     watch();
     box.addEventListener("hlmore", e => {
       const fresh = e.detail.fresh, day = hlDay(items[items.length - 1].at);
-      items.push(...fresh); box.insertAdjacentHTML("beforeend", hlPage(fresh, tint, day)); watch(); count(e.detail.next);
+      items.push(...fresh); box.insertAdjacentHTML("beforeend", hlPage(fresh, tint, side, day)); watch(); count(e.detail.next);
     });
     hlEndless(box, items, j.next, before => hlFetch(mine, lang, before));
     $("hmos").addEventListener("error", e => { if (e.target.tagName === "IMG") { const b = e.target.closest(".hlc"); e.target.parentNode.remove(); if (b) b.classList.add("noim"); } }, true);

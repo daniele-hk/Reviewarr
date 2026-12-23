@@ -818,6 +818,14 @@ def api_cast():
             return jsonify(cast=[], directors=[])
         from . import external
         return jsonify(**external.cast(ext))
+    if not item and (mine := any_item(key)) and mine.get("manual"):   # 0.9.5: a title of the user's own added by hand: TMDB's cast
+        if too_often("cast-ext", 60, 60):
+            return jsonify(cast=[], directors=[], msg="Too many requests: wait a minute"), 429
+        from . import external
+        d = external.cast(any_item(mine["show_key"]) or mine if mine["level"] != "movie" else mine)
+        for c in d["cast"]:
+            c["img"] = c["img"] or "/api/person-img?name=" + urllib.parse.quote(c["name"][:120], safe="")
+        return jsonify(**d)
     if not item:
         return jsonify(cast=[], directors=[])
     data = _cast_data(item) or {}

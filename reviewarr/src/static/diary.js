@@ -4,7 +4,7 @@
    loaded only the first time the Diary is opened. Order matters: each one uses window.DY filled by those before it.
    ====================================================================== */
 "use strict";
-const DIARY_V = (document.currentScript.src.split("?")[1] || "") + "&r=10";   // the same ?v= as the page gave this file; r: raised when these files change within a version (Ctrl+F5 does not reach them)
+const DIARY_V = (document.currentScript.src.split("?")[1] || "") + "&r=11";   // the same ?v= as the page gave this file; r: raised when these files change within a version (Ctrl+F5 does not reach them)
 const DIARY_FILES = ["diarystickers", "diarythemes", "diarypieces", "diarycards", "diarypage", "diarybook", "diaryedit"];
 let diaryReady = null;
 function diaryLoad() {
@@ -25,4 +25,13 @@ async function viewDiary(at) {
   const was = current, still = () => current === was;   // left while it loads: the next page is not drawn over
   try { await diaryLoad(); } catch (e) { if (still()) page.innerHTML = '<div class="h1">Diary</div><div class="empty">The Diary could not be loaded. Check your connection and reload the page.</div>'; return; }
   if (still()) await DY.view(at || "", still);
+}
+/* 0.9.5: a few seconds after the app is opened the last pages are prepared in the background, whatever page is on screen,
+   so the Diary opens at once. Not on a connection that saves data. */
+function diaryAhead() {
+  if ((navigator.connection || {}).saveData) return;
+  setTimeout(async () => {
+    if (current.startsWith("diary")) return;
+    try { await diaryLoad(); await DY.prepare(); } catch (e) { /* the Diary loads when it is opened */ }
+  }, 6000);
 }

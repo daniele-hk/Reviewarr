@@ -396,6 +396,7 @@ function save(n) {   // one at a time, the last state of each page only
   return sending;
 }
 async function flush() {
+  await null;   // "sending" is set before anything here ends: else it would stay on, and flushed() would never return
   while (queue.length) {
     const d = queue.shift(), s = st[d];
     if (!s || !s.items) continue;

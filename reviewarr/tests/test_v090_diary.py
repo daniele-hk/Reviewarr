@@ -517,3 +517,68 @@ def test_own_words_are_cleaned_and_private(client):
     for bad in ({}, {"own": "a", "off": []}, {"own": ["a"] * 61, "off": []}):
         assert post(client, "/api/diary/words", bad).status_code == 400
     assert post(client, "/api/diary/words", {"own": [], "off": []}).json["off"] == []
+
+
+# ---------------------------------------------------------------- 0.9.5: a page never waits for other sites
+def _review_outside(c, key, label, day="2026-03-02"):
+    from reviewarr.db import db
+    with db() as d:
+        d.execute("INSERT INTO reviews (owner, ref, level, label, imdb, plex_key, title, body, rating, created, updated, genres) VALUES ('owner',?,'movie',?,'',?,'T','Good words',7,?,?,'')",
+                  (key, label, key, day + "T12:00:00+00:00", day + "T12:00:00+00:00"))
+        d.commit()
+
+
+def test_a_review_of_a_title_outside_the_library_asks_nobody(client, monkeypatch):
+    from reviewarr import diary
+    monkeypatch.setattr(diary, "external_item", lambda key: pytest.fail("asked " + key))
+    for n in range(12):
+        _review_outside(client, "tmdb:movie:%d" % (900 + n), "Far film %d (2001)" % n)
+    _review_outside(client, "mal:77", "Far anime")
+    cards = [p for p in _day(client, "2026-03-02")["pieces"] if p["k"] == "card"]
+    assert len(cards) == diary.MAX_REVIEWED
+    assert all(p["key"].startswith(("tmdb:movie:9", "mal:77")) and p["title"].startswith("Far ") and p["text"] == "Good words" for p in cards)
+
+
+def test_a_title_that_arrived_in_the_library_is_known_without_asking(client, monkeypatch):
+    from reviewarr import diary
+    from reviewarr.library import lib
+    monkeypatch.setitem(lib["items"]["101"], "tmdb", "693134")
+    monkeypatch.setattr(diary, "external_item", lambda key: pytest.fail("asked " + key))
+    _plays(("101", _at(2026, 3, 1)))
+    _review_outside(client, "tmdb:movie:693134", "Dune")
+    card = next(p for p in _day(client, "2026-03-02")["pieces"] if p["k"] == "card")
+    assert card["key"] == "101" and card["seen"] == "2026-03-01"
+
+
+def test_a_slow_site_costs_a_page_a_few_seconds_at_most(client, monkeypatch):
+    import threading
+    import time
+    from reviewarr import diary
+    go, asked = threading.Event(), []
+
+    def slow(key):
+        asked.append(key)
+        go.wait(20)
+        return {"key": key, "level": "movie", "title": "Far", "label": "Far", "external": True, "poster_path": "/p.jpg"}
+    monkeypatch.setattr(diary, "external_item", slow)
+    monkeypatch.setattr(diary, "PATIENCE", .3)
+    diary._asked.clear()
+    items = [{"k": "cover", "v": "polaroid", "x": 1, "y": 1, "r": 0, "z": 1, "ww": 99, "key": "tmdb:movie:%d" % n, "id": "c:%d" % n, "title": "Far"} for n in range(4)]
+    assert post(client, "/api/diary/page", {"day": "2026-03-02", "page": _page(items=items)}).json["ok"]
+    try:
+        t = time.time()
+        assert [i["img"] for i in _day(client, "2026-03-02")["page"]["items"]] == [""] * 4 and time.time() - t < 3
+        go.set()
+        diary.wait([f for _t, f in diary._asked.values()], timeout=10)
+        assert all("/p.jpg" in i["img"] for i in _day(client, "2026-03-02")["page"]["items"]) and len(asked) == 4   # asked once each
+    finally:
+        go.set()
+        diary._asked.clear()
+
+
+def test_the_diary_is_prepared_in_the_background():
+    import os
+    d = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "static")
+    js = {n: open(os.path.join(d, n + ".js"), encoding="utf-8").read() for n in ("app", "diary", "diarybook", "diarypage")}
+    assert js["app"].count("diaryAhead()") == 2 and "await DY.prepare()" in js["diary"] and "DY.prepare = async" in js["diarybook"]
+    assert "async function flush() {\n  await null;" in js["diarypage"].replace("\r\n", "\n")

@@ -18,7 +18,22 @@ DY.here = here;
 DY.scale = () => sc;
 
 /* ---------- the page around the book ---------- */
+/* 0.9.5: the last pages made ready while something else is on screen (diary.js calls it): one at a time, only when the
+   browser has nothing better to do; opening the Diary stops it, and finds what is done */
+const AHEAD = 12;
+let asked = false;
+DY.prepare = async () => {
+  const free = () => new Promise(r => window.requestIdleCallback ? requestIdleCallback(r, { timeout: 3000 }) : setTimeout(r, 200));
+  if (asked) return;
+  const j = await api("/api/diary/days");
+  if (asked || !Array.isArray(j.days)) return;
+  idx.splice(0, idx.length, ...j.days);
+  const from = Math.max(0, idx.length - AHEAD);
+  if (!await DY.need(idx.slice(from).map((d, k) => from + k))) return;
+  for (let n = from; n < idx.length; n++) { await free(); if (asked) return; DY.pageHTML(n, "n"); }
+};
 DY.view = async (arg, still = () => true) => {
+  asked = true;
   await DY.flushed();
   const j = await api("/api/diary/days");
   if (!still()) return;   // another page was opened meanwhile
@@ -52,7 +67,7 @@ DY.view = async (arg, still = () => true) => {
     if (slow && DY.arr && $q(".dywork.dyside")) $q(".dytray").animate([{ transform: "translateX(-40px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 320, easing: "ease-out" });
   };
   wire(book());
-  leaveHook = async () => { DY.arr = false; cancelAnimationFrame(raf); L = null; drag = null; busy = false; DY.saveNow(); await DY.flushed(); };
+  leaveHook = async () => { DY.arr = false; cancelAnimationFrame(raf); L = null; drag = null; busy = false; DY.saveNow(); await Promise.race([DY.flushed(), new Promise(r => setTimeout(r, 1500))]); };   // the saving goes on by itself
   await redraw();
 };
 const lit = (sel, v) => $q(sel).querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.v === String(v)));

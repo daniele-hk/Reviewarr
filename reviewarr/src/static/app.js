@@ -273,7 +273,7 @@ $("setupform").addEventListener("submit", async e => {
   if (!r.ok) { $("s-msg").textContent = r.msg || "Could not create the account"; return; }
   clearInterval(setupTimer); if (r.csrf) CSRF = r.csrf;
   $("login").hidden = true; $("setupform").hidden = true; $("loginform").hidden = false;
-  await refreshAuth(); await loadPrefs(); setAvatar(); await poll(); await route(); pollNotices(); maybeOnboard();
+  await refreshAuth(); await loadPrefs(); setAvatar(); await poll(); await route(); pollNotices(); maybeOnboard(); diaryAhead();
 });
 /* a temporary password given by an admin (or the command line) must be replaced before anything else */
 function showMustChange() {
@@ -1608,4 +1608,5 @@ async function saveRules(part) {
   await route();
   pollNotices();
   maybeOnboard();
+  diaryAhead();   // diary.js
 })();
