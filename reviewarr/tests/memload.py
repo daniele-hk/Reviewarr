@@ -12,7 +12,9 @@ from contextlib import closing
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(os.path.dirname(HERE), "src"), HERE]
 os.environ.update(DATA_DIR=tempfile.mkdtemp(prefix="memload-"), DISABLE_SCHEDULER="1")
-MOVIES, SHOWS = (int(x) for x in (sys.argv[1:3] if len(sys.argv) > 2 else (2500, 250)))
+SIZES = [int(x) for x in sys.argv[1:] if x.isdigit()]
+MOVIES, SHOWS = SIZES if len(SIZES) == 2 else (2500, 250)
+LIMIT = next((int(x[8:]) for x in sys.argv if x.startswith("--limit=")), 0)   # MB at rest; over it the exit code is 1
 
 
 def used():
@@ -139,3 +141,4 @@ give_back()   # what the background loop does every five minutes
 tidy = round(1000 * (time.time() - t))
 mark("at rest")
 print(json.dumps({"titles": len(library.lib["items"]), "bad": sorted(bad), "tidy_ms": tidy, "mb": out}))
+sys.exit(1 if bad or (LIMIT and out[-1][1] > LIMIT) else 0)

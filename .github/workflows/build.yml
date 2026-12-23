@@ -40,15 +40,11 @@ jobs:
       - name: Tests
         run: python -m pytest -q tests
       - name: Memory with a large library
-        # a made-up library and viewing history, scans and pages opened together (tests/memload.py)
+        # a made-up library and viewing history, scans and pages opened together, with the settings of the Dockerfile;
+        # fails over 300 MB (244 when it was added)
         run: |
-          try() { echo "$1: $(env $2 python tests/memload.py | tail -1)"; }
-          try "plain" "A=1" &
-          try "arenas" "MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=131072 MALLOC_MMAP_THRESHOLD_=131072" &
-          wait
-          try "malloc" "PYTHONMALLOC=malloc MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=131072 MALLOC_MMAP_THRESHOLD_=131072" &
-          try "mimalloc" "PYTHONMALLOC=mimalloc MALLOC_ARENA_MAX=2" &
-          wait
+          env $(sed -n 's/^ENV \(MALLOC_.*\)/\1/p' src/Dockerfile) python tests/memload.py --limit=300 | tail -1
+          exit "${PIPESTATUS[0]}"
       - name: The server starts
         # the same gunicorn command as the Dockerfile, so an update that cannot start is never published
         run: |

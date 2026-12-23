@@ -135,3 +135,8 @@ def test_repeated_texts_are_kept_once_with_the_same_values():
     library.share_texts(a)
     assert json.dumps(a) == before and a["0"]["genres"] is lists   # the same lists: nobody is left with an old one
     assert a["0"]["show_title"] is a["2"]["show_title"] and a["1"]["genres"][0] is a["4"]["genres"][0]
+
+
+def test_the_container_sets_how_memory_is_kept():
+    docker = (STATIC.parent / "Dockerfile").read_text(encoding="utf-8")
+    assert "ENV MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=131072 MALLOC_MMAP_THRESHOLD_=131072" in docker
