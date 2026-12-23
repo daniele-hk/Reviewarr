@@ -141,6 +141,13 @@ def test_the_phone_layout_keeps_the_controls_of_the_library():
         assert piece in phone, piece
 
 
+def code_of_the_page():
+    """library.js, where the page is put together."""
+    code = (STATIC / "library.js").read_text(encoding="utf-8")
+    assert "ldHead({ title: CAT_NAMES[cat], sub, views, add, coll, legend, slider: coll ||" in code
+    return code
+
+
 def test_collections_have_their_controls_on_the_phone_and_on_the_computer():
     """0.9.5: collections.js draws the controls it wires, in both layouts, and shows the text it filters with."""
     html = (STATIC / "index.html").read_text(encoding="utf-8")
@@ -148,6 +155,7 @@ def test_collections_have_their_controls_on_the_phone_and_on_the_computer():
     code = (STATIC / "collections.js").read_text(encoding="utf-8")
     bar = code[code.index("function clBar("):code.index("function clWire(")]
     computer, phone = bar.split("const row =")
+    computer += (STATIC / "libdesk.js").read_text(encoding="utf-8") + code_of_the_page()   # 0.9.6: the views and the cover size are beside the title
     for part in (computer, phone):
         for piece in ("p.search", "p.views", 'id="clshow"', "sizeSlider()"):
             assert piece in part, piece

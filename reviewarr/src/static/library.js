@@ -123,19 +123,16 @@ async function viewLibrary(cat, soft) {
     const genreSel = genres.length ? `<select id="lgenre" aria-label="Genre"><option value="">All genres</option>${genres.map(g => `<option ${g === st.genre ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>` : "";
     const sortSel = `<select id="lsort" aria-label="Sort by">${sorts.map(k => `<option value="${k}" ${k === st.sort ? "selected" : ""}>${phone ? "" : "Sort: "}${esc(sortName(k))}</option>`).join("")}</select>`;
     const dirBtn = `<button id="ldir" title="Reverse the order">${st.desc ? "↓" : "↑"}</button>`, search = `<input type="search" id="lq" placeholder="Search…" value="${esc(st.q)}">`;
-    const views = viewSwitch("lmode", st.mode, cat === "show" ? ["grid", "list", "banner"] : ["grid", "list", "banner", "coll"], { coll: cat === "anime" ? "◫ Franchises" : "◫ Collections" }, DEVICE === "mobile" || lpOn());
+    const views = viewSwitch("lmode", st.mode, cat === "show" ? ["grid", "list", "banner"] : ["grid", "list", "banner", "coll"], { coll: cat === "anime" ? "◫ Franchises" : "◫ Collections" }, true);
     const f = active();
     const bars = coll ? clBar({ phone: lpOn(), search, views }) : phone ? lpBar({ st, stats: stats.map(([k, l]) => [k, l, cnt[k]]), manual: nMan, genreSel, sortSel, dirBtn, search, views, legend, filter: lfButton(f), name: f ? f.name || "Custom filter" : "",
       rates: ["auto"].concat(srcs), now: shown(), forced: st.sort === "aud" || st.sort === "meta", slider: st.mode === "grid" ? sizeSlider() : "", count: vis.length })
-      : `<div class="bar"><div class="chips" id="lstat">${stats.map(([k, l]) => `<span class="chip ${st.status === k ? "on" : ""}" data-s="${k}">${l}<b>${cnt[k]}</b></span>`).join("")}<span class="chip ${st.manual ? "on" : ""}" id="lman" title="Only the titles you added by hand">Manual<b>${esc(nMan)}</b></span></div>
-        <span class="sp"></span>
-        ${genreSel}
-        <span class="sortbox"><span class="row" style="gap:8px;flex-wrap:nowrap">${sortSel}
-        ${dirBtn}</span>${legend}</span>${views}</div>
-      <div class="bar lfbar">${lfButton(f)}${search}<span class="sp"></span>
-        ${rateButton()}<button type="button" class="${esc(LS.on ? "btn-p" : "")}" id="lsel" title="Pick titles and change them together">${LS.on ? "Done" : "Select"}</button>${st.mode === "grid" ? sizeSlider() : ""}</div>`;
-    page.innerHTML = `<div class="lhead"><h1 class="h1">${esc(CAT_NAMES[cat])}</h1><span class="sp"></span><button type="button" class="btn" id="madd" title="Add a movie or a show that is not on your media server">+ Add a title</button></div>
-      <p class="sub" id="lsub">${coll ? (cat === "anime" ? "Franchises from MyAnimeList" : "Collections from TMDB") : `${plural(items.length, "title")} · ${watched} watched · ${reviewed} reviewed${nNew ? ` · <span class="score">${nNew} new</span>` : ""}`}</p>
+      : ldBar({ st, stats: stats.map(([k, l]) => [k, l, cnt[k]]), manual: nMan, genreSel, sortSel, dirBtn, search, rate: rateButton(), filter: lfButton(f), name: f ? f.name || "Custom filter" : "" });   // libdesk.js
+    const add = '<button type="button" class="btn" id="madd" title="Add a movie or a show that is not on your media server">+ Add a title</button>';
+    const sub = `<p class="sub" id="lsub">${coll ? (cat === "anime" ? "Franchises from MyAnimeList" : "Collections from TMDB") : `${esc(plural(items.length, "title"))} · ${esc(watched)} watched · ${esc(reviewed)} reviewed${nNew ? ` · <span class="score">${esc(nNew)} new</span>` : ""}`}</p>`;
+    const head = lpOn() ? `<div class="lhead"><h1 class="h1">${esc(CAT_NAMES[cat])}</h1><span class="sp"></span>${add}</div>${sub}`
+      : ldHead({ title: CAT_NAMES[cat], sub, views, add, coll, legend, slider: coll || st.mode === "grid" ? sizeSlider() : "" });
+    page.innerHTML = `${head}
       ${bars}
       ${LS.on ? `<p class="small muted lshint">${phone ? "Tap the titles to pick them" : "Click the titles to pick them · Shift + click picks everything in between"}</p>` : ""}
       <div id="lbody" class="${esc(LS.on ? "selecting" : "")}">${body(vis)}</div>

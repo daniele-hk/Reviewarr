@@ -60,8 +60,8 @@ function lpClose() { LP.open = false; const s = $("lpsheet"); if (s) s.classList
 function lpWire(c) {
   if (!$("lpsheet")) return;
   lpPanelWire();
-  $("lpstat").onclick = e => { const b = e.target.closest("[data-s]"); if (b) c.change(() => { c.st.status = b.dataset.s; }); };
-  $("lprate").onclick = e => { const b = e.target.closest("[data-rate]"); if (b) c.rate(b.dataset.rate); };
-  $("lpreset").onclick = () => c.change(() => Object.assign(c.st, { status: "all", genre: "", manual: false, cf: "" }));
+  if ($("lpstat")) $("lpstat").onclick = e => { const b = e.target.closest("[data-s]"); if (b) c.change(() => { c.st.status = b.dataset.s; }); };
+  if ($("lprate")) $("lprate").onclick = e => { const b = e.target.closest("[data-rate]"); if (b) c.rate(b.dataset.rate); };
+  $("lpreset").onclick = () => c.change(() => Object.assign(c.st, lpOn() ? { status: "all" } : {}, { genre: "", manual: false, cf: "" }));
   document.querySelectorAll(".lptags [data-off]").forEach(b => { b.onclick = () => c.change(() => { const k = b.dataset.off; c.st[k] = k === "manual" ? false : ""; }); });
 }

@@ -5,6 +5,7 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 ## 0.9.6 · Not released yet
 
 ### Better
+- **Library** on the computer: one tidy row, with *★ Ratings* one click away; views are icons, the cover size is under *Add a title*, and genre and custom filters are in *Filters*.
 - **My reviews** on the computer: the controls fit one row, and groups you have nothing in stay out of the way.
 - **Title page**: one *Edit*, beside *Review*. It opens the review in front, also when a title has several.
 - **Soon in theaters** without TMDB: it shows the movies of your Radarr that open in cinemas.

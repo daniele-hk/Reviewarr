@@ -184,7 +184,7 @@ document.addEventListener("click", e => {
 window.addEventListener("resize", debounce(() => syncArrows(), 200));
 
 /* view switcher (posters / list / banners), remembered per account and device */
-function viewSwitch(id, mode, modes = ["grid", "list", "banner"], extra = {}, icons = DEVICE === "mobile") {
+function viewSwitch(id, mode, modes = ["grid", "list", "banner"], extra = {}, icons = true) {
   const names = Object.assign({ grid: "▦ Posters", cards: "▤ Cards", list: "☰ List", banner: "▭ Banners" }, extra);
   return `<div class="seg" id="${id}">${modes.map(m => `<span data-m="${m}" class="${m === mode ? "on" : ""}" title="${names[m].slice(2)}">${icons ? names[m].slice(0, 1) : names[m]}</span>`).join("")}</div>`;
 }
