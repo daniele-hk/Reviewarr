@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 
 from . import emby, jellyfin, plex, silo
 from .db import db, review_rows
-from .util import LIB_PATH, SCAN_HISTORY_PATH, lock, now, read_json, safe_error, write_json
+from .util import LIB_PATH, SCAN_HISTORY_PATH, give_back, lock, now, read_json, safe_error, write_json
 
 NEW_DAYS = 30
 lib = {"scanned_at": None, "machine": "", "jf_server": "", "em_server": "", "items": {}, "keys": 0}
@@ -1106,6 +1106,16 @@ def _plan(fresh):
 
 
 def scan(include_episodes=True, trigger="manual", fresh=False):
+    """0.9.6: the scan, then the memory it needed goes back to the system (for a while it holds the library more than once)."""
+    try:
+        _scan(include_episodes, trigger, fresh)
+    finally:
+        by_ref()          # these two would keep the library of before until the next page asks
+        by_imdb_index()
+        give_back()
+
+
+def _scan(include_episodes, trigger, fresh):
     started = time.time()
 
     def progress(msg, inc, total):

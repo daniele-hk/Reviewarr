@@ -1358,9 +1358,10 @@ async function viewTheaters() {
       <div class="tht">${wrap(`<b title="${esc(m.title)}">${esc(m.title)}</b>`, "thn")}<small>${esc(parseDay(m.date).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }))}${m.genres.length ? " · " + esc(m.genres.slice(0, 2).join(", ")) : ""}</small>
       <div class="thb">${followBtn({ kind: "movie", tmdb: m.tmdb, title: m.title, year: m.year, poster: m.poster, on: m.followed }, true)}${state}<div class="thb2">${ext}</div></div></div>
       ${m.overview ? `<div class="tho">${esc(m.overview)}</div>` : ""}</div>`; };
-  page.innerHTML = `<h1 class="h1">Soon in theaters</h1><p class="sub">${j.source === "radarr" ? "The movies of Radarr that open in cinemas in the next three months. With TMDB you see every movie, with the dates of your country."
+  page.innerHTML = `<h1 class="h1">Soon in theaters</h1><p class="sub">${j.source === "radarr" ? "Movies opening in cinemas in the next three months"
       : `Movies opening in cinemas ${esc(where)} in the next three months · <a class="score" href="#/settings/look">change country</a>`}</p>
-    ${!j.enabled ? needBox("Soon in theaters", "tmdb", "Cinema dates come from TMDB.") : ""}
+    ${!j.enabled ? needBox("Soon in theaters", "tmdb", "Cinema dates come from TMDB.")
+      : j.source === "radarr" ? needBox("Soon in theaters", "tmdb", "This is a light version: only the movies already in your Radarr. With TMDB you see everything that opens in your country.", "This page is better with TMDB") : ""}
     ${j.error ? `<div class="banner"><b>${esc(j.source === "radarr" ? "Radarr" : "TMDB")}</b><span class="muted">${esc(j.error)}</span></div>` : ""}
     ${!j.enabled ? "" : `<div class="bar"><div class="chips" id="thf">${[["all", "All"], ["following", "Following"]].map(([k, l]) => `<span class="chip ${filt === k ? "on" : ""}" data-k="${k}">${l}<b>${k === "all" ? (j.items || []).length : (j.items || []).filter(m => m.followed).length}</b></span>`).join("")}</div>
       <span class="sp"></span><span class="small muted">Tap the bell to get a notification before it opens.</span></div>`}

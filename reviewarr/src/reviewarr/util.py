@@ -34,6 +34,25 @@ def local_now():
     return datetime.now().astimezone()
 
 
+_libc = {}
+
+
+def give_back():
+    """0.9.6: hands the memory no longer used back to the system. Python and the C library keep it for later: after a
+    scan of a large library that was more than what the app was using. Only on Linux with glibc (the container)."""
+    import gc
+    gc.collect()
+    if "trim" not in _libc:
+        try:
+            import ctypes
+            _libc["trim"] = ctypes.CDLL(None).malloc_trim
+            _libc["trim"].argtypes, _libc["trim"].restype = [ctypes.c_size_t], ctypes.c_int
+        except (AttributeError, OSError, TypeError):   # Windows, musl
+            _libc["trim"] = None
+    if _libc["trim"]:
+        _libc["trim"](0)
+
+
 def read_json(path, default):
     try:
         with open(path, encoding="utf-8") as f:

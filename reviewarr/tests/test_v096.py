@@ -97,3 +97,21 @@ def test_the_faintest_grey_of_every_theme_can_be_read():
 def test_one_edit_on_the_title_page_opens_the_review_in_front():
     assert "r-edit" not in (STATIC / "review.js").read_text(encoding="utf-8")
     assert "rvEditTab()" in (STATIC / "app.js").read_text(encoding="utf-8")
+
+
+def test_memory_goes_back_after_a_scan_also_when_it_fails(client, monkeypatch):
+    calls = []
+    monkeypatch.setattr(library, "give_back", lambda: calls.append(library._by_ref["stamp"] is library.lib["items"]))
+    monkeypatch.setattr(library, "_scan", lambda *a: None)
+    library.scan()
+    assert calls == [True]
+    monkeypatch.setattr(library, "_scan", lambda *a: 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        library.scan()
+    assert calls == [True, True]
+
+
+def test_giving_memory_back_works_on_every_system():
+    from reviewarr.util import give_back
+    give_back()
+    give_back()

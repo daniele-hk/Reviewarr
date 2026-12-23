@@ -53,10 +53,10 @@ function integMapClick(e) {
   return false;
 }
 /* B2: in place of a feature that needs a service. what: "The calendar"; svc: the INTEG_MAP key; why: one plain line */
-function needBox(what, svc, why) {
+function needBox(what, svc, why, title = "") {   // title: instead of "… needs …", when the page works without it too
   const g = INTEG_MAP.find(x => x.k === svc) || { name: svc, any: [svc] };
   const tail = isAdmin() ? "Set it up in Settings › Integrations." : "Ask an admin to set it up.";
-  return `<div class="needbox"><span class="needi" aria-hidden="true">i</span><div><b>${esc(what + " needs " + g.name)}</b><div class="small muted">${esc((why ? why + " " : "") + tail)}</div></div>`
+  return `<div class="needbox"><span class="needi" aria-hidden="true">i</span><div><b>${esc(title || what + " needs " + g.name)}</b><div class="small muted">${esc((why ? why + " " : "") + tail)}</div></div>`
     + (isAdmin() ? `<a class="btn btn-s" href="#/settings/integrations" data-integ="${esc(g.any[0])}">Set up</a>` : "") + "</div>";
 }
 /* a Set up button anywhere opens that service in Settings › Integrations */
