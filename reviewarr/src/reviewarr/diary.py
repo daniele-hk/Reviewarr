@@ -36,7 +36,7 @@ MAX_STICKERS = 60        # per user
 MAX_STICKER = 100 * 1024
 MAX_WORDS = 60           # of the user's own, for the Words of Arrange
 WORD_LEN = 24
-MAX_REVIEWED = 8         # covers added to a day for titles only reviewed on it (an import can date hundreds the same day)
+MAX_REVIEWED = 8         # cards of a day for titles only reviewed on it (an import can date hundreds the same day)
 MAX_DAYS = 40            # days asked for in one request (a month of small pages)
 DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 STICKER_ID = re.compile(r"[A-Za-z0-9_-]{16}")
@@ -250,6 +250,18 @@ class Book:
         i = self.item(key)
         return (i.get("title") or label) if i else label
 
+    plays, _seen = (), None
+
+    def seen_before(self, top, d):
+        """The last day before this one a title was watched, or ''."""
+        if not top:
+            return ""
+        if self._seen is None:
+            self._seen = defaultdict(set)
+            for p in self.plays:
+                self._seen[p["top"]].add(p["day"])
+        return max((x.isoformat() for x in self._seen.get(top, ()) if x < d), default="")
+
     def pieces(self, d):
         """What the page of a day must show: covers, episodes, reviews, ratings and, on a full day, the receipt. Each
         has an id, so a piece already on the page is known when the day goes on."""
@@ -287,17 +299,21 @@ class Book:
             title = (i or {}).get("label") or r["label"] or ""
             rid = "%s|%s" % (r["ref"], r["created"])
             top = (i or {}).get("show_key") or (i or {}).get("key")
-            of = next((x["id"] for x in out if x["k"] in ("cover", "eps") and x["key"] == top), "c:" + top) if top else names.get(_plain(title), "")   # the cover it belongs to
+            of = next((x["id"] for x in out if x["k"] in ("cover", "eps") and x["key"] == top), "") if top else names.get(_plain(title), "")   # the cover it belongs to
             body = excerpt(r["body"])
+            if not of and added < MAX_REVIEWED and (body or r["rating"] is not None):
+                # 0.9.5: not watched that day, so no cover (it looked like a second viewing): one card says it all
+                added += 1
+                card = {"id": "r:" + rid, "k": "card", "key": (i or {}).get("key") or "", "title": title, "text": body, "seen": self.seen_before(top, d)}
+                if r["rating"] is not None:
+                    card["n"] = round(float(r["rating"]), 1)
+                out.append(card)
+                continue
             if body:
                 out.append({"id": "r:" + rid, "k": "review", "key": (i or {}).get("key") or "", "title": title, "head": text(r["title"], 80) or title, "text": body, "of": of})
             if r["rating"] is not None:
                 seen_rating.add(r["ref"])
                 out.append({"id": "n:" + rid, "k": "rating", "n": round(float(r["rating"]), 1), "title": title, "of": of, "what": _what(i)})
-            if top and top not in movies and top not in shows and not any(x["id"] == "c:" + top for x in out):
-                if added < MAX_REVIEWED:
-                    added += 1
-                    out.append({"id": "c:" + top, "k": "cover", "key": top, "title": self.title_of(top, title), "night": "", "times": 1, "small": 1})
         secs = [(self.title_of(k, e["label"]), sum(p["secs"] for p in plays if p["top"] == k), len(e["eps"]) if k in shows else 0) for k, e in list(movies.items()) + list(shows.items())]
         if len(secs) >= 3 and all(s for _t, s, _n in secs):
             rows = [[((t if len(t) <= 24 else t[:23].rstrip() + "…") + (" x%d" % n if n > 1 else "")), _hm(s)] for t, s, n in secs[:6]]
@@ -578,7 +594,7 @@ NAME = re.compile(r"[a-z][a-z0-9]{0,23}")
 KEY = re.compile(r"[A-Za-z0-9:._~-]{1,240}")   # keys.KEY, and ':' of the titles outside the library
 FORMAT = 5               # of a saved page. 1: the episodes were lost and sittings counted as views; 2 and 3: ratings far from their covers; 4: full pages with everything small
 COLOR = re.compile(r"auto|#[0-9a-fA-F]{6}")
-KINDS = ("cover", "eps", "review", "rating", "receipt", "fact", "date", "sticker", "doodle", "word", "tape", "own", "text")
+KINDS = ("cover", "eps", "review", "card", "rating", "receipt", "fact", "date", "sticker", "doodle", "word", "tape", "own", "text")
 TEXTS = {"what": 40, "id": 400, "of": 400, "title": 200, "night": 5, "head": 80, "text": 400, "big": 16, "seed": 40}
 
 
@@ -607,6 +623,11 @@ def clean_piece(p):
         out["bg"] = p["bg"]
     if kind == "rating":
         out["n"] = _num(p.get("n"), 0, 10)
+    if kind == "card":
+        if p.get("n") is not None:
+            out["n"] = _num(p["n"], 0, 10)
+        if DAY.fullmatch(text(p.get("seen"))):
+            out["seen"] = p["seen"]
     if kind in ("cover", "eps"):
         out["times"] = int(_num(p.get("times"), 1, 99, 1.0))
         if p.get("small"):
@@ -685,6 +706,14 @@ def repair(page, pieces):
     page["seen"] = [s for s in page["seen"] if not (s.startswith("e:") and s in now_ and s not in have)]
 
 
+def old_reviews(page, pieces):
+    """0.9.5: a page kept with the cover of a title only reviewed that day is made again with its card; one arranged by
+    hand stays as it is."""
+    cards = {p["id"] for p in pieces if p["k"] == "card"}
+    if cards and not page["hand"] and any(i.get("small") or (i["k"] != "card" and i.get("id") in cards) for i in page["items"]):
+        page["remake"] = 1
+
+
 EMPTY = {"Nothing yet today", "Nothing on that day", "The screen took a holiday"}
 
 
@@ -707,6 +736,7 @@ def day_view(book, d, quiet, page):
         drop_empty(page, d, quiet, book.today)
         if page["f"] < FORMAT:
             repair(page, pieces)
+        old_reviews(page, pieces)
         seen = {p["id"]: p["times"] for p in pieces if p["k"] == "cover"}
         for i in page["items"]:   # how many times is never a choice of the user: always today's count (a copy found later)
             if i["k"] == "cover" and i.get("id") in seen:

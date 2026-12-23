@@ -120,7 +120,7 @@ function captions(l) {
 /* styles that do not suit a piece: long texts in small shapes, two pictures in a frame for four... */
 function suits(i, v) {
   const n = i.k === "fact" ? flat(i).length : 0;
-  if (i.k === "fact") return !((v === "cutletters" && n > 28) || (v === "circled" && n > 26) || (v === "stamp" && n > 40) || (["burst", "neon", "cassette", "evidence", "label"].includes(v) && n > 30) || (["screen", "bubble", "marker"].includes(v) && n > 48));
+  if (i.k === "fact") return !((v === "cutletters" && n > 28) || (v === "circled" && n > 26) || (v === "stamp" && n > 40) || (["burst", "neon", "cassette", "evidence", "label", "admit"].includes(v) && n > 30) || (["screen", "bubble", "marker"].includes(v) && n > 48));
   if (i.k === "eps") return i.eps.length < 3 ? v === "pile" || (v === "fan" && i.eps.length === 2) : i.eps.length > 6 ? v === "pile" : i.eps.length > 4 ? ["scattered", "pile"].includes(v) : !(v === "contact" && i.eps.length % 2);
   if (i.k === "cover") return !(i.night && ["circle", "film", "arch", "tvset", "vhs"].includes(v));
   if (i.k === "date") return !(i.range && !["hand", "thin", "marker"].includes(v));
@@ -146,7 +146,7 @@ function compose(n) {
   const style = i => {
     const k = i.k;
     if (!bag[k]) {
-      const likes = TH ? ({ fact: TH.f, cover: TH.c, review: TH.v }[k] || []).filter(x => S[k][x]) : [];
+      const likes = TH ? ({ fact: TH.f, cover: TH.c, review: TH.v, card: DY.CARDS[tk] }[k] || []).filter(x => S[k][x]) : [];
       const l = [...shuf(r, likes).slice(0, k === "fact" ? 1 + Math.floor(r() * 2) : r() < .6 ? 1 : 0), ...shuf(r, Object.keys(S[k]).filter(x => !ONLY[x] || ONLY[x] === tk))].filter((x, j, a) => a.indexOf(x) === j);
       const was = TH ? [] : prev.filter(p => p.k === k).map(p => p.v);
       bag[k] = [...l.filter(x => !was.includes(x)), ...l.filter(x => was.includes(x))];
@@ -160,7 +160,7 @@ function compose(n) {
   const mk = (i, p) => {
     const o = content(i);
     o.p = p; o.seed = day + "/" + s.salt + "/" + Math.floor(r() * 1e6); o.v = o.v || style(o);
-    const t = { cover: 8, eps: 5, fact: 8, review: 4, rating: 12, date: 4, sticker: 16, doodle: 20, receipt: 5 }[o.k] || 5;
+    const t = { cover: 8, eps: 5, fact: 8, review: 4, card: 4, rating: 12, date: 4, sticker: 16, doodle: 20, receipt: 5 }[o.k] || 5;
     o.r = +rnd(r, -t, t).toFixed(1);
     o.ww = Math.round(width(o, big, r));
     return o;
@@ -218,7 +218,7 @@ function compose(n) {
    With many things the page is used whole: everything starts small and grows together, pushing the rest away, until
    nothing more fits; then each piece, the covers first, takes what room is left around it. A rating sits on a corner of
    its cover or review and moves with it. */
-const GROW = { cover: i => (i.small ? 165 : 195) / i.w, eps: i => 225 / i.w, review: () => 1.15, rating: () => .8, receipt: () => 1.1, fact: () => 1.1 };
+const GROW = { cover: i => (i.small ? 165 : 195) / i.w, eps: i => 225 / i.w, review: () => 1.15, card: i => 235 / i.w, rating: () => .8, receipt: () => 1.1, fact: () => 1.1 };
 const rect = (cx, cy, w, h, deg) => { const a = deg * Math.PI / 180; return { cx, cy, w: w / 2, h: h / 2, c: Math.cos(a), s: Math.sin(a), R: Math.hypot(w, h) / 2 }; };
 /* how to push b out of a, the shortest way ([x, y, how much]), or null when they do not touch */
 function apart(a, b) {
@@ -267,7 +267,7 @@ function pack(date, must, nice, deco, r) {
   const rated = must.filter(i => i.k === "rating"), things = must.filter(i => !rated.includes(i) || !hostOf(i, must));
   for (const i of [...must, ...nice]) i.r = +(i.r * .6).toFixed(1);
   date.x = r() < .5 ? 20 : PW - date.w - 20; date.y = 20; date.z = 1;
-  const fixed = { i: date, g: 1, x: date.x + date.w / 2, y: date.y + date.h / 2, on: [], fix: 1 }, rank = { cover: 0, eps: 0, review: 1 };
+  const fixed = { i: date, g: 1, x: date.x + date.w / 2, y: date.y + date.h / 2, on: [], fix: 1 }, rank = { cover: 0, eps: 0, card: 0, review: 1 };
   const bodies = things.concat(nice).map(i => {
     const low = i.k === "eps" || i.times > 1, at = shuf(r, i.k === "review" ? [[1, -1.15], [1, 1.1], [-1, 1.1]] : low ? [[.84, -.88], [-.84, -.88]] : [[.84, -.86], [-.84, -.86], [.84, .86], [-.84, .86]]);   // not over the name of a show, nor over the ×2
     return { i, cap: GROW[i.k](i), on: rated.filter(q => hostOf(q, must) === i).slice(0, at.length).map((q, j) => ({ i: q, sx: at[j][0], sy: at[j][1] })) };
@@ -320,8 +320,9 @@ function pack(date, must, nice, deco, r) {
 function width(o, big, r) {
   if (o.k === "cover") return o.small && big > 1 ? 120 : o.small ? 150 : big > 4 ? 112 : big > 2 ? 138 : big > 1 ? 175 : 218;
   if (o.k === "eps") return big > 4 ? 170 : big > 1 ? 205 : o.v === "strip" ? 350 : o.v === "booth" ? 190 : 290;
-  if (o.k === "fact") return { marker: 170, cutletters: 190, newspaper: 175, bubble: 170, circled: 165, card: 180 }[o.v] || 150;
+  if (o.k === "fact") return { marker: 170, cutletters: 190, newspaper: 175, bubble: 170, circled: 165, card: 180, admit: 200 }[o.v] || 150;
   if (o.k === "review") return o.v === "onpage" ? 235 : 215;
+  if (o.k === "card") return (big > 2 ? 195 : big ? 215 : 250) + (o.v === "postcard" ? 35 : 0);
   if (o.k === "receipt") return big > 4 ? 145 : 170;
   return { sticker: rnd(r, 50, 78), doodle: rnd(r, 42, 66), tape: rnd(r, 80, 150) }[o.k] || 0;
 }
@@ -346,7 +347,7 @@ function addLive(s, p) {
   measure(l);
   const styles = Object.keys(S[o.k]).filter(v => !ONLY[v] && suits(o, v));
   Object.assign(o, { p: 1, seed: "l" + p.id, v: pick(Math.random, styles.filter(v => !used.includes(v)).concat(styles).slice(0, 4)), r: +(Math.random() * 10 - 5).toFixed(1) });
-  o.ww = { cover: 150, eps: 200, review: 205, receipt: 150 }[o.k] || 0;
+  o.ww = { cover: 150, eps: 200, review: 205, card: 215, receipt: 150 }[o.k] || 0;
   measure([o]);
   const host = o.k === "rating" && hostOf(o, l);
   if (host) { o.z = 1; stick(o, host, l, Math.random, full([...l, o])); l.push(o); return; }   // a rating given later goes on its cover

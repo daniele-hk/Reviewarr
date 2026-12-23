@@ -8,6 +8,7 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Headlines**: a new page, like a magazine, day by day: a large story, rows of pictures, wide bands and short lists. Older headlines are added while you scroll, up to 7 days back.
 - **Library**: *★ Ratings* shows the audience rating beside the year, whatever the sort, and lets you choose which one (IMDb, Metascore, Rotten Tomatoes, Letterboxd…).
 - **Library › Select**: pick many titles and change them together: watched or unwatched, tags, watchlist, follow, NEW marks, or export the list as a CSV file. Admins can also keep them from Library care and move them between Anime and Movies / Shows. *Mark all as seen* is now in there.
+- **Diary**: a review written on another day than the viewing no longer shows the cover again, as if you had watched it twice. It is a card with the title, the day you saw it, your rating and your words, in eighteen styles (a clapperboard, a school report, a film strip, a postcard…). Pages you arranged stay as they are. Curiosities can also come as a cinema ticket.
 - **Home**: the boxes of *This month* are centred, with more space between them.
 - **Support**: GitHub Sponsors beside Ko-fi, every month or once.
 - **Stats**: the first row is now made of rings, episodes too. When you pass the year before, a second lap starts over the first in a colour that goes with your accent.

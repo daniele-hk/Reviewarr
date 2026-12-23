@@ -112,7 +112,50 @@ def test_a_review_is_on_the_day_it_was_written_cut_short(client):
     assert r.json["ok"], r.json
     d = _day(client, date.today().isoformat())
     kinds = {p["k"]: p for p in d["pieces"]}
-    assert len(kinds["review"]["text"]) <= 151 and kinds["rating"]["n"] == 9 and kinds["cover"]["key"] == "101"
+    assert set(kinds) == {"card"}   # 0.9.5: not watched that day, so no cover: it looked like a second viewing
+    c = kinds["card"]
+    assert len(c["text"]) <= 151 and c["n"] == 9 and c["key"] == "101" and c["seen"] < date.today().isoformat()
+
+
+def _written_on(day):
+    """The reviews in the database become written on that day."""
+    from reviewarr.db import db
+    with db() as c:
+        c.execute("UPDATE reviews SET created = ?", (day + "T12:00:00+00:00",))
+        c.commit()
+
+
+def test_a_review_card_tells_the_last_day_it_was_seen_before(client):
+    _plays(("101", _at(2026, 2, 1)), ("101", _at(2026, 2, 20)), ("101", _at(2026, 3, 9)), ("102", _at(2026, 3, 2)))
+    ref = client.get("/api/item?key=101").json["ref"]
+    assert post(client, "/api/reviews", {"key": "101", "ref": ref, "title": "T", "body": "Good.", "rating": 8, "date": "2026-03-02"}).status_code == 200
+    _written_on("2026-03-02")
+    day = _day(client, "2026-03-02")
+    card = next(p for p in day["pieces"] if p["k"] == "card" and p["key"] == "101")
+    assert card["seen"] == "2026-02-20"   # never a later day
+    assert not any(p.get("key") == "101" for p in day["pieces"] if p["k"] == "cover")
+
+
+def test_a_saved_card_keeps_only_a_date_and_a_number(client):
+    good = {"k": "card", "v": "till", "title": "T", "text": "Good.", "n": 8, "seen": "2026-02-20", "x": 1, "y": 1}
+    items = [good, dict(good, seen="<b>x</b>", n=None), dict(good, seen=["2026-02-20"], n="9"), dict(good, v="<i>")]
+    assert post(client, "/api/diary/page", {"day": "2026-03-02", "page": {"items": items, "f": 5, "hand": 1}}).json["ok"]
+    got = _day(client, "2026-03-02")["page"]["items"]
+    assert len(got) == 3 and got[0]["seen"] == "2026-02-20" and got[0]["n"] == 8
+    assert "seen" not in got[1] and "n" not in got[1] and "seen" not in got[2] and got[2]["n"] == 0
+
+
+def test_old_pages_with_the_cover_of_a_review_are_made_again_unless_arranged():
+    from reviewarr import diary
+    pieces = [{"id": "r:a", "k": "card"}]
+    small, plain = {"id": "c:1", "k": "cover", "small": 1}, {"id": "c:1", "k": "cover"}
+    for items, hand, again in (([small], 0, True), ([{"id": "r:a", "k": "review"}], 0, True), ([small], 1, False), ([plain, {"id": "r:a", "k": "card"}], 0, False)):
+        page = {"items": items, "hand": hand}
+        diary.old_reviews(page, pieces)
+        assert bool(page.get("remake")) is again
+    page = {"items": [small], "hand": 0}
+    diary.old_reviews(page, [plain])
+    assert not page.get("remake")
 
 
 def test_save_and_read_a_page(client):
@@ -329,11 +372,13 @@ def test_a_rating_and_a_review_tell_their_cover(client):
     for key in ("101", "211", "102"):   # the film, an episode of the show, a film only reviewed that day
         ref = client.get("/api/item?key=" + key).json["ref"]
         assert post(client, "/api/reviews", {"key": key, "ref": ref, "title": "T", "body": "Good.", "rating": 8, "date": "2026-03-01"}).status_code == 200
-    day = next(v for v in (_day(client, d) for d in ("2026-03-01", date.today().isoformat())) if any(p["k"] == "rating" for p in v["pieces"]))
+    _written_on("2026-03-01")
+    day = _day(client, "2026-03-01")
     ids = {p["id"] for p in day["pieces"] if p["k"] in ("cover", "eps")}
     of = [p["of"] for p in day["pieces"] if p["k"] in ("rating", "review")]
-    assert len(of) == 6 and set(of) <= ids
-    assert {o.split(":")[1] for o in of} == {"101", "200", "102"}
+    cards = [p["key"] for p in day["pieces"] if p["k"] == "card"]
+    assert len(of) == 4 and set(of) <= ids and {o.split(":")[1] for o in of} == {"101", "200"}
+    assert "102" in cards and not {"101", "211"} & set(cards)
 
 
 def test_the_cover_of_a_rating_survives_the_saving_and_is_only_text(client):
@@ -403,16 +448,18 @@ def test_a_review_finds_its_title_like_the_rest_of_the_app(client):
         c.commit()
     try:
         p = _day(client, "2026-03-01")["pieces"]
-        assert {x["id"] for x in p if x["k"] == "cover"} == {"c:101", "c:102"}
+        assert {x["id"] for x in p if x["k"] == "cover"} == {"c:101"}
         of = {x["id"].split("|")[0]: (x.get("of"), x["title"]) for x in p if x["k"] == "rating"}
-        assert of["n:" + ref][0] == "c:102" and of["n:lost-ref"][0] == "c:101" and of["n:lost-too"] == ("", "Never Seen (1999)")
+        assert list(of) == ["n:lost-ref"] and of["n:lost-ref"][0] == "c:101"
+        cards = {x["id"].split("|")[0]: (x["key"], x["title"], x["n"]) for x in p if x["k"] == "card"}
+        assert cards["r:" + ref][0] == "102" and cards["r:lost-too"] == ("", "Never Seen (1999)", 7)
     finally:
         with db() as c:
             c.execute("DELETE FROM reviews")
             c.commit()
 
 
-def test_a_big_import_does_not_fill_a_page_with_covers(client):
+def test_a_big_import_does_not_fill_a_page_with_cards(client):
     from reviewarr import diary
     b = object.__new__(diary.Book)
     d = date(2026, 3, 1)
@@ -420,13 +467,16 @@ def test_a_big_import_does_not_fill_a_page_with_covers(client):
     b.reviews = {d: [{"ref": "r%d" % n, "title": "", "label": "T%d" % n, "body": "", "rating": 5, "created": "", "plex_key": "k%d" % n} for n in range(30)]}
     b.reviewed = lambda r, outside=True: {"key": r["plex_key"], "label": r["label"]}
     b.item = lambda k: None
-    assert len([p for p in b.pieces(d) if p["k"] == "cover"]) == diary.MAX_REVIEWED
+    p = b.pieces(d)
+    assert len([x for x in p if x["k"] == "card"]) == diary.MAX_REVIEWED and not any(x["k"] == "cover" for x in p)
 
 
 def _book(reviews, items):
     from reviewarr import diary
     b = object.__new__(diary.Book)
-    b.by_day, b.who, b._items = {}, "x", {}
+    top = "s" if "s" in items else "a"   # watched that day too: the rating goes on its cover
+    play = {"kind": "show" if top == "s" else "movie", "top": top, "ep": top + "1", "label": "T", "secs": 60, "dt": datetime(2026, 3, 1, 12)}
+    b.by_day, b.who, b._items = {date(2026, 3, 1): [play]}, "x", {}
     b.reviews = {date(2026, 3, 1): reviews}
     b.reviewed = lambda r, outside=True: items.get(r["plex_key"])
     b.item = lambda k: None
