@@ -513,14 +513,21 @@ function startLoading(ms = 350) {
 function stopLoading() { clearTimeout(loadT); clearInterval(loadNext); $("loading").hidden = true; }
 window.addEventListener("hashchange", () => route());
 document.addEventListener("click", e => {   // instant feedback on the menus, before the page is ready
-  const a = e.target.closest("#nav a[data-r], #bnav a[data-r], #sheet a"); if (!a) return;
+  const a = e.target.closest("#nav a[data-r], #bnav a[data-r], #sheet a, #libpop a"); if (!a || a.id === "libBtn") return;   // Library only opens its choice
   menuNav = true;
   document.querySelectorAll("#nav a, #bnav a").forEach(x => x.classList.toggle("on", x === a));
 });
 const go = h => { if (location.hash === "#/" + h) route(); else location.hash = "#/" + h; };
 
-function closeSheet() { $("sheet").classList.remove("open"); }
-$("moreBtn").onclick = e => { e.preventDefault(); $("sheet").classList.toggle("open"); };
+function closeSheet() { $("sheet").classList.remove("open"); libPop(false); }
+$("moreBtn").onclick = e => { e.preventDefault(); libPop(false); $("sheet").classList.toggle("open"); };
+/* 0.9.5: Library in the bottom bar asks which one; the one on screen is marked */
+function libPop(open) {
+  $("libpop").hidden = !open; $("libBtn").setAttribute("aria-expanded", String(open));
+  if (open) document.querySelectorAll("#libpop a").forEach(a => a.classList.toggle("on", location.hash.startsWith(a.getAttribute("href"))));
+}
+$("libBtn").onclick = e => { e.preventDefault(); const open = $("libpop").hidden; closeSheet(); libPop(open); };
+document.addEventListener("click", e => { if (!$("libpop").hidden && !e.target.closest("#libpop,#libBtn")) libPop(false); else if (e.target.closest("#libpop a, #sheet a[href]")) closeSheet(); });
 document.addEventListener("click", e => { if ($("sheet").classList.contains("open") && !e.target.closest("#sheet,#moreBtn")) closeSheet(); });
 function setQueueCount(n) { document.querySelectorAll("[data-qn]").forEach(el => { el.hidden = !n; el.textContent = n > 99 ? "99+" : n; }); }
 

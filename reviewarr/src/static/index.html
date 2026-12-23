@@ -107,21 +107,30 @@
 
 <nav class="bnav" id="bnav">
   <a href="#/home" data-r="home"><svg><use href="#i-home"/></svg>Home</a>
-  <a href="#/library/movie" data-r="library"><svg><use href="#i-lib"/></svg>Library</a>
+  <a href="#/library/movie" data-r="library" id="libBtn" aria-haspopup="true" aria-expanded="false"><svg><use href="#i-lib"/></svg>Library</a>
   <a href="#/queue" data-r="queue"><svg><use href="#i-pen"/></svg>To review<span class="cnt" data-qn hidden></span></a>
   <a href="#/reviews" data-r="reviews"><svg><use href="#i-doc"/></svg>Reviews</a>
   <a id="moreBtn" data-r="more"><svg><use href="#i-more"/></svg>More<span class="bgdot" id="bgdotM"></span><span class="cnt" data-ain hidden></span></a>
 </nav>
+<div class="libpop" id="libpop" hidden>
+  <a href="#/library/movie"><svg><use href="#i-movie"/></svg>Movies</a>
+  <a href="#/library/show"><svg><use href="#i-show"/></svg>Shows</a>
+  <a href="#/library/anime"><svg><use href="#i-anime"/></svg>Anime</a>
+</div>
 <div class="sheet" id="sheet">
+  <div class="lpgrp">Library</div>
+  <a href="#/library/movie"><svg><use href="#i-movie"/></svg>Movies</a>
   <a href="#/library/show"><svg><use href="#i-show"/></svg>Shows</a>
   <a href="#/library/anime"><svg><use href="#i-anime"/></svg>Anime</a>
   <a href="#/discover"><svg><use href="#i-compass"/></svg>Discover</a>
+  <div class="lpgrp">Reviews</div>
   <a href="#/diary"><svg><use href="#i-diary"/></svg>Diary</a>
   <a href="#/calendar"><svg><use href="#i-cal"/></svg>Calendar</a>
   <a href="#/theaters"><svg><use href="#i-ticket"/></svg>Soon in theaters</a>
   <a href="#/news"><svg><use href="#i-news"/></svg>Spotlight</a>
   <a href="#/stats"><svg><use href="#i-stats"/></svg>Stats</a>
   <a href="#/following"><svg><use href="#i-bell"/></svg>Following</a>
+  <div class="lpgrp">Tools</div>
   <a href="#/discover/requests"><svg><use href="#i-hub"/></svg>Media hub<span class="cnt" data-rqn hidden></span></a>
   <a href="#/settings"><svg><use href="#i-gear"/></svg>Settings</a>
   <a href="#/help"><svg><use href="#i-help"/></svg>Help</a>
