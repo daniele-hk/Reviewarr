@@ -2,7 +2,7 @@
 
 Versions 0.x are beta. 1.0.0 will be the first stable release.
 
-## 0.9.5 · Not released yet
+## 0.9.5 · 2026-12-23 · Lighter, faster, tidier
 
 ### New
 - **Headlines**: a page like a magazine, day by day, up to 7 days back.
