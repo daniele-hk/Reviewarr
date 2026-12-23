@@ -74,7 +74,7 @@ function careAsked(t) {
 const careFrom = t => [t.owners[0], t.source && !/^Add to (Radarr|Sonarr)$/.test(t.source) ? "list " + t.source : ""].filter(Boolean).join(" · ");   // plain text
 function carePeople(t) {
   const st = { watched: "✓", started: "started", never: "never started", no_data: "no data" };
-  return t.people.map(p => '<span class="small cp ' + esc(p.state) + '">' + esc(p.user) + ": " + esc(st[p.state] || p.state) + (p.at && p.state !== "never" ? " · " + esc(careDay(p.at)) : "") + "</span>").join("<br>");
+  return t.people.map(p => '<span class="small cwt ' + esc(p.state) + '">' + esc(p.user) + ": " + esc(st[p.state] || p.state) + (p.at && p.state !== "never" ? " · " + esc(careDay(p.at)) : "") + "</span>").join("<br>");
 }
 function carePlanText(t) {
   const p = t.plan || {};

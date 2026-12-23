@@ -10,6 +10,8 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Library › Select**: pick many titles and change them together: watched or unwatched, tags, watchlist, follow, NEW marks, or export the list as a CSV file. Admins can also keep them from Library care and move them between Anime and Movies / Shows. *Mark all as seen* is now in there.
 - **Diary**: a review written on another day than the viewing no longer shows the cover again, as if you had watched it twice. It is a card with the title, the day you saw it, your rating and your words, in eighteen styles (a clapperboard, a school report, a film strip, a postcard…). Pages you arranged stay as they are. Curiosities can also come as a cinema ticket.
 - **Diary**: it opens at once. The latest pages are prepared in the background while you use the rest of the app, and a page no longer waits for other sites about reviews of titles outside your library, which could take minutes.
+- **Diary › Arrange**: smaller buttons to add a picture or put your words on the page.
+- **Library care**: who watched a title and when is aligned again, and its plan no longer breaks in two lines.
 - **Titles added by hand**: their page shows the cast.
 - **Home**: the boxes of *This month* are centred, with more space between them.
 - **Support**: GitHub Sponsors beside Ko-fi, every month or once.

@@ -4,7 +4,7 @@
    loaded only the first time the Diary is opened. Order matters: each one uses window.DY filled by those before it.
    ====================================================================== */
 "use strict";
-const DIARY_V = (document.currentScript.src.split("?")[1] || "") + "&r=11";   // the same ?v= as the page gave this file; r: raised when these files change within a version (Ctrl+F5 does not reach them)
+const DIARY_V = (document.currentScript.src.split("?")[1] || "") + "&r=12";   // the same ?v= as the page gave this file; r: raised when these files change within a version (Ctrl+F5 does not reach them)
 const DIARY_FILES = ["diarystickers", "diarythemes", "diarypieces", "diarycards", "diarypage", "diarybook", "diaryedit"];
 let diaryReady = null;
 function diaryLoad() {

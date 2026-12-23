@@ -2424,8 +2424,8 @@ body *:hover{scrollbar-color:var(--acc) transparent}
 .crow.soon{grid-template-columns:46px minmax(0,1.5fr) minmax(0,1.4fr) auto}
 .crow.hist{grid-template-columns:46px minmax(0,1.5fr) 120px 80px 130px minmax(0,1fr) 110px}
 .crow.mini{grid-template-columns:46px minmax(0,1fr)}
-.cp.never{color:var(--bad)}.cp.watched{color:var(--ok,#57e39a)}.cp.no_data{color:var(--mute)}
-.cplan{font-weight:700;margin-right:6px}.cplan.del{color:var(--bad)}.cplan.watch{color:var(--amber)}.cplan.keep{color:var(--mute)}
+.cpp{line-height:1.5}.cwt.never{color:var(--bad)}.cwt.watched{color:var(--ok,#57e39a)}.cwt.no_data{color:var(--mute)}   /* 0.9.5: was .cp, the name of another box, which gave it a border */
+.cpl{display:flex;flex-wrap:wrap;gap:5px 6px;align-items:center}.cplan{font-weight:700;white-space:nowrap}.cplan.del{color:var(--bad)}.cplan.watch{color:var(--amber)}.cplan.keep{color:var(--mute)}
 .cdate{width:auto;padding:4px 8px;font-size:12px}
 .crule{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:12px 14px;margin-bottom:10px}
 .crule.preview{border-color:color-mix(in srgb,var(--amber) 50.0%,transparent)}.crule.on{border-color:color-mix(in srgb,var(--acc) 55%,var(--line))}
