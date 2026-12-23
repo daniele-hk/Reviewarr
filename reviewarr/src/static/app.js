@@ -884,6 +884,7 @@ async function loadCast(key) {
 }
 function renderTab() {
   document.querySelectorAll("#ttabs span").forEach(s => s.classList.toggle("on", s.dataset.t === E.tab));
+  const hero = document.querySelector(".hero"); if (hero) hero.classList.toggle("hwrite", E.tab === "edit");   // small on the phone while you write
   if (E.tab === "none") { $("tbody").innerHTML = ""; return; }   // 0.8.9: a title that is not yours, without seasons
   if (E.tab === "edit") renderEditor(); else if (E.tab === "kids") renderKids(); else renderRead();
 }

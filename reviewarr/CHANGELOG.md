@@ -14,6 +14,7 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Library care**: Overview shows how it works in three steps, with the switch of the daily run (*Preview* / *On*) in the middle, and a rule that is on says when it is waiting for it. The columns are aligned again.
 - **Library on the phone**: the covers start at the top. Search, *Filters* and the status stay in view; genre, custom filters, sort, view, ratings, cover size and Select are in the panel that *Filters* opens. *Collections* and *Franchises* work the same way, with two piles a row.
 - **More room on the phone**: *Settings* has one button that opens all its sections, *My reviews* keeps the search and four groups in view, *Discover* has its options under ☰, and on a title page the name is beside the poster, so your review starts higher. *Settings › Users* fits the screen, and *Media hub* has its menu on one button.
+- **Writing on the phone**: the text is right under the rating, *Save review* is always in view and the AI assistant opens in a panel from its button beside it. The banner of the title is smaller while you write.
 - **On the phone's home screen**: add Reviewarr from the browser's menu and it opens like an app, without the browser's bar (on Android it needs an https address).
 - **Faster to load**: the files of the app are sent compressed, less than a third of the size, and are downloaded again only after an update.
 - **Empty pages** have a button that takes you where to start.
