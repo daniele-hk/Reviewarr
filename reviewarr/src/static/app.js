@@ -24,7 +24,7 @@ const isoDay = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2,
 const parseDay = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
 
 let CSRF = "", ME = { user: null, role: null, required: false, mfa: false }, STATE = {}, VERSION = "";
-const APP_JS = "0.9.5";   // must match reviewarr/__init__.py VERSION (and the ?v= in index.html)
+const APP_JS = "0.9.6";   // must match reviewarr/__init__.py VERSION (and the ?v= in index.html)
 const isAdmin = () => ME.role === "admin";
 /* links built from server data: only http(s), app pages (#/...) and app paths (/...); anything else (javascript:, data:) becomes "#" */
 // http(s), an in-page hash or a path of this site; never "//host", "/\host" or control characters (tab, new line),
@@ -319,7 +319,7 @@ async function poll() {
   setAiWaiting(s.ai_waiting || 0);   // 0.7.4: home AI servers waiting for an admin (users.js)
   setReqWaiting(s.req_waiting || 0);   // 0.8.7: requests waiting for an answer (requests.js)
   const sc = s.scan || {}, running = sc.status === "running";
-  const dotCls = running ? "run" : sc.status === "error" ? "err" : s.scanned_at ? "ok" : "";
+  const dotCls = running ? "run" : sc.status === "error" ? "err" : s.scanned_at ? { old: "old", off: "" }[s.scan_age] ?? "ok" : "";
   ["sdot", "sdotM"].forEach(id => { $(id).className = "sdot " + dotCls; });
   let txt;
   const art = s.art || {}, artRun = art.status === "running";
@@ -330,7 +330,7 @@ async function poll() {
   else if (sc.status === "error") txt = "Scan failed: " + sc.msg;
   else if (!s.plex) txt = "No media server connected";
   else txt = s.scanned_at ? "Library synced " + ago(s.scanned_at) : "Not scanned yet";
-  $("stxt").textContent = txt; $("stxt").title = sc.msg || "";
+  $("stxt").textContent = txt; $("stxt").title = !running && sc.status !== "error" && { old: "The last scan is older than it should be", off: "No scan for a long time: check the schedule in Settings › Library" }[s.scan_age] || sc.msg || "";
   $("progbar").style.width = running && sc.total ? Math.round(100 * sc.done / sc.total) + "%" : "0";
   $("scanBtn").disabled = $("scanBtnM").disabled = running || !s.plex;
   if (!running && (wasRunning || (lastScanAt && s.scanned_at && s.scanned_at !== lastScanAt))) maArrived();   // manual.js: the open page of a title whose file has just arrived
@@ -841,7 +841,7 @@ function renderTitle() {
       <div class="tabsline" id="ttabs">${hasJournal(j) ? `<span data-t="review">Review</span><span data-t="edit">${esc(j.review ? "Edit" : "Write")}${j.draft && !E.dirty ? " · draft" : ""}</span>` : ""}${hasKids ? `<span data-t="kids">${kidsName} (${j.children.length})</span>` : ""}</div>
       <div id="tbody"></div>${j.dsc ? '<div id="dscwatch"></div>' : ""}</div>
       ${castable ? '<div id="castbox" class="twide"></div>' : ""}${["movie", "show", "season"].includes(j.level) ? '<div id="simbox" class="twide"></div>' : ""}</div>`;
-  $("ttabs").onclick = e => { const t = e.target.closest("[data-t]"); if (t) { E.tab = t.dataset.t; renderTab(); } };
+  $("ttabs").onclick = e => { const t = e.target.closest("[data-t]"); if (t && t.dataset.t === "edit") rvEditTab(); else if (t) { E.tab = t.dataset.t; renderTab(); } };
   wireSide();
   wireQuickNote();   // notes.js
   rvMaybeAsk();      // reviewon.js: back from a review site
@@ -1354,20 +1354,21 @@ async function viewTheaters() {
     const state = m.key ? `<span class="tstate ok">✓ In library</span>` : m.in_radarr ? `<span class="tstate ok">${logo}✓ In Radarr</span>`
       : j.can_add ? `<button class="btn-s radd tstate" data-radd="${esc(m.tmdb)}" data-t="${esc(m.title)}">${logo}Add to Radarr</button>` : '<span class="tstate ghost"></span>';
     return `<div class="thc ${esc(m.followed ? "fol" : "")} ${esc(href ? "open" : "")}">
-      ${wrap(`${poster(m.poster ? "/api/tmdb-img?p=" + encodeURIComponent(m.poster) : "", m.title)}<span class="cd ${m.days <= 7 ? "hot" : ""}">${daysText(m.days)}</span>`, "thp")}
+      ${wrap(`${poster(m.poster ? "/api/tmdb-img?p=" + encodeURIComponent(m.poster) : m.art || "", m.title)}<span class="cd ${m.days <= 7 ? "hot" : ""}">${daysText(m.days)}</span>`, "thp")}
       <div class="tht">${wrap(`<b title="${esc(m.title)}">${esc(m.title)}</b>`, "thn")}<small>${esc(parseDay(m.date).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }))}${m.genres.length ? " · " + esc(m.genres.slice(0, 2).join(", ")) : ""}</small>
       <div class="thb">${followBtn({ kind: "movie", tmdb: m.tmdb, title: m.title, year: m.year, poster: m.poster, on: m.followed }, true)}${state}<div class="thb2">${ext}</div></div></div>
       ${m.overview ? `<div class="tho">${esc(m.overview)}</div>` : ""}</div>`; };
-  page.innerHTML = `<h1 class="h1">Soon in theaters</h1><p class="sub">Movies opening in cinemas ${esc(where)} in the next three months · <a class="score" href="#/settings/look">change country</a></p>
+  page.innerHTML = `<h1 class="h1">Soon in theaters</h1><p class="sub">${j.source === "radarr" ? "The movies of Radarr that open in cinemas in the next three months. With TMDB you see every movie, with the dates of your country."
+      : `Movies opening in cinemas ${esc(where)} in the next three months · <a class="score" href="#/settings/look">change country</a>`}</p>
     ${!j.enabled ? needBox("Soon in theaters", "tmdb", "Cinema dates come from TMDB.") : ""}
-    ${j.error ? `<div class="banner"><b>TMDB</b><span class="muted">${esc(j.error)}</span></div>` : ""}
-    <div class="bar"><div class="chips" id="thf">${[["all", "All"], ["following", "Following"]].map(([k, l]) => `<span class="chip ${filt === k ? "on" : ""}" data-k="${k}">${l}<b>${k === "all" ? (j.items || []).length : (j.items || []).filter(m => m.followed).length}</b></span>`).join("")}</div>
-      <span class="sp"></span><span class="small muted">Tap the bell to get a notification before it opens.</span></div>
-    ${j.building && !(j.items || []).length ? `<div class="empty"><span class="spin"></span> Gathering what is coming to cinemas ${esc(where)}… the first time takes a minute.</div>`
+    ${j.error ? `<div class="banner"><b>${esc(j.source === "radarr" ? "Radarr" : "TMDB")}</b><span class="muted">${esc(j.error)}</span></div>` : ""}
+    ${!j.enabled ? "" : `<div class="bar"><div class="chips" id="thf">${[["all", "All"], ["following", "Following"]].map(([k, l]) => `<span class="chip ${filt === k ? "on" : ""}" data-k="${k}">${l}<b>${k === "all" ? (j.items || []).length : (j.items || []).filter(m => m.followed).length}</b></span>`).join("")}</div>
+      <span class="sp"></span><span class="small muted">Tap the bell to get a notification before it opens.</span></div>`}
+    ${!j.enabled ? "" : j.building && !(j.items || []).length ? `<div class="empty"><span class="spin"></span> Gathering what is coming to cinemas ${esc(where)}… the first time takes a minute.</div>`
       : !items.length ? `<div class="empty">${filt === "following" ? "You are not following any of these yet." : "Nothing found for the next three months."}</div>`
       : Object.keys(months).sort().map(k => `<h3 class="thm">${esc(parseDay(k + "-01").toLocaleDateString(undefined, { month: "long", year: "numeric" }))}<small>${plural(months[k].length, "movie")}</small></h3>
         <div class="thgrid">${months[k].map(cardOf).join("")}</div>`).join("")}`;
-  $("thf").onclick = e => { const c = e.target.closest("[data-k]"); if (c) { setPref("thFilter", c.dataset.k); viewTheaters(); } };
+  if ($("thf")) $("thf").onclick = e => { const c = e.target.closest("[data-k]"); if (c) { setPref("thFilter", c.dataset.k); viewTheaters(); } };
   page.querySelectorAll("[data-radd]").forEach(b => { b.onclick = () => addToRadarr(Number(b.dataset.radd), b.dataset.t, b); });
   if (j.building) thTimer = setTimeout(() => { if (current === "theaters") viewTheaters(); }, 3000);
 }

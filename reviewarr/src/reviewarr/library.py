@@ -201,6 +201,27 @@ def by_imdb_index():
     return _by_imdb["map"]
 
 
+def scan_age():
+    """0.9.6, the dot beside "Library synced": "ok", "old" (later than the schedule explains) or "off" (scans seem to have stopped)."""
+    try:
+        hours = (datetime.fromisoformat(now()) - datetime.fromisoformat(lib["scanned_at"])).total_seconds() / 3600
+    except (TypeError, ValueError):
+        return ""
+    if hours <= 72:
+        return "ok"
+    every = 24
+    try:   # a weekly schedule is not late after three days
+        from .routes_admin import compute_next
+        from .settings import load_settings
+        sch = load_settings()["schedule"]
+        if sch["enabled"]:
+            first = compute_next(sch, datetime.now())
+            every = (compute_next(sch, first) - first).total_seconds() / 3600
+    except Exception:  # noqa: BLE001  a schedule that cannot be read counts as daily
+        every = 24
+    return "ok" if hours <= every * 1.5 else "old" if hours <= max(336, every * 3) else "off"
+
+
 def stale():
     top = next((i for i in lib["items"].values() if i["level"] in ("movie", "show")), None)
     # 0.4.4 needs the TVDB id of shows (anime matching): one full scan after the update

@@ -76,6 +76,12 @@ function rvEdit(again) {
   E.tab = "edit";
   renderTab();
 }
+/* the Edit tab (0.9.6 the only Edit): an earlier review in front opens that one, unless it is already being written */
+function rvEditTab() {
+  const x = rvList()[rvAt()];
+  if (x && x.id && !(E.dirty && E.target && E.target.id === x.id)) { rvEdit(false); return; }
+  E.tab = "edit"; renderTab();
+}
 /* fills the editor for an earlier review or a new one; false: the review in front as before (its draft included) */
 function rvEditInto(e) {
   const t = e.target;

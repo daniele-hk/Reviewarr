@@ -2,6 +2,15 @@
 
 Versions 0.x are beta. 1.0.0 will be the first stable release.
 
+## 0.9.6 · Not released yet
+
+### Better
+- **My reviews** on the computer: the controls fit one row, and groups you have nothing in stay out of the way.
+- **Title page**: one *Edit*, beside *Review*. It opens the review in front, also when a title has several.
+- **Soon in theaters** without TMDB: it shows the movies of your Radarr that open in cinemas.
+- **Library synced**: the dot turns yellow when the last scan is old, and grey when scans seem to have stopped.
+- **Easier to read**: lighter greys in the dark themes, and fewer different text sizes across the app.
+
 ## 0.9.5 · 2026-12-23 · Lighter, faster, tidier
 
 ### New

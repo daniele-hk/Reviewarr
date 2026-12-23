@@ -179,6 +179,14 @@ def movie_events(start, end, regions=None):
     return out
 
 
+def theaters(start, end):
+    """0.9.6: Soon in theaters without TMDB: Radarr's movies with a cinema date in the window, in the shape of tmdb.theaters."""
+    out = [{"tmdb": e["tmdb"], "imdb": e["imdb"], "trailer": e["trailer"] or "", "trailer_alt": [], "title": e["title"], "date": e["date"],
+            "year": e["year"], "poster": "", "art": e["arr_poster"], "overview": e["overview"] or "", "genres": e["genres"]}
+           for e in movie_events(start, end) if e["release"] == "In cinemas" and e["tmdb"]]
+    return sorted(out, key=lambda x: (x["date"], x["title"]))
+
+
 # a path of plain names: no empty, "." or ".." part, so one picture has one address (and one file in the cache)
 _ART_PATH = r"(?:[\w\-][\w\-.]*/)*[\w\-][\w\-.]*"
 ART_HOSTS = re.compile(r"https://(image\.tmdb\.org/t/p/[\w]+/[\w\-]+\.(jpg|jpeg|png|webp)|artworks\.thetvdb\.com/banners/" + _ART_PATH + r"\.(jpg|jpeg|png|webp)|assets\.fanart\.tv/fanart/" + _ART_PATH + r"\.(jpg|jpeg|png|webp))", re.ASCII)

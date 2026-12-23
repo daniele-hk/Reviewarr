@@ -161,7 +161,7 @@ def test_the_other_pages_keep_their_controls_on_the_phone():
     """0.9.5: My reviews, Discover and Settings draw on the phone every control they wire on the computer."""
     read = lambda name: (STATIC / name).read_text(encoding="utf-8")
     reviews = read("myreviews.js")
-    bar = reviews[reviews.index("const bar = !phone"):reviews.index("page.innerHTML = `<h1", reviews.index("const bar = !phone"))]
+    bar = reviews[reviews.index("const bar = !phone"):reviews.index("page.innerHTML = `${bar}", reviews.index("const bar = !phone"))]
     computer, phone = bar.split('class="lprow"')
     for part in (computer, phone):
         for piece in ("${search}", "sortSel", "views", "selBtn", "expSel", 'id="rk"', "${np}"):

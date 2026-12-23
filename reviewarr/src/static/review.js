@@ -18,10 +18,9 @@ function renderRead() {
       <div class="saved">Written ${esc(fmtDate(rv.created))}${rv.updated && rv.updated !== rv.created ? " · edited " + esc(fmtDate(rv.updated)) : ""} · ${plural(Array.from(rv.body || "").length, "character")}${esc(rvCountText())}</div></div></div>
     <h3>${rv.title ? esc(rv.title) : '<span class="dim">(no title)</span>'}</h3>
     <div class="body">${rv.body ? esc(rv.body) : '<span class="dim">(no text)</span>'}</div>
-    <div class="tools"><button class="btn-p" id="r-edit">Edit</button><button class="btn-g" id="r-again" title="${esc("Write a new review of this title: this one stays")}">${esc("＋ Review it again")}</button><span style="flex:1"></span>
+    <div class="tools"><button class="btn-g" id="r-again" title="${esc("Write a new review of this title: this one stays")}">${esc("＋ Review it again")}</button><span style="flex:1"></span>
       <button id="c-t">Copy title</button><button id="c-b">Copy review</button><button id="c-a">Copy both</button></div></div>`);
   rvWire(box);
-  $("r-edit").onclick = () => rvEdit(false);
   $("r-again").onclick = () => rvEdit(true);
   $("c-t").onclick = () => copy(rv.title || "", "Title");
   $("c-b").onclick = () => copy(rv.body || "", "Review");

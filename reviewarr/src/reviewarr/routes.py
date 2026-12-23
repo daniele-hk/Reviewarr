@@ -22,7 +22,7 @@ from .logs import log
 from .db import REVIEW_COLS, db, get_review, review_rows, tag_map
 from .library import any_item
 from .library import (brief, children, crumbs_of, find, genres_of, img_url, lib, links_of, new_keys, reviewed_map,
-                      scan_state, stale, start_scan, status_of)
+                      scan_age, scan_state, stale, start_scan, status_of)
 from .settings import load_settings
 from .tautulli import NOBODY, best_watched_at, item_plays, last_plays, tautulli_user, tautulli_users
 from .tmdb import ONGOING, tmdb_cache, upcoming
@@ -61,7 +61,7 @@ def api_state():
         from . import activity, aikeys
         bg = activity.brief()
         ai_waiting = aikeys.waiting_count()   # 0.7.4: home AI servers waiting for an admin (the count on Settings)
-    return jsonify(scan=scan_copy, scanned_at=lib["scanned_at"], counts=counts, stale=stale(),
+    return jsonify(scan=scan_copy, scanned_at=lib["scanned_at"], scan_age=scan_age(), counts=counts, stale=stale(),
                    plex=media_configured(), admin=adm, art=images.job_state(), bg=bg, ai_waiting=ai_waiting, req_waiting=req_waiting, may_issue=may_issue,
                    # 0.7.2: which media servers are set up (names only, never their address): Preferences › Title page button
                    servers=[n for n, m in (("plex", plex), ("jellyfin", jellyfin), ("emby", emby), ("silo", silo)) if m.configured()],
