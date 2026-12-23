@@ -14,6 +14,7 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Library care**: Overview shows how it works in three steps, with the switch of the daily run (*Preview* / *On*) in the middle, and a rule that is on says when it is waiting for it. The columns are aligned again.
 - **Library on the phone**: the covers start at the top. Search, *Filters* and the status stay in view; genre, custom filters, sort, view, ratings, cover size and Select are in the panel that *Filters* opens.
 - **Light themes**: buttons and fields have an edge you can see, the genres on a title page are readable. In every theme the buttons that delete are red.
+- **Settings › Integrations**: the Plex token field says where to find the token, and the hints of the other services are short enough to be read whole.
 - **Titles added by hand**: their page shows the cast.
 - **Home**: the boxes of *This month* are centred, with more space between them.
 - **Support**: GitHub Sponsors beside Ko-fi, every month or once.

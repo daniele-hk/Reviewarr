@@ -6,21 +6,21 @@
 const INTEG = [
   { group: "Media servers", items: [
     { id: "plex", name: "Plex", color: "#e5a00d", desc: "Library, artwork, cast, watched", uses: "The library and its posters, cast and watched marks; To review; the “Plex” buttons; your own Plex account in My servers", help: "int-plex",
-      fields: [["val", "plex_url", "Server address", "http://192.168.1.10:32400"], ["val", "plex_web_url", "Address for the “Plex” buttons (optional)", "Same as the server address, or https://app.plex.tv"], ["sec", "plex_token", "Plex token", "X-Plex-Token"]] },
+      fields: [["val", "plex_url", "Server address", "http://192.168.1.10:32400"], ["val", "plex_web_url", "Address for the “Plex” buttons (optional)", "Empty: the server address"], ["sec", "plex_token", "Plex token", "Any title › Get Info › View XML"]] },
     { id: "jellyfin", name: "Jellyfin", color: "#aa5cc3", desc: "Library, artwork, cast", uses: "The library and its posters, cast and watched marks; To review; the “Jellyfin” buttons; your own account in My servers", help: "int-jellyfin",
-      fields: [["val", "jellyfin_url", "Server address", "http://192.168.1.10:8096"], ["val", "jellyfin_web_url", "Address for the “Jellyfin” buttons (optional)", "Same as the server address, or your public Jellyfin address"], ["sec", "jellyfin_key", "API key", "Jellyfin › Dashboard › API Keys"]] },
+      fields: [["val", "jellyfin_url", "Server address", "http://192.168.1.10:8096"], ["val", "jellyfin_web_url", "Address for the “Jellyfin” buttons (optional)", "Empty: the server address"], ["sec", "jellyfin_key", "API key", "Jellyfin › Dashboard › API Keys"]] },
     { id: "emby", name: "Emby", color: "#52b54b", desc: "Library, artwork, cast · Experimental", uses: "The library and its posters, cast and watched marks; To review; the “Emby” buttons; your own account in My servers", help: "int-emby",
-      fields: [["val", "emby_url", "Server address", "http://192.168.1.10:8096"], ["val", "emby_web_url", "Address for the “Emby” buttons (optional)", "Same as the server address, or your public Emby address"], ["sec", "emby_key", "API key", "Emby › Settings › Advanced › API Keys"]] },
+      fields: [["val", "emby_url", "Server address", "http://192.168.1.10:8096"], ["val", "emby_web_url", "Address for the “Emby” buttons (optional)", "Empty: the server address"], ["sec", "emby_key", "API key", "Emby › Settings › Advanced › API Keys"]] },
     { id: "silo", name: "Silo", color: "#2f6fde", desc: "Library, artwork, cast", uses: "The library and its posters, cast and watched marks; To review; the “Silo” buttons; your own account in My servers; Silo plays read by Tracearr", help: "int-silo",
       how: { title: "The API key to make in Silo", steps: ["As an admin: **Admin › Sign-in & Security › API Keys › Create Key**.", "Choose **Selected scopes**, not Full access.",
         "Tick only **admin:monitor:read** (the titles and the plays) and **libraries:read** (the names of the libraries).", "Create it and copy it here: Silo shows it once, and its scopes cannot be changed later."],
         note: "One key for the whole server. For ratings, watched marks and the watchlist each user then links their own account (My servers › Link Silo), which makes them a key of their own: turn on **Let users create API keys** in Silo for that." },
-      fields: [["val", "silo_url", "Server address", "http://192.168.1.10:8090"], ["val", "silo_web_url", "Address your users open Silo at (for the “Silo” buttons and Link Silo)", "Your public Silo address, e.g. https://silo.example.com: without it users who are not admins get no Open Silo button"], ["sec", "silo_key", "API key", "Silo › Admin › Sign-in & security › API Keys"]] }] },
+      fields: [["val", "silo_url", "Server address", "http://192.168.1.10:8090"], ["val", "silo_web_url", "Address your users open Silo at (for the “Silo” buttons and Link Silo)", "https://silo.example.com"], ["sec", "silo_key", "API key", "Silo › Admin › API Keys"]] }] },
   { group: "Activity & metadata", items: [
     { id: "tautulli", name: "Tautulli", color: "#e57d28", desc: "Every viewing, for Stats", uses: "Stats and Watch time (every play, rewatches included); To review dates; last watched; Library care (Plex)", help: "int-tautulli",
       fields: [["val", "tautulli_url", "Address", "http://192.168.1.10:8181"], ["sec", "tautulli_key", "API key", "Tautulli › Settings › Web Interface"]] },
     { id: "tracearr", name: "Tracearr", color: "#7c5cff", desc: "Every viewing on Plex, Jellyfin, Emby and Silo, account alerts", uses: "Stats and Watch time on Plex, Jellyfin, Emby and Silo; To review dates; last watched; Library care; people in Settings › Users; account alerts", help: "int-tracearr",
-      fields: [["val", "tracearr_url", "Address", "http://192.168.1.10:3000"], ["sec", "tracearr_key", "API key", "Tracearr › Settings › Data & API › API (trr_pub_…)"]] },
+      fields: [["val", "tracearr_url", "Address", "http://192.168.1.10:3000"], ["sec", "tracearr_key", "API key", "Settings › Data & API (trr_pub_…)"]] },
     { id: "tmdb", name: "TMDB", color: "#01b4e4", desc: "Airing status, clean posters, release dates", uses: "Calendar, Coming up and Soon in theaters; airing status; clean posters; collections; people and filmographies; Discover and titles added by hand", help: "int-tmdb",
       fields: [["sec", "tmdb_key", "API key or read token", "themoviedb.org › Settings › API"]] },
     { id: "mdblist", name: "MDBList", color: "#4c7cf3", desc: "IMDb, Rotten Tomatoes, Metacritic, Letterboxd, Trakt ratings", uses: "The audience ratings (IMDb, Rotten Tomatoes, Metacritic, Letterboxd, Trakt) on posters, title pages, Sort and custom filters", help: "int-mdblist",
@@ -30,7 +30,7 @@ const INTEG = [
     { id: "mal", name: "MyAnimeList", color: "#2e51a2", desc: "Anime scores, MAL buttons, franchises", uses: "Anime scores and the MyAnimeList buttons; anime franchises; anime in Discover when AniList does not answer", help: "int-mal",
       fields: [["sec", "mal_client_id", "Client ID (optional: without it Jikan is used)", "Paste the Client ID"]] },
     { id: "trakt", name: "Trakt", color: "#ed1c24", desc: "Public Trakt lists and watchlists for Requests", uses: "Public Trakt lists and watchlists in Requests", help: "int-trakt",
-      fields: [["sec", "trakt_client_id", "Client ID of a free Trakt app", "trakt.tv › Settings › Your API Apps › New application"]] }] },
+      fields: [["sec", "trakt_client_id", "Client ID of a free Trakt app", "trakt.tv › Settings › Your API Apps"]] }] },
   { group: "Automation", items: [
     { id: "radarr", name: "Radarr", color: "#ffc230", desc: "Movie releases", uses: "Movie release dates; adding movies from Soon in theaters, collections and Discover; file details and trailers on title pages", help: "int-arr",
       fields: [["val", "radarr_url", "Address", "http://192.168.1.10:7878"], ["sec", "radarr_key", "API key", "Radarr › Settings › General"]] },
@@ -44,7 +44,7 @@ const INTEG = [
     { id: "gemini", name: "Gemini", color: "#4285f4", desc: "Google models", uses: "“Generate here” in the review editor (your own assistant settings choose the provider)", help: "ai",
       fields: [["sec", "gemini_key", "API key", "aistudio.google.com"], ["val", "gemini_model", "Model", "Model name"]] },
     { id: "compatible", name: "Compatible", color: "#64748b", desc: "OpenRouter, Ollama, Groq, Mistral…", uses: "“Generate here” in the review editor (your own assistant settings choose the provider)", help: "ai",
-      fields: [["val", "compatible_url", "Base address", "https://openrouter.ai/api/v1 or http://ollama:11434/v1"], ["val", "compatible_model", "Model", "Model name"], ["sec", "compatible_key", "API key (if needed)", "Paste the key"]] }] }
+      fields: [["val", "compatible_url", "Base address", "https://openrouter.ai/api/v1"], ["val", "compatible_model", "Model", "Model name"], ["sec", "compatible_key", "API key (if needed)", "Paste the key"]] }] }
 ];
 let integOpen = "";
 /* 0.8.10: the viewing history comes from Tautulli or Tracearr, never both (the same choice in both drawers).
