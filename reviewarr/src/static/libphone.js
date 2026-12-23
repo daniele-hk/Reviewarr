@@ -22,25 +22,32 @@ const lpStats = p => p.stats.map(([k, label, n]) => `<button type="button" class
 function lpSheet(p) {
   const row = (label, html) => `<div class="lpf"><span>${esc(label)}</span>${html}</div>`;
   const rates = [["", "Off"]].concat(p.rates.map(s => [s, s === "auto" ? "Automatic" : RSRC_SHORT[s] || s]));
-  return `<div id="lpsheet" class="${esc((LP.open ? "open" : "") + (LP.rise ? " rise" : ""))}"><div class="lpshade" id="lpshade"></div>
-    <div class="lpbox" id="lpbox" role="dialog" aria-label="Filters" tabindex="-1"><div class="lph"><b>Filters</b><button type="button" class="qnlink" id="lpreset">Reset</button></div>
-    ${row("Show", `<div class="chips" id="lpstat">${lpStats(p)}<button type="button" class="chip ${esc(p.st.manual ? "on" : "")}" id="lman">Manual<b>${esc(p.manual)}</b></button></div>`)}
+  return lpPanel(`${row("Show", `<div class="chips" id="lpstat">${lpStats(p)}<button type="button" class="chip ${esc(p.st.manual ? "on" : "")}" id="lman">Manual<b>${esc(p.manual)}</b></button></div>`)}
     ${p.genreSel ? row("Genre", p.genreSel) : ""}
     ${row("Custom filter", p.filter)}
     ${row("Sort by", `<div class="lpsort">${p.sortSel}${p.dirBtn}</div>`)}
     ${row("View", p.views)}
     ${row("★ Ratings", `<div class="chips" id="lprate">${rates.map(([s, label]) => `<button type="button" class="chip ${esc(p.now === s ? "on" : "")}" data-rate="${esc(s)}" ${!s && p.forced ? "disabled" : ""}>${esc(label)}</button>`).join("")}</div>`)}
     ${p.slider ? row("Cover size", p.slider) : ""}
-    <div class="lpgo">${LS.on ? "" : '<button type="button" id="lsel">Select titles</button>'}<button type="button" class="btn-p" id="lpgo">Show ${esc(plural(p.count, "title"))}</button></div></div></div>`;
+    <div class="lpgo">${LS.on ? "" : '<button type="button" id="lsel">Select titles</button>'}<button type="button" class="btn-p" id="lpgo">Show ${esc(plural(p.count, "title"))}</button></div>`);
+}
+/* the panel itself, for the titles and for Collections / Franchises (collections.js); rows: html made with esc */
+function lpPanel(rows) {
+  return `<div id="lpsheet" class="${esc((LP.open ? "open" : "") + (LP.rise ? " rise" : ""))}"><div class="lpshade" id="lpshade"></div>
+    <div class="lpbox" id="lpbox" role="dialog" aria-label="Filters" tabindex="-1"><div class="lph"><b>Filters</b><button type="button" class="qnlink" id="lpreset">Reset</button></div>
+    ${rows}</div></div>`;
+}
+function lpPanelWire() {
+  LP.rise = false;
+  $("lpopen").onclick = () => { LP.open = true; $("lpsheet").classList.add("open", "rise"); $("lpbox").focus({ preventScroll: true }); };
+  $("lpshade").onclick = lpClose; $("lpgo").onclick = lpClose;
 }
 function lpClose() { LP.open = false; const s = $("lpsheet"); if (s) s.classList.remove("open", "rise"); if ($("lpopen")) $("lpopen").focus({ preventScroll: true }); }
 
 /* c: { st, change(fn), rate(src) } of library.js */
 function lpWire(c) {
   if (!$("lpsheet")) return;
-  LP.rise = false;
-  $("lpopen").onclick = () => { LP.open = true; $("lpsheet").classList.add("open", "rise"); $("lpbox").focus({ preventScroll: true }); };
-  $("lpshade").onclick = lpClose; $("lpgo").onclick = lpClose;
+  lpPanelWire();
   $("lpstat").onclick = e => { const b = e.target.closest("[data-s]"); if (b) c.change(() => { c.st.status = b.dataset.s; }); };
   $("lprate").onclick = e => { const b = e.target.closest("[data-rate]"); if (b) c.rate(b.dataset.rate); };
   $("lpreset").onclick = () => c.change(() => Object.assign(c.st, { status: "all", genre: "", manual: false, cf: "" }));

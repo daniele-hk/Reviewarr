@@ -4,6 +4,7 @@
    source chosen in Preferences, Metascore is its own sort, titles without the rating sorted on stay at the end.
    0.9.5: the audience rating beside the year (the button left of Select chooses which one, for the sort too) and
    Select (libselect.js). On the phone the rows become a search, the status and a Filters panel (libphone.js).
+   The Collections / Franchises view is in collections.js.
    Uses app.js / filters.js helpers at call time (api, card, listRow, bannerCard, pref, lf*...), so it loads before app.js.
    ====================================================================== */
 let libCache = { cat: null, items: [] }, libLimit = 120;
@@ -97,17 +98,17 @@ async function viewLibrary(cat, soft) {
     const genreSel = genres.length ? `<select id="lgenre" aria-label="Genre"><option value="">All genres</option>${genres.map(g => `<option ${g === st.genre ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>` : "";
     const sortSel = `<select id="lsort" aria-label="Sort by">${sorts.map(k => `<option value="${k}" ${k === st.sort ? "selected" : ""}>${phone ? "" : "Sort: "}${esc(sortName(k))}</option>`).join("")}</select>`;
     const dirBtn = `<button id="ldir" title="Reverse the order">${st.desc ? "↓" : "↑"}</button>`, search = `<input type="search" id="lq" placeholder="Search…" value="${esc(st.q)}">`;
-    const views = viewSwitch("lmode", st.mode, cat === "show" ? ["grid", "list", "banner"] : ["grid", "list", "banner", "coll"], { coll: cat === "anime" ? "◫ Franchises" : "◫ Collections" });
+    const views = viewSwitch("lmode", st.mode, cat === "show" ? ["grid", "list", "banner"] : ["grid", "list", "banner", "coll"], { coll: cat === "anime" ? "◫ Franchises" : "◫ Collections" }, DEVICE === "mobile" || lpOn());
     const f = active();
-    const bars = phone ? lpBar({ st, stats: stats.map(([k, l]) => [k, l, cnt[k]]), manual: nMan, genreSel, sortSel, dirBtn, search, views, legend, filter: lfButton(f), name: f ? f.name || "Custom filter" : "",
+    const bars = coll ? clBar({ phone: lpOn(), search, views }) : phone ? lpBar({ st, stats: stats.map(([k, l]) => [k, l, cnt[k]]), manual: nMan, genreSel, sortSel, dirBtn, search, views, legend, filter: lfButton(f), name: f ? f.name || "Custom filter" : "",
       rates: ["auto"].concat(srcs), now: shown(), forced: st.sort === "aud" || st.sort === "meta", slider: st.mode === "grid" ? sizeSlider() : "", count: vis.length })
-      : `<div class="bar">${coll ? "" : `<div class="chips" id="lstat">${stats.map(([k, l]) => `<span class="chip ${st.status === k ? "on" : ""}" data-s="${k}">${l}<b>${cnt[k]}</b></span>`).join("")}<span class="chip ${st.manual ? "on" : ""}" id="lman" title="Only the titles you added by hand">Manual<b>${esc(nMan)}</b></span></div>`}
+      : `<div class="bar"><div class="chips" id="lstat">${stats.map(([k, l]) => `<span class="chip ${st.status === k ? "on" : ""}" data-s="${k}">${l}<b>${cnt[k]}</b></span>`).join("")}<span class="chip ${st.manual ? "on" : ""}" id="lman" title="Only the titles you added by hand">Manual<b>${esc(nMan)}</b></span></div>
         <span class="sp"></span>
-        ${coll ? "" : `${genreSel}
+        ${genreSel}
         <span class="sortbox"><span class="row" style="gap:8px;flex-wrap:nowrap">${sortSel}
-        ${dirBtn}</span>${legend}</span>`}${coll ? '<span id="csortslot"></span>' : ""}${views}</div>
-      ${coll ? "" : `<div class="bar lfbar">${lfButton(f)}${search}<span class="sp"></span>
-        ${rateButton()}<button type="button" class="${esc(LS.on ? "btn-p" : "")}" id="lsel" title="Pick titles and change them together">${LS.on ? "Done" : "Select"}</button>${st.mode === "grid" ? sizeSlider() : ""}</div>`}`;
+        ${dirBtn}</span>${legend}</span>${views}</div>
+      <div class="bar lfbar">${lfButton(f)}${search}<span class="sp"></span>
+        ${rateButton()}<button type="button" class="${esc(LS.on ? "btn-p" : "")}" id="lsel" title="Pick titles and change them together">${LS.on ? "Done" : "Select"}</button>${st.mode === "grid" ? sizeSlider() : ""}</div>`;
     page.innerHTML = `<div class="lhead"><h1 class="h1">${esc(CAT_NAMES[cat])}</h1><span class="sp"></span><button type="button" class="btn" id="madd" title="Add a movie or a show that is not on your media server">+ Add a title</button></div>
       <p class="sub" id="lsub">${coll ? (cat === "anime" ? "Franchises from MyAnimeList" : "Collections from TMDB") : `${plural(items.length, "title")} · ${watched} watched · ${reviewed} reviewed${nNew ? ` · <span class="score">${nNew} new</span>` : ""}`}</p>
       ${bars}
@@ -138,6 +139,7 @@ async function viewLibrary(cat, soft) {
     lfAnimateOut($("lbody"), () => render(true));
   }
   function wire() {
+    const coll = st.mode === "coll" && cat !== "show";
     if ($("lstat")) $("lstat").onclick = e => { const c = e.target.closest("[data-s]"); if (!c) return; st.status = c.dataset.s; libLimit = 120; save(); render(); };
     if ($("lman")) $("lman").onclick = () => { st.manual = !st.manual; libLimit = 120; save(); render(); };
     $("madd").onclick = () => maOpen("");   // manual.js
@@ -145,15 +147,15 @@ async function viewLibrary(cat, soft) {
     if ($("lrpick")) $("lrpick").onclick = rateMenu;
     if ($("lsel")) $("lsel").onclick = () => { const on = !LS.on; lsReset(cat); LS.on = on; LP.open = false; render(); };
     const q = $("lq");
-    if (q) q.oninput = debounce(() => { st.q = q.value; libCache.q = Object.assign(libCache.q || {}, { [cat]: q.value }); libLimit = 120; render(); const n = $("lq"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 200);
+    if (q && !coll) q.oninput = debounce(() => { st.q = q.value; libCache.q = Object.assign(libCache.q || {}, { [cat]: q.value }); libLimit = 120; render(); const n = $("lq"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 200);
     if ($("lgenre")) $("lgenre").onchange = e => { st.genre = e.target.value; save(); render(); };
     if ($("lsort")) $("lsort").onchange = e => { st.sort = e.target.value; st.desc = e.target.value !== "name"; save(); render(); };
     if ($("ldir")) $("ldir").onclick = () => { st.desc = !st.desc; save(); render(); };
     $("lmode").onclick = e => { const m = e.target.closest("[data-m]"); if (!m) return; st.mode = m.dataset.m; save(); render(); };
     if ($("lmore")) $("lmore").onclick = () => { libLimit += 240; render(); };
-    if ($("colbox")) loadCollections(cat, st);
     lfWireButton({ cat, items, active: st.cf, choose: refilter, redraw: () => render() });
     wireSize();
+    if (coll) { clWire(cat, st); return; }
     lpWire({ st, rate: pickRate, change: fn => { fn(); libLimit = 120; save(); render(); } });
   }
   render();

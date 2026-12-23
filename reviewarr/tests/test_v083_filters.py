@@ -137,3 +137,19 @@ def test_the_phone_layout_keeps_the_controls_of_the_library():
     phone = (STATIC / "libphone.js").read_text(encoding="utf-8")
     for piece in ("p.search", "p.genreSel", "p.sortSel", "p.dirBtn", "p.views", "p.filter", "p.slider", "p.legend", 'id="lstat"', 'id="lman"', 'id="lsel"'):
         assert piece in phone, piece
+
+
+def test_collections_have_their_controls_on_the_phone_and_on_the_computer():
+    """0.9.5: collections.js draws the controls it wires, in both layouts, and shows the text it filters with."""
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    assert html.index("/static/libphone.js") < html.index("/static/collections.js") < html.index("/static/app.js")
+    code = (STATIC / "collections.js").read_text(encoding="utf-8")
+    bar = code[code.index("function clBar("):code.index("function clWire(")]
+    computer, phone = bar.split("const row =")
+    for part in (computer, phone):
+        for piece in ("p.search", "p.views", 'id="clshow"', "sizeSlider()"):
+            assert piece in part, piece
+    for piece in ('id="lpopen"', 'id="clst"', 'id="cltag"', 'id="clnum"', 'id="lpgo"'):
+        assert piece in phone, piece
+    assert 'id="lpreset"' in (STATIC / "libphone.js").read_text(encoding="utf-8")
+    assert "loadCollections" not in (STATIC / "app.js").read_text(encoding="utf-8")

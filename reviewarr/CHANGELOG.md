@@ -12,7 +12,8 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Diary**: it opens at once. The latest pages are prepared in the background while you use the rest of the app, and a page no longer waits for other sites about reviews of titles outside your library, which could take minutes.
 - **Diary › Arrange**: smaller buttons to add a picture or put your words on the page.
 - **Library care**: Overview shows how it works in three steps, with the switch of the daily run (*Preview* / *On*) in the middle, and a rule that is on says when it is waiting for it. The columns are aligned again.
-- **Library on the phone**: the covers start at the top. Search, *Filters* and the status stay in view; genre, custom filters, sort, view, ratings, cover size and Select are in the panel that *Filters* opens.
+- **Library on the phone**: the covers start at the top. Search, *Filters* and the status stay in view; genre, custom filters, sort, view, ratings, cover size and Select are in the panel that *Filters* opens. *Collections* and *Franchises* work the same way, with two piles a row.
+- **Collections and Franchises**: a search by name, on the computer too. Before, a word typed in the search of *Posters* kept hiding collections without being shown.
 - **Light themes**: buttons and fields have an edge you can see, the genres on a title page are readable. In every theme the buttons that delete are red.
 - **Settings › Integrations**: the Plex token field says where to find the token, and the hints of the other services are short enough to be read whole.
 - **Titles added by hand**: their page shows the cast.

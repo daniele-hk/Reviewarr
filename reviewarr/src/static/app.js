@@ -178,9 +178,9 @@ document.addEventListener("click", e => {
 window.addEventListener("resize", debounce(() => syncArrows(), 200));
 
 /* view switcher (posters / list / banners), remembered per account and device */
-function viewSwitch(id, mode, modes = ["grid", "list", "banner"], extra = {}) {
+function viewSwitch(id, mode, modes = ["grid", "list", "banner"], extra = {}, icons = DEVICE === "mobile") {
   const names = Object.assign({ grid: "▦ Posters", cards: "▤ Cards", list: "☰ List", banner: "▭ Banners" }, extra);
-  return `<div class="seg" id="${id}">${modes.map(m => `<span data-m="${m}" class="${m === mode ? "on" : ""}" title="${names[m].slice(2)}">${DEVICE === "mobile" ? names[m].slice(0, 1) : names[m]}</span>`).join("")}</div>`;
+  return `<div class="seg" id="${id}">${modes.map(m => `<span data-m="${m}" class="${m === mode ? "on" : ""}" title="${names[m].slice(2)}">${icons ? names[m].slice(0, 1) : names[m]}</span>`).join("")}</div>`;
 }
 function listRow(it, sub, right = {}) {
   return `<a class="row2" href="${titleHref(it)}">${poster(it.poster, it.title || it.label)}<div class="tx"><b>${esc(it.label)}</b><small>${esc(sub)}</small></div>
@@ -1404,51 +1404,7 @@ function wireSize() {
   if ($("lsize")) $("lsize").oninput = e => { const v = Number(e.target.value); e.target.style.setProperty("--p", (v - 50) / 120); page.style.setProperty("--csz", v / 100); setPref("coverSize", v); };
 }
 
-/* Movies › Collections, Anime › Franchises: piles of covers, how many you have, what comes next */
-async function loadCollections(cat, st) {
-  const j = await api("/api/collections?cat=" + cat);
-  const box = $("colbox"); if (!box) return;
-  // filters and sorting just for this view (remembered per device)
-  const cf = pref("collFilter", "all"), cs = pref("collSort", "name");
-  const FILT = { all: ["All", () => true], complete: ["Complete", c => c.owned >= c.total], missing: ["Missing some", c => c.owned < c.total],
-    coming: ["Coming soon", c => !!c.next], unwatched: ["Not all watched", c => c.watched < c.owned], watched: ["All watched", c => c.watched >= c.owned] };
-  const SORT = { name: ["Name", (a, b) => a.name.localeCompare(b.name)], size: ["Size", (a, b) => b.total - a.total || a.name.localeCompare(b.name)],
-    missing: ["Most missing", (a, b) => (b.total - b.owned) - (a.total - a.owned) || a.name.localeCompare(b.name)],
-    year: ["First release", (a, b) => (a.year || "9999").localeCompare(b.year || "9999")] };
-  const all = (j.items || []).filter(c => !st.q || c.name.toLowerCase().includes(st.q.toLowerCase()));
-  const list = all.filter((FILT[cf] || FILT.all)[1]).sort((SORT[cs] || SORT.name)[1]);
-  // two covers for a pair, three for anything bigger, never the same picture twice
-  const pile = c => {
-    const n = Math.min(c.total >= 3 ? 3 : 2, c.posters.length) || 1;
-    const slots = n === 3 ? ["b2", "b1", "f"] : n === 2 ? ["b1", "f"] : ["f"];
-    const pics = n === 3 ? [c.posters[2], c.posters[1], c.posters[0]] : n === 2 ? [c.posters[1], c.posters[0]] : [c.posters[0] || ""];
-    return `<a class="coll n${n}" href="#/collection/${esc(c.id)}"><div class="stack3">${slots.map((s, k) => `<div class="pl ${s}">${poster(pics[k], c.name)}</div>`).join("")}</div>
-    <b>${esc(c.name)}</b><small>${c.owned >= c.total ? `${c.total} of ${c.total} · complete ✓` : `${c.owned} of ${c.total} in library`}${c.next ? " · next: " + esc(c.next.title) + (c.next.date ? ", " + esc(fmtDate(c.next.date + "T12:00:00")) : "") : ""}</small></a>`;
-  };
-  const what = cat === "anime" ? "franchises" : "collections";
-  const st2 = j.stats || {}, pr = j.progress || {};
-  // what is still being looked up, with a bar; the list refreshes by itself meanwhile
-  const busy = cat === "anime" ? (st2.todo > 0 || st2.franchise_todo > 0) : (pr.running || j.left > 0);
-  const frDone = st2.franchise_todo != null ? Math.max(0, (st2.matched || 0) - st2.franchise_todo) : 0;
-  const pct = cat === "anime" ? (st2.todo > 0 ? (st2.total ? Math.round(100 * (st2.matched + st2.missing) / st2.total) : 0) : (st2.matched ? Math.round(100 * frDone / st2.matched) : 0))
-    : (pr.total ? Math.round(100 * pr.done / pr.total) : 0);
-  const note = cat === "anime"
-    ? (st2.todo > 0 ? `Matching your anime on MyAnimeList: ${st2.matched + st2.missing} of ${st2.total} done. Franchises are built right after.`
-      : busy ? `Building franchises from MyAnimeList relations: ${st2.franchise_todo} entries left. They appear as they are ready.` : st2.error ? st2.error : "")
-    : !j.tmdb ? "Collections need TMDB (Settings › Integrations)." : busy ? `Looking up collections on TMDB, only the first time: ${pr.done || 0} of ${pr.total || j.left} movies.` : pr.error || "";
-  $("lsub").textContent = (cat === "anime" ? "Franchises from MyAnimeList" : "Collections from TMDB") + " · " + plural(list.length, cat === "anime" ? "franchise" : "collection");
-  box.innerHTML = `${busy ? `<div class="cbusy"><div class="mprog"><i style="width:${pct}%"></i></div><small class="muted">${esc(note)}</small></div>` : note ? `<div class="small muted" style="margin-bottom:12px">${esc(note)}</div>` : ""}
-    <div class="bar" style="margin:0 0 18px"><div class="chips" id="cfilt">${Object.entries(FILT).map(([k, [l, f]]) => `<span class="chip ${cf === k ? "on" : ""}" data-k="${k}">${l}<b>${all.filter(f).length}</b></span>`).join("")}</div>
-      <span class="sp"></span>${sizeSlider()}</div>
-    ${list.length ? `<div class="cgrid2">${list.map(pile).join("")}</div>` : `<div class="empty">${all.length ? "Nothing in this group." : `No ${what} yet.`}</div>`}`;
-  if ($("csortslot")) $("csortslot").innerHTML = `<select id="csort">${Object.entries(SORT).map(([k, [l]]) => `<option value="${k}" ${cs === k ? "selected" : ""}>Sort: ${l}</option>`).join("")}</select>`;
-  wireSize();
-  $("cfilt").onclick = e => { const c = e.target.closest("[data-k]"); if (c) { setPref("collFilter", c.dataset.k); loadCollections(cat, st); } };
-  $("csort").onchange = e => { setPref("collSort", e.target.value); loadCollections(cat, st); };
-  clearTimeout(loadCollections.t);
-  if (busy) loadCollections.t = setTimeout(() => { if ($("colbox")) loadCollections(cat, st); }, 3000);
-}
-
+/* MOVIES › COLLECTIONS, ANIME › FRANCHISES (the list): see collections.js (0.9.5) */
 /* TIMELINE / FRANCHISE PAGE (viewCollection, Replay your journey): see timeline.js (0.8.16) */
 
 /* SPOTLIGHT (Lists, Headlines, the reader): see spotlight.js (0.8.7) */
