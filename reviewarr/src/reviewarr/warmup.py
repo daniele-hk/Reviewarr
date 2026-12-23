@@ -22,7 +22,7 @@ def run():
     users = _users()
     regions = {who: user_regions(who) for who in users}
     today = date.today()
-    jobs = [("calendar", lambda r=r: arr.events(today, today + timedelta(days=13), r))
+    jobs = [("calendar", lambda r=r: arr.events(today, today + timedelta(days=13), r, True))
             for r in {tuple(sorted(x.items())): x for x in regions.values()}.values()]
     if not paused("tmdb"):
         if tmdb.key():

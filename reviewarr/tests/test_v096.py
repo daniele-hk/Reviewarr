@@ -192,3 +192,34 @@ def test_a_scan_estimates_a_server_without_reading_its_whole_copy(client, monkey
     sub("", 41, 0)
     assert library.scan_state["done"] == int(library.SEG * 0.99)
     library.drop_server_cache("silo")
+
+
+def test_when_tmdb_does_not_answer_the_older_dates_are_shown_and_nobody_waits_twice(monkeypatch):
+    import json
+    import time
+    calls = []
+
+    def down(path, **k):
+        calls.append(path)
+        raise OSError("unreachable")
+    monkeypatch.setattr(tmdb, "key", lambda: "k")
+    monkeypatch.setattr(tmdb, "tmdb_get", down)
+    monkeypatch.setattr(tmdb, "_dates_down", {})
+    monkeypatch.setitem(tmdb._meta, "data", {"rel:7": json.dumps({"dates": {"IT": {"3": "2027-01-05"}}, "at": time.time() - 5 * 86400})})
+    assert tmdb.release_dates(7) == tmdb.release_dates(7) == {"IT": {"3": "2027-01-05"}} and tmdb.release_dates(8) == tmdb.release_dates(8) == {}
+    assert len(calls) == 2
+
+
+def test_the_background_round_renews_the_dates_before_they_are_due(monkeypatch):
+    import json
+    import time
+    monkeypatch.setattr(tmdb, "key", lambda: "k")
+    monkeypatch.setattr(tmdb, "_dates_down", {})
+    monkeypatch.setattr(tmdb, "flush_meta", lambda force=False: None)
+    monkeypatch.setattr(tmdb, "tmdb_get", lambda path, **k: {"results": []})
+    monkeypatch.setitem(tmdb._meta, "data", {"rel:%d" % n: json.dumps({"dates": {"IT": {}}, "at": time.time() - 2.7 * 86400}) for n in (1, 2)})
+    assert tmdb.dates_ahead([1, 2]) == []
+    jobs = tmdb.dates_ahead([1, 2], tmdb.DATES_EARLY)
+    assert len(jobs) == 2
+    tmdb.ahead(jobs)
+    assert tmdb.dates_ahead([1, 2], tmdb.DATES_EARLY) == []

@@ -11,6 +11,8 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Less memory**: about half on a real server with 32,000 titles. What a scan needed goes back to the system when it ends.
 - **Settings › System** opens lighter: the unused pictures are counted again only when something changed.
 - **Stats**: in *Your watching habits*, the parts of the day are centred under their percentage.
+- **On a tablet**: the box of the year in review has its own row, the viewing history is a compact list, and nothing scrolls sideways in *Settings*.
+- **Home** and **Calendar** no longer wait again and again when TMDB does not answer: they show the dates they already know.
 - **Soon in theaters** without TMDB: a light version, with the movies of your Radarr that open in cinemas.
 - **Library synced**: the dot turns yellow when the last scan is old, and grey when scans seem to have stopped.
 - **Easier to read**: lighter greys in the dark themes, and fewer different text sizes across the app.

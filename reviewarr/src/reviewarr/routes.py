@@ -208,14 +208,13 @@ def api_home():
                        "excerpt": diary.excerpt(r["body"], 240), "backdrop": img_url(i, "backdrop") if i else ""})
     from .recap import teaser
     from .stats import month_summary
-    new_titles = [brief(i, rolled, tm, reviews) for i in lib["items"].values()
-                  if i["level"] in ("movie", "show") and i["key"] in rolled]
-    new_titles.sort(key=lambda x: x["added"], reverse=True)
+    new_titles = [i for i in lib["items"].values() if i["level"] in ("movie", "show") and i["key"] in rolled]
+    new_titles.sort(key=lambda i: i.get("added", ""), reverse=True)
     today = date.today()
     coming = mark_followed(calendar_events(today, today + timedelta(days=13), user_regions(who)), who)
     return jsonify(queue=[dict(brief(i, rolled, tm, reviews), watched_at=best_watched_at(i, lp)) for i in q[:30]], queue_n=len(q),
                    drafts=draft_rows(who)[:8], recent=recent, coming=coming[:40], calendar_sources=calendar_sources(),
-                   new=new_titles[:40], reviews_n=len(reviews), scanned_at=lib["scanned_at"], library_n=len(lib["items"]),
+                   new=[brief(i, rolled, tm, reviews) for i in new_titles[:40]], reviews_n=len(reviews), scanned_at=lib["scanned_at"], library_n=len(lib["items"]),
                    month=month_summary(who, lp_user), recap=teaser(who))
 
 

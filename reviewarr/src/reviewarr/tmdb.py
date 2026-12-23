@@ -181,25 +181,36 @@ def ahead(jobs, workers=6):
 DATES_AGE = 3 * 86400
 
 
-def dates_ahead(ids):
-    """The jobs of ahead() for the release dates not in the cache yet."""
+DATES_EARLY = DATES_AGE - 12 * 3600   # 0.9.6: the background round renews them before they are due, so no page does
+_dates_down = {}   # movie -> when TMDB did not answer: for five minutes pages use the older dates instead of waiting again
+
+
+def dates_ahead(ids, age=DATES_AGE):
+    """The jobs of ahead() for the release dates not in the cache yet (or older than age)."""
     if not key():
         return []
-    return [(release_dates, i) for i in dict.fromkeys(ids) if i and not _meta_get("rel:%s" % i, DATES_AGE)]
+    return [(lambda i: release_dates(i, age), i) for i in dict.fromkeys(ids) if i and not _meta_get("rel:%s" % i, age)]
 
 
-def release_dates(tmdb_id):
+def release_dates(tmdb_id, age=DATES_AGE):
     """{country: {type: 'YYYY-MM-DD'}} for a movie (earliest date per type), cached for 3 days."""
     if not key() or not tmdb_id:
         return {}
     ck = "rel:%s" % tmdb_id
-    hit = _meta_get(ck, DATES_AGE)
+    hit = _meta_get(ck, age)
     if hit:
         return hit.get("dates") or {}
+    older = lambda: (_meta_get(ck, 365 * 86400) or {}).get("dates") or {}  # noqa: E731
+    if _time.time() - _dates_down.get(ck, 0) < 300:
+        return older()
     try:
         d = tmdb_get("/movie/%s/release_dates" % int(tmdb_id))
     except Exception:  # noqa: BLE001
-        return {}
+        if len(_dates_down) > 2000:
+            _dates_down.clear()
+        _dates_down[ck] = _time.time()
+        return older()
+    _dates_down.pop(ck, None)
     out = {}
     for c in d.get("results") or []:
         per = {}
