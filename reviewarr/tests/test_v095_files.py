@@ -103,3 +103,13 @@ def test_the_wide_tables_have_their_lines_on_the_phone():
     lines = system[system.index("function cacheLines("):system.index("function devPanel(")]
     for wired in ("data-unused=", "data-undo=", "data-clr="):
         assert wired in lines, wired
+
+
+def test_clickable_text_works_from_the_keyboard():
+    """keys.js: loaded last, knows the ratings, chips and switches, and leaves shortcuts to the browser."""
+    js, html = _raw("keys.js").decode("utf-8"), _raw("index.html").decode("utf-8")
+    assert html.index("/static/phoneback.js") < html.index("/static/keys.js")
+    for kind in (".seg>span", "span.chip", ".rate>span", ".tabsline>span", ".bigtabs>span", ".tiles>.tile"):
+        assert kind in js, kind
+    assert "e.ctrlKey || e.metaKey || e.altKey" in js and "innerHTML" not in js
+    assert "[data-kb]:focus-visible{outline:2px" in _raw("app.css").decode("utf-8")

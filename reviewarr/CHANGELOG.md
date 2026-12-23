@@ -21,6 +21,8 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Writing on the phone**: the text is right under the rating, *Save review* is always in view and the AI assistant opens in a panel from its button beside it. The banner of the title is smaller while you write.
 - **On the phone's home screen**: add Reviewarr from the browser's menu and it opens like an app, without the browser's bar (on Android it needs an https address).
 - **Faster to load**: the files of the app are sent compressed, less than a third of the size, and are downloaded again only after an update.
+- **Keyboard and screen readers**: filters, switches, tabs, colours, service tiles and the 1 to 10 of a rating are reached with *Tab* and pressed with *Enter* or *Space*, and every field says its name.
+- **Year in review**: after closing it, Back no longer opens it again.
 - **Empty pages** have a button that takes you where to start.
 - **Collections and Franchises**: a search by name, on the computer too. Before, a word typed in the search of *Posters* kept hiding collections without being shown.
 - **Light themes**: buttons and fields have an edge you can see, the genres on a title page are readable. In every theme the buttons that delete are red.

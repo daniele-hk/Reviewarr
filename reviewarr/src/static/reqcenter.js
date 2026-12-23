@@ -233,8 +233,8 @@ function rcQualityHTML(j, opts, provider) {
   const o = rcOptions || {}, d = j.defaults || {}, cur = opts || {};
   const sel = (kind, app) => {
     const O = o[app] || { profiles: [], roots: [] }, q = cur[kind] || d[kind] || {};
-    return `<div class="row" style="gap:6px"><select data-qp="${esc(kind)}">${O.profiles.map(x => `<option value="${esc(x.id)}" ${esc(q.profile === x.id ? "selected" : "")}>${esc(x.name)}</option>`).join("") || '<option value="0">Default</option>'}</select>` +
-      `<select data-qr="${esc(kind)}">${O.roots.map(x => `<option value="${esc(x.path)}" ${esc(q.root === x.path ? "selected" : "")}>${esc(x.path)}</option>`).join("") || '<option value="">Default</option>'}</select></div>`;
+    return `<div class="row" style="gap:6px"><select aria-label="Quality" data-qp="${esc(kind)}">${O.profiles.map(x => `<option value="${esc(x.id)}" ${esc(q.profile === x.id ? "selected" : "")}>${esc(x.name)}</option>`).join("") || '<option value="0">Default</option>'}</select>` +
+      `<select aria-label="Folder" data-qr="${esc(kind)}">${O.roots.map(x => `<option value="${esc(x.path)}" ${esc(q.root === x.path ? "selected" : "")}>${esc(x.path)}</option>`).join("") || '<option value="">Default</option>'}</select></div>`;
   };
   const only = RC_ANIME_ONLY.has(provider);
   return `<span data-qrow ${esc(only ? "hidden" : "")}>Movies go to</span><div data-qrow ${esc(only ? "hidden" : "")}>${sel("movie", "radarr")}</div><span data-qrow ${esc(only ? "hidden" : "")}>Shows go to</span><div data-qrow ${esc(only ? "hidden" : "")}>${sel("show", "sonarr")}</div><span>Anime go to</span>${sel("anime", "sonarr")}
@@ -254,7 +254,7 @@ function rcListsHTML(j) {
   const why = k => k === "plex" ? " (Plex is not set up)" : k === "silo" ? (j.ready && j.ready.silo ? " (link Silo in Settings › My servers first)" : " (Silo is not set up)") : " (needs its key)";
   const kinds = Object.entries(j.kinds || {}).filter(([k]) => !(RC_WL.has(k) && hasWl(k))).map(([k, l]) => `<option value="${esc(k)}" ${esc(ok(k) ? "" : "disabled")}>${esc(l + (ok(k) ? "" : why(k)))}</option>`).join("");
   const add = j.lists.length >= (j.max || 10) ? "" : `<div class="rclist rcadd"><b>＋ Link a list</b><div class="rcform" id="rcadd">
-      <span>Where</span><select id="rc-lk">${kinds}</select><span data-ref>Link or user name</span><input type="text" id="rc-lref" data-ref maxlength="300" placeholder="${esc(RC_HINT.mdblist)}">
+      <span>Where</span><select id="rc-lk" aria-label="Where">${kinds}</select><span data-ref>Link or user name</span><input type="text" id="rc-lref" data-ref maxlength="300" placeholder="${esc(RC_HINT.mdblist)}">
       <span data-wlrow hidden>Plex</span><div id="rc-plex" data-wlrow hidden></div>
       <span data-silorow hidden>Silo</span><div class="small muted" data-silorow hidden>${esc("Your Silo link: nothing to sign in. What you put on your Silo watchlist and the server does not have becomes a request.")}</div>
       <span>Name (optional)</span><input type="text" id="rc-lname" maxlength="60" placeholder="How you want to see it here">

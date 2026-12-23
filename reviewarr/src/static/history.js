@@ -106,8 +106,8 @@ async function histLoad() {
   if (!box.isConnected || ask !== histAsk) return;   // a later search has been asked meanwhile
   const typed = $("hq-find"), here = typed && document.activeElement === typed, find = here ? typed.value : histQ.find, at = here ? typed.selectionStart : 0;
   const admin = isAdmin();
-  const sel = (id, cur, opts) => `<select id="${esc(id)}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${esc(String(v) === String(cur) ? "selected" : "")}>${esc(l)}</option>`).join("")}</select>`;
-  const people = admin ? `<select id="hq-user">${histPickerOptions(j.people || [], histQ.user || "all", "All people")}</select>` : "";
+  const sel = (id, cur, opts) => `<select id="${esc(id)}" aria-label="${esc(opts[0][1])}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${esc(String(v) === String(cur) ? "selected" : "")}>${esc(l)}</option>`).join("")}</select>`;
+  const people = admin ? `<select id="hq-user" aria-label="People">${histPickerOptions(j.people || [], histQ.user || "all", "All people")}</select>` : "";
   const filters = `<div class="row histf" style="gap:8px;flex-wrap:wrap;margin-bottom:8px"><input type="search" id="hq-find" maxlength="80" value="${esc(find)}" placeholder="Find a title" aria-label="Find a title">${people}${sel("hq-server", histQ.server, [["", "Every server"], ["plex", "Plex"], ["jellyfin", "Jellyfin"], ["emby", "Emby"], ["silo", "Silo"]])}${sel("hq-kind", histQ.kind, [["", "Movies and episodes"], ["movie", "Movies"], ["episode", "Episodes"]])}${sel("hq-state", histQ.state, [["", "Watched and abandoned"], ["watched", "Watched"], ["abandoned", "Abandoned"]])}</div>`;
   const arrow = k => histQ.sort === k ? (histQ.dir === "asc" ? " ↑" : " ↓") : "";
   const dur = s => s >= 3600 ? Math.floor(s / 3600) + "h " + Math.round((s % 3600) / 60) + "m" : s >= 60 ? Math.floor(s / 60) + "m " + (s % 60) + "s" : s + "s";

@@ -494,3 +494,25 @@ def test_the_poster_is_drawn_after_what_the_user_did(client, monkeypatch):
     drawn = set(re.findall(r"^  (\w+): (?:\[\"|\(c, a)", js, re.M))
     themes = {t for t, _names in diary.THEMES} - {"noir", "tears"}
     assert set(recap.WHO.values()) | set(recap.SCENE.values()) | themes | {"drama", "anime"} <= drawn
+
+
+def test_the_days_around_christmas(client, monkeypatch):
+    """The whole round of the notifications on the days that matter: nothing on the 24th, once on the 25th, gone on 8 January."""
+    from datetime import date
+    from reviewarr import notify, recap
+    _year(monkeypatch)
+    _guest(client)
+    real = recap.this_year
+
+    def seen(day):
+        recap._teaser.clear()
+        monkeypatch.setattr(recap, "this_year", lambda today=None: real(day))
+        notify.tick(force=True)
+        return client.get("/api/home").json["recap"], [len([x for x in notify.notices(w)[0] if x["kind"] == "recap"]) for w in ("owner", "guest")]
+    assert seen(date(Y, 12, 24)) == (None, [0, 0])
+    box, n = seen(date(Y, 12, 25))
+    assert box["year"] == Y and n == [1, 0]   # the guest has no year to tell
+    assert seen(date(Y, 12, 31))[1] == [1, 0]
+    box, n = seen(date(Y + 1, 1, 7))
+    assert box["year"] == Y and n == [1, 0]
+    assert seen(date(Y + 1, 1, 8))[0] is None

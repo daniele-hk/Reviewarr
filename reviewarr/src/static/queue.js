@@ -24,7 +24,7 @@ async function viewQueue() {
   else body = `<div class="grid">${vis.map(i => card(i, when(i) || LEVEL[i.level], { noNew: true, metaRight: qnShort(i) })).join("")}</div>`;
   page.innerHTML = `<h1 class="h1">To review</h1><p class="sub">Everything you finished and have not reviewed yet</p>
     <div class="bar"><div class="chips" id="qf">${[["all", "All"], ["movie", "Movies"], ["show", "Shows"], ["anime", "Anime"]].map(([k, l]) => `<span class="chip ${filter === k ? "on" : ""}" data-k="${k}">${l}<b>${cats[k]}</b></span>`).join("")}</div><span class="sp"></span>
-    <select id="qsort">${[["watched", "Last watched"], ["added", "Date added"]].map(([k, l]) => `<option value="${esc(k)}" ${esc(k === sort ? "selected" : "")}>Sort: ${esc(l)}</option>`).join("")}</select><button id="qdir" title="Reverse the order">${desc ? "↓" : "↑"}</button>${viewSwitch("qmode", mode)}</div>${body}`;
+    <select id="qsort" aria-label="Sort">${[["watched", "Last watched"], ["added", "Date added"]].map(([k, l]) => `<option value="${esc(k)}" ${esc(k === sort ? "selected" : "")}>Sort: ${esc(l)}</option>`).join("")}</select><button id="qdir" title="Reverse the order">${desc ? "↓" : "↑"}</button>${viewSwitch("qmode", mode)}</div>${body}`;
   $("qf").onclick = e => { const c = e.target.closest("[data-k]"); if (c) { setPref("queueFilter", c.dataset.k); viewQueue(); } };
   $("qsort").onchange = e => { setPref("queueSort", e.target.value); setPref("queueDesc", true); viewQueue(); };
   $("qdir").onclick = () => { setPref("queueDesc", !desc); viewQueue(); };

@@ -2103,6 +2103,7 @@
 "sink: recapshow.js | .href = URL.createObjectURL(b); a.download = \"reviewarr-\" + D.year + \".png\";": 1,
 "sink: recapshow.js | .innerHTML = DY.pageHTML(n, \"n\");": 1,
 "sink: recapshow.js | .innerHTML = `<div class=\"bars${esc(DARK.includes(id) ? \" dk\" : \"\")}\">${list.map((_, i) => `<button type=\"button\" data-p=\"${esc(i)}\" class=\"${esc(i <= cur ? \"rc-done\" : \"\")}\" aria-label=\"Page ${esc(i + 1)} of ${esc(list.length)}\"></button>`": 1,
+"sink: recapshow.js | location.replace(recapFrom); }; // in the place of the show: Back does not open it again": 1,
 "sink: reqcenter.js | .innerHTML = jumpBackHTML() + '<h1 class=\"h1\">Media hub</h1>' + // 0.8.15: its own place in the menu": 1,
 "sink: reqcenter.js | .innerHTML = list.map(p => `<option value=\"${esc(p.id)}\" ${esc(String(p.id) === s.dataset.prof ? \"selected\" : \"\")}>${esc(p.name)}</option>`).join(\"\") || '<option value=\"\">Default</option>';": 1,
 "sink: reqcenter.js | .innerHTML = rcListsHTML(j); // again, now with the names of the profiles": 1,

@@ -147,14 +147,14 @@ function careOverviewHTML(j) {
     kpi(k.leaving ? k.leaving + " · " + careSize(k.leaving_size) : "0", "leaving in the next 7 days", k.leaving ? "bad" : "") + kpi(k.freed ? careSize(k.freed) : "0 GB", "freed in the last 30 days (" + plural(k.freed_n || 0, "title") + ")", "ok") +
     kpi(k.no_data || 0, "without watch data (asked by users with no Plex / Jellyfin / Emby)", "mute") + "</div>" +
     '<div class="carecols"><div class="panel"><div class="clbl">Daily run settings</div>' + careLockBar(j) +
-    '<div class="cform"><span>Runs at</span><div><select id="care-hour"' + lk + ">" + hours + '</select> <span class="small muted">' + esc(j.last_run ? "last run " + fmtDate(j.last_run) : "not run yet") + "</span></div>" +
+    '<div class="cform"><span>Runs at</span><div><select id="care-hour" aria-label="Runs at"' + lk + ">" + hours + '</select> <span class="small muted">' + esc(j.last_run ? "last run " + fmtDate(j.last_run) : "not run yet") + "</span></div>" +
     "<span>Ask me first</span>" + tog("care-ask", s.ask_first, "On: on its date a title waits in Leaving soon for your OK. Off: it goes on its own after the notice.") +
-    "<span>Big batch guard</span>" + '<div>' + tog("care-guard", s.guard, "If one run would delete more than") + ' <input type="number" id="care-pct" min="1" max="100" value="' + esc(s.guard_pct) + '"' + lk + ' class="cnum"> <span class="small">% of these ' + esc(k.count || 0) + " titles (at least 5), it stops and waits for you, with the password.</span></div></div>" +
+    "<span>Big batch guard</span>" + '<div>' + tog("care-guard", s.guard, "If one run would delete more than") + ' <input type="number" id="care-pct" aria-label="Percent of the titles" min="1" max="100" value="' + esc(s.guard_pct) + '"' + lk + ' class="cnum"> <span class="small">% of these ' + esc(k.count || 0) + " titles (at least 5), it stops and waits for you, with the password.</span></div></div>" +
     '<div class="row" style="margin-top:10px"><button type="button" class="btn btn-s" id="care-runprev">Run the preview now</button><span class="sp"></span><button type="button" class="btn btn-s btn-p" id="care-saveset"' + lk + ">Save</button></div></div>" +
     '<div class="panel"><div class="clbl">Can a delete be undone?</div><div class="small" style="margin-bottom:8px">Not from Reviewarr. Radarr and Sonarr can keep deleted files in their <b>Recycling Bin</b> (Settings › Media Management):</div>' +
     '<div class="cform">' + (bins || '<span class="small muted">Radarr / Sonarr are not set up.</span>') + "</div>" +
     '<div class="clbl" style="margin-top:14px">Watch data</div><div class="small ' + esc(j.watch && j.watch.ok ? "okline" : "badline") + '">' + esc(j.watch && j.watch.ok ? "✓ fresh (Plex / Jellyfin / Emby links" + (j.watch.source ? ", " + j.watch.source : "") + ")" : (j.watch && j.watch.why) || "missing") + "</div></div></div>" +
-    '<div class="row" style="margin:18px 0 8px"><b>The titles</b><span class="chips" id="care-chips">' + chips + '</span><span class="sp"></span><select id="care-sort">' +
+    '<div class="row" style="margin:18px 0 8px"><b>The titles</b><span class="chips" id="care-chips">' + chips + '</span><span class="sp"></span><select id="care-sort" aria-label="Sort">' +
     [["size", "Sort: size"], ["arrived", "Sort: arrived"], ["last", "Sort: last watched"]].map(([v, l]) => '<option value="' + v + '"' + (careSort === v ? " selected" : "") + ">" + l + "</option>").join("") + "</select></div>" +
     '<div class="panel ctable" id="care-rows">' + careRowsHTML(j) + "</div>" +
     '<p class="small muted">The chips say why a title is protected: rated or reviewed by anyone in Reviewarr, a note, a review being written, a show someone is watching, postponed with I\'m still watching, Don\'t delete. Delete now still works on a protected title and shows why.</p>';
@@ -194,17 +194,17 @@ function careRulesHTML(j) {
 }
 function careDaysHTML(name, val, dis) {
   return '<span class="cdays">' + CARE_DAYS.map(d => '<button type="button" class="chip' + (d === val ? " on" : "") + '" data-days="' + d + '"' + dis + ">" + d + "</button>").join("") +
-    '<input type="number" class="cnum" data-k="' + esc(name) + '" min="1" max="3650" value="' + esc(val || "") + '"' + dis + "> days</span>";
+    '<input type="number" class="cnum" aria-label="Days" data-k="' + esc(name) + '" min="1" max="3650" value="' + esc(val || "") + '"' + dis + "> days</span>";
 }
 function careRuleHTML(r, lk) {
   const dis = lk ? " disabled" : "", st = r.state || "preview";
-  const sel = '<select data-k="state"' + dis + ">" + [["off", "Off"], ["preview", "Preview"], ["on", "On"]].map(([v, l]) => '<option value="' + v + '"' + (st === v ? " selected" : "") + ">" + l + "</option>").join("") + "</select>";
+  const sel = '<select data-k="state" aria-label="State of the rule"' + dis + ">" + [["off", "Off"], ["preview", "Preview"], ["on", "On"]].map(([v, l]) => '<option value="' + v + '"' + (st === v ? " selected" : "") + ">" + l + "</option>").join("") + "</select>";
   const hits = r.id ? '<span class="small muted">today it would hit <b>' + esc(plural(r.hits || 0, "title")) + " · " + esc(careSize(r.hits_size)) + '</b></span><button type="button" class="btn btn-s" data-care="show"' + (r.hits ? "" : " disabled") + ">Show them</button>" : "";
   let body;
   if (r.builtin === "never_started") body = '<div class="small">Who asked has not started it within ' + careDaysHTML("days", r.days, dis) + " of its arrival.</div>";
   else if (r.builtin === "nobody") body = '<div class="small">Nobody watched it in ' + careDaysHTML("days", r.days, dis) + ' · "nobody" = every person on the servers through Tracearr (Plex, Jellyfin, Emby) or Tautulli (Plex), otherwise the users linked in Reviewarr.</div>';
   else body = '<div class="cfrow"><input type="text" data-k="name" maxlength="60" placeholder="Name of the rule" value="' + esc(r.name || "") + '"' + dis + "></div>" + careSpecHTML(r.spec || { items: [] }, dis) +
-    '<div class="small" style="margin-top:6px">→ delete <input type="number" class="cnum" data-k="after" min="7" max="3650" value="' + esc(r.after || 7) + '"' + dis + "> days after it matches (the notice goes out at once, 7 days at least).</div>";
+    '<div class="small" style="margin-top:6px">→ delete <input type="number" class="cnum" aria-label="Days before deleting" data-k="after" min="7" max="3650" value="' + esc(r.after || 7) + '"' + dis + "> days after it matches (the notice goes out at once, 7 days at least).</div>";
   return '<div class="crule ' + esc(st) + (lk ? " lk" : "") + '" data-rule="' + esc(r.id || "") + '"><div class="crh">' + sel + "<b>" + esc(r.name || "New rule") + "</b>" + (r.builtin ? '<span class="chip">built in</span>' : '<span class="chip vio">custom</span>') +
     (st === "preview" ? '<span class="chip amb">Preview</span>' : st === "on" && CARE && CARE.settings && CARE.settings.preview_only ? '<a class="chip amb" href="#/discover/requests/care">Waiting: the daily run is in Preview</a>' : "") + '<span class="sp"></span>' + hits + "</div>" + body +
     '<div class="crh" style="margin-top:8px"><span class="sp"></span>' + (!r.builtin && r.id ? '<button type="button" class="btn btn-s btn-d" data-care="rdel"' + dis + ">Remove</button>" : "") +
@@ -227,9 +227,9 @@ function carePieceHTML(p, dis) {
     const n = p.p === "rating_under" && p.n != null ? Math.round(p.n * sc.of / 10 * 100) / 100 : p.n;
     v = '<select data-ps' + dis + ">" + Object.entries(srcs).map(([k, x]) => '<option value="' + esc(k) + '"' + (src === k ? " selected" : "") + ">" + esc(x.name) + "</option>").join("") + "</select>" +
       '<select data-po' + dis + ">" + [["lt", "<"], ["le", "≤"], ["eq", "="], ["ge", "≥"], ["gt", ">"]].map(([k, l]) => '<option value="' + k + '"' + ((p.op || "lt") === k ? " selected" : "") + ">" + l + "</option>").join("") + "</select>" +
-      '<input type="number" class="cnum" data-pn step="' + esc(sc.step) + '" min="0" max="' + esc(sc.of) + '" value="' + esc(n != null ? n : sc.of === 100 ? 60 : sc.of * 0.6) + '"' + dis + '><span class="small muted">' + esc(sc.of === 100 ? "%" : "/ " + sc.of) + "</span>";
+      '<input type="number" class="cnum" aria-label="Number" data-pn step="' + esc(sc.step) + '" min="0" max="' + esc(sc.of) + '" value="' + esc(n != null ? n : sc.of === 100 ? 60 : sc.of * 0.6) + '"' + dis + '><span class="small muted">' + esc(sc.of === 100 ? "%" : "/ " + sc.of) + "</span>";
   }
-  else if (!["watched", "from_list", "alerted"].includes(p.p)) v = '<input type="number" class="cnum" data-pn min="1" value="' + esc(p.n != null ? p.n : p.p === "size_over" ? 50 : 90) + '"' + dis + ">" + '<span class="small muted">' + esc(p.p === "size_over" ? "GB" : "days") + "</span>";
+  else if (!["watched", "from_list", "alerted"].includes(p.p)) v = '<input type="number" class="cnum" aria-label="Number" data-pn min="1" value="' + esc(p.n != null ? p.n : p.p === "size_over" ? 50 : 90) + '"' + dis + ">" + '<span class="small muted">' + esc(p.p === "size_over" ? "GB" : "days") + "</span>";
   return '<span class="cpiece">' + sel + v + '<button type="button" class="btn-g btn-s" data-care="pdel"' + dis + ' title="Remove">✕</button></span>';
 }
 function careSpecHTML(spec, dis) {

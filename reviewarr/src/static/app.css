@@ -3161,3 +3161,5 @@ body.obopen{overflow:hidden}
 .hline summary{display:flex;gap:10px;padding:10px 0;list-style:none;cursor:pointer}.hline summary::-webkit-details-marker{display:none}.hplay{flex:1;min-width:0;overflow-wrap:anywhere}.hlen{text-align:right;white-space:nowrap}:is(.hline,.cline) small{display:block;color:var(--mute);font-size:12.5px;line-height:1.5}:is(.hline,.cline) small:empty{display:none}
 .hline dl{display:grid;grid-template-columns:84px minmax(0,1fr);gap:4px 10px;margin:0 0 10px;padding:9px 11px;background:var(--bg2);border-radius:9px;font-size:13px}.hline dt{color:var(--mute)}.hline dd{margin:0}.hline>.btn{margin-bottom:12px}
 .cline{display:flex;gap:12px;align-items:center;padding:11px 0;border-top:1px solid var(--line)}.cline>div{flex:1;min-width:0}.cline button{flex:none}
+/* keys.js: the ring of the keyboard on chips, switches, tabs and ratings */
+[data-kb]:focus{outline:none}[data-kb]:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
