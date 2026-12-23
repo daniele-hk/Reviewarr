@@ -3,7 +3,7 @@ My lists. What they add to it in any Plex app becomes their request (an admin's:
 
 Reading a watchlist needs the key of the plex.tv ACCOUNT, which Link Plex never keeps (only the key of the admin's
 server, audit 0.7.0). So it is asked separately, with the same plex.tv sign-in (PIN), only by who links a watchlist,
-and only for the plex.tv account already linked in Settings › Account. Until the list is linked the key stays in
+and only for the plex.tv account already linked in Settings › My servers. Until the list is linked the key stays in
 memory (a few minutes); then it is kept encrypted (secretbox, "plexwl:<user>"), used only for Plex's metadata
 service (the watchlist), and deleted with the list, with the Plex link or with the user. Nobody ever sees it.
 0.8.13 (hardening): the sign-in and the key allowed with it belong to the sign-in session that started it
@@ -73,7 +73,7 @@ def start(owner, intent=None):
     from .medialinks import LinkError, new_pin, session_tag
     lk = plex_link(owner)
     if not lk:
-        raise WatchlistError("Link Plex first in Settings › Account.")
+        raise WatchlistError("Link Plex first in Settings › My servers.")
     try:
         pin = new_pin(owner)
     except LinkError as e:
@@ -173,7 +173,7 @@ def take(owner):
         raise WatchlistError("Allow on plex.tv first.")
     lk = plex_link(owner)
     if not lk or str(lk.get("account_id") or "") != h["account_id"]:
-        raise WatchlistError("Link Plex first in Settings › Account.")
+        raise WatchlistError("Link Plex first in Settings › My servers.")
     set_secret(_secret(owner), h["token"])
     log("security", "plex.tv key for the Plex watchlist of %s kept (account %s)" % (owner, h["account"]))
     return h["account_id"], h["account"]

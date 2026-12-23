@@ -42,10 +42,6 @@ document.addEventListener("keydown", e => { if (e.key === "Escape" && rqPopEl) r
 window.addEventListener("scroll", () => rqPopClose(), { passive: true });
 
 /* ---------------------------------------------------------------- the title page */
-function dscReqHTML(j) {   // 0.8.7 step 3: inside a slot, so that it can change in place (rqRedraw)
-  const h = rqButtonHTML(j);
-  return h ? `<span class="rqslot" id="rqslot">${h}</span>` : "";
-}
 function rqButtonHTML(j) {
   const d = j.dsc, r = d && d.req;
   if (d && d.arr) {

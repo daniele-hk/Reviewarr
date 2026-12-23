@@ -40,7 +40,6 @@ const COUNTRIES = [["", "Original release (international)"], ["IT", "Italy"], ["
   ["FI", "Finland"], ["PL", "Poland"], ["CZ", "Czechia"], ["GR", "Greece"], ["CA", "Canada"], ["MX", "Mexico"], ["BR", "Brazil"], ["AR", "Argentina"], ["AU", "Australia"],
   ["NZ", "New Zealand"], ["JP", "Japan"], ["KR", "South Korea"], ["IN", "India"], ["ZA", "South Africa"]];
 const regionOptions = cur => COUNTRIES.map(([c, n]) => `<option value="${c}" ${c === (cur || "") ? "selected" : ""}>${esc(n)}</option>`).join("");
-function applyAccent(name) { useLook(LOOK, name); }   // theme.js
 async function loadPrefs() {
   const p = await api("/api/me/prefs?device=" + DEVICE);
   if (p.login) return;
@@ -1025,9 +1024,6 @@ function heatHTML(h) {
   const tpl = "grid-template-columns:" + tracks.join(" ");
   return `<div class="hm2" style="${tpl}">${labels.map((l, n) => `<span style="grid-column:${starts[n]} / span 3">${esc(l[2])}</span>`).join("")}</div>
     <div class="heat2" id="heat" style="${tpl}">${cells.join("")}</div>`;
-}
-function factHTML(f) {
-  return `<div class="fact"><div class="fi"><svg><use href="#${esc(FICON[f.icon] || "f-spark")}"/></svg></div><div><b title="${esc(f.value)}">${esc(f.value)}</b><small>${esc(f.label)}</small></div></div>`;
 }
 function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 /* habitBars: statsplus.js (0.8.10) */

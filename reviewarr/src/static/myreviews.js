@@ -2,7 +2,7 @@
    MY REVIEWS (moved out of app.js in 0.6.9)
    Uses app.js helpers at call time (api, esc, pref, listRow, bannerCard, poster, modal...), so it loads before app.js.
    0.6.9 Select: pick reviews (in every view) and change them together: Posted on, tags, export, delete.
-   The Posted on marks show outside Select only when the user turns them on (Settings › Account › My reviews).
+   The Posted on marks show outside Select only when the user turns them on (Settings › Reviews › Writing).
    ====================================================================== */
 async function viewReviews() {
   let j = await api("/api/reviews");
@@ -112,7 +112,7 @@ async function viewReviews() {
       return `<div class="bkrow"><span class="pm" style="--c:${esc(siteColor(s.color))}">${esc(siteShort(s))}</span><span class="nm">${esc(s.name)}<span class="small dim"> · on ${n} of ${rs.length}</span></span>
         <span class="seg" data-site="${esc(s.id)}"><span class="on" data-v="">Leave</span><span data-v="add">Add</span><span data-v="remove">Remove</span></span></div>`; };
     modal(`<h3>Posted on · ${esc(plural(rs.length, "review"))}</h3><p class="small muted">Add marks only where the site fits the title (for example, no Letterboxd on a series). The reviews' text and dates stay as they are.</p>
-      <div class="bklist" id="bkp">${sites.map(row).join("") || '<div class="small muted">No review sites: add them in Settings › Account › Review buttons.</div>'}</div>
+      <div class="bklist" id="bkp">${sites.map(row).join("") || '<div class="small muted">No review sites: add them in Settings › Reviews › Review buttons.</div>'}</div>
       <div class="row" style="margin-top:14px"><button class="btn-g" id="bkx">Cancel</button><span class="sp"></span><button class="btn-p" id="bkok">Apply</button></div>`);
     $("bkp").onclick = e => { const o = e.target.closest("[data-v]"); if (!o) return; o.parentElement.querySelectorAll("[data-v]").forEach(x => x.classList.toggle("on", x === o)); };
     $("bkx").onclick = closeModal;

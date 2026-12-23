@@ -254,7 +254,7 @@ function qnPencil(t) {
   if (!t.key) return "";
   return `<span class="qnpen ${esc(t.notes ? "has" : "")}" data-qnk="${esc(t.key)}" title="${esc(t.notes ? "Add note · " + plural(t.notes, "note") : "Add note")}"><i>✎</i>${esc(t.notes || "")}</span>`;
 }
-/* To review: the notes of a title, unless turned off in Settings › Preferences */
+/* To review: the notes of a title, unless turned off in Settings › Profile & look */
 const qnShowMarks = () => pref("queueNotes", true) !== false;
 const qnMark = i => (i.notes && qnShowMarks() ? "✎ " + plural(i.notes, "note") : "");
 const qnShort = i => (i.notes && qnShowMarks() ? "✎ " + i.notes : "");

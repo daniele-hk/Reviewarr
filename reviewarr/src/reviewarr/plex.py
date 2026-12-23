@@ -45,7 +45,7 @@ def _request(path, params=None, method="GET", timeout=30, token=None):
     """MediaContainer of one Plex answer (a dict). path is built here, never taken from outside.
     token: a user's own key for this server (0.7.3), else the server account's."""
     if not configured():
-        raise RuntimeError("Plex is not configured. Set it up in Settings › Media servers.")
+        raise RuntimeError("Plex is not configured. Set it up in Settings › Integrations.")
     url = integ("plex_url").rstrip("/") + path
     if params:
         url += "?" + urllib.parse.urlencode(params)

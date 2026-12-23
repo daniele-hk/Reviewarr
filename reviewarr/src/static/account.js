@@ -282,7 +282,7 @@ function showCodes(codes, after) {
   $("mc-ok").onclick = () => { closeModal(); if (after) after(); };
 }
 
-/* Settings › Account › Review sites (moved from app.js in 0.7.0): where you write reviews, and the default per section */
+/* Settings › Reviews › Review buttons (moved from app.js in 0.7.0): where you write reviews, and the default per section */
 const SEC_NAMES = { movie: "Movies", show: "Shows", anime: "Anime" };
 let RB = null;
 async function renderReviewButtons(fresh) {

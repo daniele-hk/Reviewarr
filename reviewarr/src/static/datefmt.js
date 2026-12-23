@@ -1,5 +1,5 @@
 /* ======================================================================
-   DATES AND TIMES (0.8.2): how each user wants them written (Settings › Account › Preferences › Dates and times),
+   DATES AND TIMES (0.8.2): how each user wants them written (Settings › Profile & look › Dates and times),
    on every page, in the bell, logs and settings. The app writes dates and times with the browser's
    toLocaleDateString / toLocaleTimeString / toLocaleString everywhere, so those three follow the user's choice here:
    the hour style (24-hour or 12-hour) and the date style. "auto" = the browser's own way, as before.

@@ -181,12 +181,12 @@ async function useDraft(title, body) {
   return true;
 }
 async function saveReview(ev, noRating) {
-  // a review without a rating: ask once (can be turned off in Settings › Account › Writing)
+  // a review without a rating: ask once (can be turned off in Settings › Reviews › Writing)
   if (E.rating == null && !noRating && (E.title.trim() || E.body.trim()) && pref("remindRating", true)) {
     modal(`<h3>No rating yet</h3><p class="small muted">You wrote the review but did not pick a rating. Add one?</p>
       <div class="rate" id="rr-rate" style="margin:10px 0 16px">${[...Array(10)].map((_, i) => `<span data-v="${i + 1}">${i + 1}</span>`).join("")}</div>
       <div class="row"><button class="btn-g" id="rr-skip">Save without rating</button><span class="sp"></span><button class="btn-g" id="rr-back">Back</button></div>
-      <div class="small dim" style="margin-top:10px">This reminder can be turned off in Settings › Account › Writing.</div>`);
+      <div class="small dim" style="margin-top:10px">This reminder can be turned off in Settings › Reviews › Writing.</div>`);
     $("rr-rate").onclick = e => { const s = e.target.closest("[data-v]"); if (!s) return; E.rating = Number(s.dataset.v); E.dirty = true; closeModal();
       document.querySelectorAll("#rate span").forEach(x => x.classList.toggle("on", Number(x.dataset.v) === E.rating)); saveReview(null, true); };
     $("rr-skip").onclick = () => { closeModal(); saveReview(null, true); };

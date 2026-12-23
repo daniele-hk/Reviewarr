@@ -11,7 +11,7 @@ const DL_LANGS = [["en", "English"], ["ja", "Japanese"], ["ko", "Korean"], ["fr"
 const DL_COUNTRIES = [["US", "United States"], ["GB", "United Kingdom"], ["JP", "Japan"], ["KR", "South Korea"], ["FR", "France"], ["IT", "Italy"],
   ["ES", "Spain"], ["DE", "Germany"], ["CA", "Canada"], ["AU", "Australia"], ["IN", "India"], ["CN", "China"], ["SE", "Sweden"], ["DK", "Denmark"]];
 const DL_CERTS = ["G", "PG", "PG-13", "R", "NC-17"];
-// TMDB provider ids (the same everywhere; the country is yours, Settings › Account)
+// TMDB provider ids (the same everywhere; the country is yours, Settings › Profile & look)
 const DL_PROVIDERS = [[8, "Netflix"], [9, "Prime Video"], [337, "Disney+"], [350, "Apple TV+"], [1899, "Max"], [531, "Paramount+"], [15, "Hulu"],
   [386, "Peacock"], [39, "NOW"], [283, "Crunchyroll"], [2, "Apple TV"], [3, "Google Play"]];
 const DL_FILTERS = { // name, kinds it applies to
@@ -127,7 +127,7 @@ function dlFilterDialog(which, kind, f, j, goWith) {
   else if (which === "country") body = `<select id="dl-a"><option value="">Any</option>${opts(DL_COUNTRIES, f.country || "")}</select><p class="note">Where it was made.</p>`;
   else if (which === "rating") body = `<select id="dl-a"><option value="">Any</option>${opts([1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => [n, n + " or more"]), f.rating || "")}</select>`;
   else if (which === "cert") body = `<select id="dl-a"><option value="">Any</option>${opts(DL_CERTS.map(c => [c, c]), f.cert || "")}</select><p class="note">The US rating.</p>`;
-  else if (which === "provider") body = `<div class="dlpick">${DL_PROVIDERS.map(([id, n]) => `<label class="row small"><input type="checkbox" value="${esc(id)}" ${esc((f.provider || []).map(String).includes(String(id)) ? "checked" : "")}> ${esc(n)}</label>`).join("")}</div><p class="note">${esc(j.region ? "Streaming, rent or buy in " + dscRegion(j.region) + "." : "Choose your country in Settings › Account first.")}</p>`;
+  else if (which === "provider") body = `<div class="dlpick">${DL_PROVIDERS.map(([id, n]) => `<label class="row small"><input type="checkbox" value="${esc(id)}" ${esc((f.provider || []).map(String).includes(String(id)) ? "checked" : "")}> ${esc(n)}</label>`).join("")}</div><p class="note">${esc(j.region ? "Streaming, rent or buy in " + dscRegion(j.region) + "." : "Choose your country in Settings › Profile & look first.")}</p>`;
   else if (which === "keywords") body = `<input type="search" id="dl-kq" placeholder="Type a word: time loop, heist, based on a novel…" style="width:100%"><div id="dl-kr" class="dlpick"></div>
     <div id="dl-ks">${(f.keywords || []).map(k => `<label class="row small"><input type="checkbox" value="${esc(k)}" checked> ${esc(dlKwNames()[k] || "keyword " + k)}</label>`).join("")}</div><p class="note">Up to five: titles with any of them.</p>`;
   modal(`<h3 style="margin-top:0">${esc(label)}</h3><div class="form">${body}</div><div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn-g" id="dl-no">Cancel</button><button class="btn-p" id="dl-ok">Apply</button></div>`);

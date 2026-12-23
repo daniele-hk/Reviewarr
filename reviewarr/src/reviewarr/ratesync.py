@@ -300,12 +300,6 @@ def keep_read(owner, server, ratings):
         c.commit()
 
 
-def drop_server(owner, server):
-    with db() as c:
-        c.execute("DELETE FROM media_ratings WHERE owner = ? AND server = ?", (owner, server))
-        c.commit()
-
-
 def thumb_of(owner, rating, th=None):
     """Like (1), Dislike (0) or None (no thumb) for a 1-10 rating, from the user's thresholds (th: already read)."""
     from . import ai

@@ -9,11 +9,6 @@ async function viewFollowing() {
   if (FOL.login) return;
   renderFollowing();
 }
-function folWhen(f) {
-  if (!f.next) return f.status ? esc(f.status) : "No date yet";
-  const n = Math.round((parseDay(f.next) - parseDay(FOL.today)) / 86400000);
-  return `<b>${esc(f.what)}</b> · ${esc(n === 0 ? "today" : n === 1 ? "tomorrow" : "in " + n + " days")} <span class="dim">(${esc(parseDay(f.next).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }))})</span>`;
-}
 /* the middle column: what comes next, a countdown and the date */
 function folNext(f) {
   const short = d => parseDay(d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });

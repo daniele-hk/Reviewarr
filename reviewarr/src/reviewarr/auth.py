@@ -129,7 +129,7 @@ def public_base():
 
 
 def proxy_info():
-    """For Settings › Security: what Reviewarr sees of the connection."""
+    """For Settings › Security & log: what Reviewarr sees of the connection."""
     return {"trusted_proxies": [str(n) for n in _trusted()], "remote": request.remote_addr or "", "client": client_ip(),
             "https": is_https(), "forwarded": bool(request.headers.get("X-Forwarded-For")), "from_proxy": _from_proxy()}
 

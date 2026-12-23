@@ -232,3 +232,13 @@ def test_the_published_image_is_signed_and_only_its_job_may_do_it():
     for extra in ("id-token: write", "attestations: write"):
         assert w.count(extra) == 1 and extra in image
     assert all(re.search(r"@[0-9a-f]{40}\b", x) for x in re.findall(r"uses: (\S+)", w))   # every action pinned to a commit
+
+
+def test_texts_name_the_sections_of_settings_as_they_are_called():
+    """A name of before sends people to a page that is not there."""
+    sections = set(re.findall(r'\{ k: "\w+", t: "([^"]+)"', (STATIC / "settings.js").read_text(encoding="utf-8")))
+    assert len(sections) == 13 and {"My servers", "Security & log", "Profile & look"} <= sections
+    old = re.compile(r"Settings › (?:Account|Look|Logs?|Media servers|Servers|Assistant|Preferences|Security(?! & log))\b[^<\n]{0,30}")
+    wrong = [(f.name, m) for f in [*STATIC.glob("*.js"), STATIC / "help.html", *(STATIC.parent / "reviewarr").glob("*.py")]
+             for m in old.findall(f.read_text(encoding="utf-8").replace("&amp;", "&"))]
+    assert not wrong

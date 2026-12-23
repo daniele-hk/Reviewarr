@@ -14,7 +14,7 @@ async function viewQueue() {
   const vis = items.filter(i => filter === "all" || (filter === "anime" ? i.anime : i.level === filter && !i.anime))
     .sort((a, b) => { const x = sk(a), y = sk(b); return (x < y ? -1 : x > y ? 1 : 0) * (desc ? -1 : 1); }).slice(0, 600);
   const when = i => (i.watched_at ? "watched " + fmtDate(i.watched_at) : "");
-  // 0.8.2 quick notes (notes.js; off in Settings › Preferences): banner after the date, list next to it, poster on the right
+  // 0.8.2 quick notes (notes.js; off in Settings › Profile & look): banner after the date, list next to it, poster on the right
   const bnText = i => [when(i), qnMark(i)].filter(Boolean).join(" · ");
   let body;
   if (!vis.length) body = `<div class="empty">${esc(items.length ? "Nothing in this group." : "Everything you finished has a review. Nice.")}</div>`;

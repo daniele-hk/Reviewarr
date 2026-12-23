@@ -634,10 +634,6 @@ def set_muted(who, fkey, days):
     return n, val
 
 
-def follow_keys(who):
-    return {f["fkey"] for f in follows(who)}
-
-
 def set_follow(who, kind, tmdb, imdb, title, year, poster, item_key, on):
     tmdb = str(tmdb or "").strip()
     imdb = str(imdb or "").strip()

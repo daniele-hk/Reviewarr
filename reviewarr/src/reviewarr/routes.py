@@ -76,11 +76,6 @@ def _arr_any():
     return arr.configured("radarr") or arr.configured("sonarr")
 
 
-def _tracearr_used():
-    from .tracearr import source
-    return source() == "tracearr"
-
-
 def _owns_server():
     """0.8.16: Media hub › Now playing is in the menu of the admins who own or run a media server."""
     from .nowplaying import owned_servers
@@ -99,7 +94,7 @@ def _hist_name():
 def api_scan():
     """Admins only: the library is shared, and scheduled scans and Tautulli keep it up to date for everybody."""
     if not media_configured():
-        return jsonify(ok=False, msg="Set up a media server first (Settings › Media servers)"), 400
+        return jsonify(ok=False, msg="Set up a media server first (Settings › Integrations)"), 400
     inc = bool(body().get("include_episodes", load_settings()["schedule"]["include_episodes"]))
     if not start_scan(inc, "manual"):
         return jsonify(ok=False, msg="A scan is already running"), 409

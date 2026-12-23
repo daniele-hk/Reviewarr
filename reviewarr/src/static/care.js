@@ -284,7 +284,7 @@ function careRedrawSpec(box, change, scope) {   // read the conditions, change t
 
 /* ---------------------------------------------------------------- History */
 function careHistoryHTML(items) {
-  return '<div class="rchead"><h3>History</h3><span class="small muted">Every delete of Library care, also in Settings › Security › Event log.</span></div>' +
+  return '<div class="rchead"><h3>History</h3><span class="small muted">Every delete of Library care, also in Settings › Security & log › Event log.</span></div>' +
     (!items.length ? '<div class="empty">Nothing was deleted yet.</div>' : '<div class="panel ctable"><div class="crow h hist"><span></span><span>Title</span><span>Asked by</span><span>Freed</span><span>When</span><span>Why</span><span>By</span></div>' +
       items.map(x => '<div class="crow hist">' + poster(x.poster, x.title) + '<div class="ct"><b>' + esc(x.title) + (x.seasons.length ? " · season " + esc(x.seasons.join(", ")) : "") + "</b></div><div>" + esc(x.owners.join(", ")) + "</div><div>" + esc(careSize(x.size)) +
         "</div><div>" + esc(fmtDate(x.at)) + '</div><div><span class="chip">' + esc(x.why || "Delete now") + '</span></div><div class="small muted">' + esc(x.by) + "</div></div>").join("") + "</div>");

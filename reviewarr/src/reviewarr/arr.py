@@ -391,11 +391,6 @@ def sonarr_tvdb_ids():
     return {t for t, _ in _series_ids() if t}
 
 
-def sonarr_tmdb_ids():
-    """0.8.6 Discover: TMDB ids of the series in Sonarr (Sonarr v4 keeps them; v3 has none, then only TVDB counts)."""
-    return {m for _, m in _series_ids() if m}
-
-
 def web_link(app, tvdb=None, tmdb=None, term=""):
     """A link into Radarr / Sonarr's own pages: the series or movie when it is there, otherwise their add search.
     ({'url', 'label'} or None when the app is not set up.) Specials and OVAs are found inside the series page in Sonarr."""

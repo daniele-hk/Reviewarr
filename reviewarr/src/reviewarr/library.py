@@ -446,7 +446,7 @@ def _view():
     """Whose watched marks this request sees:
     - None: the library's own (the server account an admin set up): admins without a link of their own, and
       scans or the scheduler outside viewing_as();
-    - a dict {key: (watched, watched_at, episodes seen)}: the user's own account (0.7.3, Settings › Account);
+    - a dict {key: (watched, watched_at, episodes seen)}: the user's own account (0.7.3, Settings › My servers);
     - _NOTHING: a user without a link (0.6.2: nobody sees someone else's history)."""
     from flask import g, has_request_context
     who = _viewer.get()
@@ -1090,10 +1090,6 @@ def drop_server_cache(name):
             os.remove(path)
         except FileNotFoundError:
             pass
-
-
-def server_label(name):
-    return NAMES.get(name, name)
 
 
 def start_scan(include_episodes, trigger, fresh=False):
