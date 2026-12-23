@@ -358,3 +358,14 @@ def test_a_delete_never_takes_the_users_reviews_ratings_tags_or_notes(client, wo
     for c_ in (client, g):
         mine = [r for r in c_.get("/api/reviews").json["reviews"] if r["title"] == "Mine"]
         assert len(mine) == 1 and mine[0]["rating"] == 7.5 and mine[0]["body"] == "Kept for ever."
+
+
+def test_the_daily_run_switch_needs_the_password(client, world):
+    """0.9.5: Preview / On stands on Overview; it is the same locked setting."""
+    body = {"hour": 4, "guard_pct": 20, "preview_only": False, "ask_first": True, "guard": True}
+    assert not post(client, "/api/care/settings", body).json["ok"] and client.get("/api/care").json["settings"]["preview_only"] is True
+    assert post(client, "/api/care/settings", dict(body, password=OWNER_PW)).json["ok"]
+    assert client.get("/api/care").json["settings"]["preview_only"] is False
+    post(client, "/api/care/lock")
+    assert not post(client, "/api/care/settings", dict(body, preview_only=True)).json["ok"]
+    assert client.get("/api/care").json["settings"]["preview_only"] is False

@@ -25,7 +25,7 @@ async function openOnServer(key, name, again) {
   srvLast = { key, r, f };
   $("srv-body").innerHTML = (f ? srvFilesHTML(f) : "") + (r ? onServerHTML(r) : "");
   if (f && f.ok && f.app && f.delete) {
-    $("srv-del").innerHTML = '<button type="button" class="btn-g btn-s btn-d" id="srv-trash" title="Delete it with its files, through ' + esc(f.name) + '">🗑 Delete…</button>';
+    $("srv-del").innerHTML = '<button type="button" class="btn-g btn-s btn-d btn-r" id="srv-trash" title="Delete it with its files, through ' + esc(f.name) + '">🗑 Delete…</button>';
     $("srv-trash").onclick = () => srvDeleteAsk(key, name, f);
   }
   if (r) srvWireChips(key);
@@ -46,7 +46,7 @@ function srvDeleteAsk(key, name, f) {   // a window to choose, then Delete, then
     ${show && seasons.length > 1 ? `<div class="small" style="margin:8px 0 4px">Only some seasons? (none ticked = the whole series)</div><div class="chips">${seasons.map(s => `<label class="chk"><input type="checkbox" data-dseason="${esc(s.n)}"> Season ${esc(s.n)}</label>`).join("")}</div>` : ""}
     <label class="chk" style="margin-top:8px"><input type="checkbox" id="del-ex"> Also add it to ${esc(f.name)}'s list exclusions <small class="muted">(so its own lists do not bring it back; a whole title only)</small></label>
     <label class="chk"><input type="checkbox" id="del-tell" checked> Tell who asked for it <small class="muted">(when it came through a request)</small></label>
-    <div class="row" style="margin-top:14px"><span class="sp"></span><button class="btn-g" id="del-no">Cancel</button><button class="btn-d" id="del-go">Delete</button></div><div class="msg" id="del-msg"></div>`);
+    <div class="row" style="margin-top:14px"><span class="sp"></span><button class="btn-g" id="del-no">Cancel</button><button class="btn-d btn-r" id="del-go">Delete</button></div><div class="msg" id="del-msg"></div>`);
   $("del-no").onclick = () => openOnServer(key, name, true);   // Cancel: back to the details at once, Close leaves
   let armed = false;
   $("del-go").onclick = async () => {

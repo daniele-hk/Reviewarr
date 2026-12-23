@@ -52,7 +52,7 @@ async function viewReviews() {
         <button type="button" class="${selecting ? "btn-p" : "btn-g"}" id="rsel" title="Pick reviews and change them together">${selecting ? "Done" : "Select"}</button>
         ${selecting ? "" : `<select id="rx"><option value="">Export…</option><option value="md">Markdown (zip, for Obsidian)</option><option value="csv">CSV</option><option value="json">JSON</option></select>`}</div><div id="rbody" class="${selecting ? "selecting" : ""}">${body}</div>
       ${selecting ? `<div class="actbar"><b id="rselc">${sel.size} selected</b><button type="button" id="rall">${allLabel()}</button><span style="flex:1"></span>
-        <button type="button" data-b="posted">Posted on ▾</button><button type="button" data-b="tags">Tags ▾</button><button type="button" data-b="export">Export</button><button type="button" class="btn-d" data-b="delete">Delete</button></div>` : ""}`;
+        <button type="button" data-b="posted">Posted on ▾</button><button type="button" data-b="tags">Tags ▾</button><button type="button" data-b="export">Export</button><button type="button" class="btn-d btn-r" data-b="delete">Delete</button></div>` : ""}`;
     $("rk").onclick = e => { const c = e.target.closest("[data-k]"); if (c) { setPref("rvKind", c.dataset.k); render(); } };
     $("rnp").onclick = () => { setPref("rvNotPosted", !notPosted); render(); };
     const rq = $("rq"); rq.oninput = debounce(() => { q = rq.value; render(); const n = $("rq"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250);

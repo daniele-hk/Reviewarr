@@ -105,7 +105,7 @@ function renderEditor() {
         <span class="dpick" id="e-dp"><input type="hidden" id="e-date" value="${esc(E.written || (T.review && T.review.created ? T.review.created.slice(0, 10) : isoDay(new Date())))}">
         <button type="button" class="dpbtn" id="e-dpb"></button></span></span>
       ${T.review || T.draft ? '<button class="btn-g" id="e-cancel">' + (T.draft && !E.target ? "Discard draft" : "Cancel") + "</button>" : ""}
-      <span style="flex:1"></span>${T.review && !(E.target && E.target.mode === "again") ? '<button class="btn-g btn-d" id="e-del">Delete review</button>' : ""}</div>
+      <span style="flex:1"></span>${T.review && !(E.target && E.target.mode === "again") ? '<button class="btn-g btn-d btn-r" id="e-del">Delete review</button>' : ""}</div>
     <div class="msg" id="e-msg" style="margin-top:8px"></div>`;
   const touch = () => { E.dirty = true; saveDraftSoon(); };
   $("rate").onclick = e => { const s = e.target.closest("[data-v]"); if (!s) return; const v = Number(s.dataset.v); E.rating = E.rating === v ? null : v; document.querySelectorAll("#rate span").forEach(x => x.classList.toggle("on", Number(x.dataset.v) === E.rating)); touch(); pushRatingSoon(); };

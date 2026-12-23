@@ -54,15 +54,47 @@ function careLocked(j) { return !!j.setup && !j.unlocked; }
 function careLockBar(j) {
   if (!j.setup) return '<div class="carelock"><span class="chip">First setup</span><span class="small muted">Nothing is set yet: the first Save asks for your password.</span></div>';
   if (j.unlocked) return '<div class="carelock"><span class="chip on">🔓 Editing · locks again in ' + esc(Math.max(1, Math.round(j.unlocked / 60))) + ' min</span><span class="sp"></span><button type="button" class="btn btn-s" id="care-lockbtn">Lock</button></div>';
-  return '<div class="carelock"><span class="chip">🔒 Locked</span><span class="small muted">Look only. To change rules, the hour, the guard or Preview only:</span><button type="button" class="btn btn-s btn-p" id="care-edit">Edit…</button></div>';
+  return '<div class="carelock"><span class="chip">🔒 Locked</span><span class="small muted">To change anything here:</span><button type="button" class="btn btn-s btn-p" id="care-edit">Edit…</button></div>';
 }
-function careBanner(j) {
+function careBanner(j, flow) {   // flow: the page says by itself that the daily run is in Preview
   let h = "";
   if (!j.arr) h += needBox("Library care", "arr", "It plans and deletes through them.");   // integmap.js (0.8.17)
   if (j.error) h += '<div class="banner"><b>Radarr / Sonarr</b><span class="muted">' + esc(j.error) + ": nothing is decided until they answer.</span></div>";
   if (j.watch && !j.watch.ok) h += '<div class="banner"><b>Watch data</b><span class="muted">' + esc(j.watch.why) + ". The daily run deletes nothing without it.</span></div>";
-  if (j.settings && j.settings.preview_only) h += '<div class="banner carepre"><b>Preview only</b><span class="muted">The rules only say what they would delete: nothing is planned or deleted on its own. Delete now still works.</span></div>';
+  if (!flow && j.settings && j.settings.preview_only) h += '<div class="banner carepre"><b>The daily run is in Preview</b><span class="muted">Nothing is deleted on its own.</span></div>';
   return h;
+}
+/* 0.9.5: how it works, in three steps; the switch of the daily run (Preview / On) is the second one */
+function careFlowHTML(j) {
+  const s = j.settings || {}, live = !s.preview_only, n = st => j.rules.filter(r => (r.state || "preview") === st).length, on = n("on"), pre = n("preview"), leaving = (j.kpis || {}).leaving || 0;
+  const step = (k, hold, title, text, side) => '<div class="cstep' + (hold ? " hold" : "") + '"><u>' + esc(k) + "</u><b>" + esc(title) + "</b><small>" + esc(text) + "</small>" + side + "</div>";
+  const mode = (v, l) => '<button type="button" data-care="mode" data-live="' + esc(v) + '" aria-pressed="' + esc(live === (v === 1)) + '" class="' + esc(live === (v === 1) ? (v ? "on live" : "on") : "") + '">' + esc(l) + "</button>";
+  return '<div class="cflow">' +
+    step(1, live && !on, "Rules choose the titles", [on ? on + " on" : "none on", pre ? pre + " in preview" : ""].filter(Boolean).join(" · "), '<a class="btn btn-s" href="#/discover/requests/care-rules">Deletion rules</a>') + "<i>→</i>" +
+    step(2, !live, "The daily run applies them", live ? "Every day at " + String(s.hour).padStart(2, "0") + ":00" : "Preview: nothing is deleted", '<span class="cseg" role="group" aria-label="The daily run">' + mode(0, "Preview") + mode(1, "On") + "</span>") + "<i>→</i>" +
+    step(3, false, s.ask_first ? "7 days' notice, then you decide" : "7 days' notice, then deleted", leaving ? plural(leaving, "title") + " leaving" : "Nothing leaving", '<a class="btn btn-s" href="#/discover/requests/care-soon">Leaving soon</a>') + "</div>";
+}
+/* the settings as they stand on the page, with the daily run in Preview or On */
+function careSettingsNow(live) {
+  return { hour: Number($("care-hour").value), preview_only: !live, ask_first: $("care-ask").checked, guard: $("care-guard").checked, guard_pct: Number($("care-pct").value) };
+}
+function careMode(live, scope) {
+  if (live === !CARE.settings.preview_only) return;
+  const body = careSettingsNow(live), title = live ? "Turn the daily run on" : "Back to Preview";
+  const text = live ? "Titles chosen by the rules that are On get 7 days' notice, then " + (body.ask_first ? "wait for you in Leaving soon." : "are deleted.") : "Nothing will be deleted on its own.";
+  const send = async () => {
+    if (!await careSend("/api/care/settings", body, scope)) return false;
+    toast(live ? "The daily run is on" : "Preview: nothing is deleted"); viewRequests(scope); return true;
+  };
+  if (careLocked(CARE)) return carePassword(title, text, async pw => {
+    const r = await api("/api/care/unlock", pw);
+    if (!r.ok) { toast(r.msg || "Wrong password", true); return false; }
+    return send();
+  });
+  if (!live || !CARE.setup) return send();   // the very first save asks for the password by itself
+  modal('<h3 style="margin-top:0">' + esc(title) + '?</h3><p class="note">' + esc(text) + '</p><div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" class="btn" id="care-mno">Cancel</button><button type="button" class="btn btn-p" id="care-mok">Turn on</button></div>');
+  $("care-mno").onclick = closeModal;
+  $("care-mok").onclick = () => { closeModal(); send(); };
 }
 /* 0.8.16: Asked by says who asked, or for a title a list added: who owns the list and its name */
 function careAsked(t) {
@@ -94,7 +126,7 @@ function careRow(t) {
     '<div class="cpp">' + carePeople(t) + (t.last_any ? '<br><span class="small muted">last watched ' + esc(careDay(t.last_any)) + "</span>" : "") + "</div>" +
     '<div class="cpl">' + carePlanText(t) + "</div>" +
     '<div class="ca">' + (due ? '<button type="button" class="btn btn-s" data-care="spare">Keep</button>' : '<button type="button" class="btn btn-s" data-care="plan">Plan…</button>') +
-    '<button type="button" class="btn btn-s btn-d" data-care="del">Delete now…</button></div></div>';
+    '<button type="button" class="btn btn-s btn-d btn-r" data-care="del">Delete now…</button></div></div>';
 }
 
 /* ---------------------------------------------------------------- Overview */
@@ -110,13 +142,12 @@ function careOverviewHTML(j) {
   const chips = [["all", "All"], ["soon", "Leaving"], ["never", "Never started"], ["prot", "Protected"], ["nodata", "No watch data"]]
     .map(([f, l]) => '<span class="chip' + (careFilter === f ? " on" : "") + '" data-cf="' + esc(f) + '">' + esc(l) + "<b>" + esc(counts[f]) + "</b></span>").join("");
   return '<div class="rchead"><h3>Library care</h3><span class="small muted">What came in through Reviewarr: the requests and what your lists added. Everything else in Radarr / Sonarr is never touched.</span></div>' +
-    careBanner(j) +
+    careBanner(j, true) + careFlowHTML(j) +
     '<div class="ckpis">' + kpi(k.count || 0, "titles that came through Reviewarr") + kpi(careSize(k.size), "their size on disk") +
-    kpi((k.leaving || 0) + " · " + careSize(k.leaving_size), "leaving in the next 7 days", "bad") + kpi(careSize(k.freed), "freed in the last 30 days (" + plural(k.freed_n || 0, "title") + ")", "ok") +
+    kpi(k.leaving ? k.leaving + " · " + careSize(k.leaving_size) : "0", "leaving in the next 7 days", k.leaving ? "bad" : "") + kpi(k.freed ? careSize(k.freed) : "0 GB", "freed in the last 30 days (" + plural(k.freed_n || 0, "title") + ")", "ok") +
     kpi(k.no_data || 0, "without watch data (asked by users with no Plex / Jellyfin / Emby)", "mute") + "</div>" +
-    '<div class="carecols"><div class="panel"><div class="clbl">The daily run</div>' + careLockBar(j) +
+    '<div class="carecols"><div class="panel"><div class="clbl">Daily run settings</div>' + careLockBar(j) +
     '<div class="cform"><span>Runs at</span><div><select id="care-hour"' + lk + ">" + hours + '</select> <span class="small muted">' + esc(j.last_run ? "last run " + fmtDate(j.last_run) : "not run yet") + "</span></div>" +
-    "<span>Preview only</span>" + tog("care-prev", s.preview_only, "On: the rules only <b>say</b> what they would delete. Nothing is planned or deleted.") +
     "<span>Ask me first</span>" + tog("care-ask", s.ask_first, "On: on its date a title waits in Leaving soon for your OK. Off: it goes on its own after the notice.") +
     "<span>Big batch guard</span>" + '<div>' + tog("care-guard", s.guard, "If one run would delete more than") + ' <input type="number" id="care-pct" min="1" max="100" value="' + esc(s.guard_pct) + '"' + lk + ' class="cnum"> <span class="small">% of these ' + esc(k.count || 0) + " titles (at least 5), it stops and waits for you, with the password.</span></div></div>" +
     '<div class="row" style="margin-top:10px"><button type="button" class="btn btn-s" id="care-runprev">Run the preview now</button><span class="sp"></span><button type="button" class="btn btn-s btn-p" id="care-saveset"' + lk + ">Save</button></div></div>" +
@@ -150,14 +181,14 @@ function careSoonHTML(j) {
   return h + '<div class="panel ctable">' + rows.map(t => '<div class="crow soon" data-ref="' + esc(t.ref) + '">' + poster(t.poster, t.title) +
     '<div class="ct"><b>' + esc(t.label) + "</b><small>" + esc(t.list ? careFrom(t) : t.owners.join(", ")) + " · " + esc(careSize(t.size)) + "</small></div>" +
     '<div class="cpl">' + carePlanText(t) + "</div>" +
-    '<div class="ca"><input type="date" class="cdate" value="' + esc(t.plan.due) + '" title="Change the date"><button type="button" class="btn btn-s" data-care="spare">Don\'t delete</button><button type="button" class="btn btn-s btn-d" data-care="delsoon">Delete</button></div></div>').join("") + "</div>";
+    '<div class="ca"><input type="date" class="cdate" value="' + esc(t.plan.due) + '" title="Change the date"><button type="button" class="btn btn-s" data-care="spare">Don\'t delete</button><button type="button" class="btn btn-s btn-d btn-r" data-care="delsoon">Delete</button></div></div>').join("") + "</div>";
 }
 
 /* ---------------------------------------------------------------- Rules */
 function careRulesHTML(j) {
   const lk = careLocked(j);
-  return '<div class="rchead"><h3>Deletion rules</h3><span class="small muted">Rules that pick which titles leave the servers on the daily run, after the days you set. Each rule starts in <b>Preview</b>: it shows what it would hit every day without planning anything. Switch it on when the preview looks right.</span></div>' +
-    careBanner(j) + careLockBar(j) + '<div id="care-rules">' + j.rules.map(r => careRuleHTML(r, lk)).join("") + (careDraft ? careRuleHTML(careDraft, lk) : "") + "</div>" +
+  return '<div class="rchead"><h3>Deletion rules</h3><span class="small muted"><b>Off</b> does nothing · <b>Preview</b> only shows what it would choose · <b>On</b> is applied by the daily run</span></div>' +
+    careBanner(j, true) + careLockBar(j) + '<div id="care-rules">' + j.rules.map(r => careRuleHTML(r, lk)).join("") + (careDraft ? careRuleHTML(careDraft, lk) : "") + "</div>" +
     '<button type="button" class="btn btn-s" id="care-new"' + (lk || careDraft ? " disabled" : "") + ">＋ New rule</button>" +
     '<p class="small muted">The rules never touch what anyone rated or reviewed, what has a note or a review being written, a show someone is watching, what was postponed or marked Don\'t delete, and what was asked by users without watch data.</p>';
 }
@@ -175,7 +206,7 @@ function careRuleHTML(r, lk) {
   else body = '<div class="cfrow"><input type="text" data-k="name" maxlength="60" placeholder="Name of the rule" value="' + esc(r.name || "") + '"' + dis + "></div>" + careSpecHTML(r.spec || { items: [] }, dis) +
     '<div class="small" style="margin-top:6px">→ delete <input type="number" class="cnum" data-k="after" min="7" max="3650" value="' + esc(r.after || 7) + '"' + dis + "> days after it matches (the notice goes out at once, 7 days at least).</div>";
   return '<div class="crule ' + esc(st) + (lk ? " lk" : "") + '" data-rule="' + esc(r.id || "") + '"><div class="crh">' + sel + "<b>" + esc(r.name || "New rule") + "</b>" + (r.builtin ? '<span class="chip">built in</span>' : '<span class="chip vio">custom</span>') +
-    (st === "preview" ? '<span class="chip amb">Preview</span>' : "") + '<span class="sp"></span>' + hits + "</div>" + body +
+    (st === "preview" ? '<span class="chip amb">Preview</span>' : st === "on" && CARE && CARE.settings && CARE.settings.preview_only ? '<a class="chip amb" href="#/discover/requests/care">Waiting: the daily run is in Preview</a>' : "") + '<span class="sp"></span>' + hits + "</div>" + body +
     '<div class="crh" style="margin-top:8px"><span class="sp"></span>' + (!r.builtin && r.id ? '<button type="button" class="btn btn-s btn-d" data-care="rdel"' + dis + ">Remove</button>" : "") +
     (!r.id ? '<button type="button" class="btn btn-s" data-care="rcancel">Cancel</button>' : "") + '<button type="button" class="btn btn-s btn-p" data-care="rsave"' + dis + ">Save</button></div></div>";
 }
@@ -359,6 +390,7 @@ function careWire(scope) {
     if (cf) { careFilter = cf.dataset.cf; $("care-rows").innerHTML = careRowsHTML(CARE); document.querySelectorAll("#care-chips .chip").forEach(c => c.classList.toggle("on", c.dataset.cf === careFilter)); return; }
     const b = e.target.closest("[data-care]"); if (!b || b.disabled) return;
     const what = b.dataset.care, t = find(b);
+    if (what === "mode") return careMode(b.dataset.live === "1", scope);
     if (what === "plan" && t) carePlanAsk(t);
     else if ((what === "del" || what === "delsoon") && t) careDeleteAsk(t, what === "delsoon");
     else if (what === "spare" && t) {
@@ -374,7 +406,7 @@ function careWire(scope) {
     toast(r.stopped ? "Stopped: " + r.stopped : "Preview: " + plural((r.would || []).length, "hit") + " of the rules in Preview, " + plural(r.planned || 0, "title") + " the rules switched on would plan");
   };
   const saveset = $("care-saveset"); if (saveset) saveset.onclick = async () => {
-    const body = { hour: Number($("care-hour").value), preview_only: $("care-prev").checked, ask_first: $("care-ask").checked, guard: $("care-guard").checked, guard_pct: Number($("care-pct").value) };
+    const body = careSettingsNow(!CARE.settings.preview_only);
     if (await careSend("/api/care/settings", body, scope)) { toast("Saved"); viewRequests(scope); }
   };
   main.querySelectorAll(".cdate").forEach(inp => { inp.onchange = async () => {

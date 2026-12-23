@@ -153,7 +153,7 @@ code{background:var(--bg2);padding:1px 6px;border-radius:5px;font-size:12.5px}
 .ttl{font-size:38px;font-weight:800;letter-spacing:-.025em;line-height:1.08;margin:0}
 .ttl small{font-weight:400;color:var(--mute);font-size:24px}
 .meta{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0;color:var(--mute);font-size:13px;align-items:center}
-.meta .g{border:1px solid var(--line);border-radius:99px;padding:2px 10px;background:rgba(0,0,0,.3)}
+.meta .g{border:1px solid var(--line);border-radius:99px;padding:2px 10px;background:rgba(0,0,0,.3)}[data-mode="light"] .meta .g{background:rgba(var(--panel-rgb),.88);border-color:color-mix(in srgb,var(--text) 24%,transparent);color:var(--text2)}
 .acts{display:flex;gap:8px;flex-wrap:wrap}
 .acts .btn{background:rgba(var(--panel-rgb),.85)}
 .plot{color:var(--text2);max-width:75ch;margin:0 0 4px;font-size:14px}
@@ -603,7 +603,7 @@ a.up2:hover b{color:var(--ink)}
 .heat2 i[data-i],.heat2 i[data-k]{cursor:pointer}.heat2 i[data-i]:hover,.heat2 i[data-k]:hover{outline:2px solid var(--text);outline-offset:1px}
 .pod2{display:flex;height:36px;border-radius:10px;overflow:hidden}
 .pod2>div{display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#14161c;min-width:0;overflow:hidden}
-.podl2{display:flex;margin-top:6px;gap:4px}.podl2 span{font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.podl2 b{display:block;color:var(--text);font-size:12.5px}
+.podl2{display:flex;margin-top:6px;gap:4px}@media(min-width:641px){.podl2{gap:12px}.podl2 span{min-width:max-content!important}}.podl2 span{font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.podl2 b{display:block;color:var(--text);font-size:12.5px}
 .quip{margin:16px 0 4px;padding:12px 14px;border-left:3px solid var(--acc);background:var(--accbg);border-radius:0 10px 10px 0;font-size:14px;line-height:1.55}
 .gauges{display:grid;grid-template-columns:1fr 1fr;gap:16px 10px;justify-items:center;margin-top:8px}
 .g{text-align:center}
@@ -2429,7 +2429,7 @@ body *:hover{scrollbar-color:var(--acc) transparent}
 .cdate{width:auto;padding:4px 8px;font-size:12px}
 .crule{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:12px 14px;margin-bottom:10px}
 .crule.preview{border-color:color-mix(in srgb,var(--amber) 50.0%,transparent)}.crule.on{border-color:color-mix(in srgb,var(--acc) 55%,var(--line))}
-.crule.lk .cdays,.crule.lk .cspec,.crule.lk select,.crule.lk input{opacity:.5}
+.crule.lk :disabled{opacity:.7}
 .crh{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.crh .sp{flex:1}
 .cdays{display:inline-flex;gap:5px;align-items:center;flex-wrap:wrap;margin:0 4px}.cdays .chip{cursor:pointer}
 .cspec{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
@@ -3084,3 +3084,20 @@ body.obopen{overflow:hidden}
 @media (max-width:640px){.hlcols{grid-template-columns:1fr}.hlcols .hllist+.hllist{border-top:0}.hlrow{gap:16px 14px}.hlc.pic .hlim{height:108px}.hlc.pic b{font-size:14px}.hlc.pic small{display:none}.hlrow.n3>:first-child .hlim{height:180px}
  .hlc.lead{min-height:330px}.hlc.lead b{font-size:22px}.hlc.band{justify-content:flex-end}.hlc.band .hltx{padding:60px 18px 18px}.hlc.band:not(.noim) .hlim::after{background:linear-gradient(transparent 10%,rgba(8,10,14,.93) 75%)}}
 .hlc .hbm{min-width:0}.hlc .hsrc{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hlc .hbm .dim{white-space:nowrap;flex:none}
+
+/* ---------- 0.9.5: buttons in light mode, white with an edge that is seen (:where: any more precise rule still wins) ---------- */
+:where([data-mode="light"]) button:where(:not(.side *)){background:var(--pop);border-color:color-mix(in srgb,var(--text) 27%,transparent)}
+:where([data-mode="light"]) :is(.btn,.btn-g,.btn-s):where(:not(.btn-p,.side *,.seg *)){background:var(--pop);border-color:color-mix(in srgb,var(--text) 27%,transparent);box-shadow:0 1px 2px rgba(20,25,35,.1)}
+:where([data-mode="light"]) :is(select,input[type="text"],input[type="password"],input[type="number"],input[type="search"]):where(:not(.side *)){border-color:color-mix(in srgb,var(--text) 27%,transparent)}
+[data-mode="light"] :is(.rsplit,.lfdd)>.btn{box-shadow:none}[data-mode="light"] :is(span.rsplit,span.lfdd):not(:hover,:focus-within){border-color:color-mix(in srgb,var(--text) 27%,transparent)}[data-mode="light"] :is(span.rsplit,span.lfdd){background:var(--pop)}[data-mode="light"] #lsbar{box-shadow:0 14px 40px -16px rgba(20,25,35,.4)}
+[data-mode="light"] .loading>div{box-shadow:0 18px 50px -18px rgba(20,25,35,.35)}
+/* what deletes for good is red at once, in every theme */
+.btn-r,[data-mode="light"] .btn-r{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,transparent)}
+/* Library care in three steps (care.js) */
+.cflow{display:grid;grid-template-columns:minmax(0,1fr) 26px minmax(0,1fr) 26px minmax(0,1fr);align-items:stretch;margin:14px 0 16px}.cflow>i{align-self:center;text-align:center;color:var(--mute);font-style:normal;font-size:18px}
+.cstep{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:13px 15px;display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:3px 11px;align-items:center}[data-mode="light"] .cstep{box-shadow:var(--shade)}
+.cstep u{grid-row:1/3;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;text-decoration:none;font-weight:800;font-size:13px;background:var(--accbg);color:var(--ink)}
+.cstep b{font-size:14px;line-height:1.3}.cstep small{grid-column:2;color:var(--mute);font-size:12.5px}.cstep>.btn,.cseg{grid-column:3;grid-row:1/3}
+.cstep.hold{border-color:color-mix(in srgb,var(--amber) 60%,transparent)}.cstep.hold u{background:color-mix(in srgb,var(--amber) 18%,transparent);color:var(--amber)}.cstep.hold small{color:var(--amber);font-weight:600}
+.cseg{display:inline-flex;border:1px solid color-mix(in srgb,var(--text) 27%,transparent);border-radius:9px;overflow:hidden}.cseg button{border:0;border-radius:0;background:none;padding:5px 11px;font-size:12.5px}.cseg button.on{background:var(--amber);color:#16120a;font-weight:700}[data-mode="light"] .cseg button.on{color:#fff}.cseg button.on.live{background:var(--acc);color:var(--onacc)}
+@media (max-width:1350px){.cflow{grid-template-columns:1fr;justify-items:stretch}.cflow>i{transform:rotate(90deg);line-height:1;padding:3px}}
