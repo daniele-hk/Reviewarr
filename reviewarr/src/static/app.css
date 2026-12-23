@@ -3154,3 +3154,10 @@ body.obopen{overflow:hidden}
 /* fingers: the small choices are about 36px tall on the phone, and a switch answers a little around itself */
 @media (max-width:820px){#page :is(.chips.small,.h2,.sdest) .chip{padding-top:9.5px;padding-bottom:9.5px}#page :is(.fchips,.wtrng,.cseg) button{min-height:36px}#page .seg>span{padding-top:9.5px;padding-bottom:9.5px}#page .lpf .seg>span{padding-top:5px;padding-bottom:5px}#page .btn-s{min-height:36px}#page .hchip.add{min-height:34px}
   .switch{position:relative}#page :is(.switch,.tog)::before{content:"";position:absolute;inset:-9px -8px}}
+/* 0.9.5: Viewing history and the caches as compact lines on the phone */
+.histf input[type="search"]{width:220px}
+@media (max-width:820px){.histf{display:grid!important;grid-template-columns:1fr 1fr}.histf input[type="search"]{grid-column:1/-1;width:100%}.histf select{width:100%;min-width:0}#hq-kind,#hq-state,#hq-server:nth-child(2){grid-column:1/-1}}
+.histsort{display:flex;align-items:center;justify-content:space-between;margin:4px 0}.hline{border-top:1px solid var(--line)}.lpgrp+.hline{border-top:0}
+.hline summary{display:flex;gap:10px;padding:10px 0;list-style:none;cursor:pointer}.hline summary::-webkit-details-marker{display:none}.hplay{flex:1;min-width:0;overflow-wrap:anywhere}.hlen{text-align:right;white-space:nowrap}:is(.hline,.cline) small{display:block;color:var(--mute);font-size:12.5px;line-height:1.5}:is(.hline,.cline) small:empty{display:none}
+.hline dl{display:grid;grid-template-columns:84px minmax(0,1fr);gap:4px 10px;margin:0 0 10px;padding:9px 11px;background:var(--bg2);border-radius:9px;font-size:13px}.hline dt{color:var(--mute)}.hline dd{margin:0}.hline>.btn{margin-bottom:12px}
+.cline{display:flex;gap:12px;align-items:center;padding:11px 0;border-top:1px solid var(--line)}.cline>div{flex:1;min-width:0}.cline button{flex:none}

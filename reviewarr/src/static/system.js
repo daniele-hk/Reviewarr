@@ -126,10 +126,17 @@ async function setSystem() {
   $("sysrest").innerHTML = `<div class="panel" style="max-width:1100px"><h3>Caches</h3>
     <p class="small muted">${bytes(totalCache)} in ${totalFiles.toLocaleString()} pictures from other sites. They come back by themselves when a page needs them, so old ones are removed once a day.${j.pruned && j.pruned.files ? " Removed since start: " + esc(j.pruned.files) + " files, " + bytes(j.pruned.bytes) + "." : ""}</p>
     ${srow("Clean unused", '<span id="syscleanmsg">Counting the pictures no longer used…</span>', '<button class="btn-p" id="sysclean" disabled>Clean unused</button>')}
-    <table class="systab"><tr><th>Cache</th><th>Size</th><th>Files</th><th>Unused</th><th>Cleaned</th><th></th></tr>${(j.caches || []).map(x => `<tr><td>${esc(x.label)}<div class="small muted" data-undo="${esc(x.id)}"></div></td><td>${bytes(x.bytes)}</td><td>${esc(x.files.toLocaleString())}</td><td data-unused="${esc(x.id)}" class="dim">…</td><td>older than ${esc(x.days)} days</td><td><button class="btn-g btn-s" data-clr="${esc(x.id)}">Clear</button></td></tr>`).join("")}</table></div>${j.measuring ? devPanel(j) : ""}`;
+    ${lpOn() ? cacheLines(j.caches || []) : `<table class="systab"><tr><th>Cache</th><th>Size</th><th>Files</th><th>Unused</th><th>Cleaned</th><th></th></tr>${(j.caches || []).map(x => `<tr><td>${esc(x.label)}<div class="small muted" data-undo="${esc(x.id)}"></div></td><td>${bytes(x.bytes)}</td><td>${esc(x.files.toLocaleString())}</td><td data-unused="${esc(x.id)}" class="dim">…</td><td>older than ${esc(x.days)} days</td><td><button class="btn-g btn-s" data-clr="${esc(x.id)}">Clear</button></td></tr>`).join("")}</table>`}</div>${j.measuring ? devPanel(j) : ""}`;
   sbox().querySelectorAll("[data-clr]").forEach(b => { b.onclick = async () => { if (!await ask("Empty this cache? Pictures are downloaded again when pages need them.", "Empty", true)) return; const r = await api("/api/system/clear", { cache: b.dataset.clr }); toast(r.ok ? plural(r.files, "file") + " removed" : r.msg, !r.ok); setSystem(); }; });
   cleanCount(j.caches || []);
   if (j.measuring) devButtons(j);
+}
+
+/* 0.9.5: the caches on the phone, a few words under each name and Clear always in view (version A of mockup v113) */
+function cacheLines(caches) {
+  return caches.map(x => { const [, name, what] = /^(.*?)(?: \((.*)\))?$/.exec(x.label);
+    return `<div class="cline"><div><b>${esc(name)}</b>${what ? `<small>${esc(what)}</small>` : ""}<small>${esc(bytes(x.bytes))} · ${esc(plural(x.files, "file"))} · unused: <span data-unused="${esc(x.id)}">…</span></small>
+      <small>cleaned after ${esc(x.days)} days</small><small data-undo="${esc(x.id)}"></small></div><button class="btn-g btn-s" data-clr="${esc(x.id)}">Clear</button></div>`; }).join("");
 }
 
 /* The developer's panel: sizes, speed and the report. The server sends these numbers only when its container asks for them. */

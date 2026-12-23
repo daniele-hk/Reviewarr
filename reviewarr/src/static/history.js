@@ -108,16 +108,17 @@ async function histLoad() {
   const admin = isAdmin();
   const sel = (id, cur, opts) => `<select id="${esc(id)}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${esc(String(v) === String(cur) ? "selected" : "")}>${esc(l)}</option>`).join("")}</select>`;
   const people = admin ? `<select id="hq-user">${histPickerOptions(j.people || [], histQ.user || "all", "All people")}</select>` : "";
-  const filters = `<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px"><input type="search" id="hq-find" maxlength="80" value="${esc(find)}" placeholder="Find a title" aria-label="Find a title" style="width:220px">${people}${sel("hq-server", histQ.server, [["", "Every server"], ["plex", "Plex"], ["jellyfin", "Jellyfin"], ["emby", "Emby"], ["silo", "Silo"]])}${sel("hq-kind", histQ.kind, [["", "Movies and episodes"], ["movie", "Movies"], ["episode", "Episodes"]])}${sel("hq-state", histQ.state, [["", "Watched and abandoned"], ["watched", "Watched"], ["abandoned", "Abandoned"]])}</div>`;
+  const filters = `<div class="row histf" style="gap:8px;flex-wrap:wrap;margin-bottom:8px"><input type="search" id="hq-find" maxlength="80" value="${esc(find)}" placeholder="Find a title" aria-label="Find a title">${people}${sel("hq-server", histQ.server, [["", "Every server"], ["plex", "Plex"], ["jellyfin", "Jellyfin"], ["emby", "Emby"], ["silo", "Silo"]])}${sel("hq-kind", histQ.kind, [["", "Movies and episodes"], ["movie", "Movies"], ["episode", "Episodes"]])}${sel("hq-state", histQ.state, [["", "Watched and abandoned"], ["watched", "Watched"], ["abandoned", "Abandoned"]])}</div>`;
   const arrow = k => histQ.sort === k ? (histQ.dir === "asc" ? " ↑" : " ↓") : "";
   const dur = s => s >= 3600 ? Math.floor(s / 3600) + "h " + Math.round((s % 3600) / 60) + "m" : s >= 60 ? Math.floor(s / 60) + "m " + (s % 60) + "s" : s + "s";
   // 0.8.13: the badge always says how it played; the pointer on it shows the file and what was sent ("4K HEVC → 1080p H264")
   const resLabel = v => { v = String(v || "").toLowerCase(); return v === "2160p" || v === "4k" ? "4K" : v === "sd" ? "SD" : v; };
   const side = (res, codec) => [resLabel(res), String(codec || "").toUpperCase()].filter(Boolean).join(" ");
-  const quality = r => {
+  const quality = (r, words) => {
     const tc = r.decision === "transcode", src = side(r.src_res || (tc ? "" : r.resolution), r.vcodec), out = side(r.resolution, r.scodec);
     const tip = tc ? (src && out ? src + " → " + out : out || src || "Transcoded") : (src || out || "");
     const label = tc ? "Transcode" : r.decision === "direct stream" ? "Direct stream" : r.decision === "direct play" ? "Direct play" : "";
+    if (words) return [label, tip].filter(Boolean).join(" · ") || "Not known";   // the phone has no pointer to rest on it
     if (!label) return tip ? `<span class="small muted" title="${esc("Not known whether it was transcoded")}">${esc(tip)}</span>` : '<span class="small muted">—</span>';
     return `<span class="hqual ${esc(tc ? "tc" : "dp")}" title="${esc(tip || label)}">${esc(label)}</span>`;
   };
@@ -129,7 +130,23 @@ async function histLoad() {
       <td>${r.key ? `<a href="#/title/${esc(encodeURIComponent(r.key))}"><b>${esc(r.title)}</b></a>` : `<b>${esc(r.title)}</b>`} ${r.watched ? '<span class="hdone" title="Watched" aria-label="Watched">✓</span>' : '<span class="hstate" title="Stopped before the end">Abandoned</span>'}<div class="small muted">${esc(ep(r))}</div></td>
       <td><span title="${esc(bare(r) ? "The server's own history only says when it was watched: no device, and no real length" : "")}">${esc(bare(r) ? "From " + (r.server || "the server") + "’s history" : r.player)}</span><div class="small muted">${esc(r.platform)}</div></td><td>${esc(r.server)}</td><td>${quality(r)}</td><td>${esc(dur(r.duration))}<div class="small muted" title="The time added to the hours watched: pauses, and an evening already counted, are left out">${esc(Math.abs(r.duration - r.counts) >= 300 ? "counts " + (r.counts < 60 ? "0m" : dur(r.counts)) : "")}</div></td>
       <td><span class="hprog"><i style="width:${Number(r.percent) || 0}%"></i></span> ${esc(r.percent)}%</td></tr>`; };
-  box.innerHTML = filters + (j.rows && j.rows.length ? `<div class="histwrap"><table class="tbl hist"><tr><th><a href="#" data-hsort="date">Date${esc(arrow("date"))}</a></th>${admin ? "<th>User</th>" : ""}<th>Title</th><th>Player</th><th>Server</th><th>Quality</th><th><a href="#" data-hsort="duration">Duration${esc(arrow("duration"))}</a></th><th>Progress</th></tr>${j.rows.map(row).join("")}</table></div>
+  /* 0.9.5: on the phone one compact line per play, under its day; a tap opens the rest (version A of mockup v113) */
+  let day = "";
+  const line = r => {
+    const d = new Date(r.started * 1000), on = d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }), byDay = histQ.sort === "date";
+    const head = byDay && on !== day ? `<h4 class="lpgrp">${esc(on)}</h4>` : "";
+    day = on;
+    const from = bare(r) ? "From " + (r.server || "the server") + "’s history" : r.player, more = ep(r);
+    const under = [byDay ? "" : on, d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }), admin ? r.user : "", from].filter(Boolean).join(" · ");
+    const facts = [["Quality", quality(r, true)], ["Progress", r.percent + "%"], ["Device", r.platform], ["Counts", Math.abs(r.duration - r.counts) >= 300 ? (r.counts < 60 ? "0m" : dur(r.counts)) + " in the hours watched" : ""]].filter(x => x[1]);
+    return `${head}<details class="hline"><summary><span class="hplay"><b>${esc(r.title)}</b>${r.watched ? '<span class="hdone" title="Watched" aria-label="Watched">✓</span>' : ` <span class="hstate">${esc(r.percent)}%</span>`}
+      ${more ? `<small>${esc(more)}</small>` : ""}<small>${esc(under)}</small></span><span class="hlen">${esc(dur(r.duration))}<small>${esc(r.server)}</small></span></summary>
+      <dl>${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>${r.key ? `<a class="btn btn-s" href="#/title/${esc(encodeURIComponent(r.key))}">Open the title</a>` : ""}</details>`;
+  };
+  const sorts = [["date", "Date"], ["duration", "Duration"]].map(([k, l]) => `<span role="button" tabindex="0" class="${esc(histQ.sort === k ? "on" : "")}" data-hsort="${esc(k)}">${esc(l + arrow(k))}</span>`).join("");
+  const plays = j.rows && j.rows.length ? j.rows : [];
+  const list = () => lpOn() ? `<div class="histsort"><span class="small muted">Sort by</span><div class="seg">${sorts}</div></div>${plays.map(line).join("")}` : `<div class="histwrap"><table class="tbl hist"><tr><th><a href="#" data-hsort="date">Date${esc(arrow("date"))}</a></th>${admin ? "<th>User</th>" : ""}<th>Title</th><th>Player</th><th>Server</th><th>Quality</th><th><a href="#" data-hsort="duration">Duration${esc(arrow("duration"))}</a></th><th>Progress</th></tr>${plays.map(row).join("")}</table></div>`;
+  box.innerHTML = filters + (plays.length ? `${list()}
     <div class="row small" style="margin-top:8px;gap:12px;align-items:center"><span class="muted">${esc(Number(j.total).toLocaleString())} plays · page ${esc(j.page)} of ${esc(j.pages)}</span><span class="sp"></span><button class="btn-g btn-s" id="hq-prev" ${esc(j.page > 1 ? "" : "disabled")}>‹ Previous</button><button class="btn-g btn-s" id="hq-next" ${esc(j.page < j.pages ? "" : "disabled")}>Next ›</button></div>`
     : `<div class="empty">${esc(histQ.find ? "No play of “" + histQ.find + "” here." : "No plays here yet.")}</div>`);
   const fi = $("hq-find");

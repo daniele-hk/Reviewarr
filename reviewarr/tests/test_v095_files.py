@@ -93,3 +93,13 @@ def test_the_back_button_of_the_phone():
         name = close.split(".")[0]
         assert any(("function %s(" % name) in _raw(f).decode("utf-8") or ("const %s =" % name) in _raw(f).decode("utf-8")
                    for f in os.listdir(STATIC) if f.endswith(".js")), name
+
+
+def test_the_wide_tables_have_their_lines_on_the_phone():
+    """Viewing history and the caches: the phone draws lines, with the same controls as the tables."""
+    hist, system = _raw("history.js").decode("utf-8"), _raw("system.js").decode("utf-8")
+    assert "lpOn() ? `<div class=\"histsort\">" in hist and "plays.map(line)" in hist and "plays.map(row)" in hist
+    assert "lpOn() ? cacheLines(" in system
+    lines = system[system.index("function cacheLines("):system.index("function devPanel(")]
+    for wired in ("data-unused=", "data-undo=", "data-clr="):
+        assert wired in lines, wired
