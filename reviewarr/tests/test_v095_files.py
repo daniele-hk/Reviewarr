@@ -80,3 +80,16 @@ def test_media_hub_and_empty_pages():
     assert "function emptyGo(" in app
     for name in ("following.js", "library.js", "myreviews.js"):
         assert "emptyGo(" in _raw(name).decode("utf-8"), name
+
+
+def test_the_back_button_of_the_phone():
+    """phoneback.js: only the phone, every kind of window, and never the ones that show a key or codes once."""
+    js, html = _raw("phoneback.js").decode("utf-8"), _raw("index.html").decode("utf-8")
+    assert html.index("/static/palette.js") < html.index("/static/phoneback.js")   # after the files of the windows
+    assert '#mk-ok,#mc-ok' in js and "!shownOnce()" in js and "!phone()" in js
+    for close in ("Theatre.close", "closeModal", "lfClose", "maClose", "closePal", "closeReader", "stopReplay", "rqPopClose", "nyWatchClose", "closeBell",
+                  "closeSheet", "lpClose"):
+        assert close + "()" in js, close
+        name = close.split(".")[0]
+        assert any(("function %s(" % name) in _raw(f).decode("utf-8") or ("const %s =" % name) in _raw(f).decode("utf-8")
+                   for f in os.listdir(STATIC) if f.endswith(".js")), name
