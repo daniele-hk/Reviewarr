@@ -8,6 +8,31 @@
    Uses app.js / filters.js helpers at call time (api, card, listRow, bannerCard, pref, lf*...), so it loads before app.js.
    ====================================================================== */
 let libCache = { cat: null, items: [] }, libLimit = 120;
+/* 0.9.5: the list comes without its empty values (slimlist.py) and, when nothing changed, does not come at all. The copies
+   stay in the memory of the open page, for the user who is signed in, never on the device */
+const libKept = {};
+function libUnpack(j) {
+  return j.items.map(p => {
+    const d = Object.assign({}, j.base, p);
+    ["genres", "tags"].forEach(k => { if (!p[k]) d[k] = []; });
+    if (!p.f) d.f = {};
+    const put = (k, v) => { if (!(k in p)) d[k] = v; };
+    put("label", d.year ? d.title + " (" + d.year + ")" : d.title);
+    put("short", d.label);
+    put("released", d.year ? String(d.year) : "");
+    put("aud_txt", d.aud == null ? "" : Number.isInteger(d.aud) ? d.aud + ".0" : String(d.aud));
+    put("poster", "/api/img/" + d.key + "/poster?v=0");
+    return d;
+  });
+}
+async function libRead(cat) {
+  const kept = libKept[cat], mine = kept && kept.user === ME.user ? kept : null;
+  const j = await api("/api/library?slim=1&cat=" + cat + (mine ? "&have=" + mine.mark : ""));
+  if (j.same && mine) return { items: libUnpack(mine) };
+  if (!j.items) return j;
+  libKept[cat] = { user: ME.user, mark: j.mark, items: j.items, base: j.base };
+  return { items: libUnpack(j) };
+}
 const CAT_NAMES = { movie: "Movies", show: "Shows", anime: "Anime" };
 
 function rateLegend(list, src) {
@@ -20,7 +45,7 @@ async function viewLibrary(cat, soft) {
   if (!CAT_NAMES[cat]) cat = "movie";
   if (!soft || libCache.cat !== cat) {
     page.innerHTML = `<h1 class="h1">${esc(CAT_NAMES[cat])}</h1><p class="sub">Loading…</p>`;
-    const j = await api("/api/library?cat=" + cat);
+    const j = await libRead(cat);
     libCache = { cat, items: j.items || [] };
     if (!soft) { libLimit = 120; LP.open = false; }
   }
@@ -77,7 +102,7 @@ async function viewLibrary(cat, soft) {
   }
   /* the section read again after a change, without leaving the page; the titles still there stay selected */
   async function reload() {
-    const j = await api("/api/library?cat=" + cat);
+    const j = await libRead(cat);
     if (!j.items || !$("lbody") || LS.cat !== cat) return;
     libCache.items = j.items; items.splice(0, items.length, ...j.items);
     render();

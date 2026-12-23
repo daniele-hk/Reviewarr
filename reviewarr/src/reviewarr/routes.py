@@ -346,6 +346,9 @@ def api_library():
     om = omdb.entries()
     out = [_with_filter_data(brief(i, rolled, tm, rv), i, rv, nn, om) for i in list(lib["items"].values()) + manual.tops(who, cat) if wanted(i)]
     out.sort(key=lambda x: x["label"].lower())
+    if request.args.get("slim") == "1":   # 0.9.5: what the page asks; "have" is only compared
+        from . import slimlist
+        return jsonify(slimlist.answer(out, cat, request.args.get("have", "")))
     return jsonify(items=out)
 
 
