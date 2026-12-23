@@ -117,6 +117,12 @@ docker compose pull && docker compose up -d
 
 On Unraid: Docker › reviewarr › Apply update. What changed is in the [changelog](reviewarr/CHANGELOG.md).
 
+From 0.9.6 every image is signed by GitHub when it is built. If you want to check that yours really comes from this repository, use the [GitHub CLI](https://cli.github.com):
+
+```sh
+gh attestation verify oci://ghcr.io/daniele-hk/reviewarr:latest --repo daniele-hk/reviewarr
+```
+
 ## Help and feedback
 
 - 🐞 **Something is wrong?** [Report it](https://github.com/daniele-hk/reviewarr/issues/new?template=bug.yml).

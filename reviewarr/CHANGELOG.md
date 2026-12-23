@@ -15,6 +15,7 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Home** and **Calendar** no longer wait again and again when TMDB does not answer: they show the dates they already know.
 - **Soon in theaters** without TMDB: a light version, with the movies of your Radarr that open in cinemas.
 - **Library synced**: the dot turns yellow when the last scan is old, and grey when scans seem to have stopped.
+- **Signed images**: anyone can check that an image really comes from this repository (see *Update* in the README).
 - **Easier to read**: lighter greys in the dark themes, and fewer different text sizes across the app.
 
 ## 0.9.5 · 2026-12-23 · Lighter, faster, tidier

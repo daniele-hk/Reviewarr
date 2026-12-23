@@ -4,7 +4,6 @@ Reviewarr 0.x is a beta: it works, and it still changes. What is done is in the 
 
 ## Now: 0.9.x
 - Public beta: your feedback, fixes and small improvements.
-- Signed images.
 
 ## 1.0.0
 - The first stable version, after some months of feedback.

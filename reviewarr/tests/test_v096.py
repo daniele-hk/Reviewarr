@@ -223,3 +223,12 @@ def test_the_background_round_renews_the_dates_before_they_are_due(monkeypatch):
     assert len(jobs) == 2
     tmdb.ahead(jobs)
     assert tmdb.dates_ahead([1, 2], tmdb.DATES_EARLY) == []
+
+
+def test_the_published_image_is_signed_and_only_its_job_may_do_it():
+    w = (STATIC.parents[2] / ".github" / "workflows" / "build.yml").read_text(encoding="utf-8")
+    image = w[w.index("\n  image:"):w.index("\n  release:")]
+    assert image.index("push: true") < image.index("uses: actions/attest@") and "subject-digest: ${{ steps.build.outputs.digest }}" in image
+    for extra in ("id-token: write", "attestations: write"):
+        assert w.count(extra) == 1 and extra in image
+    assert all(re.search(r"@[0-9a-f]{40}\b", x) for x in re.findall(r"uses: (\S+)", w))   # every action pinned to a commit
