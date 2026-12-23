@@ -113,3 +113,16 @@ def test_clickable_text_works_from_the_keyboard():
         assert kind in js, kind
     assert "e.ctrlKey || e.metaKey || e.altKey" in js and "innerHTML" not in js
     assert "[data-kb]:focus-visible{outline:2px" in _raw("app.css").decode("utf-8")
+
+
+def test_the_first_setup_never_loses_what_was_typed():
+    """onboard.js: Continue tests a typed address or key by itself; the server still refuses an address without http(s)."""
+    js, app = _raw("onboard.js").decode("utf-8"), _raw("app.js").decode("utf-8")
+    assert js.count("!tested && obTyped(") == 2 and "obBehind(true)" in js and "obBehind(false)" in js
+    assert "function fullAddress" in app and 'if (ok) done(); else toast("Copy failed' in app
+
+
+def test_the_server_still_wants_a_whole_address(client):
+    from conftest import post
+    for bad in ("192.168.1.10:32400", "ftp://192.168.1.10", "javascript:alert(1)"):
+        assert post(client, "/api/settings/integrations", {"values": {"plex_url": bad}}).status_code == 400, bad

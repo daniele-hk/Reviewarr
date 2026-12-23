@@ -3163,3 +3163,4 @@ body.obopen{overflow:hidden}
 .cline{display:flex;gap:12px;align-items:center;padding:11px 0;border-top:1px solid var(--line)}.cline>div{flex:1;min-width:0}.cline button{flex:none}
 /* keys.js: the ring of the keyboard on chips, switches, tabs and ratings */
 [data-kb]:focus{outline:none}[data-kb]:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+@media (max-width:480px){.obwin .obfoot{gap:6px;padding:14px 16px}.obwin .obfoot button{padding-left:11px;padding-right:11px;white-space:nowrap}}

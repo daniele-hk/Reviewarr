@@ -23,6 +23,9 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Faster to load**: the files of the app are sent compressed, less than a third of the size, and are downloaded again only after an update.
 - **Keyboard and screen readers**: filters, switches, tabs, colours, service tiles and the 1 to 10 of a rating are reached with *Tab* and pressed with *Enter* or *Space*, and every field says its name.
 - **Year in review**: after closing it, Back no longer opens it again.
+- **First setup**: an address typed without `http://` is accepted, *Continue* tests what you typed instead of losing it, *Enter* goes on, and Home asks for a server only once, whichever it is.
+- **Copy** says so when the browser did not copy, for example the master key.
+- **Large libraries**: the list of *Movies*, *Shows* and *Anime* is less than half the size, and is not downloaded again when nothing changed.
 - **Empty pages** have a button that takes you where to start.
 - **Collections and Franchises**: a search by name, on the computer too. Before, a word typed in the search of *Posters* kept hiding collections without being shown.
 - **Light themes**: buttons and fields have an edge you can see, the genres on a title page are readable. In every theme the buttons that delete are red.

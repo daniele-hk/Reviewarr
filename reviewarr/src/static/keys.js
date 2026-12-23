@@ -6,7 +6,7 @@
    ====================================================================== */
 "use strict";
 (() => {
-  const KINDS = ".seg>span,span.chip,.bigtabs>span,.tabsline>span,.swatches>i,.rate>span,.tagrow>.tagc,.lkmini,.tiles>.tile";
+  const KINDS = ".seg>span,span.chip,.bigtabs>span,.tabsline>span,.swatches>i,.rate>span,.tagrow>.tagc,.lkmini,.tiles>.tile,.obsrv>span,[data-gs]";
   const FIELDS = "select,textarea,input:not([type=hidden])";
   const inside = "a,button,label";
   /* something to press: not one already in a link or a button, not one that only holds other buttons, not a plain badge */

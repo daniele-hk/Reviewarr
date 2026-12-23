@@ -41,12 +41,16 @@ async function obOpen(s, only) {
   let w = $("obwrap");
   if (!w) { w = document.createElement("div"); w.id = "obwrap"; w.className = "obwrap"; document.body.appendChild(w); }
   document.body.classList.add("obopen");
+  obBehind(true);
   obDraw();
 }
 
+/* what is behind the window cannot be reached with Tab */
+const obBehind = off => document.querySelectorAll(".app,#bnav").forEach(e => { e.inert = off; });
 function obClose(done) {
   const w = $("obwrap"); if (w) w.remove();
   document.body.classList.remove("obopen");
+  obBehind(false);
   if (done) api("/api/onboard", { action: "done" }).then(() => { if (current === "home" || current === "") onboardHome(); });
   OB = null;
 }
@@ -67,6 +71,12 @@ function obDraw() {
   w.innerHTML = `<div class="obwin" role="dialog" aria-modal="true" aria-label="${esc("Set up Reviewarr")}">${obRail()}<div class="obbody"><div class="obinner" id="obin"></div><div class="obfoot" id="obfoot"></div></div>
     ${k !== "welcome" || OB.keyOk ? `<button class="obx" id="obx" title="${esc("Finish later: what is left waits in Getting started on Home")}" aria-label="${esc("Finish later")}">×</button>` : ""}</div>`;
   if ($("obx")) $("obx").onclick = () => obClose(true);
+  /* Enter in a field presses the button that follows it */
+  w.onkeydown = e => {
+    if (e.key !== "Enter" || e.target.tagName !== "INPUT" || !/^(text|password)$/.test(e.target.type)) return;
+    const b = (e.target.closest(".obkeyask") && $("obshow")) || $("obsvsave") || $("obgo");
+    if (b && !b.disabled) { e.preventDefault(); b.click(); }
+  };
   ({ welcome: obWelcome, library: obLibrary, tmdb: obTmdb, more: obMore, ready: obReady, hello: obHello, accounts: obAccounts, prefs: obPrefs })[k]($("obin"));
 }
 
@@ -155,16 +165,20 @@ async function obSave(box) {
   return r;
 }
 function obWireTest(box, id, after) {
-  const b = box.querySelector("[data-obtest]"), m = box.querySelector(".obmsg");
-  b.onclick = async () => {
+  const b = box.querySelector("[data-obtest]"), m = box.querySelector(".obmsg") || $("obsvmsg");
+  const run = b.onclick = async () => {
     b.disabled = true; b.textContent = "Testing…";
     const r = await obTest(box, id);
     b.disabled = false; b.textContent = r.ok ? "✓ Works" : "✗ Failed · retry";
     m.className = "obmsg " + (r.ok ? "ok" : "bad"); m.textContent = (r.ok ? "✓ " : "") + (r.msg || (r.ok ? "Connected" : "It did not answer"));
     if (after) after(r);
+    return !!r.ok;
   };
   box.querySelectorAll("input").forEach(i => i.addEventListener("input", () => { b.textContent = "Test"; m.textContent = ""; m.className = "obmsg"; if (after) after(null); }));
+  return run;
 }
+/* something typed in a form and not saved yet */
+const obTyped = box => !!box && [...box.querySelectorAll("[data-val],[data-secret]")].some(i => i.value.trim() !== i.defaultValue.trim());
 
 /* ---------------------------------------------------------------- 2 Your library */
 function obLibrary(box) {
@@ -202,7 +216,7 @@ function obServer(part) {
   part.querySelector(".obsrv").onclick = e => { const t = e.target.closest("[data-srv]"); if (t) { OB.srv = t.dataset.srv; obServer(part); } };
   const form = $("obform");
   let tested = false;
-  obWireTest(form, OB.srv, r => { tested = !!(r && r.ok); obOkBtn(tested || OB.saved.length); });
+  const test = obWireTest(form, OB.srv, r => { tested = !!(r && r.ok); });
   const save = async () => {
     const r = await obSave(form);
     if (!r.ok) { toast(r.msg || "Could not save", true); return false; }
@@ -211,8 +225,12 @@ function obServer(part) {
     OB.sum.library = OB.saved.map(id => SERVER_NAMES[id]).join(" · ");
     return true;
   };
-  if ($("obadd")) $("obadd").onclick = async () => { if (!tested) { toast("Test it first", true); return; } if (await save()) { OB.srv = OB_SERVERS.find(id => !OB.saved.includes(id)) || OB.srv; obServer(part); } };
-  obFoot({ ok: OB.saved.length > 0, fn: async () => { if (!tested && OB.saved.length) { OB.sum.library = OB.saved.map(id => SERVER_NAMES[id]).join(" · "); return true; } return save(); } });
+  if ($("obadd")) $("obadd").onclick = async () => { if (!tested && !await test()) return; if (await save()) { OB.srv = OB_SERVERS.find(id => !OB.saved.includes(id)) || OB.srv; obServer(part); } };
+  // 0.9.5: Continue tests by itself what was typed; the answer shows under the fields
+  obFoot({ fn: async () => {
+    if (!obTyped(form) && !OB.saved.length) { toast("Write the address and the key of your server first", true); return false; }
+    if (!tested && obTyped(form) && !await test()) return false;
+    if (!tested && OB.saved.length) { OB.sum.library = OB.saved.map(id => SERVER_NAMES[id]).join(" · "); return true; } return save(); } });
 }
 
 /* ---------------------------------------------------------------- 3 TMDB */
@@ -227,8 +245,10 @@ function obTmdb(box) {
     <div id="obform">${obFields("tmdb")}<small class="dim">${esc("Free: themoviedb.org › Settings › API. Takes two minutes.")}</small>
       <div class="row" style="margin-top:10px"><button class="btest" data-obtest>${esc("Test")}</button></div><div class="obmsg"></div></div>`;
   let tested = false;
-  obWireTest($("obform"), "tmdb", r => { tested = !!(r && r.ok); obOkBtn(tested || OB.tmdbOk || !need); });
-  obFoot({ skip: need || OB.tmdbOk ? "" : "Skip", ok: OB.tmdbOk || !need, fn: async () => {
+  const test = obWireTest($("obform"), "tmdb", r => { tested = !!(r && r.ok); });
+  obFoot({ skip: need || OB.tmdbOk ? "" : "Skip", fn: async () => {
+    if (!tested && obTyped($("obform")) && !await test()) return false;   // 0.9.5: a key typed and not tested was lost
+    if (need && !tested && !OB.tmdbOk) { toast("Your file needs TMDB: paste its key first", true); return false; }
     if (tested) {
       const r = await obSave($("obform"));
       if (!r.ok) { toast(r.msg || "Could not save", true); return false; }
@@ -266,7 +286,9 @@ function obMore(box) {
   }
   const n = groups.filter(g => g.state === "ok" && g.k !== "mal").length;
   OB.sum.more = n ? plural(n, "service") + " set up" : "";
-  obFoot({ skip: "Skip these", fn: () => { OB.sum.more = n ? plural(n, "service") + " set up" : "Skipped"; } });
+  obFoot({ skip: "Skip these", fn: async () => {
+    if (obTyped($("obform"))) { $("obsvsave").click(); return false; }   // what was typed is saved first
+    OB.sum.more = n ? plural(n, "service") + " set up" : "Skipped"; } });
 }
 
 /* ---------------------------------------------------------------- 5 Ready */
@@ -321,6 +343,7 @@ async function onboardHome() {
     ["Import or write your first review", s.reviews > 0, "#/discover/requests/sync-reviews"]];
   const done = lines.filter(l => l[1]).length;
   if (done === lines.length) { box.innerHTML = ""; return; }
+  if ($("nosrv")) $("nosrv").remove();   // the list says it already
   box.innerHTML = `<div class="gs"><button class="gsx" id="gsx" title="${esc("Close the list")}" aria-label="${esc("Close the list")}">×</button>
     <b>${esc("Getting started")}</b> <span class="small muted">${esc("· " + done + " of " + lines.length + " done")}</span>
     <div class="gsbar"><i style="width:${esc(Math.round(done * 100 / lines.length))}%"></i></div>

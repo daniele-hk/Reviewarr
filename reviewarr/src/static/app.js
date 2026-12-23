@@ -88,7 +88,9 @@ async function copy(text, what) {
   } catch (e) { /* fall back */ }
   const t = document.createElement("textarea"); t.value = text; t.style.position = "fixed"; t.style.opacity = "0";
   document.body.appendChild(t); t.select();
-  try { document.execCommand("copy"); done(); } catch (e) { toast("Copy failed, select the text manually", true); }
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch (e) { /* said below */ }
+  if (ok) done(); else toast("Copy failed, select the text manually", true);
   document.body.removeChild(t);
 }
 
@@ -667,13 +669,13 @@ async function viewHome(soft) {
   const greet = `<h1 class="h1">${hello}${ME.user ? ", " + esc(ME.user) : ""}</h1>
     <p class="sub">${plural(j.queue_n, "title")} waiting for a review · ${plural(j.reviews_n, "review")} written</p>`;
   let h = `${j.recap ? `<div class="rchome"><div>${greet}</div>${recapBox(j.recap)}</div>` : greet}<div id="gsbox"></div>`;   // 0.9.1: the year in review beside the greeting (recap.js); Getting started is onboard.js
-  if (!STATE.plex && isAdmin()) h += `<div class="banner"><b>Connect your media server</b><span class="muted">Reviewarr reads your library from Plex. Add its address and token to get started.</span><a class="btn btn-p" href="#/settings/integrations">Set up</a></div>`;
+  if (!STATE.plex && isAdmin()) h += j.library_n ? "" : `<div class="banner" id="nosrv"><b>Your library is empty</b><span class="muted">Connect Plex, Jellyfin, Emby or Silo, import a file of your ratings, or add titles by hand.</span><a class="btn btn-p" href="#/settings/integrations">Set up</a></div>`;
   else if (!j.library_n && STATE.plex) h += isAdmin() ? `<div class="banner"><b>Your library is empty</b><span class="muted">Run the first scan to read your movies and shows.</span><button class="btn-p" data-act="scan">Scan now</button></div>`
     : `<div class="banner"><b>Your library is empty</b><span class="muted">An admin runs the first scan; after that it stays up to date by itself.</span></div>`;
 
   h += `<div class="h2">To review <span class="pill">${esc(j.queue_n)}</span><a class="more" href="#/queue">See all →</a></div>`;
   h += j.queue.length ? rowHTML(j.queue.map(it => card(it, (LEVEL[it.level] || "") + (it.watched_at ? " · " + fmtDate(it.watched_at) : ""), { noNew: true })).join(""), "one")
-    : `<div class="empty">Everything you finished has a review. Nice.</div>`;
+    : `<div class="empty">${esc(j.library_n ? "Everything you finished has a review. Nice." : "What you finish watching waits here for its review.")}</div>`;
   if (j.new.length) h += `<div class="h2">New since the last scan<a class="more" href="#/new">See all →</a></div>` + rowHTML(j.new.map(it => card(it, null, { noNew: true })).join(""), "one");
   if (j.drafts.length) h += `<div class="h2">Continue writing</div><div class="panel list">${j.drafts.map(d => `<a class="it" href="${d.key ? "#/title/" + encodeURIComponent(d.key) + "/edit" : "#/ref/" + encodeURIComponent(d.ref)}">${poster(d.poster, d.label)}<div class="tx"><b>${esc(d.label)}</b><small>Draft · ${d.chars ? plural(d.chars, "character") : "notes only"} · edited ${esc(ago(d.updated))}</small></div><span class="btn btn-s">Continue</span></a>`).join("")}</div>`;
 
@@ -697,7 +699,7 @@ async function viewHome(soft) {
       <div class="row" style="gap:8px">${rbadge(f.rating)}<span class="small muted">${esc(LEVEL[f.level] || "")} · ${esc(ago(f.updated))}</span></div><h4>${esc(f.title || f.label)}</h4><div class="small muted">${esc(f.label)}</div>${f.excerpt ? `<p>${esc(f.excerpt)}</p>` : ""}</div></div></a>
       ${rest.map(r => `<a class="rrow rrow2" href="${titleHref(r)}">${poster(r.poster, r.label)}<div class="rr-t"><b>${esc(r.label)}</b><small>${esc(ago(r.updated))}</small></div>
         <i class="rr-q">${r.title ? "“" + esc(r.title) + "”" : ""}</i>${r.rating != null ? rbadge(r.rating) : '<span class="rbadge none" title="No rating">–</span>'}</a>`).join("")}</div>`;
-  } else h += emptyGo("No reviews yet. Pick something you watched to start.", ["#/queue", "Open To review"]);
+  } else h += j.library_n ? emptyGo("No reviews yet. Pick something you watched to start.", ["#/queue", "Open To review"]) : emptyGo("No reviews yet. Do you keep them somewhere else?", ["#/discover/requests/sync-reviews", "Import my reviews"]);
   const onlyF = pref("comingFollowed", false);
   h += `</div><div><div class="h2">Coming up<span class="chip ${esc(onlyF ? "on" : "")}" id="conly" style="margin-left:12px;font-size:11.5px;font-weight:500">Only followed</span><a class="more" href="#/calendar">Calendar →</a></div>`;
   if (!anySrc) h += `<div class="empty small">New episodes and movie releases from Radarr and Sonarr. ${isAdmin() ? 'Connect them in <a class="score" href="#/settings/integrations">Settings › Integrations</a>.' : "Ask an admin to connect them."}</div>`;
@@ -1196,8 +1198,17 @@ function secretField(name, label, src, placeholder) {
   const badge = src === "app" ? '<span class="src ok">● Configured</span>' : src === "env" ? '<span class="src ok">● From container variable</span>' : '<span class="src dim">Not set</span>';
   return `<label class="fl">${esc(label)} ${badge}</label><div class="secret"><input type="password" data-secret="${name}" placeholder="${src ? "Enter a new value to replace it" : esc(placeholder || "Paste the key")}" autocomplete="new-password" spellcheck="false">${src === "app" ? `<button class="btn-g btn-s" data-clear="${name}" title="Remove the stored value">Remove</button>` : ""}</div>`;
 }
+/* 0.9.5: an address typed without http:// gets it: http for a server at home (a private IP, a plain name), https for the others */
+function fullAddress(v) {
+  const t = v.trim();
+  if (!t || /^[a-z][a-z0-9+.-]*:\/\//i.test(t) || !/^[\w.-]+(:\d+)?(\/\S*)?$/.test(t)) return v;
+  const host = t.split(/[:/]/)[0].toLowerCase();
+  const home = !host.includes(".") || /^(10|127|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(host) || /\.(local|lan|home|internal)$/.test(host);
+  return (home ? "http://" : "https://") + t;
+}
 function collect(root) {
   const values = {}, secrets = {};
+  root.querySelectorAll('[data-val$="_url"]').forEach(i => { const v = fullAddress(i.value); if (v !== i.value) i.value = v; });
   root.querySelectorAll("[data-val]").forEach(i => { values[i.dataset.val] = i.value; });
   root.querySelectorAll("[data-secret]").forEach(i => { if (i.value.trim()) secrets[i.dataset.secret] = i.value; });
   return { values, secrets };
