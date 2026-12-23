@@ -109,6 +109,10 @@ function poster(url, title, extra = "") {
   return `<div class="poster"><div class="ph" style="${grad(title)}"><span>${esc(title)}</span></div>${url ? `<img loading="lazy" src="${esc(url)}" alt="">` : ""}${extra}</div>`;
 }
 document.addEventListener("error", e => { if (e.target && e.target.tagName === "IMG") e.target.classList.add("bad"); }, true);
+/* an empty page that says where to go: links are [address, label] of the app itself */
+function emptyGo(text, ...links) {
+  return `<div class="empty">${esc(text)}<div class="emgo">${links.map(([href, label], i) => `<a class="btn${i ? "" : " btn-p"}" href="${esc(href)}">${esc(label)}</a>`).join("")}</div></div>`;
+}
 const titleHref = it => it.key ? "#/title/" + encodeURIComponent(it.key) : "#/ref/" + encodeURIComponent(it.ref);
 
 function statusText(it) {
@@ -686,7 +690,7 @@ async function viewHome(soft) {
       <div class="row" style="gap:8px">${rbadge(f.rating)}<span class="small muted">${esc(LEVEL[f.level] || "")} · ${esc(ago(f.updated))}</span></div><h4>${esc(f.title || f.label)}</h4><div class="small muted">${esc(f.label)}</div>${f.excerpt ? `<p>${esc(f.excerpt)}</p>` : ""}</div></div></a>
       ${rest.map(r => `<a class="rrow rrow2" href="${titleHref(r)}">${poster(r.poster, r.label)}<div class="rr-t"><b>${esc(r.label)}</b><small>${esc(ago(r.updated))}</small></div>
         <i class="rr-q">${r.title ? "“" + esc(r.title) + "”" : ""}</i>${r.rating != null ? rbadge(r.rating) : '<span class="rbadge none" title="No rating">–</span>'}</a>`).join("")}</div>`;
-  } else h += `<div class="empty">No reviews yet. Pick something from To review to start.</div>`;
+  } else h += emptyGo("No reviews yet. Pick something you watched to start.", ["#/queue", "Open To review"]);
   const onlyF = pref("comingFollowed", false);
   h += `</div><div><div class="h2">Coming up<span class="chip ${esc(onlyF ? "on" : "")}" id="conly" style="margin-left:12px;font-size:11.5px;font-weight:500">Only followed</span><a class="more" href="#/calendar">Calendar →</a></div>`;
   if (!anySrc) h += `<div class="empty small">New episodes and movie releases from Radarr and Sonarr. ${isAdmin() ? 'Connect them in <a class="score" href="#/settings/integrations">Settings › Integrations</a>.' : "Ask an admin to connect them."}</div>`;

@@ -14,7 +14,8 @@ LP.q.addEventListener("change", () => {
 });
 /* the other pages: run draws the page again while the element id is on it */
 function lpRedraw(id, run) { LP.redraw = { id, run }; }
-window.addEventListener("hashchange", () => { LP.open = false; });   // another page never starts with the panel open
+/* going to another page closes the panel at once, also while that page is still being read */
+window.addEventListener("hashchange", () => { LP.open = false; if ($("lpsheet")) $("lpsheet").classList.remove("open", "rise"); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && LP.open && !$("lfveil")) lpClose(); });
 
 /* p: what library.js knows of the page (st, stats, manual, genreSel, sortSel, dirBtn, views, filter, name, rates, now, forced, slider, search, legend, count) */

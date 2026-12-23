@@ -64,7 +64,7 @@ function renderFollowing() {
   };
   page.innerHTML = `<h1 class="h1">Following</h1><p class="sub">${plural(all.length, "title")} you follow · notifications in <a class="score" href="#/settings/notifications">Settings › Notifications</a></p>
     <div class="bar"><div class="chips" id="folc">${[["all", "Titles"], ["movie", "Movies"], ["show", "Shows"], ["anime", "Anime"], ["person", "People"]].map(([k, l]) => `<span class="chip ${cat === k ? "on" : ""}" data-k="${k}" ${k === "all" ? 'title="Movies, shows and anime (not people)"' : ""}>${l}<b>${cnt[k]}</b></span>`).join("")}</div></div>
-    ${!list.length ? `<div class="empty">${all.length ? "Nothing in this group." : "You do not follow anything yet. Use the bell in the Calendar, in Coming up, in Soon in theaters, on the page of a title that is not out yet, or on a person's page."}</div>`
+    ${!list.length ? (all.length ? '<div class="empty">Nothing in this group.</div>' : emptyGo("You do not follow anything yet. Press the bell on a release, on a title that is not out yet or on a person, and you are told when it is time.", ["#/theaters", "Soon in theaters"], ["#/calendar", "Calendar"]))
       : view === "timeline" ? timeline() : `<div class="folppl">${list.map(f => `<div class="panel fol">${row(f)}</div>`).join("")}</div>`}`;
   $("folc").onclick = e => { const c = e.target.closest("[data-k]"); if (c) { setPref("folCat", c.dataset.k); renderFollowing(); } };
   page.querySelectorAll(".fpm2 [data-arr]").forEach(b => { b.onclick = () => addToArr("radarr", { id: Number(b.dataset.id) || null, title: b.dataset.t }); });

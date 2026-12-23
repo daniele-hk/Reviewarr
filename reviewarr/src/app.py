@@ -1,4 +1,6 @@
 """Reviewarr entry point (gunicorn app:app)."""
+import gzip
+import mimetypes
 import os
 import secrets
 import sys
@@ -231,7 +233,41 @@ def index():
 
 @app.get("/static/<path:name>")
 def static_files(name):
-    return send_from_directory(STATIC, name, max_age=3600)
+    # 0.9.5: an address with the ?v= of this very build never changes what it holds: kept for a year. A local build has no
+    # commit (its files change under the same ?v=) and an old page asking with an old ?v= gets an hour, as before.
+    import reviewarr
+    mine = VERSION + ("-" + reviewarr.COMMIT if reviewarr.CHANNEL == "develop" else "")
+    final = bool(reviewarr.COMMIT) and request.args.get("v") == mine
+    return _gzipped(send_from_directory(STATIC, name, max_age=31536000 if final else 3600, conditional=False))
+
+
+mimetypes.add_type("application/manifest+json", ".webmanifest")   # not known to every system
+
+
+# 0.9.5: the app's own text files leave compressed (less than a third of the size). Only these: they are the same for
+# everybody and hold nothing private. Answers of the API are never compressed, so their length tells nothing about a secret.
+_GZ_TYPES = {"text/css", "text/html", "text/javascript", "application/javascript", "image/svg+xml", "application/manifest+json"}
+_gz_cache = {}   # ETag of the file (its time and size) -> compressed bytes; as many as the files in STATIC
+
+
+def _gzipped(resp):
+    if resp.status_code != 200 or resp.mimetype not in _GZ_TYPES:
+        return resp.make_conditional(request)
+    resp.vary.add("Accept-Encoding")
+    tag = resp.get_etag()[0]
+    if tag and "Range" not in request.headers and request.accept_encodings.quality("gzip") > 0:
+        data = _gz_cache.get(tag)
+        if data is None:
+            resp.direct_passthrough = False
+            if len(_gz_cache) > 400:   # files changed under a running local build
+                _gz_cache.clear()
+            data = _gz_cache[tag] = gzip.compress(resp.get_data(), 6, mtime=0)
+        resp.close()   # the open file
+        resp.direct_passthrough = False
+        resp.set_data(data)
+        resp.headers["Content-Encoding"] = "gzip"
+        resp.set_etag(tag + "-gz")
+    return resp.make_conditional(request)
 
 
 @app.get("/api/version")

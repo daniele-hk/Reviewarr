@@ -121,6 +121,7 @@ async function viewLibrary(cat, soft) {
     if (animate) lfAnimateIn($("lbody"));
   }
   function body(vis) {
+    if (!items.length && !STATE.plex && isAdmin()) return emptyGo("Connect a media server to see your titles here, or add one by hand with + Add a title.", ["#/settings/integrations", "Connect a server"]);
     if (!items.length) return `<div class="empty">${esc(STATE.plex ? "Nothing here yet. Run a scan to read your library." : "Connect a media server first.")}${cat === "anime" ? '<div class="small" style="margin-top:8px">A title counts as anime when its library name contains "anime", it has the Anime genre, or it is Animation made in Japan.</div>' : ""}</div>`;
     if (st.mode === "coll" && cat !== "show") return '<div id="colbox"><div class="small muted">Loading…</div></div>';
     if (!vis.length) return `<div class="empty">Nothing matches these filters.</div>`;

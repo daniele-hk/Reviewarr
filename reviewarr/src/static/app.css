@@ -2368,7 +2368,7 @@ span.lfdd>.lfname.on{color:var(--ink)}
 .udl.sus{background:rgba(255,116,119,.05)}
 @media (max-width:1250px){.rqkpis{grid-template-columns:repeat(3,1fr)}}
 @media (max-width:900px){.rqcenter{grid-template-columns:1fr;gap:12px}
-  .rcrail{position:static;display:flex;gap:6px;overflow-x:auto;padding:6px;scrollbar-width:none}.rcrail h5{display:none}
+  .rcrail{position:static;display:flex;flex-wrap:wrap;gap:6px;padding:6px}.rcrail h5{display:none}
   .rcrail a{flex:none;padding:6px 11px;border:1px solid var(--line);border-radius:999px}
   .rcard{grid-template-columns:48px minmax(0,1fr);gap:10px 12px}.rcp .poster{width:48px}.rca{grid-column:1/-1;flex-direction:row;flex-wrap:wrap;justify-content:flex-start;align-items:center}
   .rcslab{display:none}.dhrq{padding-left:10px;padding-right:10px}}
@@ -3134,3 +3134,7 @@ body.obopen{overflow:hidden}
   .hero .ttl{font-size:24px;overflow-wrap:anywhere}.hero .ttl small{font-size:17px}.hero .meta{margin:8px 0 0}.hero .plot{margin:12px 0 0}.hero .plot:empty{display:none}}
 /* 0.9.5: the users and their viewing accounts, one under the other on the phone (the tables were wider than the screen) */
 @media (max-width:620px){:is(.utab,.utab tbody){display:block}.utab tr,.tbl tr:has(>.haddc){display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:10px 0;border-top:1px solid var(--line)}.utab td,.tbl tr:has(>.haddc)>td{display:block;padding:0;border:0}.utab td:first-child,.tbl tr:has(>.haddc)>td:not(.haddc){flex:1 0 100%;width:auto!important}.utab td:last-child{margin-left:auto}}
+/* 0.9.5: Media hub on the phone (its violet kept), the buttons of an empty page */
+.emgo{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:14px}
+.rcsec svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}.rcsec{color:#c4b5fd;border-color:rgba(167,139,250,.4);background:rgba(167,139,250,.1)}[data-mode="light"] .rcsec{color:#5d3ccc}.rcsec.care{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 40%,transparent);background:color-mix(in srgb,var(--bad) 9%,transparent)}.rcsec em{font-style:normal;font-size:11.5px;font-weight:800;background:#a78bfa;color:#160b33;border-radius:99px;padding:0 7px}
+.lpbox .rcpanel{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:0;border:0;background:none}.lpbox .rcpanel h5{display:block;grid-column:1/-1;margin:8px 0 0}.lpbox .rcpanel a{border-radius:9px;padding:0 10px;min-height:42px;min-width:0}

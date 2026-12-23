@@ -50,7 +50,14 @@ async function viewRequests(sub) {
   else if (HUB_SRV_SUBS.includes(scope)) body = scope === "nowplaying" ? await nowBody() : await hubSrvBody();   // 0.8.16: nowplaying.js
   else body = rcCardsHTML(j.items, scope, manage);
   page.innerHTML = jumpBackHTML() + '<h1 class="h1">Media hub</h1>' +   // 0.8.15: its own place in the menu
-    `<div class="rqcenter"><nav class="rcrail" aria-label="Media hub">${rail}</nav><div class="rcmain" id="rcmain">${body}</div></div>`;
+    (lpOn() ? `<button type="button" class="lpsec rcsec" id="lpopen" aria-haspopup="dialog"><b></b>${c && c.badge ? `<em>${esc(c.badge)}</em>` : ""}<small>all sections ▾</small></button>${lpPanel(`<nav class="rcrail rcpanel" aria-label="Media hub">${rail}</nav>`, "Media hub", false)}<div class="rcmain" id="rcmain">${body}</div>`
+      : `<div class="rqcenter"><nav class="rcrail" aria-label="Media hub">${rail}</nav><div class="rcmain" id="rcmain">${body}</div></div>`);
+  if ($("lpopen")) {   // 0.9.5, the phone: the open section on a button, the others in the panel of libphone.js
+    const on = page.querySelector(".rcpanel a.on");
+    if (on) { $("lpopen").prepend(on.querySelector("svg").cloneNode(true)); $("lpopen").querySelector("b").textContent = [...on.childNodes].filter(n => n.nodeType === 3).map(n => n.data).join("").trim(); $("lpopen").classList.toggle("care", on.classList.contains("care")); on.onclick = e => { e.preventDefault(); lpClose(); }; }
+    lpPanelWire();
+  }
+  lpRedraw("rcmain", () => viewRequests(scope));
   if (!j || !j.ok) return;
   if (syncOn) return viewTools(scope === "sync-unrated" ? "unrated" : scope === "sync-reviews" ? "reviews" : "compare", $("toolhost"));   // tools.js
   if (scope === "stats") return rqWireStats();

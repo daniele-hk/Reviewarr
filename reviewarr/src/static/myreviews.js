@@ -35,7 +35,7 @@ async function viewReviews() {
     const pick = (html, cls, r) => !selecting ? html : html.replace(`class="${cls}"`, () => `class="${cls}${sel.has(r.ref) ? " sel" : ""}" data-ref="${esc(r.ref)}"`)
       .replace(">", '><span class="rcchk" aria-hidden="true">✓</span>');
     let body;
-    if (!vis.length) body = `<div class="empty">${esc(all.length ? "No review matches." : "No reviews yet.")}</div>`;
+    if (!vis.length) body = all.length ? '<div class="empty">No review matches.</div>' : emptyGo("No reviews yet. Pick something you watched to start.", ["#/queue", "Open To review"]);
     else if (mode === "list") body = `<div class="panel blist">${vis.map(r => pick(listRow(asItem(r), (r.title || "(no title)") + " · " + fmtDate(r.created) + rvMany(r), { status: LEVEL[r.level] || "", noPill: true, score: r.rating })
       .replace("</small></div>", () => "</small>" + (marks(r) ? `<span class="rlm">${marks(r)}</span>` : "") + "</div>"), "row2", r)).join("")}</div>`;
     else if (mode === "banner") body = `<div class="banners">${vis.map(r => pick(bannerCard(asItem(r), (LEVEL[r.level] || "") + " · " + fmtDate(r.created) + (r.rating != null ? " · " + fmtN(r.rating) + "/10" : "") + rvMany(r), (r.title ? r.title + " · " : "") + (r.body || ""),
