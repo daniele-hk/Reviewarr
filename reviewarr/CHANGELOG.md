@@ -8,7 +8,9 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Library** on the computer: one tidy row, with *★ Ratings* one click away; views are icons, the cover size is under *Add a title*, and genre and custom filters are in *Filters*.
 - **My reviews** on the computer: the controls fit one row, and groups you have nothing in stay out of the way.
 - **Title page**: one *Edit*, beside *Review*. It opens the review in front, also when a title has several.
-- **Less memory**: about 30% less in our test with a large library. What a scan needed goes back to the system when it ends.
+- **Less memory**: about half on a real server with 32,000 titles. What a scan needed goes back to the system when it ends.
+- **Settings › System** opens lighter: the unused pictures are counted again only when something changed.
+- **Stats**: in *Your watching habits*, the parts of the day are centred under their percentage.
 - **Soon in theaters** without TMDB: a light version, with the movies of your Radarr that open in cinemas.
 - **Library synced**: the dot turns yellow when the last scan is old, and grey when scans seem to have stopped.
 - **Easier to read**: lighter greys in the dark themes, and fewer different text sizes across the app.

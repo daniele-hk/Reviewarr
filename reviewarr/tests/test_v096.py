@@ -140,3 +140,55 @@ def test_repeated_texts_are_kept_once_with_the_same_values():
 def test_the_container_sets_how_memory_is_kept():
     docker = (STATIC.parent / "Dockerfile").read_text(encoding="utf-8")
     assert "ENV MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=131072 MALLOC_MMAP_THRESHOLD_=131072" in docker
+
+
+def test_tmdb_answers_are_kept_as_text_and_the_file_stays_the_same(monkeypatch, tmp_path):
+    import json
+    path = tmp_path / "tmdb_meta.json"
+    path.write_text(json.dumps({"find:tt1": {"id": "5", "at": 9e9}, "old": {"id": "é \" x", "at": 1}}), encoding="utf-8")
+    monkeypatch.setattr(tmdb, "_META_PATH", str(path))
+    monkeypatch.setitem(tmdb._meta, "data", None)
+    monkeypatch.setitem(tmdb._dirty, "since", 0.0)
+    assert tmdb._meta_get("find:tt1", 1)["id"] == "5" and tmdb._meta_get("old", 60) is None and tmdb._meta_get("none", 60) is None
+    tmdb._meta_put("new", {"c": ["Japan"]})
+    assert all(type(v) is str for v in tmdb._meta["data"].values())
+    tmdb._meta_get("new", 60)["c"].append("x")   # what a page does with its answer never reaches the kept one
+    assert tmdb._meta_get("new", 60)["c"] == ["Japan"]
+    tmdb.flush_meta(force=True)
+    kept = json.loads(path.read_text(encoding="utf-8"))
+    assert kept["old"] == {"id": "é \" x", "at": 1} and kept["new"]["c"] == ["Japan"] and len(kept) == 3
+    monkeypatch.setattr(tmdb, "meta_cap", lambda: 2)
+    tmdb._meta_put("newer", {"c": []})
+    tmdb.flush_meta(force=True)
+    assert "old" not in tmdb._meta["data"] and "newer" in tmdb._meta["data"]   # the oldest answers go first
+
+
+def test_an_address_cut_between_two_pieces_is_still_found():
+    import io
+    from reviewarr import cleanup
+    text = "x" * 95 + '"/abcdef123456.jpg"' + "y" * 200
+    assert any("/abcdef123456.jpg" in cleanup._TMDB_PATH.findall(t) for t in cleanup._pieces(io.StringIO(text), 100, 40))
+
+
+def test_the_unused_pictures_are_counted_again_only_when_something_changed(client, monkeypatch):
+    from reviewarr import cleanup
+    calls, real = [], cleanup.scan
+    monkeypatch.setattr(cleanup, "scan", lambda: calls.append(1) or real())
+    monkeypatch.setitem(cleanup._counted, "v", None)
+    first = cleanup.preview()
+    assert cleanup.preview() == first and len(calls) == 1
+    monkeypatch.setitem(library.lib, "scanned_at", "2030-01-01T00:00:00+00:00")
+    cleanup.preview()
+    assert len(calls) == 2
+    cleanup.clean()   # what is removed is always looked for again
+    assert len(calls) == 3
+
+
+def test_a_scan_estimates_a_server_without_reading_its_whole_copy(client, monkeypatch):
+    library._save_server_cache("silo", ({"si-1": {"key": "si-1", "level": "movie"}}, "s"), 41)
+    monkeypatch.setattr(library, "read_json", lambda p, d, _r=library.read_json: _r(p, d) if p.endswith(".meta.json") else pytest.fail("the whole copy was read"))
+    monkeypatch.setitem(library.scan_state, "done", 0)
+    sub = library._segment(None, 0, "silo")
+    sub("", 41, 0)
+    assert library.scan_state["done"] == int(library.SEG * 0.99)
+    library.drop_server_cache("silo")

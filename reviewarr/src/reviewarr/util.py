@@ -91,14 +91,14 @@ def write_file(path, data):
         raise
 
 
-def write_json(path, data, private=False):
+def write_json(path, data, private=False, dump=json.dumps):
     """Writes to a temporary file of its own in the same folder, then swaps it in: two threads saving the same file
     at once no longer share one ".tmp" (audit 0.7.0); one lock per path keeps the writes in order."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with _write_locks_lock:
         lk = _write_locks.setdefault(path, threading.Lock())
     with lk:
-        text = json.dumps(data)   # serialised first: a dict changed by another thread fails here, not halfway into the file
+        text = dump(data)   # serialised first: a dict changed by another thread fails here, not halfway into the file
         fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".tmp-", suffix=".json")
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as f:

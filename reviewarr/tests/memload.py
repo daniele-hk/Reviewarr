@@ -17,9 +17,12 @@ MOVIES, SHOWS = SIZES if len(SIZES) == 2 else (2500, 250)
 LIMIT = next((int(x[8:]) for x in sys.argv if x.startswith("--limit=")), 0)   # MB at rest; over it the exit code is 1
 
 
-def used():
-    """MB of this process: resident on Linux (what the app shows), committed on Windows."""
+def used(peak=False):
+    """MB of this process: resident on Linux (what the app shows), committed on Windows. peak: the most it ever had."""
     if os.name != "nt":
+        if peak:
+            with open("/proc/self/status", encoding="ascii", errors="replace") as f:
+                return round(next((int(x.split()[1]) for x in f if x.startswith("VmHWM")), 0) / 1024)
         from reviewarr.system import memory
         return round(memory() / 1048576)
     import ctypes
@@ -30,7 +33,7 @@ def used():
     p, get = Info(), ctypes.windll.psapi.GetProcessMemoryInfo
     p.cb, get.argtypes = ctypes.sizeof(p), [w.HANDLE, ctypes.c_void_p, w.DWORD]
     get(w.HANDLE(-1), ctypes.byref(p), p.cb)
-    return round(p.private / 1048576)
+    return round((p.h if peak else p.private) / 1048576)
 
 
 out = []
@@ -43,7 +46,7 @@ def mark(name):
 mark("python")
 import app as appmod  # noqa: E402
 import fakelib  # noqa: E402
-from reviewarr import library, plex  # noqa: E402
+from reviewarr import jellyfin, library, plex, silo  # noqa: E402
 from reviewarr.tautulli import hdb  # noqa: E402
 
 mark("app")
@@ -70,6 +73,22 @@ def server():
     return json.loads(json.dumps(its)), "abc123"
 
 
+def other(srv):
+    """The same titles as Jellyfin or Silo give them: their own ids and fields, no Plex ones."""
+    f_id, f_p, f_b = srv.fields
+    sid = lambda k: "%032x" % int(k) if f_id == "jf" else "c-%s" % k  # noqa: E731
+    its = {}
+    for i in server()[0].values():
+        for k in ("px", "thumb", "art"):
+            i.pop(k, None)
+        i.update({f_id: sid(i["key"]), f_p: True, f_b: False, "source": srv.source, "key": srv.prefix + sid(i["key"])})
+        for k in ("show_key", "season_key"):
+            if i[k]:
+                i[k] = srv.prefix + sid(i[k])
+        its[i["key"]] = i
+    return its, f_id
+
+
 client = appmod.app.test_client()
 r = client.post("/api/users", json={"username": "owner", "password": "Memload-pass-1!"}, headers={"X-CSRF-Token": client.get("/api/auth/status").json.get("csrf", "")})
 assert r.json["ok"], r.json
@@ -77,6 +96,39 @@ cookies = [(c.key, c.value) for c in client._cookies.values()]
 fakelib.install(library)
 plex.configured = lambda: True
 plex.scan_items = lambda *a, **k: server()
+for mod in (jellyfin, silo):   # a house with three servers, each read whole at every scan
+    mod.configured = lambda: True
+    mod.scan_items = lambda *a, _m=mod, **k: other(_m.SERVER)
+
+
+def answers():
+    """What a house in use has kept from TMDB, MDBList and OMDb: about 24,000 TMDB answers (17 MB) and the ratings of every title."""
+    from reviewarr import mdblist, omdb, tmdb
+    now, lands, words = time.time(), [a + b for a in "ABCDEFGH" for b in "KLMNRST"], "A made-up plot of the usual length, told in a few lines. "
+    pic = lambda n: "/%027d.jpg" % n  # noqa: E731
+    meta, titles = {}, 3800
+    for n in range(titles):
+        t = 500000 + n
+        meta["rel:%d" % t] = {"dates": {c: {"3": "2019-%02d-11" % (1 + n % 12), "4": "2019-%02d-21" % (1 + j % 12)} for j, c in enumerate(lands[:20 + n % 36])}}
+        meta["kw:movie:%d" % t] = {"k": ["keyword %d" % (n * j % 3000) for j in range(1, 16)]}
+        meta["art:movie:%d:" % t] = {"poster": pic(n), "backdrop": pic(n + titles)}
+        meta["trailer:movie:%d" % t] = {"y": "abcdefg%04d" % n, "v": [["abcdefg%04d" % (n + j), "Trailer %d" % j, "Trailer"] for j in range(3)], "src": "tmdb"}
+        meta["mcoll:%d" % t] = {"c": {"id": n, "name": "Collection %d" % n} if n % 4 == 0 else {}}
+        meta["cty:movie:%d" % t] = {"c": ["United States of America", "France"]}
+        if n % 3 == 0:
+            meta["movie:%d" % t] = {"info": {"tmdb": t, "title": "Movie number %d" % n, "overview": words * 6, "genres": ["Drama", "Crime"], "v": 4, "at": now, "poster": pic(n),
+                                             "people": [{"name": "Person %d" % (n * j), "role": "Actor", "photo": pic(n * j)} for j in range(1, 14)]}}
+    for v in meta.values():
+        v["at"] = now
+    ratings = {src: [71, 1000 + j] for j, src in enumerate(mdblist.SCALE)}
+    stamp = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+    mdb = {"tmdb:movie:%d" % (500000 + n): {"r": ratings, "score": 70, "pop": n + 1, "f": stamp, "x": {"cert": "R", "countries": ["us"], "languages": ["en"], "companies": ["Studio %d" % n]}} for n in range(titles)}
+    om = {"tt8%06d" % n: {"t": "Won 1 Oscar.", "w": 3, "n": 9, "plot": words * 5, "genres": ["Drama"], "minutes": 100, "year": 2019, "f": stamp, "r": {"imdb": [7.1, 1000]}} for n in range(titles)}
+    for path, data in ((tmdb._META_PATH, meta), (mdblist.PATH, {"items": mdb}), (omdb.PATH, {"items": om})):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+    return tmdb, mdblist, omdb
 
 
 def scan():
@@ -85,8 +137,14 @@ def scan():
     assert library.scan_state["status"] == "done", library.scan_state
 
 
+kept = answers()
 scan()
 mark("first scan")
+kept[0].cached_lang("movie", 500000)
+mark("TMDB answers")
+for m in kept[1:]:
+    m._ensure()
+mark("ratings")
 keys = [k for k, i in library.lib["items"].items() if i["level"] in ("movie", "episode")]
 with closing(hdb()) as c:
     t0 = int(time.time()) - 86400 * 700
@@ -134,11 +192,17 @@ for _ in range(3):
     scan()
     busy(1)
 mark("scans and pages")
+from reviewarr import cleanup  # noqa: E402
+
+t = time.time()
+cleanup.preview()   # opening Settings > System counts the unused pictures
+count_ms = round(1000 * (time.time() - t))
+mark("System page")
 from reviewarr.util import give_back  # noqa: E402
 
 t = time.time()
 give_back()   # what the background loop does every five minutes
 tidy = round(1000 * (time.time() - t))
 mark("at rest")
-print(json.dumps({"titles": len(library.lib["items"]), "bad": sorted(bad), "tidy_ms": tidy, "mb": out}))
+print(json.dumps({"titles": len(library.lib["items"]), "bad": sorted(bad), "tidy_ms": tidy, "count_ms": count_ms, "peak": used(True), "mb": out}))
 sys.exit(1 if bad or (LIMIT and out[-1][1] > LIMIT) else 0)

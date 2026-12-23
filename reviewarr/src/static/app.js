@@ -1106,8 +1106,8 @@ async function viewStats() {
    <div class="panel c6 gpanel"><h3>Genres</h3><div class="small muted" style="margin-bottom:6px">How much you watch them, and how you rate them</div>
      ${s.genres.map(g => `<div class="gbar"><span title="${esc(g.name)}">${esc(g.name)}</span><span class="tr"><i style="width:${Math.round(g.n / gmax * 100)}%"></i></span><span class="muted">${g.n}</span><span class="av">${g.avg != null ? g.avg : ""}</span></div>`).join("") || '<div class="small muted">No genres yet.</div>'}</div>
    <div class="panel c6"><h3>Your watching habits</h3><div class="small muted">When you press play${hb.precise ? "" : " (approximate without Tautulli or Tracearr)"}</div>
-     <div class="pod2" style="margin-top:10px">${parts.map(p => `<div style="${p.w ? "flex:" + p.w : "flex:0 0 auto;padding:0 10px"};background:${PODC[p.name]};${p.name === "Morning" ? "color:var(--text)" : ""}" title="${esc(p.name)}: ${p.n} plays">${pctText(p)}</div>`).join("")}</div>
-     <div class="podl2">${parts.map(p => `<span style="${p.w ? "flex:" + p.w : "flex:0 0 auto;text-align:right"}"><b>${p.name === "Night" ? "Night owl" : p.name}</b>${PODL[p.name]}</span>`).join("")}</div>
+     <div class="pod2" style="margin-top:10px">${parts.map(p => `<div style="flex-grow:${esc(p.w)};background:${PODC[p.name]};${p.name === "Morning" ? "color:var(--text)" : ""}" title="${esc(p.name)}: ${p.n} plays">${pctText(p)}</div>`).join("")}</div>
+     <div class="podl2">${parts.map(p => `<span style="flex-grow:${esc(p.w)}"><b>${p.name === "Night" ? "Night owl" : p.name}</b>${PODL[p.name]}</span>`).join("")}</div>
      <div class="quip">${habitQuip(hb)}</div>
      ${habitBars(hb)}${statsServersLine(s)}</div>
    <div class="panel c7"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Top rated ${s.period === "all" ? "of all time" : "this year"}</h3><span class="small muted">${s.top_rated.length} titles</span></div>

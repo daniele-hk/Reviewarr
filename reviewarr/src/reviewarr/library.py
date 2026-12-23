@@ -377,10 +377,11 @@ def countries_from_tmdb(items):
     return n
 
 
-def share_texts(items):
+def share_texts(items, seen=None):
     """0.9.6: a text many titles repeat (a show's title on its episodes, genres, countries, people, dates) is kept in
-    memory once. Same values, about a quarter less memory with a large library."""
-    seen = {}
+    memory once. Same values, about a quarter less memory with a large library. seen: the texts met so far, to share
+    them among the servers of one scan too (they give the same plots and names)."""
+    seen = {} if seen is None else seen
     one = seen.setdefault
     for i in items.values():
         for k, v in i.items():
@@ -1019,7 +1020,7 @@ def _kept_copy(name):
     if isinstance(d, dict) and isinstance(d.get("items"), dict):
         v = {"at": str(d.get("at") or ""),
              "titles": sum(1 for i in d["items"].values() if isinstance(i, dict) and i.get("level") in ("movie", "show"))}
-        _write_meta(name, path, v)   # a copy kept before 0.8.19: read whole once more, then never again
+        _write_meta(name, path, dict(v, count=d.get("count") if isinstance(d.get("count"), int) else 0))   # a copy kept before 0.8.19: read whole once more, then never again
     _kept[name] = (stamp, v)
     return v
 
@@ -1031,7 +1032,7 @@ def _meta_path(name):
 def _write_meta(name, path, v):
     try:
         st = os.stat(path)
-        write_json(_meta_path(name), {"at": v["at"], "titles": v["titles"], "stamp": [st.st_mtime_ns, st.st_size]})
+        write_json(_meta_path(name), {"at": v["at"], "titles": v["titles"], "count": int(v.get("count") or 0), "stamp": [st.st_mtime_ns, st.st_size]})
     except (OSError, TypeError, ValueError):
         pass   # only a shortcut: without it the copy is read whole
 
@@ -1040,7 +1041,8 @@ def _segment(progress, step, name):
     """progress() of one server mapped onto its stretch of the bar. A server that gives no total (Silo) moves on an
     estimate: the number of entries its last scan read."""
     state = {"done": 0, "total": 0, "shown": 0}
-    est = int((read_json(os.path.join(SERVER_CACHE, name + ".json"), {}) or {}).get("count") or 0)
+    est = (read_json(_meta_path(name), None) or {}).get("count")   # 0.9.6: from the small file, not the whole copy
+    est = est if isinstance(est, int) else 0
 
     def sub(msg, inc, total):
         if total:
@@ -1063,7 +1065,7 @@ def _save_server_cache(name, got, count):
         os.makedirs(SERVER_CACHE, exist_ok=True)
         path, at = os.path.join(SERVER_CACHE, name + ".json"), now()
         write_json(path, {"items": got[0], "server": got[1], "count": count, "at": at})
-        _write_meta(name, path, {"at": at, "titles": sum(1 for i in got[0].values() if isinstance(i, dict) and i.get("level") in ("movie", "show"))})
+        _write_meta(name, path, {"at": at, "count": count, "titles": sum(1 for i in got[0].values() if isinstance(i, dict) and i.get("level") in ("movie", "show"))})
     except (OSError, TypeError, ValueError) as e:
         _log("Could not keep the %s scan for later: %s" % (NAMES[name], e), "warn")
 
@@ -1151,6 +1153,7 @@ def _scan(include_episodes, trigger, fresh):
         items, ids = {}, {"plex": "", "jellyfin": "", "emby": "", "silo": ""}
         stats = {}   # server -> (read, matched, added) of the servers after the first
         notes = []   # servers not read now (their last scan is used)
+        seen = {}    # share_texts
         plan = _plan(fresh)
         with lock:
             scan_state["total"] = SEG * max(1, sum(1 for _, how in plan if how == "read"))
@@ -1173,12 +1176,15 @@ def _scan(include_episodes, trigger, fresh):
                 notes.append(("%s not read (its last scan kept)" if mod.configured() else
                               "%s no longer set up (its titles kept until you forget it)") % NAMES[name])
             its, ids[name] = got
+            share_texts(its, seen)
             try:   # 0.8.14 Fix match on the server's own copy, before the servers are joined
                 from . import fixmatch
                 fixmatch.apply_raw(FIELD[name], its)
             except Exception as e:  # noqa: BLE001
                 _log("Could not apply the matches fixed by hand to %s: %s" % (NAMES[name], safe_error(e)), "warn")
             stats[name] = merge_jellyfin(items, its, fields_of(name))
+            got = its = None   # its titles are in items now: not kept while the next server is read
+        seen = None
         if fresh:   # the kept copies of servers no longer set up go with the old library
             for name, _ in SERVERS:
                 if not dict(SERVERS)[name].configured():

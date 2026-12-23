@@ -52,11 +52,27 @@ _meta = {"data": None}
 _meta_lock = threading.Lock()
 
 
+def _meta_load():
+    """The kept answers, {key: JSON text}: read back only when asked for. 0.9.6: as text a large library's 24,000
+    answers take about a third of the memory they took as objects."""
+    if _meta["data"] is None:
+        d = read_json(_META_PATH, {})
+        d = d if isinstance(d, dict) else {}
+        for k, v in d.items():   # one at a time: never both forms of everything at once
+            d[k] = json.dumps(v)
+        _meta["data"] = d
+    return _meta["data"]
+
+
+def _meta_text(data):
+    """The file as before ({key: answer}), from the texts already made."""
+    return "{%s}" % ", ".join("%s: %s" % (json.dumps(k), v) for k, v in data.items())
+
+
 def _meta_get(k, max_age):
     with _meta_lock:
-        if _meta["data"] is None:
-            _meta["data"] = read_json(_META_PATH, {})
-        v = _meta["data"].get(k)
+        v = _meta_load().get(k)
+    v = json.loads(v) if v else None
     if v and _time.time() - v.get("at", 0) < max_age:
         return v
     return None
@@ -68,9 +84,7 @@ _dirty = {"since": 0.0}
 def _meta_put(k, v):
     """Kept in memory; written to disk at most every 30 seconds (one write per lookup was far too slow)."""
     with _meta_lock:
-        if _meta["data"] is None:
-            _meta["data"] = read_json(_META_PATH, {})
-        _meta["data"][k] = dict(v, at=_time.time())
+        _meta_load()[k] = json.dumps(dict(v, at=_time.time()))
         if not _dirty["since"]:
             _dirty["since"] = _time.time()
     flush_meta()
@@ -92,11 +106,11 @@ def flush_meta(force=False):
         data = _meta["data"]
         cap = meta_cap()
         if len(data) > cap:
-            for old in sorted(data, key=lambda x: data[x].get("at", 0))[:len(data) - cap + cap // 10]:
+            for old in sorted(data, key=lambda x: json.loads(data[x]).get("at", 0))[:len(data) - cap + cap // 10]:
                 data.pop(old, None)
         _dirty["since"] = 0.0
         snapshot = dict(data)
-    write_json(_META_PATH, snapshot)
+    write_json(_META_PATH, snapshot, dump=_meta_text)
 
 
 def _resolve(media, tmdb_id, imdb):
