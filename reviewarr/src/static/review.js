@@ -121,16 +121,10 @@ function renderEditor() {
     ${ai ? lpPanel(ai, "✨ Draft with AI", false) : ""}</div>`
     : `<div class="edpc">${top}${title}${text}<div class="cnt">${saved}${count}</div>
     <div class="qnwrap">${qnEditorHTML()}</div>
-    ${ai ? `<details class="aiz" id="aiz" ${esc(pref("aiOpen", false) ? "open" : "")}><summary>✨ Draft with AI <small>from your impressions and notes</small></summary>${ai}</details>` : ""}
+    ${ai ? `<details class="aiz" id="aiz"><summary>✨ Draft with AI <small>from your impressions and notes</small></summary><div class="aifold">${ai}</div></details>` : ""}
     ${push}${postedRow()}
     <div class="savebar">${msg}${save}${rest}</div></div>`;
-  // left open or closed by hand, it is found that way the next time
-  if ($("aiz")) $("aiz").firstElementChild.onclick = () => {
-    const box = $("aiz"), opens = !box.open;
-    setPref("aiOpen", opens);
-    // opened: the page glides just enough to show the whole box above the bar of Save (its margins are in app.css)
-    if (opens) setTimeout(() => box.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" }), 30);
-  };
+  if ($("aiz")) $("aiz").firstElementChild.onclick = e => { e.preventDefault(); aiFold(!$("aiz").open); };   // always closed when the page opens
   if ($("lpsheet")) lpPanelWire();
   lpRedraw("e-body", renderTab);
   const touch = () => { E.dirty = true; saveDraftSoon(); };
@@ -156,12 +150,45 @@ function renderEditor() {
   wireQnEditor(); wireQnAi(); wireImpSwitch();   // notes.js
   leaveHook = async () => { if (E && E.dirty) await saveDraft(); };
 }
+/* 0.9.6: the box of the assistant opens and closes in one movement of our own: it grows while the page glides just enough
+   to show it whole above the bar of Save. The browser's own smooth scroll is short when the way is short (a tall screen),
+   and the box appeared at once: it looked like a jump. toTop: back to the text once a draft was taken */
+const AI_FOLD_MS = 700;
+function aiFold(open, toTop) {
+  const box = $("aiz"), fold = box && box.querySelector(".aifold");
+  if (!fold || box.dataset.moving) return;
+  const y0 = window.scrollY, calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
+  let y1 = toTop ? 0 : y0;
+  if (open) {
+    box.open = true;
+    box.scrollIntoView({ block: "nearest" });   // where the page has to be at the end (the margins are in app.css)...
+    y1 = window.scrollY;
+    if (!calm) window.scrollTo(0, y0);          // ...and back, before anything is painted
+  }
+  if (calm) { box.open = open; if (toTop) window.scrollTo(0, 0); return; }
+  const full = parseFloat(getComputedStyle(fold).height) || 0;
+  let from = 0, free = false;
+  const hand = () => { free = true; };          // the wheel or a finger: the page is theirs, only the box goes on
+  window.addEventListener("wheel", hand, { passive: true, once: true }); window.addEventListener("touchmove", hand, { passive: true, once: true });
+  box.dataset.moving = "1";
+  const step = now => {
+    from = from || now;
+    const t = Math.min(1, (now - from) / AI_FOLD_MS), k = (1 - Math.cos(Math.PI * t)) / 2, part = open ? k : 1 - k;
+    fold.style.height = full * part + "px"; fold.style.opacity = String(part);
+    if (!free && y1 !== y0) window.scrollTo(0, y0 + (y1 - y0) * k);
+    if (t < 1 && box.isConnected) { requestAnimationFrame(step); return; }
+    window.removeEventListener("wheel", hand); window.removeEventListener("touchmove", hand);
+    fold.style.height = fold.style.opacity = ""; box.open = open; delete box.dataset.moving;
+  };
+  if (open) fold.style.height = "0px";
+  requestAnimationFrame(step);
+}
 function wireAssistant() {
   const msg = t => { $("ai-msg").textContent = t; };
   /* the panel (on the computer, the box) closes on the text it filled, and the words of the panel go to a notice */
   const aiDone = t => {
     msg(t);
-    if ($("lpsheet")) { lpClose(); $("e-body").scrollIntoView({ block: "center" }); } else { $("aiz").open = false; window.scrollTo({ top: 0, behavior: "smooth" }); }   // the computer: closed, back to the text
+    if ($("lpsheet")) { lpClose(); $("e-body").scrollIntoView({ block: "center" }); } else { aiFold(false, true); }   // the computer: closed, back to the text
     toast(t);
   };
   const prompt = () => api("/api/review-prompt", { key: T.key, notes: E.notes, rating: E.rating, quick_notes: E.qnAi === true });

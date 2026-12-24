@@ -18,9 +18,10 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Signed images**: anyone can check that an image really comes from this repository (see *Update* in the README).
 - **Easier to read**: lighter greys in the dark themes, darker links and ratings in the light ones, and fewer different text sizes across the app.
 - **Side menu**: on a laptop the rows are closer, so everything fits and your account stays in sight at the bottom.
-- **Writing a review** on the computer: rating, title and text come first, the AI assistant is a row that opens and closes, and *Save review* is always in sight. In a window that is not tall the banner gets smaller while you write, with all its buttons.
+- **Writing a review** on the computer: rating, title and text come first, the AI assistant is a row that opens gently, and *Save review* is always in sight. In a window that is not tall the banner gets smaller while you write, with all its buttons.
 - **A rating alone is not a review**: the title stays in *To review*, in the new group *Rated*, and no longer fills *My reviews* and Home with empty entries. The rating still counts in your averages. Titles you had only rated come back to *To review*.
-- **Posters**: your rating and the progress of a show can be shown on them, with two new switches in *Settings › Profile & look* (off at first).
+- **Posters**: your rating and the progress of a show can be shown on them, with two new switches in *Settings › Profile & look* (off at first); the preview beside them follows.
+- **A rating you pick and do not save** is no longer lost when you leave the page: it stays in the draft, and the title is in *To review*, *Rated*.
 - **Sign-in**: the page no longer flashes empty before the sign-in box.
 - **Your year in review** opens on 24 December, Christmas Eve, instead of the 25th. A small *✕* takes it off Home once you have seen it. It tells one year; the ones before are under *Year in review* in the *Diary*.
 - **Next**: open a title from *To review* or *My reviews* and go on to the one after it, in the order and with the filters of that page, without going back each time.

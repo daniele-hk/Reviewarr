@@ -376,3 +376,23 @@ def test_nothing_of_the_app_shows_before_the_sign_in():
     assert '<body class="boot">' in html and ".boot :is(.app,.bnav,.sheet){visibility:hidden}" in css
     assert 'if (ME.user) document.body.classList.remove("boot")' in app and 'classList.remove("boot")' in inv
     assert html.index('<div id="login"') > html.index('<nav class="bnav"')   # the sign-in box is outside what is hidden
+
+
+def test_the_rated_group_has_the_drafts_too(client):
+    q = client.get("/api/queue").json["items"]
+    assert not any(i["rated"] for i in q)
+    a, b = q[0], q[1]
+    _rate(client, a)
+    assert post(client, "/api/drafts", {"ref": b["ref"], "key": b["key"], "title": "", "body": "", "notes": "", "rating": 8}).json["ok"]
+    assert {i["key"] for i in client.get("/api/queue").json["items"] if i["rated"]} == {a["key"], b["key"]}
+    post(client, "/api/users", {"username": "guest", "password": "Guest-pass-1!", "role": "user"})
+    login(client, "guest", "Guest-pass-1!")
+    assert not any(i["rated"] for i in client.get("/api/queue").json["items"])   # never the ratings of somebody else
+
+
+def test_the_assistant_is_closed_at_first_and_the_preview_follows():
+    js, acc = ((STATIC / f).read_text(encoding="utf-8") for f in ("review.js", "account.js"))
+    assert '<details class="aiz" id="aiz"><summary>' in js and "aiOpen" not in js
+    prev = acc[acc.index("function lookAside"):acc.index("async function setReviews")]
+    assert all('pref("%s"' % k in prev for k in ("watchedCheck", "queueNotes", "posterRating", "posterProgress"))
+    assert "lookAside()" in acc[acc.index("function wirePref"):acc.index("function wirePref") + 700]

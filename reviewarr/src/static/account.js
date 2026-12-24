@@ -8,8 +8,8 @@ const prefSwitch = (id, on) => `<span class="switch ${esc(on ? "on" : "")}" id="
 /* a personal on/off preference: flips the switch, saves it, says what changed */
 function wirePref(id, key, def, onMsg, offMsg) {
   const el = $(id); if (!el) return;
-  const flip = () => { const on = !pref(key, def); setPref(key, on); el.classList.toggle("on", on); el.setAttribute("aria-checked", String(on)); toast(on ? onMsg : offMsg); };
-  el.onclick = () => { flip(); if ($("sas") && setTab && setTab.k === "look") lookAside(); };
+  const flip = () => { const on = !pref(key, def); setPref(key, on); el.classList.toggle("on", on); el.setAttribute("aria-checked", String(on)); if (document.querySelector(".lkprev")) lookAside(); toast(on ? onMsg : offMsg); };
+  el.onclick = flip;
   el.onkeydown = e => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); flip(); } };
 }
 
@@ -96,7 +96,7 @@ function lookRowsHTML() {
       `<div class="seg" id="lk-mode">${[["system", "▣ System"], ["dark", "☾ Dark"], ["light", "☀ Light"]].map(([k, l]) => `<span data-m="${esc(k)}" class="${esc(LOOK.mode === k ? "on" : "")}">${esc(l)}</span>`).join("")}</div>`)}
     ${srow("Dark theme", "Used when the app is dark.", lookCards("dark"), "lkdark")}
     ${srow("Light theme", "Used when the app is light.", lookCards("light"), "lklight")}
-    ${srow("Accent colour", ["Buttons, links and the ✓ on posters.", "Buttons, links, highlights and the ✓ on posters. The text on it turns dark or white by itself; on light themes links use a deeper shade of it so they stay readable."],
+    ${srow("Accent colour", ["Buttons, links and highlights.", "Buttons, links and highlights. The text on it turns dark or white by itself; on light themes links use a deeper shade of it so they stay readable."],
       `<div class="lkacc"><div class="swatches" id="sw">${Object.entries(ACCENTS).map(([n, c]) => `<i data-c="${esc(n)}" title="${esc(lookName(n))}" class="${esc(n === ACCENT ? "on" : "")}" style="background:${esc(c)}"></i>`).join("")}</div>
       <label>Your own <input type="color" id="lk-own" value="${esc(own)}" aria-label="Accent colour of your own"></label></div>`)}
     ${srow("Reduce glare", ["Light mode: dimmer posters.", "Light mode only: posters and backdrops a little dimmer, so pictures do not glare on a bright page."], prefSwitch("lk-glare", LOOK.glare))}
@@ -141,12 +141,12 @@ function lookAside() {
   const soon = new Date(when.getTime() + 3 * 864e5); soon.setHours(18, 0, 0, 0);
   const aud = audSrc("movie"), src = aud === "auto" || !LF_SOURCES[aud] ? "" : " " + LF_SOURCES[aud].name;
   box.innerHTML = `<div class="sasbox lkprev"><h4>Preview</h4>
-    <div class="lkposts">${[["p1", 1, 0, "8.1"], ["p2", 0, 2, "7.4"], ["p3", 1, 0, "9.0"]].map(([c, seen, notes, n]) => `<div><span class="lkpo ${esc(c)} ${esc(seen && pref("watchedCheck", true) ? "ck" : "")}">${notes && pref("queueNotes", true) ? `<i class="lkq">✎ ${esc(notes)}</i>` : ""}</span><small>★ ${esc(n + src)}</small></div>`).join("")}</div>
+    <div class="lkposts">${[["p1", 1, 0, "8.1", 8], ["p2", 0, 2, "7.4", 0], ["p3", 1, 0, "9.0", 10]].map(([c, seen, notes, n, mine]) => `<div><span class="lkpo ${esc(c)} ${esc(seen && pref("watchedCheck", true) ? "ck" : "")}">${pref("posterRating", false) && mine ? `<span class="rb3 me ${esc(mrc(mine))}">${esc(mine)}</span>` : ""}${pref("posterProgress", false) && !seen ? '<span class="pbar"><i style="width:60%"></i></span>' : ""}${notes && pref("queueNotes", true) ? `<i class="lkq">✎ ${esc(notes)}</i>` : ""}</span><small>★ ${esc(n + src)}</small></div>`).join("")}</div>
     <b>A title you watched</b><small>Watched ${esc(fmtWhen(when.toISOString()))}</small>
     <div class="lkrate">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(k => `<i class="${esc(k <= 8 ? "on" : "")}"></i>`).join("")}<b>8</b></div>
     <div class="row" style="gap:8px;margin:10px 0 12px"><button type="button" class="btn-p btn-s" tabindex="-1">Write a review</button><span class="chip on">Movies</span><span class="chip">Shows</span></div>
     <div class="lksoon"><span>Coming up</span><b>A film you follow</b><small>${esc(fmtDate(soon.toISOString()))}</small></div>
-    <p class="small muted" style="margin:12px 0 0">${esc(lookName(document.documentElement.dataset.mode || "dark") + " · " + lookName(document.documentElement.dataset.theme || "midnight"))}. It follows your choices: theme, accent, ✓, ✎, rating, dates and times.</p><a class="score" href="#/help/preferences">Guide →</a></div>`;
+    <p class="small muted" style="margin:12px 0 0">${esc(lookName(document.documentElement.dataset.mode || "dark") + " · " + lookName(document.documentElement.dataset.theme || "midnight"))}. It follows your choices: theme, accent, ✓, ✎, ratings, progress, dates and times.</p><a class="score" href="#/help/preferences">Guide →</a></div>`;
 }
 
 /* ---------------- Reviews ---------------- */

@@ -2541,7 +2541,7 @@ select.ptr:focus:not(:hover):not(:open){border-color:var(--line);box-shadow:none
 .updv{border-top:1px solid var(--line);padding:11px 0}.updnew .updv{border-top:0;padding:4px 0}.updv>summary{cursor:pointer;font-weight:600;font-size:14px}.updv small,.updnew li small{color:var(--mute);font-weight:400;margin-left:6px}
 .updn{max-width:90ch;font-size:14px;padding:4px 0 2px 16px}.updn ul,.updnew>ul{margin:6px 0;padding-left:18px}.updn li,.updnew li{margin:5px 0;line-height:1.55}.updn h5{margin:10px 0 4px;font-size:13px}
 .updfacts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;border-top:1px solid var(--line);padding-top:14px}.updfacts small{display:block;color:var(--mute);font-size:12px}.updfacts b{font-size:14px;font-weight:600}
-.lkpo.ck::after{content:"✓";position:absolute;right:5px;top:5px;width:20px;height:20px;border-radius:50%;background:var(--acc);color:var(--onacc);font-size:12px;font-weight:800;display:grid;place-items:center}
+.lkpo.ck::after{content:"✓";position:absolute;left:5px;top:4px;color:#3ecf8e;font-size:18px;line-height:1;font-weight:900;text-shadow:0 1px 3px #000,0 0 8px rgba(0,0,0,.85)}   /* as on the real posters (.rv) */
 @media (max-width:1560px){.setC{grid-template-columns:170px minmax(0,var(--cw,820px))}.sas{display:none}}
 @media (max-width:1780px){.setC.roomy{grid-template-columns:180px minmax(0,var(--cw,820px))}.setC.roomy .sas{display:none}}   /* Notifications: the table needs its width */
 @media (max-width:900px){.setC,.setC.noas{display:block}.six{position:static;flex-direction:row;flex-wrap:wrap;gap:4px;margin-bottom:12px}.six small{display:none}.six a{border:1px solid var(--line);border-radius:99px}
@@ -3144,5 +3144,6 @@ body.obopen{overflow:hidden}
   .hero.hwrite .poster{width:78px}.hero.hwrite .poster .ph span,.hero.hwrite :is(.meta,.plot,.markline){display:none}
   .hero.hwrite .ttl{font-size:27px;margin:0}.hero.hwrite .acts{margin-top:8px!important}.hero.hwrite .acts .btn{padding:6px 12px;font-size:13px}
   .edpc #e-body{height:clamp(190px,calc(100vh / var(--zf) - 690px),420px)}}
+.lkpo{overflow:hidden}.lkpo .pbar{display:block}.aifold{overflow:hidden}
 .aiz{scroll-margin:80px 0 84px}   /* clear of the bar at the top and of the one with Save review */
 .boot :is(.app,.bnav,.sheet){visibility:hidden}   /* until it is known who is there: no empty page before the sign-in box */

@@ -152,6 +152,8 @@ def draft_rows(who):
                          "ORDER BY updated DESC", (who,)).fetchall()
     out = []
     for ref, key, label, level, title, text, notes, rating, updated in rows:
+        if not (title or text or notes):
+            continue   # 0.9.6: only a rating: nothing to go on writing, it is in To review › Rated
         i = find(key, ref)
         out.append({"ref": ref, "key": i["key"] if i else key, "label": i["label"] if i else label, "level": level,
                     "title": title or "", "chars": len(text or ""), "has_notes": bool(notes), "rating": rating,
@@ -377,7 +379,10 @@ def api_queue():
     tm = tag_map(who)
     rv = reviewed_map(who)
     nn = qnotes.counts(who)
-    return jsonify(items=[dict(brief(i, rolled, tm, rv), watched_at=i["_w"], notes=nn.get(i["ref"], 0)) for i in queue_items(who, rv)])
+    with db() as c:   # 0.9.6 "rated": a rating without a review, saved or still in a draft
+        half = {r[0] for r in c.execute("SELECT ref FROM drafts WHERE owner = ? AND rating IS NOT NULL", (who,))}
+    half |= {ref for ref, r in rv.items() if r["rating"] is not None}
+    return jsonify(items=[dict(brief(i, rolled, tm, rv), watched_at=i["_w"], notes=nn.get(i["ref"], 0), rated=i["ref"] in half) for i in queue_items(who, rv)])
 
 
 @bp.get("/api/search")
@@ -1342,7 +1347,7 @@ def api_drafts_save():
         rating = None
     who = owner()
     with db() as c:
-        if not (title.strip() or words.strip() or notes.strip()):
+        if not (title.strip() or words.strip() or notes.strip()) and rating is None:   # 0.9.6: a rating picked and not saved is kept too (To review › Rated)
             c.execute("DELETE FROM drafts WHERE owner = ? AND ref = ?", (who, ref))
         else:
             c.execute("""INSERT INTO drafts (owner, ref, item_key, label, level, title, body, notes, rating, updated)
