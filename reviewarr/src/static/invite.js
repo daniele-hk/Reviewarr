@@ -88,11 +88,9 @@ function inviteSomeone(st = {}) {
   };
 }
 async function saveAddresses() {
-  const body = { address: $("u-addr").value, home: $("u-home").value }, c = await confirmAuth("Changing the addresses of the invite links");
-  if (!c) return;
-  const r = await api("/api/users/address", Object.assign(body, c));
+  const r = await api("/api/users/address", { address: $("u-addr").value, home: $("u-home").value });
   if (!r.ok) { $("u-addrmsg").textContent = r.msg || "Could not save"; return; }
-  $("u-addrmsg").textContent = ""; $("u-addr").value = r.address; $("u-home").value = r.home; toast("Addresses saved");
+  $("u-addrmsg").textContent = ""; $("u-addr").value = r.address; $("u-home").value = r.home; toast(r.same ? "Nothing to change" : "Addresses saved");
 }
 async function newInviteLink(who) {
   const c = await confirmAuth("A new invite link for " + who);

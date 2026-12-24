@@ -3154,7 +3154,7 @@ body.obopen{overflow:hidden}
 .lst{font-size:13px;color:var(--mute)}.lst .ok{color:var(--ok)}
 .lv{display:grid;grid-template-columns:92px 94px;align-items:center;font-weight:700;font-size:15px}
 .lva{grid-column:1;display:inline-flex;align-items:center;gap:7px}.lvm{grid-column:2;position:relative;display:inline-flex;align-items:center;gap:7px;padding-left:16px}
-.lv .rb3{position:static;font-style:normal;height:18px;font-size:11px;box-shadow:none}.lv .rb3.me{height:23px;min-width:30px;font-size:14px;border-radius:7px}
+.lvi{width:18px;height:18px;object-fit:contain;border-radius:4px;flex:none}.lv .rb3{position:static;font-style:normal;height:18px;font-size:11px;box-shadow:none}.lv .rb3.meta{min-width:18px;padding:0}.lv .rb3.me{height:23px;min-width:30px;font-size:14px;border-radius:7px}
 .blist .lvm small{font-weight:500}.lvd{position:absolute;left:0;top:50%;width:5px;height:5px;margin-top:-2px;border-radius:50%;background:var(--mute)}
 @media (max-width:1300px){.blist.lib .row2{grid-template-columns:56px minmax(180px,.9fr) minmax(0,1.2fr) 118px 186px;gap:16px}}
 @media (max-width:1060px){.blist.lib .row2{grid-template-columns:56px minmax(0,1fr) 118px 186px}.blist.lib .lpl{display:none}}
