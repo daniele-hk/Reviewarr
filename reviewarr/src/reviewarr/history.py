@@ -179,6 +179,19 @@ def run_import(mapping, by):
     return {"imported": imported, "skipped": skipped, "people": len(pairs)}
 
 
+def forget_user(username):
+    """0.9.7: the plays an import copied for a user who is deleted go with them: a new user with the same name must not get them
+    (the plays of the source and of the servers' accounts stay, they are nobody's)."""
+    from .playlog import _lock, mark_dups
+    with _lock, closing(hdb()) as c:
+        n = c.execute("DELETE FROM plays WHERE user_id = ?", ("rv:" + str(username).lower(),)).rowcount
+        if n:
+            mark_dups(c)
+        c.commit()
+    if n:
+        reset_counts()
+
+
 def _link_people(src, pairs):
     """Each person picked is linked to their Reviewarr user in Settings › Users (for the plays that come later),
     unless that user is already linked to someone."""

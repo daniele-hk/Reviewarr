@@ -13,6 +13,8 @@ import secrets
 import threading
 import time
 import unicodedata
+import urllib.error
+from concurrent.futures import ThreadPoolExecutor
 
 from . import emby, jellyfin, plex, silo
 from .db import db
@@ -22,15 +24,24 @@ from .util import describe, now, safe_error
 NAMES = {"plex": "Plex", "jellyfin": "Jellyfin", "emby": "Emby", "silo": "Silo"}
 MAX_PEOPLE = 300
 MAX_IMPORT = 50
-MAX_SILO = 60      # Silo accounts whose profiles are asked, one request each
+MAX_SILO = 200     # Silo accounts whose profiles are asked, one request each (about 13 seconds)
+SILO_WAITS = 3      # how many times one read waits when Silo says to slow down (5 seconds at most each)
 KEEP = 30 * 60     # how long the list just read can be imported from
+BIDI = frozenset("\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")   # could make a name read as another one
+OWN = "Admin on the server. If it is you, link it in Settings › My servers instead"
 _kept = {}         # admin (lower) -> {at, rows: {account: row}}
 _lock = threading.Lock()
 
 
+def plain_name(name):
+    """A name of the server on one line, without control and text-direction characters; of an email only what is before the @."""
+    s = " ".join("".join(" " if unicodedata.category(ch) in ("Cc", "Zl", "Zp") else ch for ch in name if ch not in BIDI).split()) if isinstance(name, str) else ""
+    return re.sub(r"@\S+\.\S+$", "", s) or s.strip("@")
+
+
 def _row(server, raw, name, **kw):
     from .playlog import account_of
-    a = account_of(server, raw)
+    a, name = account_of(server, raw), plain_name(name)
     return dict({"id": server + ":" + a, "server": server, "name": name[:80], "note": ""}, **kw) if a and name else None
 
 
@@ -41,28 +52,57 @@ def _media(mod, server):
     for u in d if isinstance(d, list) else []:
         pol = u.get("Policy") if isinstance(u, dict) and isinstance(u.get("Policy"), dict) else {}
         if isinstance(u, dict) and pol.get("IsDisabled") is not True and mod.SERVER.clean_id(u.get("Id")) and isinstance(u.get("Name"), str):
-            out.append(_row(server, mod.SERVER.clean_id(u["Id"]), u["Name"], note="Admin on the server" if pol.get("IsAdministrator") is True else ""))
+            out.append(_row(server, mod.SERVER.clean_id(u["Id"]), u["Name"], note=OWN if pol.get("IsAdministrator") is True else ""))
     return out, ""
 
 
 def _silo():
     out, srv = [], silo.SERVER
-    accs = srv.accounts()
-    for a in accs[:MAX_SILO]:
-        for p in srv.profiles(a["id"]):
+    accs, waits, failed, empty, error = srv.accounts(), SILO_WAITS, 0, [], None
+    for n, a in enumerate(accs[:MAX_SILO]):
+        try:
+            try:
+                profs = srv.profiles(a["id"])
+            except urllib.error.HTTPError as e:
+                if e.code != 429 or not waits:
+                    raise
+                waits -= 1
+                ra = (e.headers.get("Retry-After") if e.headers else "") or ""
+                silo._sleep(max(1, min(int(ra) if ra.strip().isdigit() else 2, 5)))
+                profs = srv.profiles(a["id"])
+        except Exception as e:  # noqa: BLE001  (one account never hides the others)
+            log("app", "Profiles of a Silo account: %s" % describe(e), "warn")
+            failed, error = failed + 1, e
+            if failed >= 5:   # Silo stopped answering: never a timeout for each of the others
+                failed += len(accs[n + 1:MAX_SILO])
+                break
+            continue
+        if not profs:
+            empty.append(plain_name(a["name"]))
+        for p in profs:
             other = p["name"] and p["name"].lower() != a["name"].lower()
-            out.append(_row("silo", "%s/%s" % (a["id"], p["id"]), p["name"] or a["name"], note="Profile of %s" % a["name"] if other else ""))
-    return out, "Only the first %d accounts of Silo are listed" % MAX_SILO if len(accs) > MAX_SILO else ""
+            notes = ["Profile of %s" % plain_name(a["name"])] if other else []
+            out.append(_row("silo", "%s/%s" % (a["id"], p["id"]), p["name"] or a["name"], note=". ".join(notes + ([OWN] if a["admin"] else []))))
+    if error and not out:
+        raise error
+    said = ["Only the first %d accounts of Silo are listed" % MAX_SILO] if len(accs) > MAX_SILO else []
+    if failed:
+        said.append("Silo did not answer for %d of its accounts: they are not listed, try again in a minute" % failed)
+    if empty:
+        said.append("Silo accounts not listed, because they have no profile yet: " + ", ".join(empty[:10]))
+    return out, ". ".join(said)
 
 
 def _plex():
+    machine = plex.server_info(timeout=20).get("machineIdentifier", "")   # a server that is down or refuses the key: said as it is
     try:
-        rows = plex.tv_people(plex.server_info(timeout=20).get("machineIdentifier", ""))
+        rows = plex.tv_people(machine)
         note = ""
     except Exception as e:  # noqa: BLE001
         log("app", "People of the Plex server from plex.tv: %s" % describe(e), "warn")
-        rows, note = plex.server_accounts(), "plex.tv did not give its list: these are the names your Plex server remembers, also of people who no longer have access"
-    return [_row("plex", p["id"], p["name"], note="Plex Home profile, without an account of their own" if p["managed"] else "") for p in rows], note
+        rows, note = plex.server_accounts(), "plex.tv did not give its list: these are the names the Plex server remembers, also of people who no longer have access"
+    return [_row("plex", p["id"], p["name"], note="Plex Home profile, without an account of their own" if p["managed"] else
+                 "Has not accepted the invite to the Plex server yet" if p.get("pending") else "") for p in rows], note
 
 
 READERS = {"plex": _plex, "jellyfin": lambda: _media(jellyfin, "jellyfin"), "emby": lambda: _media(emby, "emby"), "silo": _silo}
@@ -80,13 +120,13 @@ def suggest(name):
 def read(admin):
     """{people, servers, notes}: everybody on the servers set up, with the Reviewarr user an account belongs to already."""
     from .history import owners
-    rows, servers, notes = [], [], []
-    for s, reader in READERS.items():
-        if not CONFIGURED[s]():
-            continue
-        servers.append(s)
+    rows, notes = [], []
+    servers = [s for s in READERS if CONFIGURED[s]()]
+    with ThreadPoolExecutor(max_workers=len(READERS)) as pool:   # together: a server that is down makes nobody wait for the others
+        asked = {s: pool.submit(READERS[s]) for s in servers}
+    for s in servers:
         try:
-            got, note = reader()
+            got, note = asked[s].result()
             rows += [r for r in got if r]
             if note:
                 notes.append({"server": s, "msg": note})

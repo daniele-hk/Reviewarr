@@ -6,13 +6,14 @@
    Uses app.js / invite.js helpers at call time (api, esc, modal, closeModal, confirmAuth, copy, plural, setUsers, $).
    ====================================================================== */
 let SI = null;   // {people, notes, servers, users, f, on: Set, dec: {question: answer}, names: {id: username}, join: {id: id}}
-const siNorm = n => String(n || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+const siNorm = n => { const s = String(n || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); return s.replace(/[^\p{L}\p{N}\p{M}]/gu, "") || s.trim(); };   // a name of emoji only is compared as it is
+const SI_MAX = 50;   // people in one import (srvpeople.MAX_IMPORT)
 const siRow = id => SI.people.find(p => p.id === id);
 const siTag = p => `<span class="sitag"><img class="msic" src="${esc(svcIconSrc(p.server))}" alt="">${esc(p.name)} <i>${esc(SERVER_NAMES[p.server] || p.server)}</i></span>`;
 const siSteps = n => `<div class="sisteps">${["1 Choose", "2 Review", "3 Links"].map((x, i) => `<span class="${esc(i + 1 === n ? "on" : "")}">${esc(x)}</span>`).join("")}</div>`;
 
 async function importServers(users, tracearr) {
-  modal('<h3>Import from the servers</h3><p class="note"><span class="spin"></span> Reading who has an account on your servers…</p>');
+  modal('<h3>Import from the servers</h3><p class="note"><span class="spin"></span> Reading who has an account on the servers…</p>');
   const r = await api("/api/users/server-people");
   if (!r.ok) { modal(`<h3>Import from the servers</h3><p class="note">${esc(r.msg || "The servers could not be read.")}</p><div class="row"><span class="sp"></span><button class="btn-p" id="si-no">Close</button></div>`); $("si-no").onclick = closeModal; return; }
   SI = { people: r.people || [], notes: r.notes || [], servers: r.servers || [], users, tracearr, f: "", on: new Set(), dec: {}, names: {}, join: {} };
@@ -26,6 +27,7 @@ function siChoose() {
     ${SI.notes.map(n => `<div class="invwarn">${esc(n.msg)}</div>`).join("")}
     ${SI.servers.length > 1 ? `<div class="chips">${chip("", "All")}${SI.servers.map(s => chip(s, SERVER_NAMES[s] || s)).join("")}</div>` : ""}
     <div class="silist">${list.map(row).join("") || `<div class="empty">${esc(SI.servers.length ? "Nobody here." : "Connect a media server first, in Settings › Integrations.")}</div>`}</div>
+    ${SI.servers.includes("plex") && (!SI.f || SI.f === "plex") ? '<p class="small muted">Whoever owns the Plex server is not in this list: they link their account in Settings › My servers.</p>' : ""}
     ${SI.tracearr ? '<p class="small muted">You use Tracearr: <button type="button" class="linkbtn" id="si-tr">import from Tracearr instead</button> links their Tracearr history and can send the invites by email.</p>' : ""}
     <div class="row"><button class="btn-g" id="si-all">Tick all</button><span class="sp"></span><button class="btn-g" id="si-no">Cancel</button><button class="btn-p" id="si-next"></button></div></div>`);
   const next = () => { $("si-next").textContent = SI.on.size ? "Review " + SI.on.size : "Review"; $("si-next").disabled = !SI.on.size; };
@@ -35,7 +37,7 @@ function siChoose() {
   $("si-all").onclick = () => { list.filter(p => !p.user).forEach(p => SI.on.add(p.id)); siChoose(); };
   if ($("si-tr")) $("si-tr").onclick = importTracearr;
   $("si-no").onclick = closeModal;
-  $("si-next").onclick = siReview;
+  $("si-next").onclick = () => siReview();
 }
 /* What would be made of the ticked people: {same: names on several servers, units: one per person, with the question about
    an existing user, if any}. A unit is a list of accounts; ready: it has every answer */
@@ -68,6 +70,7 @@ function siPlan() {
   return { same, units, go, out };
 }
 function siProblem(go) {
+  if (go.length > SI_MAX) return `At most ${SI_MAX} people at a time: leave out ${go.length - SI_MAX} and import them after.`;
   const names = go.filter(u => u.a !== "link").map(u => u.name);
   const bad = names.find(n => !/^[A-Za-z0-9._-]{3,32}$/.test(n));
   if (bad !== undefined) return "“" + bad + "”: a username has 3 to 32 letters, numbers, dots, dashes or underscores.";
@@ -100,19 +103,24 @@ function siReview(msg) {
     <div class="row"><button class="btn-g" id="si-back">Back</button><span class="small muted">${esc(sum)}</span><span class="sp"></span><button class="btn-p" id="si-go" ${esc(P.go.length && !problem ? "" : "disabled")}>Confirm and import</button></div></div>`);
   $("modalbox").scrollTop = at;
   document.querySelectorAll("[data-siq]").forEach(b => { b.onclick = () => { SI.dec[b.dataset.siq] = b.dataset.sia; siReview(); }; });
-  document.querySelectorAll("[data-sin]").forEach(i => { i.onchange = () => { SI.names[i.dataset.sin] = i.value.trim(); siReview(); }; });
+  document.querySelectorAll("[data-sin]").forEach(i => { i.oninput = () => {   // checked in place: drawing the window again here would swallow the click on Confirm
+    SI.names[i.dataset.sin] = i.value.trim();
+    const go = siPlan().go, p = siProblem(go);
+    $("si-msg").textContent = p;
+    $("si-go").disabled = !go.length || !!p;
+  }; });
   document.querySelectorAll("[data-sij]").forEach(s => { s.onchange = () => { if (s.value) SI.join[s.value] = s.dataset.sij; siReview(); }; });
   document.querySelectorAll("[data-sisep]").forEach(b => { b.onclick = () => { P.units.find(u => u.id === b.dataset.sisep).acc.forEach(p => { delete SI.join[p.id]; }); siReview(); }; });
   document.querySelectorAll("[data-siskip]").forEach(b => { b.onclick = () => { plain.find(u => u.id === b.dataset.siskip).acc.forEach(p => { SI.on.delete(p.id); delete SI.join[p.id]; }); if (SI.on.size) siReview(); else siChoose(); }; });
   $("si-back").onclick = siChoose;
   $("si-go").onclick = async () => {
-    const people = P.go.map(u => Object.assign({ accounts: u.acc.map(p => p.id) }, u.a === "link" ? { link_to: u.who } : { username: u.name }));
+    const plan = siPlan(), people = plan.go.map(u => Object.assign({ accounts: u.acc.map(p => p.id) }, u.a === "link" ? { link_to: u.who } : { username: u.name }));
     const c = await confirmAuth("Importing " + plural(people.length, "person", "people"));
     if (!c) { siReview(); return; }
     modal('<p class="note"><span class="spin"></span> Importing…</p>');
     const r = await api("/api/users/server-import", Object.assign({ people }, c));
     if (!r.ok) { siReview(r.msg || "Could not import"); return; }
-    siLinks(r.results || [], P.out);
+    siLinks(r.results || [], plan.out);
   };
 }
 /* step 3 */

@@ -336,7 +336,7 @@ def server_accounts():
 
 
 def tv_people(machine):
-    """[{id, name, managed}]: who the server is shared with and who is in its Plex Home, from plex.tv, with the server's
+    """[{id, name, managed, pending}]: who the server is shared with and who is in its Plex Home, from plex.tv, with the server's
     own key. The answer is XML and carries emails: only the id and the name are taken."""
     from defusedxml import ElementTree as ET
     if not MACHINE.fullmatch(machine or ""):
@@ -356,8 +356,9 @@ def tv_people(machine):
     for u in root.findall("User"):
         uid, name = u.get("id") or "", _str(u.get("title") or u.get("username"), 80).strip()
         home = u.get("home") == "1"
-        if re.fullmatch(r"\d{2,15}", uid) and name and (home or any(s.get("machineIdentifier") == machine for s in u.findall("Server"))):
-            out.append({"id": uid, "name": name.split("@")[0] if "@" in name else name, "managed": home and u.get("restricted") == "1"})
+        here = [s for s in u.findall("Server") if s.get("machineIdentifier") == machine]
+        if re.fullmatch(r"\d{2,15}", uid) and name and (home or here):
+            out.append({"id": uid, "name": name, "managed": home and u.get("restricted") == "1", "pending": bool(here) and all(s.get("pending") == "1" for s in here)})
     return out
 
 

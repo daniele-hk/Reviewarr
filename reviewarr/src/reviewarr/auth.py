@@ -1118,6 +1118,8 @@ def users_delete():
     forget(target["username"])   # 0.7.4: their own AI keys
     from .reqs import forget_user
     forget_user(target["username"])   # 0.8.7: their requests and Me too votes
+    from .history import forget_user as forget_plays
+    forget_plays(target["username"])   # 0.9.7: the plays imported for them
     log("security", "User %s deleted with all their data" % target["username"], "warn")
     return jsonify(ok=True)
 

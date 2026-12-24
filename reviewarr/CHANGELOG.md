@@ -7,6 +7,9 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 ### New
 - **Import people from the servers** (*Settings › Users*): everybody on Plex, Jellyfin, Emby and Silo in one list. Choose who gets an account, settle the names that are not certain, confirm, and send each one their link. Nobody is joined or created without your word.
 
+### Fixed
+- **Deleting a user** also deletes the plays that were imported for them from Tracearr or Tautulli: a new user with the same name starts empty.
+
 ## 0.9.6 · 2026-12-24 · Invites by link, a clearer Library, drafts that stay
 
 ### Better
