@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 
 from . import emby, jellyfin, plex, silo
 from .db import db, review_rows
-from .util import LIB_PATH, SCAN_HISTORY_PATH, lock, now, read_json, safe_error, write_json
+from .util import LIB_PATH, SCAN_HISTORY_PATH, give_back, lock, now, read_json, safe_error, write_json
 
 NEW_DAYS = 30
 lib = {"scanned_at": None, "machine": "", "jf_server": "", "em_server": "", "items": {}, "keys": 0}
@@ -33,6 +33,7 @@ def load_lib():
         _log("Could not move old keys of the database: %s" % safe_error(e), "warn")
     apply_kind(lib["items"])
     recount(lib["items"])
+    share_texts(lib["items"])
 
 
 def _season_part(name, show_title):
@@ -201,6 +202,27 @@ def by_imdb_index():
     return _by_imdb["map"]
 
 
+def scan_age():
+    """0.9.6, the dot beside "Library synced": "ok", "old" (later than the schedule explains) or "off" (scans seem to have stopped)."""
+    try:
+        hours = (datetime.fromisoformat(now()) - datetime.fromisoformat(lib["scanned_at"])).total_seconds() / 3600
+    except (TypeError, ValueError):
+        return ""
+    if hours <= 72:
+        return "ok"
+    every = 24
+    try:   # a weekly schedule is not late after three days
+        from .routes_admin import compute_next
+        from .settings import load_settings
+        sch = load_settings()["schedule"]
+        if sch["enabled"]:
+            first = compute_next(sch, datetime.now())
+            every = (compute_next(sch, first) - first).total_seconds() / 3600
+    except Exception:  # noqa: BLE001  a schedule that cannot be read counts as daily
+        every = 24
+    return "ok" if hours <= every * 1.5 else "old" if hours <= max(336, every * 3) else "off"
+
+
 def stale():
     top = next((i for i in lib["items"].values() if i["level"] in ("movie", "show")), None)
     # 0.4.4 needs the TVDB id of shows (anime matching): one full scan after the update
@@ -355,6 +377,20 @@ def countries_from_tmdb(items):
     return n
 
 
+def share_texts(items, seen=None):
+    """0.9.6: a text many titles repeat (a show's title on its episodes, genres, countries, people, dates) is kept in
+    memory once. Same values, about a quarter less memory with a large library. seen: the texts met so far, to share
+    them among the servers of one scan too (they give the same plots and names)."""
+    seen = {} if seen is None else seen
+    one = seen.setdefault
+    for i in items.values():
+        for k, v in i.items():
+            if type(v) is str:
+                i[k] = one(v, v)
+            elif type(v) is list:
+                v[:] = [one(x, x) if type(x) is str else x for x in v]
+
+
 def finalize(items):
     apply_kind(items)
     recount(items)
@@ -410,7 +446,7 @@ def _view():
     """Whose watched marks this request sees:
     - None: the library's own (the server account an admin set up): admins without a link of their own, and
       scans or the scheduler outside viewing_as();
-    - a dict {key: (watched, watched_at, episodes seen)}: the user's own account (0.7.3, Settings › Account);
+    - a dict {key: (watched, watched_at, episodes seen)}: the user's own account (0.7.3, Settings › My servers);
     - _NOTHING: a user without a link (0.6.2: nobody sees someone else's history)."""
     from flask import g, has_request_context
     who = _viewer.get()
@@ -559,6 +595,11 @@ def audience(i):
     return None, None, ""
 
 
+def own_backdrop(i):
+    """The wide picture of a title that is not on a server, for the banner views: the page finds the others by their key."""
+    return {"backdrop": img_url(i, "backdrop")} if i and (i.get("manual") or i.get("external")) else {}
+
+
 def brief(i, rolled=frozenset(), tags=None, reviewed=None):
     from .tmdb import tmdb_air
     air = tmdb_air(i)
@@ -571,15 +612,23 @@ def brief(i, rolled=frozenset(), tags=None, reviewed=None):
          "released": i.get("released") or (str(i["year"]) if i.get("year") else ""),
          "watched_at": plex_watched_at(i), "minutes": i.get("minutes")}
     d["aud_src"], d["aud"], d["aud_txt"] = audience(i)
+    d.update(own_backdrop(i))
     if reviewed is not None:
         r = reviewed.get(i["ref"])
-        d["reviewed"] = bool(r)
+        d["reviewed"] = bool(r and r["told"])   # 0.9.6: a rating alone is not a review
         d["my_rating"] = r["rating"] if r else None
     return d
 
 
 def reviewed_map(who):
+    """{ref: row} of everything the user rated or reviewed; "told" says which ones are reviews (is_told)."""
     return {r["ref"]: r for r in review_rows(who)}
+
+
+def is_told(reviewed, ref):
+    """The title has a review with words (0.9.6: a rating alone leaves it in To review)."""
+    r = reviewed.get(ref)
+    return bool(r and r["told"])
 
 
 def children(parent):
@@ -984,7 +1033,7 @@ def _kept_copy(name):
     if isinstance(d, dict) and isinstance(d.get("items"), dict):
         v = {"at": str(d.get("at") or ""),
              "titles": sum(1 for i in d["items"].values() if isinstance(i, dict) and i.get("level") in ("movie", "show"))}
-        _write_meta(name, path, v)   # a copy kept before 0.8.19: read whole once more, then never again
+        _write_meta(name, path, dict(v, count=d.get("count") if isinstance(d.get("count"), int) else 0))   # a copy kept before 0.8.19: read whole once more, then never again
     _kept[name] = (stamp, v)
     return v
 
@@ -996,7 +1045,7 @@ def _meta_path(name):
 def _write_meta(name, path, v):
     try:
         st = os.stat(path)
-        write_json(_meta_path(name), {"at": v["at"], "titles": v["titles"], "stamp": [st.st_mtime_ns, st.st_size]})
+        write_json(_meta_path(name), {"at": v["at"], "titles": v["titles"], "count": int(v.get("count") or 0), "stamp": [st.st_mtime_ns, st.st_size]})
     except (OSError, TypeError, ValueError):
         pass   # only a shortcut: without it the copy is read whole
 
@@ -1005,7 +1054,8 @@ def _segment(progress, step, name):
     """progress() of one server mapped onto its stretch of the bar. A server that gives no total (Silo) moves on an
     estimate: the number of entries its last scan read."""
     state = {"done": 0, "total": 0, "shown": 0}
-    est = int((read_json(os.path.join(SERVER_CACHE, name + ".json"), {}) or {}).get("count") or 0)
+    est = (read_json(_meta_path(name), None) or {}).get("count")   # 0.9.6: from the small file, not the whole copy
+    est = est if isinstance(est, int) else 0
 
     def sub(msg, inc, total):
         if total:
@@ -1028,7 +1078,7 @@ def _save_server_cache(name, got, count):
         os.makedirs(SERVER_CACHE, exist_ok=True)
         path, at = os.path.join(SERVER_CACHE, name + ".json"), now()
         write_json(path, {"items": got[0], "server": got[1], "count": count, "at": at})
-        _write_meta(name, path, {"at": at, "titles": sum(1 for i in got[0].values() if isinstance(i, dict) and i.get("level") in ("movie", "show"))})
+        _write_meta(name, path, {"at": at, "count": count, "titles": sum(1 for i in got[0].values() if isinstance(i, dict) and i.get("level") in ("movie", "show"))})
     except (OSError, TypeError, ValueError) as e:
         _log("Could not keep the %s scan for later: %s" % (NAMES[name], e), "warn")
 
@@ -1053,10 +1103,6 @@ def drop_server_cache(name):
             os.remove(path)
         except FileNotFoundError:
             pass
-
-
-def server_label(name):
-    return NAMES.get(name, name)
 
 
 def start_scan(include_episodes, trigger, fresh=False):
@@ -1085,6 +1131,16 @@ def _plan(fresh):
 
 
 def scan(include_episodes=True, trigger="manual", fresh=False):
+    """0.9.6: the scan, then the memory it needed goes back to the system (for a while it holds the library more than once)."""
+    try:
+        _scan(include_episodes, trigger, fresh)
+    finally:
+        by_ref()          # these two would keep the library of before until the next page asks
+        by_imdb_index()
+        give_back()
+
+
+def _scan(include_episodes, trigger, fresh):
     started = time.time()
 
     def progress(msg, inc, total):
@@ -1106,6 +1162,7 @@ def scan(include_episodes=True, trigger="manual", fresh=False):
         items, ids = {}, {"plex": "", "jellyfin": "", "emby": "", "silo": ""}
         stats = {}   # server -> (read, matched, added) of the servers after the first
         notes = []   # servers not read now (their last scan is used)
+        seen = {}    # share_texts
         plan = _plan(fresh)
         with lock:
             scan_state["total"] = SEG * max(1, sum(1 for _, how in plan if how == "read"))
@@ -1128,12 +1185,15 @@ def scan(include_episodes=True, trigger="manual", fresh=False):
                 notes.append(("%s not read (its last scan kept)" if mod.configured() else
                               "%s no longer set up (its titles kept until you forget it)") % NAMES[name])
             its, ids[name] = got
+            share_texts(its, seen)
             try:   # 0.8.14 Fix match on the server's own copy, before the servers are joined
                 from . import fixmatch
                 fixmatch.apply_raw(FIELD[name], its)
             except Exception as e:  # noqa: BLE001
                 _log("Could not apply the matches fixed by hand to %s: %s" % (NAMES[name], safe_error(e)), "warn")
             stats[name] = merge_jellyfin(items, its, fields_of(name))
+            got = its = None   # its titles are in items now: not kept while the next server is read
+        seen = None
         if fresh:   # the kept copies of servers no longer set up go with the old library
             for name, _ in SERVERS:
                 if not dict(SERVERS)[name].configured():
@@ -1174,6 +1234,7 @@ def scan(include_episodes=True, trigger="manual", fresh=False):
             msg += " · " + ", ".join(notes)
         with lock:
             lib.update(scanned_at=now(), machine=machine, jf_server=jf_server, em_server=em_server, items=items, keys=keys.VERSION)
+            share_texts(items)
             save_lib()
             try:   # 0.8.3: titles added by hand that reached the library move there
                 from . import manual

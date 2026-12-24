@@ -1,6 +1,6 @@
 /* ======================================================================
    LIBRARY › SELECT (0.9.5): pick titles in Movies, Shows or Anime (click, Shift + click for everything in between, Select
-   all) and change them together from the bar at the bottom: Watched, Tags, Watchlist, More (follow, NEW marks, the list
+   all) and change them together from the bar at the bottom: Watched, Tags, Watchlist, More (follow, the list
    as CSV; for admins Library care and the section). What reaches the media servers goes a few titles at a time, with the
    progress and a Stop. Uses app.js helpers at call time (api, esc, modal, toast, plural). library.js draws the page.
    ====================================================================== */
@@ -15,7 +15,7 @@ function lsPick(html, i) {
 const LS_MENUS = {
   watched: () => [["watched-on", "✓ Mark watched"], ["watched-off", "○ Mark unwatched"]],
   watchlist: () => [["watchlist-on", "＋ Add to the watchlist"], ["watchlist-off", "− Take off the watchlist"]],
-  more: () => [["follow-on", "🔔 Follow"], ["follow-off", "Stop following"], ["seen", "Clear the NEW mark"], ["export", "Export the list (CSV)"]]
+  more: () => [["follow-on", "🔔 Follow"], ["follow-off", "Stop following"], ["export", "Export the list (CSV)"]]
     .concat(ME.role === "admin" ? [null, ["spare", "Keep from Library care"]].concat(LS.cat === "anime" ? [["kind-off", "Move to Movies / Shows"]] : [["kind-on", "Move to Anime"]]) : [])
 };
 function lsBar(vis) {
@@ -68,7 +68,6 @@ function lsAct(what, list, reload) {
   if (name === "kind") return lsConfirm((on ? "Move to Anime · " : "Move to Movies / Shows · ") + n, "For every user of this Reviewarr. The files and the server libraries are not touched, and you can move them back the same way.", "Move",
     () => lsSend("/api/library/bulk/admin", { action: "kind", anime: on }, list, reload, c => plural(c, "title") + " moved"));
   if (name === "spare") return lsSend("/api/library/bulk/admin", { action: "spare" }, list, reload, c => plural(c, "title") + " will not be deleted", s => plural(s, "title") + " did not come through Reviewarr: Library care never touches them");
-  if (name === "seen") return lsSend("/api/library/bulk", { action: "seen" }, list, reload, c => c ? "NEW mark cleared on " + plural(c, "title") : "None of them was NEW");
   if (name === "follow") return lsSend("/api/library/bulk", { action: "follow", on }, list, reload, c => on ? (c ? "Following " + plural(c, "more title") : "You follow them already") : (c ? "No longer following " + plural(c, "title") : "You did not follow any of them"), s => plural(s, "title") + " could not be followed");
 }
 async function lsSend(url, change, list, reload, said, left) {
@@ -106,6 +105,7 @@ function lsServers(action, on, list, reload, title, text) {
       modal(`<h3>${esc(title)}</h3>${lines.map(l => `<p class="small">${esc(l)}</p>`).join("")}<div class="row" style="margin-top:14px"><span class="sp"></span><button class="btn-p" id="lsx">Close</button></div>`);
       $("lsx").onclick = closeModal;
     } else { closeModal(); toast(lines[0]); }
+    if (action === "watched") refreshQueueCount();   // app.js
     await reload();
   });
 }

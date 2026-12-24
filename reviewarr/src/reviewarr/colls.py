@@ -84,9 +84,18 @@ def describe(cid, c):
     return text
 
 
-def todo():
+def _movies(who=None):
+    """The movies with a TMDB id: the library's and, 0.9.6, the ones added by hand: this user's own, or with no user (the
+    background lookup) everybody's, without whose they are. The library's first: a movie in both counts once."""
+    from . import manual
     from .library import lib
-    return [i["tmdb"] for i in list(lib["items"].values())
+    out = [i for i in list(lib["items"].values()) if i["level"] == "movie" and i.get("tmdb")]
+    have = {str(i["tmdb"]) for i in out}
+    return out + [i for i in (manual.tops(who) if who else manual.everyone()) if i["level"] == "movie" and i.get("tmdb") and str(i["tmdb"]) not in have]
+
+
+def todo():
+    return [i["tmdb"] for i in _movies()
             if i["level"] == "movie" and not i.get("anime") and i.get("tmdb") and collection_of(i["tmdb"]) is None]
 
 
@@ -116,8 +125,7 @@ def _run(ids):
         with ThreadPoolExecutor(max_workers=6) as pool:
             list(pool.map(one, ids))
             # then the parts of every collection found, so the page never waits for TMDB
-            from .library import lib
-            cids = {c["id"] for c in (collection_of(i["tmdb"]) for i in list(lib["items"].values()) if i["level"] == "movie" and i.get("tmdb")) if c}
+            cids = {c["id"] for c in (collection_of(i["tmdb"]) for i in _movies()) if c}
             list(pool.map(collection, [c for c in cids if not _meta_get("coll:%s" % c, 7 * 86400)]))
         tmdb.flush_meta(force=True)
     finally:
@@ -150,7 +158,7 @@ def _state_of(i, reviewed):
     from .library import audience, status_of
     r = reviewed.get(i["ref"])
     src, val, _ = audience(i)
-    return {"key": i["key"], "status": status_of(i), "reviewed": bool(r), "my_rating": r["rating"] if r else None,
+    return {"key": i["key"], "status": status_of(i), "reviewed": bool(r and r["told"]), "my_rating": r["rating"] if r else None,
             "aud": val, "aud_src": src or "", "lib_minutes": i.get("minutes") or None, "watched_at": plex_watched_at(i)}
 
 
@@ -162,12 +170,13 @@ def _distinct(urls):
     return out
 
 
-def movie_collections(who):
-    from .library import img_url, lib, reviewed_map
+def movie_collections(who, by_hand=True):
+    """by_hand: the movies the user added by hand count too (not where Discover looks for what the servers miss)."""
+    from .library import img_url, is_told, reviewed_map
     rv = reviewed_map(who)
     groups = {}
-    for i in lib["items"].values():
-        if i["level"] != "movie" or i.get("anime") or not i.get("tmdb"):
+    for i in _movies(who):
+        if i.get("anime") or (i.get("manual") and not by_hand):
             continue
         c = collection_of(i["tmdb"])
         if c:
@@ -187,19 +196,19 @@ def movie_collections(who):
         out.append({"id": "m%s" % cid, "name": c.get("name") or g["name"], "total": total, "owned": len(owned),
                     "watched": sum(1 for i in owned if plex_watched(i)), "posters": posters[:3],
                     "upcoming": bool(nxt), "complete": len(owned) >= total, "year": (owned[0].get("released") or str(owned[0].get("year") or ""))[:4],
-                    "next": {"title": nxt["title"], "date": nxt["date"]} if nxt else None, "reviewed": sum(1 for i in owned if i["ref"] in rv)})
+                    "next": {"title": nxt["title"], "date": nxt["date"]} if nxt else None, "reviewed": sum(1 for i in owned if is_told(rv, i["ref"]))})
     out.sort(key=lambda c: c["name"].lower())
     return out
 
 
 def movie_collection_page(cid, who):
     from . import arr
-    from .library import img_url, lib, reviewed_map
+    from .library import img_url, reviewed_map
     c = collection(cid)
     if not c:
         return None
     rv = reviewed_map(who)
-    have = {str(i.get("tmdb")): i for i in lib["items"].values() if i["level"] == "movie" and i.get("tmdb")}
+    have = {str(i["tmdb"]): i for i in _movies(who)}
     in_radarr = arr.radarr_tmdb_ids() if arr.configured("radarr") else set()
     tmdb.prefetch([p["tmdb"] for p in c["parts"] if str(p["tmdb"]) not in have] + ([] if c.get("backdrop") else [p["tmdb"] for p in c["parts"][:3]]))
     parts = []
@@ -208,6 +217,8 @@ def movie_collection_page(cid, who):
         row = {"title": p["title"], "date": p["date"], "year": p["date"][:4], "tmdb": p["tmdb"], "kind": "Movie"}
         if i:
             row.update(_state_of(i, rv), poster=img_url(i), link="#/title/" + i["key"], imdb=i.get("imdb") or "", minutes=i.get("minutes") or None)
+            if i.get("manual"):   # the user's, but no server has the file: it can still go to Radarr
+                row.update(by_hand=True, in_radarr=p["tmdb"] in in_radarr)
         else:
             inr = p["tmdb"] in in_radarr
             mi = tmdb.movie_info(p["tmdb"])
@@ -237,7 +248,7 @@ def _backdrop(c):
 
 def anime_franchises(who):
     from . import mal
-    from .library import img_url, lib, reviewed_map
+    from .library import img_url, is_told, lib, reviewed_map
     rv = reviewed_map(who)
     by_mal = {}
     for k, m in mal.matches().items():
@@ -267,7 +278,7 @@ def anime_franchises(who):
             posters = _distinct(posters + [img_url(i) for i in shows[:1]])
         out.append({"id": "a%s" % fid, "name": _franchise_name(entries), "total": len(entries), "owned": len(owned),
                     "watched": sum(1 for x in owned if all(plex_watched(i) for i in by_mal[x])),
-                    "posters": posters[:3], "reviewed": sum(1 for i in items if i["ref"] in rv),
+                    "posters": posters[:3], "reviewed": sum(1 for i in items if is_told(rv, i["ref"])),
                     "upcoming": bool(nxt), "complete": len(owned) >= len(entries), "year": (entries[0].get("start") or "")[:4],
                     "next": {"title": nxt["title"], "date": nxt["start"]} if nxt else None})
     out.sort(key=lambda c: c["name"].lower())

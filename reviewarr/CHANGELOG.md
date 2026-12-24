@@ -2,6 +2,46 @@
 
 Versions 0.x are beta. 1.0.0 will be the first stable release.
 
+## 0.9.6 · 2026-12-24 · Invites by link, a clearer Library, drafts that stay
+
+### Better
+- **Library** on the computer: one tidy row, with *★ Ratings* one click away; views are icons, the cover size is under *Add a title*, and genre and custom filters are in *Filters*.
+- **My reviews** on the computer: the controls fit one row, and groups you have nothing in stay out of the way.
+- **Title page**: one *Edit*, beside *Review*. It opens the review in front, also when a title has several.
+- **Less memory**: about half on a real server with 32,000 titles. What a scan needed goes back to the system when it ends.
+- **Settings › System** opens lighter: the unused pictures are counted again only when something changed.
+- **Stats**: in *Your watching habits*, the parts of the day are centred under their percentage.
+- **On a tablet**: the box of the year in review has its own row, the viewing history is a compact list, and nothing scrolls sideways in *Settings*.
+- **Home** and **Calendar** no longer wait again and again when TMDB does not answer: they show the dates they already know.
+- **Soon in theaters** without TMDB: a light version, with the movies of your Radarr that open in cinemas.
+- **Library synced**: the dot turns yellow when the last scan is old, and grey when scans seem to have stopped.
+- **Signed images**: anyone can check that an image really comes from this repository (see *Update* in the README).
+- **Easier to read**: lighter greys in the dark themes, darker links and ratings in the light ones, and fewer different text sizes across the app.
+- **Side menu**: on a laptop the rows are closer, so everything fits and your account stays in sight at the bottom.
+- **Writing a review** on the computer: rating, title and text come first, the AI assistant is a row that opens gently, and *Save review* is always in sight. In a window that is not tall the banner gets smaller while you write, with all its buttons.
+- **A rating alone is not a review**: the title stays in *To review*, in the new group *Rated*, and no longer fills *My reviews* and Home with empty entries. The rating still counts in your averages. Titles you had only rated come back to *To review*.
+- **Posters**: your rating and the progress of a show can be shown on them, with two new switches in *Settings › Profile & look* (off at first); the preview beside them follows.
+- **A rating you pick and do not save** is no longer lost when you leave the page: it stays in the draft, and the title is in *To review*, *Rated*.
+- **Sign-in**: the page no longer flashes empty before the sign-in box.
+- **Your year in review** opens on 24 December, Christmas Eve, instead of the 25th. A small *✕* takes it off Home once you have seen it. It tells one year; the ones before are under *Year in review* in the *Diary*.
+- **Next**: open a title from *To review* or *My reviews* and go on to the one after it, in the order and with the filters of that page, without going back each time.
+- **To review** on the computer has the layout of the Library, with the cover size slider.
+- **Title page**: *Report a problem* is under *⋯*, and the line about the servers is now what *Mark watched* says when you point at it.
+- **The NEW badge is gone** from posters and pages: what arrived is on Home, in *New since the last scan*.
+- **Timeline** and collections on a laptop: the cards have room for their text, with the two side panels together on the right; the timeline of a show lights up *Shows* in the menu.
+- **Search** (Ctrl K) opens on the last titles you opened.
+- **Icons**: search, scan, notes, filters, views and collections are drawn like the ones of the menu.
+- **To review**: the number in the menu follows at once when you save or delete a review, or mark a title watched.
+- **A shared computer**: when somebody else signs in, the page starts afresh, so nothing of the person before stays in it.
+- **Review it again**: a second review, and the changes to an earlier one, are kept as drafts while you write. Before, leaving the page lost them.
+- **Titles added by hand** count in collections and on the pages of people, and *Time to review* reminds you of them once you marked them watched.
+- **Empty pages** say what is missing and take you there: link your account, connect a service, start the first scan.
+- **Library as a list**: each row has the start of the plot, when you watched it, and two ratings kept apart: the one you chose under *★ Ratings*, and yours.
+- **On a phone**: collections and franchises show only their name, which no longer runs over the one beside it; posters and collections start in two columns, until you move the slider; the list keeps to the title and the rating you chose; the bell at the top is centred.
+- **Invite someone** (*Settings › Users*): write a name and send the link, no password to make up. Write your *Home address* and *Outside address* once, and every invite gives you a link for people at home and one for the others.
+- **Banner view**: titles added by hand have their wide picture too, in *Library*, *To review* and *My reviews*.
+- **Settings**: on a laptop, the names of all the sections fit one row. Messages and the guide name each section as it is called now.
+
 ## 0.9.5 · 2026-12-23 · Lighter, faster, tidier
 
 ### New

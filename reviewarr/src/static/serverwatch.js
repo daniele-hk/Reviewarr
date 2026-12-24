@@ -62,7 +62,7 @@ async function filedeletePanel() {   // Settings › Library (admins): switch De
   const box = $("fdpanel"); if (!box) return;
   if (!isAdmin()) { box.remove(); return; }
   const s = await api("/api/settings/filedelete");
-  box.innerHTML = `<h3>Delete from title pages</h3><p class="note">Off at first. On: admins find 🗑 Delete in <b>Server details</b> on a title page; it deletes the title with its files through Radarr / Sonarr (never directly, never through Plex), after a Delete and a Confirm. Each delete is in Settings › Security › Event log and in Library care › History.</p>
+  box.innerHTML = `<h3>Delete from title pages</h3><p class="note">Off at first. On: admins find 🗑 Delete in <b>Server details</b> on a title page; it deletes the title with its files through Radarr / Sonarr (never directly, never through Plex), after a Delete and a Confirm. Each delete is in Settings › Security & log › Event log and in Library care › History.</p>
     ${srow("Delete button", "Asks your password when you switch it on.", setTog("fd-on", s && s.on))}`;
   $("fd-on").onchange = async e => {
     let body = { on: e.target.checked };

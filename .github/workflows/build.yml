@@ -39,6 +39,12 @@ jobs:
           pip install -r src/requirements.txt pytest==9.2.0 bandit==1.9.4 pip-audit==2.10.1
       - name: Tests
         run: python -m pytest -q tests
+      - name: Memory with a large library
+        # a made-up library on three servers, TMDB answers, ratings and viewing history, scans and pages opened together, with the settings of the Dockerfile;
+        # fails over 340 MB (it was 300 with one server and no TMDB answers)
+        run: |
+          env $(sed -n 's/^ENV \(MALLOC_.*\)/\1/p' src/Dockerfile) python tests/memload.py --limit=340 | tail -1
+          exit "${PIPESTATUS[0]}"
       - name: The server starts
         # the same gunicorn command as the Dockerfile, so an update that cannot start is never published
         run: |
@@ -70,6 +76,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write       # the signature: proves to the signing service that this workflow is asking...
+      attestations: write   # ...and keeps the signature with the repository
     outputs:
       digest: ${{ steps.build.outputs.digest }}
     steps:
@@ -142,6 +150,13 @@ jobs:
             COMMIT=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: Sign the published image
+        # by its digest, so for amd64 and ARM64 and for every tag; check it with "gh attestation verify" (README, Update)
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
+        with:
+          subject-name: ghcr.io/${{ github.repository_owner }}/reviewarr
+          subject-digest: ${{ steps.build.outputs.digest }}
+          create-storage-record: false   # only for organizations
 
   release:
     # the release page on GitHub, only for stable tags and after the image is published

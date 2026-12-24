@@ -177,3 +177,75 @@ def test_the_cast_of_a_title_added_by_hand(client, fake_tmdb, monkeypatch):
     assert client.get("/api/cast?key=" + key + "9").json["cast"] == []
     assert _guest(client).get("/api/cast?key=" + key).json["cast"] == []
     assert new_client(client).get("/api/cast?key=" + key).status_code == 401
+
+
+def test_the_banner_views_have_the_picture_of_a_title_added_by_hand(client, fake_tmdb):
+    key, bare = _add(client).json["key"], _add(client, tid=5).json["key"]
+    want = "/api/tmdb-img?p=/pbb.jpg&s=w780"
+    for url in ("/api/library?cat=anime", "/api/library?slim=1&cat=anime", "/api/queue"):
+        assert next(i for i in client.get(url).json["items"] if i["key"] == key)["backdrop"] == want, url
+    films = client.get("/api/library?cat=movie").json["items"]
+    assert next(i for i in films if i["key"] == bare)["backdrop"] == ""                   # none on TMDB: nothing is asked for
+    assert all("backdrop" not in i for i in films if not i["f"].get("manual"))             # the library's own go by their key
+    assert post(client, "/api/reviews", {"ref": "tt0156887", "key": key, "title": "Mima", "body": "Who is she?", "rating": 9}).json["ok"]
+    assert next(r for r in client.get("/api/reviews").json["reviews"] if r["key"] == key)["backdrop"] == want
+    assert all(i["key"] != key for i in _guest(client).get("/api/library?cat=anime").json["items"])   # still nobody else's
+
+
+@pytest.fixture
+def saga(monkeypatch):
+    """A TMDB collection of two movies: Perfect Blue (added by hand in the tests) and one nobody has."""
+    from reviewarr import arr, colls
+    parts = [{"title": "Perfect Blue", "date": "1997-08-05", "tmdb": 10494, "poster": "/pb.jpg"}, {"title": "Perfect Green", "date": "2099-01-01", "tmdb": 10495, "poster": ""}]
+    monkeypatch.setattr(colls, "collection_of", lambda t: {"id": 5, "name": "Blue"} if str(t) == "10494" else {})
+    monkeypatch.setattr(colls, "collection", lambda cid, fetch=True: {"name": "Blue", "overview": "x", "parts": parts, "backdrop": "/b.jpg", "poster": ""})
+    monkeypatch.setattr(tmdb, "prefetch", lambda ids: None)
+    monkeypatch.setattr(arr, "configured", lambda app: False)
+    movie = tmdb.movie_info
+    monkeypatch.setattr(tmdb, "movie_info", lambda t: dict(movie(t), genres=["Thriller"], countries=[]))   # not an anime here
+
+
+def test_collections_know_the_movies_added_by_hand(client, fake_tmdb, saga):
+    from reviewarr import colls
+    g = _guest(client)
+    key = _add(client).json["key"]
+    mine = client.get("/api/collections?cat=movie").json["items"]
+    assert [(c["id"], c["owned"], c["total"], c["watched"]) for c in mine] == [("m5", 1, 2, 1)]
+    a, b = client.get("/api/collection?id=m5").json["parts"]
+    assert a["key"] == key and a["status"] == "watched" and a["by_hand"] and not a["in_radarr"] and "key" not in b
+    assert g.get("/api/collections?cat=movie").json["items"] == []                          # somebody else's never show
+    assert not any(p.get("key") for p in g.get("/api/collection?id=m5").json["parts"])
+    assert colls.movie_collections(OWNER, by_hand=False) == []                              # Discover: what the servers miss
+
+
+def test_a_persons_page_knows_them_too(client, fake_tmdb, monkeypatch):
+    from reviewarr import extras
+    monkeypatch.setattr(extras, "person_full", lambda name: {"name": name, "photo": "", "credits": {"Director": [
+        {"kind": "movie", "tmdb": 10494, "title": "Perfect Blue", "poster": "/pb.jpg"}]}})
+    key = _add(client).json["key"]
+    row = client.get("/api/person/filmography?name=Satoshi").json["credits"]["Director"][0]
+    assert row["have"] == "library" and row["link"] == "#/title/" + key
+    assert _guest(client).get("/api/person/filmography?name=Satoshi").json["credits"]["Director"][0]["have"] == ""
+
+
+def test_time_to_review_only_when_marked_watched(client, fake_tmdb):
+    from datetime import date, timedelta
+    from reviewarr import notify
+    from reviewarr.db import get_prefs, set_prefs
+    p = get_prefs(OWNER)
+    p.setdefault("notify", {})["since"] = (date.today() - timedelta(days=20)).isoformat() + "T00:00:00+00:00"
+    set_prefs(OWNER, p)
+
+    def told():
+        notify.due_for(OWNER)
+        return [n["title"] for n in client.get("/api/notices").json["items"] if "Perfect Blue" in n["title"]]
+    key = _add(client, watched="").json["key"]
+    assert told() == []                                                                      # added, not watched: nothing to review
+    post(client, "/api/manual/watch", {"key": key, "watched": date.today().isoformat()})
+    assert told() == []                                                                      # the days of the rule first
+    post(client, "/api/manual/watch", {"key": key, "watched": (date.today() - timedelta(days=5)).isoformat()})
+    assert told() == ["Time to review Perfect Blue (1997)?"] and told() == ["Time to review Perfect Blue (1997)?"]   # once
+    other = _add(client, tid=777, watched=(date.today() - timedelta(days=5)).isoformat()).json["key"]
+    post(client, "/api/reviews", {"ref": "tt5247022", "key": other, "title": "Q", "body": "Poems.", "rating": 8})
+    notify.due_for(OWNER)
+    assert not any("Paterson" in n["title"] for n in client.get("/api/notices").json["items"])   # reviewed already

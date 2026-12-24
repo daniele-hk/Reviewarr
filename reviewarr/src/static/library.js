@@ -33,6 +33,32 @@ async function libRead(cat) {
   libKept[cat] = { user: ME.user, mark: j.mark, items: j.items, base: j.base };
   return { items: libUnpack(j) };
 }
+/* 0.9.6 THE LIST: a row per title with the start of its plot. The plots are read for the rows on the page only (never on a
+   phone, where they do not fit) and stay in the memory of the open page */
+const libPlots = new Map();
+const RSRC_ICON = { imdb: "rv-imdb", mal: "mal", tmdb: "tmdb", rt: "rv-rt", mdb: "mdblist", lb: "rv-letterboxd", trakt: "rv-trakt", al: "rv-anilist" };
+const RSRC_TAG = { tvdb: "TVDB" };   // no icon in the app (only in Automatic, when the media server gives its rating)
+const RSRC_MARK = { meta: "metacritic", popcorn: "popcorn" };   // drawn as on the title page (ratings.js)
+const rsrcMark = s => RSRC_MARK[s] ? ratingMark(RSRC_MARK[s]) : RSRC_ICON[s] ? `<img class="lvi" src="/static/icons/${esc(RSRC_ICON[s])}.svg?v=${esc(VERSION)}" alt="${esc(RSRC_SHORT[s] || "")}">` : `<i class="rb3 ${esc(s)}">${esc(RSRC_TAG[s] || "★")}</i>`;
+function libRow(i, aud) {
+  const seen = statusText(i), at = i.status === "watched" && i.watched_at ? fmtDate(i.watched_at) : "";
+  const theirs = aud && aud.txt ? `<span class="lva" title="${esc(RSRC[aud.src] || "")}">${rsrcMark(aud.src)}${esc(aud.txt)}</span>` : "";
+  const mine = i.my_rating != null ? `<span class="lvm" title="Your rating">${theirs ? '<i class="lvd" aria-hidden="true"></i>' : ""}<small>You</small><i class="rb3 me ${esc(mrc(i.my_rating))}">${esc(fmtN(i.my_rating))}</i></span>` : "";
+  return `<a class="row2" href="${titleHref(i)}">${poster(i.poster, i.title || i.label)}<div class="tx"><b>${esc(i.label)}</b><small>${esc([(i.genres || []).slice(0, 3).join(", "), i.minutes ? hmin(i.minutes) : "", i.air].filter(Boolean).join(" · "))}</small></div>
+    <p class="lpl" data-plot="${esc(i.key)}">${esc(libPlots.get(i.key) || "")}</p>
+    <span class="lst"><span class="${esc(i.status === "watched" ? "ok" : "")}">${esc((i.status === "watched" ? "✓ " : "") + seen)}</span><small>${esc([at, i.reviewed ? "reviewed" : ""].filter(Boolean).join(" · "))}</small></span>
+    <span class="lv">${theirs}${mine}</span></a>`;
+}
+async function libPlotsRead() {
+  if (DEVICE === "mobile") return;
+  const rows = [...document.querySelectorAll("#lbody [data-plot]")], keys = rows.map(r => r.dataset.plot).filter(k => !libPlots.has(k));
+  for (let n = 0; n < keys.length; n += 400) {
+    const r = await api("/api/library/plots", { keys: keys.slice(n, n + 400) });
+    if (!r.ok) return;   // the rows stay as they are, without a plot
+    keys.slice(n, n + 400).forEach(k => libPlots.set(k, r.plots[k] || ""));
+  }
+  rows.forEach(r => { r.textContent = libPlots.get(r.dataset.plot) || ""; });
+}
 const CAT_NAMES = { movie: "Movies", show: "Shows", anime: "Anime" };
 
 function rateLegend(list, src) {
@@ -111,7 +137,7 @@ async function viewLibrary(cat, soft) {
     const b = base(), cnt = { all: b.length, watched: 0, progress: 0, unwatched: 0 };
     b.forEach(i => { cnt[i.status]++; });
     const vis = sorted(b.filter(i => st.status === "all" || i.status === st.status));
-    const watched = items.filter(i => i.status === "watched").length, reviewed = items.filter(i => i.reviewed).length, nNew = items.filter(i => i.new).length;
+    const watched = items.filter(i => i.status === "watched").length, reviewed = items.filter(i => i.reviewed).length;
     const coll = st.mode === "coll" && cat !== "show";
     if (coll) { LS.on = false; LP.open = false; }
     const inView = new Set(vis.map(i => i.key));
@@ -123,19 +149,16 @@ async function viewLibrary(cat, soft) {
     const genreSel = genres.length ? `<select id="lgenre" aria-label="Genre"><option value="">All genres</option>${genres.map(g => `<option ${g === st.genre ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>` : "";
     const sortSel = `<select id="lsort" aria-label="Sort by">${sorts.map(k => `<option value="${k}" ${k === st.sort ? "selected" : ""}>${phone ? "" : "Sort: "}${esc(sortName(k))}</option>`).join("")}</select>`;
     const dirBtn = `<button id="ldir" title="Reverse the order">${st.desc ? "↓" : "↑"}</button>`, search = `<input type="search" id="lq" placeholder="Search…" value="${esc(st.q)}">`;
-    const views = viewSwitch("lmode", st.mode, cat === "show" ? ["grid", "list", "banner"] : ["grid", "list", "banner", "coll"], { coll: cat === "anime" ? "◫ Franchises" : "◫ Collections" }, DEVICE === "mobile" || lpOn());
+    const views = viewSwitch("lmode", st.mode, cat === "show" ? ["grid", "list", "banner"] : ["grid", "list", "banner", "coll"], { coll: cat === "anime" ? "Franchises" : "Collections" });
     const f = active();
     const bars = coll ? clBar({ phone: lpOn(), search, views }) : phone ? lpBar({ st, stats: stats.map(([k, l]) => [k, l, cnt[k]]), manual: nMan, genreSel, sortSel, dirBtn, search, views, legend, filter: lfButton(f), name: f ? f.name || "Custom filter" : "",
       rates: ["auto"].concat(srcs), now: shown(), forced: st.sort === "aud" || st.sort === "meta", slider: st.mode === "grid" ? sizeSlider() : "", count: vis.length })
-      : `<div class="bar"><div class="chips" id="lstat">${stats.map(([k, l]) => `<span class="chip ${st.status === k ? "on" : ""}" data-s="${k}">${l}<b>${cnt[k]}</b></span>`).join("")}<span class="chip ${st.manual ? "on" : ""}" id="lman" title="Only the titles you added by hand">Manual<b>${esc(nMan)}</b></span></div>
-        <span class="sp"></span>
-        ${genreSel}
-        <span class="sortbox"><span class="row" style="gap:8px;flex-wrap:nowrap">${sortSel}
-        ${dirBtn}</span>${legend}</span>${views}</div>
-      <div class="bar lfbar">${lfButton(f)}${search}<span class="sp"></span>
-        ${rateButton()}<button type="button" class="${esc(LS.on ? "btn-p" : "")}" id="lsel" title="Pick titles and change them together">${LS.on ? "Done" : "Select"}</button>${st.mode === "grid" ? sizeSlider() : ""}</div>`;
-    page.innerHTML = `<div class="lhead"><h1 class="h1">${esc(CAT_NAMES[cat])}</h1><span class="sp"></span><button type="button" class="btn" id="madd" title="Add a movie or a show that is not on your media server">+ Add a title</button></div>
-      <p class="sub" id="lsub">${coll ? (cat === "anime" ? "Franchises from MyAnimeList" : "Collections from TMDB") : `${plural(items.length, "title")} · ${watched} watched · ${reviewed} reviewed${nNew ? ` · <span class="score">${nNew} new</span>` : ""}`}</p>
+      : ldBar({ st, stats: stats.map(([k, l]) => [k, l, cnt[k]]), manual: nMan, genreSel, sortSel, dirBtn, search, rate: rateButton(), filter: lfButton(f), name: f ? f.name || "Custom filter" : "" });   // libdesk.js
+    const add = '<button type="button" class="btn" id="madd" title="Add a movie or a show that is not on your media server">+ Add a title</button>';
+    const sub = `<p class="sub" id="lsub">${coll ? (cat === "anime" ? "Franchises from MyAnimeList" : "Collections from TMDB") : `${esc(plural(items.length, "title"))} · ${esc(watched)} watched · ${esc(reviewed)} reviewed`}</p>`;
+    const head = lpOn() ? `<div class="lhead"><h1 class="h1">${esc(CAT_NAMES[cat])}</h1><span class="sp"></span>${add}</div>${sub}`
+      : ldHead({ title: CAT_NAMES[cat], sub, views, add, coll, legend, slider: coll || st.mode === "grid" ? sizeSlider() : "" });
+    page.innerHTML = `${head}
       ${bars}
       ${LS.on ? `<p class="small muted lshint">${phone ? "Tap the titles to pick them" : "Click the titles to pick them · Shift + click picks everything in between"}</p>` : ""}
       <div id="lbody" class="${esc(LS.on ? "selecting" : "")}">${body(vis)}</div>
@@ -147,14 +170,16 @@ async function viewLibrary(cat, soft) {
   }
   function body(vis) {
     if (!items.length && !STATE.plex && isAdmin()) return emptyGo("Connect a media server to see your titles here, or add one by hand with + Add a title.", ["#/settings/integrations", "Connect a server"]);
-    if (!items.length) return `<div class="empty">${esc(STATE.plex ? "Nothing here yet. Run a scan to read your library." : "Connect a media server first.")}${cat === "anime" ? '<div class="small" style="margin-top:8px">A title counts as anime when its library name contains "anime", it has the Anime genre, or it is Animation made in Japan.</div>' : ""}</div>`;
+    const any = Object.values(STATE.counts || {}).some(n => n > 0);   // 0.9.6: only this section is empty, or the whole library
+    if (!items.length && STATE.plex && !any && isAdmin()) return emptyGo("The library has not been read yet: start the first scan.", ["#/settings/library", "Library scans"]);
+    if (!items.length) return `<div class="empty">${esc(any ? "Nothing here yet. What arrives on the servers shows by itself, and you can add a title by hand with + Add a title."
+      : (STATE.plex ? "The library has not been read yet: an admin starts the first scan." : "No media server is connected yet: an admin does it.") + " Meanwhile you can add titles by hand with + Add a title.")}${cat === "anime" ? '<div class="small" style="margin-top:8px">A title counts as anime when its library name contains "anime", it has the Anime genre, or it is Animation made in Japan.</div>' : ""}</div>`;
     if (st.mode === "coll" && cat !== "show") return '<div id="colbox"><div class="small muted">Loading…</div></div>';
     if (!vis.length) return `<div class="empty">Nothing matches these filters.</div>`;
     const part = vis.slice(0, libLimit), src = shown();
     const aud = i => src ? audOf(i, src) : null, pick = (html, i) => LS.on ? lsPick(html, i) : html;
-    const score = i => src ? aud(i).txt || "–" : undefined;   // the list shows it in the rating column
     const audText = i => src && aud(i).txt ? " · " + (RSRC_SHORT[aud(i).src] || "") + " " + aud(i).txt : "";
-    if (st.mode === "list") return `<div class="panel blist">${part.map(i => pick(listRow(i, [i.year, (i.genres || []).slice(0, 3).join(", "), i.air].filter(Boolean).join(" · "), { scoreTxt: score(i) }), i)).join("")}</div>`;
+    if (st.mode === "list") return `<div class="panel blist lib">${part.map(i => pick(libRow(i, aud(i)), i)).join("")}</div>`;
     if (st.mode === "banner") return `<div class="banners">${part.map(i => pick(bannerCard(i, [LEVEL[i.level], i.year, (i.genres || []).slice(0, 2).join(", ")].filter(Boolean).join(" · "), statusText(i) + audText(i) + (i.air ? " · " + i.air : ""),
       `<a class="btn btn-p btn-s" href="#/title/${encodeURIComponent(i.key)}${i.reviewed ? "" : "/edit"}">${i.reviewed ? "Open" : "Write review"}</a>`), i)).join("")}</div>`;
     return `<div class="grid">${part.map(i => pick(card(i, undefined, { rate: st.sort === "rating" ? { src: "me", txt: i.my_rating != null ? fmtN(i.my_rating) : "" } : null, aud: aud(i) }), i)).join("")}</div>`;
@@ -181,6 +206,7 @@ async function viewLibrary(cat, soft) {
     if ($("lmore")) $("lmore").onclick = () => { libLimit += 240; render(); };
     lfWireButton({ cat, items, active: st.cf, choose: refilter, redraw: () => render() });
     wireSize();
+    if (st.mode === "list") libPlotsRead();
     if (coll) { clWire(cat, st); return; }
     lpWire({ st, rate: pickRate, change: fn => { fn(); libLimit = 120; save(); render(); } });
   }

@@ -180,7 +180,7 @@ class MediaServer:
         """One JSON answer. path is built here, never taken from outside. body: a POST with that JSON."""
         if url is None:
             if not self.configured():
-                raise RuntimeError("%s is not configured. Set it up in Settings › Media servers." % self.name)
+                raise RuntimeError("%s is not configured. Set it up in Settings › Integrations." % self.name)
             url, token = self.url(), self.key()
         full = url.rstrip("/") + self.base + path + ("?" + urllib.parse.urlencode(params) if params else "")
         head = dict(self.headers(token, device), Accept="application/json")
@@ -487,8 +487,3 @@ import sys  # noqa: E402
 
 SERVER = MediaServer(sys.modules[__name__], "Jellyfin", "jellyfin", PREFIX, "jellyfin", ID)
 globals().update(_bind(SERVER, API))
-
-
-def auth_header(token, device="reviewarr"):
-    """Jellyfin's Authorization header (kept for the callers and tests of 0.7.x)."""
-    return SERVER.headers(token, device)["Authorization"]

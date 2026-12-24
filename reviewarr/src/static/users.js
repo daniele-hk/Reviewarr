@@ -47,10 +47,10 @@ async function setUsers() {
   const tt = trk ? [] : (u.tautulli_users || []);
   const trName = t => t.name + ((t.accounts || []).filter(a => !a.removed).length ? " · " + (t.accounts || []).filter(a => !a.removed).map(a => (SERVER_NAMES[a.type] || a.type) + " " + a.name).join(", ") : "");
   const isMe = x => u.me && x.username.toLowerCase() === u.me.toLowerCase();
-  const media = (STATE.servers || []).length > 0;   // 0.7.3: the account each user linked in Settings › Account
+  const media = (STATE.servers || []).length > 0;   // 0.7.3: the account each user linked in Settings › My servers
   // 0.8.14: one grid per user (icon | account | Unlink), so the Unlink buttons stand one under the other
   const mediaCell = x => (x.media || []).length ? `<div class="mlinks">${x.media.map(l => `<img class="msic" src="${esc(svcIconSrc(l.server))}" alt="" title="${esc(SERVER_NAMES[l.server] || l.server)}"><span class="mlname" title="${esc(l.account)}">${esc(l.account)}</span><button class="btn-g btn-s btn-d" data-unl="${esc(x.username)}" data-srv="${esc(l.server)}" title="Remove this link: their own watched marks go back to none">Unlink</button>`).join("")}</div>` : '<span class="dim small">not linked</span>';
-  sbox().innerHTML = `<div class="cols2 ucols"><div class="panel"><h3>Users</h3>
+  sbox().innerHTML = `<div class="cols2 ucols"><div class="panel"><div class="uhead"><h3>Users</h3><span class="sp"></span>${trk ? '<button class="btn-g" id="u-import" title="The people on your servers, with an invite each">Import from Tracearr…</button>' : ""}<button class="btn-p" id="u-invite">+ Invite someone</button></div>
     <p class="note">Everyone sees the same library. Each user has their own reviews, drafts, tags, markers, colours and assistant. Only admins manage settings and integrations.</p>
     <table class="utab"><tbody>${u.users.map(x => `<tr><td><b>${esc(x.username)}</b>${x.server_owner ? '<svg class="uown" role="img" aria-label="Owns or runs a media server"><title>Owns or runs a media server</title><use href="#i-crown"/></svg>' : ""}${isMe(x) ? ' <span class="small muted">(you)</span>' : ""}<div class="small dim">added ${esc(fmtDate(x.created))}${x.mfa ? " · 2FA on" : ""}${x.must_change ? " · must choose a new password" : ""}${x.invite ? " · invited, no password chosen yet" : ""}${esc(" · " + seen(x))}</div>${ownAi(x)}</td>
       <td><select data-role="${esc(x.username)}" title="Role"><option value="user" ${x.role === "user" ? "selected" : ""}>User</option><option value="admin" ${x.role === "admin" ? "selected" : ""}>Admin</option></select></td>
@@ -58,33 +58,22 @@ async function setUsers() {
       ${tr.length ? `<td><select data-tr="${esc(x.username)}" title="Whose Tracearr history is theirs"><option value="">No viewing history</option>${tr.map(t => `<option value="${esc(t.id)}" ${String(x.tracearr_user) === String(t.id) ? "selected" : ""}>${esc(trName(t))}</option>`).join("")}</select></td>` : ""}
       ${tt.length ? `<td><select data-tt="${esc(x.username)}" title="Whose Tautulli history is theirs"><option value="">No viewing history</option>${tt.map(t => `<option value="${esc(t.id)}" ${String(x.tautulli_user) === String(t.id) ? "selected" : ""}>Plex: ${esc(t.name)}</option>`).join("")}</select></td>` : ""}
       <td style="text-align:right;white-space:nowrap">${isMe(x) ? "" : `<button class="btn-g btn-s" data-inv="${esc(x.username)}" title="A link to choose their own password (works once, 72 hours)">Invite link</button>`}${isMe(x) ? "" : `<button class="btn-g btn-s" data-tmp="${esc(x.username)}" title="Give a temporary password: they choose their own at the next sign-in">Temporary password</button>`}${x.mfa ? `<button class="btn-g btn-s" data-mfa="${esc(x.username)}">Reset 2FA</button>` : ""}<button class="btn-g btn-s btn-d btn-r" data-del="${esc(x.username)}">Delete</button></td></tr>`).join("")}</tbody></table>
-    ${media ? '<p class="small muted" style="margin-top:10px">Media server: the account each user linked in Settings › Account (their own watched marks). Unlink removes their key; their reviews stay.</p>' : ""}
+    ${media ? '<p class="small muted" style="margin-top:10px">Media server: the account each user linked in Settings › My servers (their own watched marks). Unlink removes their key; their reviews stay.</p>' : ""}
     ${tr.length ? '<p class="small muted" style="margin-top:10px">Viewing history (Stats, Replay, last watched, Library care) comes from Tracearr. Link each account to its Tracearr person (their accounts on every server): everyone sees only their own history. A user who linked their Plex account is linked on their own.</p>' : ""}
     ${tt.length ? '<p class="small muted" style="margin-top:10px">Viewing history (Stats, Replay, last watched) comes from Tautulli. Link each account to its Plex user: everyone sees only their own history, admins can look at the others in Stats.</p>' : ""}
     <div class="panel" id="haccbox" style="margin-top:20px"></div>
     ${aiHostsPanel(ah.hosts || [])}
-    </div><div class="panel"><h3>Add a user</h3>
-      ${srow("Username", "How they sign in.", '<input type="text" id="u-name" placeholder="Username" autocomplete="off">')}
-      ${srow("Password", esc(PW_HINT) + ".", '<input type="password" id="u-pass" placeholder="Password" autocomplete="new-password">')}
-      ${srow("Role", "Admins manage settings and integrations.", '<div class="seg" id="u-role"><span data-m="user" class="on">User</span><span data-m="admin">Admin</span></div>')}
-      ${srow("", "", '<button class="btn-p" id="u-add">Add user</button>' + (trk ? '<button class="btn-g" id="u-import" title="The people on your servers, with an invite each">Import from Tracearr…</button>' : ""))}<div class="msg" id="u-msg"></div>
+    </div><div class="panel"><h3>Invite links</h3>
+      <p class="note">Write these once: every invite then gives you a link for each, and you send the one that fits.</p>
+      ${srow("Home address", "For people on your home network: your server's address and port. Filled in when you open Reviewarr from home.", `<input type="text" id="u-home" placeholder="http://192.168.1.20:8099" maxlength="280" autocomplete="off" value="${esc(u.home_address || "")}">`)}
+      ${srow("Outside address", "For everybody else: your domain, reverse proxy or VPN (for example Tailscale).", `<input type="text" id="u-addr" placeholder="https://reviewarr.example.com" maxlength="280" autocomplete="off" value="${esc(u.address || "")}">`)}
+      ${srow("", "", '<button class="btn-p" id="u-addrsave">Save</button>')}<div class="msg" id="u-addrmsg"></div>
       <h4 style="margin-top:18px">Someone is locked out?</h4>
       <p class="note">Forgotten password: <b>Temporary password</b> next to their name; they choose a new one at the next sign-in. Lost phone: they can sign in with a recovery code, or you press <b>Reset 2FA</b>. If no admin can sign in, see <a class="score" href="#/help/lost-2fa">Help › Locked out</a>.</p></div></div>`;
   histAccountsFill();   // history.js (0.8.13): each user's viewing history accounts
   if ($("u-import")) $("u-import").onclick = importTracearr;   // invite.js (0.8.10)
-  $("u-role").onclick = e => { const m = e.target.closest("[data-m]"); if (m) $("u-role").querySelectorAll("[data-m]").forEach(x => x.classList.toggle("on", x === m)); };
-  $("u-add").onclick = async () => {
-    const body = { username: $("u-name").value, password: $("u-pass").value, role: ($("u-role").querySelector(".on") || {}).dataset?.m || "user" };
-    if (body.role === "admin") {   // a new admin: confirm with your own password (sent apart from the new user's one)
-      const c = await confirmAuth("Creating an admin");
-      if (!c) return;
-      Object.assign(body, { admin_password: c.password, code: c.code || "" });
-    }
-    const r = await api("/api/users", body);
-    if (!r.ok) { $("u-msg").textContent = r.msg; return; }
-    await refreshAuth(); toast("User added");
-    setUsers();
-  };
+  $("u-invite").onclick = () => inviteSomeone();   // invite.js (0.9.6)
+  $("u-addrsave").onclick = saveAddresses;
   sbox().onchange = async e => {
     const s = e.target.closest("[data-role]"), t = e.target.closest("[data-tt]"), tk = e.target.closest("[data-tr]");
     if (tk) { const r = await api("/api/users/tracearr", { username: tk.dataset.tr, tracearr_user: tk.value }); toast(r.ok ? "Viewing history linked" : r.msg, !r.ok); return; }

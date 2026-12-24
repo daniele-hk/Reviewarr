@@ -3,7 +3,7 @@ import hashlib
 import os
 import re
 import urllib.parse
-from datetime import date
+from datetime import date, timedelta
 
 from flask import Blueprint, Response, jsonify, request, send_file
 
@@ -303,6 +303,9 @@ def theaters_get():
     from .routes import user_regions
     region = user_regions(who).get("cinema", "")
     t = tmdb.theaters(region)
+    plan_b = not t["enabled"] and arr.configured("radarr")
+    if plan_b:   # 0.9.6: without TMDB, the movies Radarr knows (its own cinema dates)
+        t = dict(t, items=arr.theaters(date.today(), date.today() + timedelta(days=92)), enabled=True, error=arr.errors.get("radarr") or "")
     followed = {f["tmdb"] for f in notify.follows(who) if f["kind"] == "movie" and f["tmdb"]}
     have = {str(i.get("tmdb")): i["key"] for i in lib["items"].values() if i["level"] == "movie" and i.get("tmdb")}
     today = date.today()
@@ -318,7 +321,8 @@ def theaters_get():
     in_radarr = arr.radarr_tmdb_ids() if arr.configured("radarr") else set()
     for m in items:
         m["in_radarr"] = m["tmdb"] in in_radarr
-    return jsonify(items=items, building=t["building"], error=t["error"], enabled=t["enabled"], region=region, can_add=can_add())
+    return jsonify(items=items, building=t["building"], error=t["error"], enabled=t["enabled"], source="radarr" if plan_b else "tmdb",
+                   region=region, can_add=can_add())
 
 
 # --------------------------------------------------------------------------

@@ -21,7 +21,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape" && LP.open &&
 /* p: what library.js knows of the page (st, stats, manual, genreSel, sortSel, dirBtn, views, filter, name, rates, now, forced, slider, search, legend, count) */
 function lpBar(p) {
   const st = p.st, tags = [[st.manual ? "Manual" : "", "manual"], [st.genre, "genre"], [p.name, "cf"]].filter(x => x[0]);
-  return `<div class="lprow">${p.search}<button type="button" id="lpopen" aria-haspopup="dialog">☰ Filters${tags.length ? `<em>${esc(tags.length)}</em>` : ""}</button>${LS.on ? '<button type="button" class="btn-p" id="lsel">Done</button>' : ""}</div>
+  return `<div class="lprow">${p.search}<button type="button" id="lpopen" aria-haspopup="dialog">${ico("filter")} Filters${tags.length ? `<em>${esc(tags.length)}</em>` : ""}</button>${LS.on ? '<button type="button" class="btn-p" id="lsel">Done</button>' : ""}</div>
     <div class="lpst ${esc(p.stats.length > 3 ? "four" : "")}" id="lstat">${lpStats(p)}</div>
     ${tags.length ? `<div class="chips lptags">${tags.map(([label, k]) => `<button type="button" class="chip on" data-off="${esc(k)}" aria-label="${esc("Remove the filter " + label)}">${esc(label)} ✕</button>`).join("")}</div>` : ""}
     ${p.legend ? `<div class="lpleg">${p.legend}</div>` : ""}${lpSheet(p)}`;
@@ -60,8 +60,8 @@ function lpClose() { LP.open = false; const s = $("lpsheet"); if (s) s.classList
 function lpWire(c) {
   if (!$("lpsheet")) return;
   lpPanelWire();
-  $("lpstat").onclick = e => { const b = e.target.closest("[data-s]"); if (b) c.change(() => { c.st.status = b.dataset.s; }); };
-  $("lprate").onclick = e => { const b = e.target.closest("[data-rate]"); if (b) c.rate(b.dataset.rate); };
-  $("lpreset").onclick = () => c.change(() => Object.assign(c.st, { status: "all", genre: "", manual: false, cf: "" }));
+  if ($("lpstat")) $("lpstat").onclick = e => { const b = e.target.closest("[data-s]"); if (b) c.change(() => { c.st.status = b.dataset.s; }); };
+  if ($("lprate")) $("lprate").onclick = e => { const b = e.target.closest("[data-rate]"); if (b) c.rate(b.dataset.rate); };
+  $("lpreset").onclick = () => c.change(() => Object.assign(c.st, lpOn() ? { status: "all" } : {}, { genre: "", manual: false, cf: "" }));
   document.querySelectorAll(".lptags [data-off]").forEach(b => { b.onclick = () => c.change(() => { const k = b.dataset.off; c.st[k] = k === "manual" ? false : ""; }); });
 }

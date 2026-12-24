@@ -42,10 +42,6 @@ document.addEventListener("keydown", e => { if (e.key === "Escape" && rqPopEl) r
 window.addEventListener("scroll", () => rqPopClose(), { passive: true });
 
 /* ---------------------------------------------------------------- the title page */
-function dscReqHTML(j) {   // 0.8.7 step 3: inside a slot, so that it can change in place (rqRedraw)
-  const h = rqButtonHTML(j);
-  return h ? `<span class="rqslot" id="rqslot">${h}</span>` : "";
-}
 function rqButtonHTML(j) {
   const d = j.dsc, r = d && d.req;
   if (d && d.arr) {
@@ -148,7 +144,7 @@ const UD_PERMS = [["request", "Request", "The Request button on Discover."], ["m
   ["auto_movie", "Auto-approve movies", "Requests go straight to Radarr."], ["auto_show", "Auto-approve shows and anime", "Requests go straight to Sonarr."],
   ["manage", "Manage requests", "Approve and decline the others' requests (Pending, All, Stats)."],
   ["see_others", "See the others' requests", "Who asked what, in All. Off: only \"Requested\" on the poster."],
-  ["issues", "Report issues", "⚑ Report a problem on library titles; the admins see it in Media hub › Issues."],
+  ["issues", "Report issues", "Report a problem (⋯ on the page of a title) on library titles; the admins see it in Media hub › Issues."],
   ["lists", "Requests from lists", "They link their own lists in Media hub › My lists; new titles become their requests (auto-approved only with Auto-approve)."]];
 let udData = null;
 function udChips(p, admin) {

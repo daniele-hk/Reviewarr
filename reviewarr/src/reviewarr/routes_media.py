@@ -282,7 +282,8 @@ def news_get():
     who = owner()
     part = request.args.get("part") or "mine"
     if part == "mine":
-        return jsonify(items=news.rows())
+        from . import tmdb
+        return jsonify(items=news.rows(), tmdb=bool(tmdb.key()))
     if part == "daily":
         from . import lists
         return jsonify(sections=lists.daily(who))
@@ -909,11 +910,15 @@ def person_filmography():
         p = extras.person_full((request.args.get("name") or "").strip()[:120])
         in_radarr = radarr.result() if radarr else set()
     if not p:
-        return jsonify(found=False)
+        from . import tmdb
+        return jsonify(found=False, tmdb=bool(tmdb.key()))
     by_tmdb = {}
     for i in lib["items"].values():
         if i["level"] in ("movie", "show") and i.get("tmdb"):
             by_tmdb[("movie" if i["level"] == "movie" else "tv", str(i["tmdb"]))] = i
+    from . import manual
+    for i in manual.tops(owner()):   # 0.9.6: the user's titles added by hand
+        by_tmdb.setdefault(("movie" if i["level"] == "movie" else "tv", str(i["tmdb"])), i)
     from .library import img_url, reviewed_map
     rv = reviewed_map(owner())
     credits = {}

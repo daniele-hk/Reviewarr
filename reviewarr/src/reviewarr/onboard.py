@@ -28,7 +28,7 @@ def state(username, admin):
     p = get_prefs(username)
     it = _intro(p)
     with db() as c:
-        reviews = c.execute("SELECT COUNT(*) FROM reviews WHERE owner = ?", (username,)).fetchone()[0]
+        reviews = c.execute("SELECT COUNT(*) FROM reviews WHERE owner = ? AND (title != '' OR body != '')", (username,)).fetchone()[0]
     out = {"state": it.get("state", ""), "gs_closed": bool(it.get("gs_closed")), "admin": bool(admin), "reviews": reviews}
     if admin:
         from . import tmdb

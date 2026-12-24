@@ -18,9 +18,9 @@ const clSort = () => { const k = pref("collSort", "name"); return CL_SORT[k] ? k
 /* the controls above the list; p: what library.js knows of the page (phone, search, views) */
 function clBar(p) {
   const sort = `<select id="csort" aria-label="Sort by">${Object.entries(CL_SORT).map(([k, [label]]) => `<option value="${esc(k)}" ${esc(clSort() === k ? "selected" : "")}>${esc((p.phone ? "" : "Sort: ") + label)}</option>`).join("")}</select>`;
-  if (!p.phone) return `<div class="bar">${p.search}<span class="sp"></span>${sort}${p.views}</div><div class="bar clbar"><div class="chips" id="clshow"></div><span class="sp"></span>${sizeSlider()}</div>`;
+  if (!p.phone) return `<div class="bar clbar"><div class="chips" id="clshow"></div><span class="sp"></span>${p.search}${sort}</div>`;   // the views and the cover size: libdesk.js
   const row = lpLine;
-  return `<div class="lprow">${p.search}<button type="button" id="lpopen" aria-haspopup="dialog">☰ Filters<em id="clnum" hidden>1</em></button></div>
+  return `<div class="lprow">${p.search}<button type="button" id="lpopen" aria-haspopup="dialog">${ico("filter")} Filters<em id="clnum" hidden>1</em></button></div>
     <div class="lpst" id="clst"></div><div class="chips lptags" id="cltag" hidden></div>
     ${lpPanel(`${row("Show", '<div class="chips" id="clshow"></div>')}${row("Sort by", sort)}${row("View", p.views)}${row("Cover size", sizeSlider())}
       <div class="lpgo"><button type="button" class="btn-p" id="lpgo">Show</button></div>`)}`;
@@ -55,13 +55,13 @@ function clPile(c) {
   const pics = n === 3 ? [c.posters[2], c.posters[1], c.posters[0]] : n === 2 ? [c.posters[1], c.posters[0]] : [c.posters[0] || ""];
   const next = c.next ? " · next: " + c.next.title + (c.next.date ? ", " + fmtDate(c.next.date + "T12:00:00") : "") : "";
   return `<a class="coll n${esc(n)}" href="#/collection/${esc(c.id)}"><div class="stack3">${slots.map((s, k) => `<div class="pl ${esc(s)}">${poster(pics[k], c.name)}</div>`).join("")}</div>
-    <b>${esc(c.name)}</b><small>${esc((c.owned >= c.total ? `${c.total} of ${c.total} · complete ✓` : `${c.owned} of ${c.total} in library`) + next)}</small></a>`;
+    <b>${c.name.split("/").map(esc).join("/<wbr>")}</b><small>${esc((c.owned >= c.total ? `${c.total} of ${c.total} · complete ✓` : `${c.owned} of ${c.total} in library`) + next)}</small></a>`;
 }
 function clNote(j, cat, busy) {
   const s = j.stats || {}, pr = j.progress || {};
   if (cat === "anime") return s.todo > 0 ? `Matching your anime on MyAnimeList: ${s.matched + s.missing} of ${s.total} done. Franchises are built right after.`
     : busy ? `Building franchises from MyAnimeList relations: ${s.franchise_todo} entries left. They appear as they are ready.` : s.error || "";
-  return !j.tmdb ? "Collections need TMDB (Settings › Integrations)." : busy ? `Looking up collections on TMDB, only the first time: ${pr.done || 0} of ${pr.total || j.left} movies.` : pr.error || "";
+  return !j.tmdb ? "" : busy ? `Looking up collections on TMDB, only the first time: ${pr.done || 0} of ${pr.total || j.left} movies.` : pr.error || "";
 }
 function clPercent(j, cat) {
   const s = j.stats || {}, pr = j.progress || {}, of = (a, b) => b ? Math.round(100 * a / b) : 0;
@@ -86,4 +86,5 @@ function clDraw(st) {
   const busy = clBusy(j, cat), note = clNote(j, cat, busy);
   box.innerHTML = `${busy ? `<div class="cbusy"><div class="mprog"><i style="width:${esc(clPercent(j, cat))}%"></i></div><small class="muted">${esc(note)}</small></div>` : note ? `<div class="small muted" style="margin-bottom:12px">${esc(note)}</div>` : ""}
     ${list.length ? `<div class="cgrid2">${list.map(clPile).join("")}</div>` : `<div class="empty">${esc(all.length ? "Nothing in this group." : items.length ? "Nothing matches this search." : `No ${one}s yet.`)}</div>`}`;
+  if (cat !== "anime" && !j.tmdb && !items.length) box.innerHTML = needBox("Collections", "tmdb", "TMDB knows which movies belong together.");   // integmap.js
 }

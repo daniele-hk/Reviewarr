@@ -17,6 +17,7 @@ DEFAULTS = {
                  "alerts_seen": "", "alerted": {}, "alerts_notify": True, "known": [], "new_notify": True,
                  "rev": 0},   # 0.8.13: 2 = read once in full for player, direct play / transcode and quality
     "watch": {"source": ""},
+    "share": {"address": "", "home": ""},   # 0.9.6: where people open Reviewarr from outside and at home, for the invite links (auth.invite_links); "" = the address in use
     # 0.8.13 the viewing history Reviewarr records itself (playlog.py): on at first; where the servers' own history was read up to
     "history": {"record": True, "plex_after": 0, "silo_after": "", "silo_rev": 0},
     "updates": {"check": True},   # 0.9.0: asks GitHub once a day whether a newer version is out (updates.py)

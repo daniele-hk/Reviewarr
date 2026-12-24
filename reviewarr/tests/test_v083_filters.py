@@ -141,6 +141,13 @@ def test_the_phone_layout_keeps_the_controls_of_the_library():
         assert piece in phone, piece
 
 
+def code_of_the_page():
+    """library.js, where the page is put together."""
+    code = (STATIC / "library.js").read_text(encoding="utf-8")
+    assert "ldHead({ title: CAT_NAMES[cat], sub, views, add, coll, legend, slider: coll ||" in code
+    return code
+
+
 def test_collections_have_their_controls_on_the_phone_and_on_the_computer():
     """0.9.5: collections.js draws the controls it wires, in both layouts, and shows the text it filters with."""
     html = (STATIC / "index.html").read_text(encoding="utf-8")
@@ -148,6 +155,7 @@ def test_collections_have_their_controls_on_the_phone_and_on_the_computer():
     code = (STATIC / "collections.js").read_text(encoding="utf-8")
     bar = code[code.index("function clBar("):code.index("function clWire(")]
     computer, phone = bar.split("const row =")
+    computer += (STATIC / "libdesk.js").read_text(encoding="utf-8") + code_of_the_page()   # 0.9.6: the views and the cover size are beside the title
     for part in (computer, phone):
         for piece in ("p.search", "p.views", 'id="clshow"', "sizeSlider()"):
             assert piece in part, piece
@@ -161,7 +169,7 @@ def test_the_other_pages_keep_their_controls_on_the_phone():
     """0.9.5: My reviews, Discover and Settings draw on the phone every control they wire on the computer."""
     read = lambda name: (STATIC / name).read_text(encoding="utf-8")
     reviews = read("myreviews.js")
-    bar = reviews[reviews.index("const bar = !phone"):reviews.index("page.innerHTML = `<h1", reviews.index("const bar = !phone"))]
+    bar = reviews[reviews.index("const bar = !phone"):reviews.index("page.innerHTML = `${bar}", reviews.index("const bar = !phone"))]
     computer, phone = bar.split('class="lprow"')
     for part in (computer, phone):
         for piece in ("${search}", "sortSel", "views", "selBtn", "expSel", 'id="rk"', "${np}"):
@@ -180,10 +188,10 @@ def test_the_editor_has_every_piece_on_the_phone_and_on_the_computer():
     """0.9.5: the phone only changes the order of the editor; no piece is lost, and each is drawn once per layout."""
     code = (STATIC / "review.js").read_text(encoding="utf-8")
     drawn = code[code.index("box.innerHTML = phone ?"):code.index("lpPanelWire();", code.index("box.innerHTML = phone ?"))]
-    phone, computer = drawn.split(": `${top}${push}")
+    phone, computer = drawn.split(": `<div class=\"edpc\">")
     for piece in ("${title}", "${text}", "${count}", "${saved}", "${save}", "${rest}", "${msg}", "postedRow()", "qnEditorHTML()"):
         assert phone.count(piece) == 1 and computer.count(piece) == 1, piece
-    assert "lpPanel(ai," in phone and "${ai}" in computer and "${top}" in phone and "${push}" in phone
+    assert "lpPanel(ai," in phone and "${ai}" in computer and all(x in side for x in ("${top}", "${push}") for side in (phone, computer))
     for id_ in ("rate", "e-title", "e-body", "e-notes", "e-paste", "e-save", "e-saved", "e-count", "e-msg", "e-date", "ai-web", "ai-use"):
         assert code.count('id="%s"' % id_) == 1, id_
 

@@ -9,12 +9,29 @@ const ACTIONS = () => [
   ["Library sync", "tools"], ["Import reviews", "tools/reviews"], ["Watched, not rated", "tools/unrated"]
 ].concat(isAdmin() ? [["Integrations", "settings/integrations"], ["Backups", "settings/backups"], ["Library scans", "settings/library"], ["Artwork", "settings/artwork"], ["Security & log", "settings/security"], ["System", "settings/system"], ["Scan library now", "!scan"]] : []);
 let palSel = 0, palItems = [];
+/* 0.9.6: before you type, the last titles you opened. Kept in this browser, one list for each user, gone at sign-out */
+const RECENT_MAX = 8, recentKey = () => "recent:" + ((ME && ME.user) || "");
+function recentTitles() {
+  try { const l = JSON.parse(localStorage.getItem(recentKey()) || "[]"); return Array.isArray(l) ? l.filter(t => t && typeof t.key === "string" && typeof t.label === "string").slice(0, RECENT_MAX) : []; } catch (e) { return []; }
+}
+function recentAdd(j) {
+  if (!j || !j.key || j.external || !ME || !ME.user) return;
+  const t = { key: String(j.key), label: String(j.label || j.title || ""), title: String(j.title || j.label || ""), level: j.level, anime: !!j.anime, poster: j.poster || "" };
+  recentForget(recentKey());   // a session that ended by itself left its list: gone when somebody else uses this browser
+  try { localStorage.setItem(recentKey(), JSON.stringify([t].concat(recentTitles().filter(x => x.key !== t.key)).slice(0, RECENT_MAX))); } catch (e) { /* private window */ }
+}
+function recentForget(keep) { try { Object.keys(localStorage).filter(k => k.startsWith("recent:") && k !== keep).forEach(k => localStorage.removeItem(k)); } catch (e) { /* private window */ } }
 function openPal() { $("pal").hidden = false; $("palin").value = ""; renderPal([], []); $("palin").focus(); }
 function closePal() { $("pal").hidden = true; }
 function renderPal(titles, reviews) {
   const q = $("palin").value.trim().toLowerCase();
-  const acts = ACTIONS().filter(a => !q || a[0].toLowerCase().includes(q)).slice(0, q ? 5 : 10);
+  const last = q ? [] : recentTitles();   // the pages come up by typing; at rest only until there are a few titles
+  const acts = ACTIONS().filter(a => !q || a[0].toLowerCase().includes(q)).slice(0, q ? 5 : last.length > 3 ? 0 : 10 - last.length);
   palItems = []; let h = "";
+  if (last.length) {
+    h += '<div class="grp">Last opened</div>';
+    last.forEach(t => { palItems.push("title/" + encodeURIComponent(t.key)); h += `<div class="o" data-i="${esc(palItems.length - 1)}">${poster(t.poster, t.title)}<span class="lb">${esc(t.label)}</span><small>${esc((LEVEL[t.level] || "") + (t.anime ? " · Anime" : ""))}</small></div>`; });
+  }
   if (titles.length) { h += '<div class="grp">Titles</div>'; titles.forEach(t => { palItems.push("title/" + encodeURIComponent(t.key)); h += `<div class="o" data-i="${palItems.length - 1}">${poster(t.poster, t.title)}<span class="lb">${esc(t.label)}</span><small>${qnPencil(t)}${esc(LEVEL[t.level])}${t.reviewed ? " · reviewed" : ""}</small></div>`; }); }
   if (reviews.length) { h += '<div class="grp">Reviews</div>'; reviews.forEach(r => { palItems.push(r.key ? "title/" + encodeURIComponent(r.key) : "ref/" + encodeURIComponent(r.ref)); h += `<div class="o" data-i="${palItems.length - 1}">${poster(r.poster, r.label)}<span class="lb">${esc(r.title || r.label)}</span><small>${esc(r.label)}</small></div>`; }); }
   if (acts.length) { h += '<div class="grp go">Go to</div>'; acts.forEach(a => { palItems.push(a[1]); h += `<div class="o" data-i="${palItems.length - 1}"><span class="lb">${esc(a[0])}</span><small>${esc(a[1] === "!scan" ? "Action" : "Page")}</small></div>`; }); }

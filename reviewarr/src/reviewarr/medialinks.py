@@ -147,10 +147,6 @@ def _finish_mb(owner, server, a, device, username=""):
     return a["name"] or username
 
 
-def link_emby(owner, username, password):
-    return link_jellyfin(owner, username, password, "emby")
-
-
 _qc = {}   # owner (lower) -> a Jellyfin Quick Connect waiting: {secret, until, sid} (0.8.13)
 QC_LIFE = 10 * 60
 
@@ -602,7 +598,7 @@ def read(owner, server, force=False):
 
 
 def read_all():
-    """After each scan: every link, one after the other (errors are kept on the link, shown in Settings › Account)."""
+    """After each scan: every link, one after the other (errors are kept on the link, shown in Settings › My servers)."""
     with db() as c:
         pairs = c.execute("SELECT owner, server FROM media_links").fetchall()
     for owner, server in pairs:
@@ -819,7 +815,7 @@ def overlay(owner, items):
 
 
 def public(owner):
-    """What Settings › Account shows: the links (no key, no address), the servers a user can link, the Main library."""
+    """What Settings › My servers shows: the links (no key, no address), the servers a user can link, the Main library."""
     links = links_of(owner)
     from .plexwl import has_watchlist
     wl = has_watchlist(owner)   # 0.8.8: shown on the Plex row, and Unlink says it goes too

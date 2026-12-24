@@ -13,10 +13,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Reviewarr">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
-<link rel="stylesheet" href="/static/app.css?v=0.9.5">
-<script src="/static/theme.js?v=0.9.5"></script>
+<link rel="stylesheet" href="/static/app.css?v=0.9.6">
+<script src="/static/theme.js?v=0.9.6"></script>
 </head>
-<body>
+<body class="boot">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/></symbol>
   <symbol id="i-movie" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></symbol>
@@ -60,6 +60,15 @@
   <symbol id="i-news" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h10M7 16h6"/></symbol>
   <symbol id="i-ticket" viewBox="0 0 24 24"><path d="M3 8V6a1 1 0 011-1h16a1 1 0 011 1v2a2.5 2.5 0 000 5v5a1 1 0 01-1 1H4a1 1 0 01-1-1v-5a2.5 2.5 0 000-5z"/><path d="M14 5v14" stroke-dasharray="2 2"/></symbol>
   <symbol id="i-shield"viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></symbol>
+  <symbol id="i-scan" viewBox="0 0 24 24"><path d="M20 11a8 8 0 00-14.5-3.5L3 10M4 13a8 8 0 0014.5 3.5L21 14"/><path d="M3 5v5h5M21 19v-5h-5"/></symbol>
+  <symbol id="i-note" viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 4h12l-2 4 2 4H5"/></symbol>
+  <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 7h16M7 12h10M10 17h4"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1"/></symbol>
+  <symbol id="i-cards" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M6.5 9h3.5v6H6.5zM13 10h5M13 14h5"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></symbol>
+  <symbol id="i-coll" viewBox="0 0 24 24"><rect x="3" y="4" width="5" height="16" rx="1"/><rect x="9.5" y="4" width="5" height="16" rx="1"/><path d="M16.6 5.2l3.4-.7 2 14.6-3.4.7z"/></symbol>
+  <symbol id="i-banner" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M9 6v12"/></symbol>
 </svg>
 
 <div class="app">
@@ -96,11 +105,11 @@
     <div class="top">
       <button class="sbox" id="openSearch" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><use href="#i-search"/></svg>Search titles, reviews, actions…<kbd>Ctrl K</kbd></button>
       <div class="quote gone" id="quote" aria-live="polite"></div>
-      <div class="scan"><span class="sdot" id="sdot"></span><span id="stxt">…</span><button class="btn-g btn-s" id="scanBtn" type="button" data-admin hidden>↻ Scan</button></div>
+      <div class="scan"><span class="sdot" id="sdot"></span><span id="stxt">…</span><button class="btn-g btn-s" id="scanBtn" type="button" data-admin hidden><svg class="uic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-scan"/></svg> Scan</button></div>
       <button class="bellb" id="bellBtn" type="button" aria-label="Notifications" title="Notifications"><svg viewBox="0 0 24 24"><use href="#i-bell"/></svg><span class="bcnt" id="bellN" hidden></span></button>
       <div class="prog"><i id="progbar"></i></div>
     </div>
-    <div class="mtop"><a class="logo" href="#/home" title="Home"><img class="logoimg" src="/static/icon-64.png" alt="">Reviewarr</a><div class="ic"><span class="sdot" id="sdotM"></span><button class="bellb" id="bellBtnM" type="button" aria-label="Notifications"><svg viewBox="0 0 24 24"><use href="#i-bell"/></svg><span class="bcnt" id="bellNM" hidden></span></button><button id="openSearchM" type="button" aria-label="Search">⌕</button><button id="scanBtnM" type="button" aria-label="Scan" data-admin hidden>↻</button></div></div>
+    <div class="mtop"><a class="logo" href="#/home" title="Home"><img class="logoimg" src="/static/icon-64.png" alt="">Reviewarr</a><div class="ic"><span class="sdot" id="sdotM"></span><button class="bellb" id="bellBtnM" type="button" aria-label="Notifications"><svg viewBox="0 0 24 24"><use href="#i-bell"/></svg><span class="bcnt" id="bellNM" hidden></span></button><button id="openSearchM" type="button" aria-label="Search"><svg class="uic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg></button><button id="scanBtnM" type="button" aria-label="Scan" data-admin hidden><svg class="uic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-scan"/></svg></button></div></div>
     <div class="page" id="page"></div>
   </div>
 </div>
@@ -192,80 +201,83 @@
 <div class="toast" id="toast" hidden></div>
 <div class="tip" id="tip" hidden></div>
 <div class="loading" id="loading" hidden><div><span class="spin"></span><b>Loading…</b></div></div>
-<script src="/static/datefmt.js?v=0.9.5"></script>
-<script src="/static/trailer.js?v=0.9.5"></script>
-<script src="/static/calendar.js?v=0.9.5"></script>
-<script src="/static/diary.js?v=0.9.5"></script>
-<script src="/static/recap.js?v=0.9.5"></script>
-<script src="/static/help.js?v=0.9.5"></script>
-<script src="/static/notices.js?v=0.9.5"></script>
-<script src="/static/system.js?v=0.9.5"></script>
-<script src="/static/updates.js?v=0.9.5"></script>
-<script src="/static/support.js?v=0.9.5"></script>
-<script src="/static/notes.js?v=0.9.5"></script>
-<script src="/static/details.js?v=0.9.5"></script>
-<script src="/static/reviewstack.js?v=0.9.5"></script>
-<script src="/static/review.js?v=0.9.5"></script>
-<script src="/static/queue.js?v=0.9.5"></script>
-<script src="/static/newtitles.js?v=0.9.5"></script>
-<script src="/static/hlpage.js?v=0.9.5"></script>
-<script src="/static/spotlight.js?v=0.9.5"></script>
-<script src="/static/myreviews.js?v=0.9.5"></script>
-<script src="/static/tools.js?v=0.9.5"></script>
-<script src="/static/libimport.js?v=0.9.5"></script>
-<script src="/static/onboard.js?v=0.9.5"></script>
-<script src="/static/account.js?v=0.9.5"></script>
-<script src="/static/titlebuttons.js?v=0.9.5"></script>
-<script src="/static/reviewon.js?v=0.9.5"></script>
-<script src="/static/filters.js?v=0.9.5"></script>
-<script src="/static/libselect.js?v=0.9.5"></script>
-<script src="/static/libphone.js?v=0.9.5"></script>
-<script src="/static/collections.js?v=0.9.5"></script>
-<script src="/static/library.js?v=0.9.5"></script>
-<script src="/static/datepick.js?v=0.9.5"></script>
-<script src="/static/manual.js?v=0.9.5"></script>
-<script src="/static/person.js?v=0.9.5"></script>
-<script src="/static/similar.js?v=0.9.5"></script>
-<script src="/static/serverwatch.js?v=0.9.5"></script>
-<script src="/static/statsplus.js?v=0.9.5"></script>
-<script src="/static/statrings.js?v=0.9.5"></script>
-<script src="/static/watchchart.js?v=0.9.5"></script>
-<script src="/static/invite.js?v=0.9.5"></script>
-<script src="/static/jumpback.js?v=0.9.5"></script>
-<script src="/static/notifyrules.js?v=0.9.5"></script>
-<script src="/static/discover.js?v=0.9.5"></script>
-<script src="/static/dscedit.js?v=0.9.5"></script>
-<script src="/static/dschide.js?v=0.9.5"></script>
-<script src="/static/notyet.js?v=0.9.5"></script>
-<script src="/static/requests.js?v=0.9.5"></script>
-<script src="/static/care.js?v=0.9.5"></script>
-<script src="/static/hubservers.js?v=0.9.5"></script>
-<script src="/static/nowplaying.js?v=0.9.5"></script>
-<script src="/static/reqcenter.js?v=0.9.5"></script>
-<script src="/static/plexwl.js?v=0.9.5"></script>
-<script src="/static/issues.js?v=0.9.5"></script>
-<script src="/static/dsclist.js?v=0.9.5"></script>
-<script src="/static/libsettings.js?v=0.9.5"></script>
-<script src="/static/history.js?v=0.9.5"></script>
-<script src="/static/backups.js?v=0.9.5"></script>
-<script src="/static/users.js?v=0.9.5"></script>
-<script src="/static/media.js?v=0.9.5"></script>
-<script src="/static/myrating.js?v=0.9.5"></script>
-<script src="/static/ratings.js?v=0.9.5"></script>
-<script src="/static/assistant.js?v=0.9.5"></script>
-<script src="/static/integrations.js?v=0.9.5"></script>
-<script src="/static/integmap.js?v=0.9.5"></script>
-<script src="/static/dropdowns.js?v=0.9.5"></script>
-<script src="/static/settings.js?v=0.9.5"></script>
-<script src="/static/secsettings.js?v=0.9.5"></script>
-<script src="/static/following.js?v=0.9.5"></script>
-<script src="/static/timeline.js?v=0.9.5"></script>
-<script src="/static/app.js?v=0.9.5"></script>
-<script src="/static/fixmatch.js?v=0.9.5"></script>
-<script src="/static/markwatched.js?v=0.9.5"></script>
-<script src="/static/watchlist.js?v=0.9.5"></script>
-<script src="/static/palette.js?v=0.9.5"></script>
-<script src="/static/phoneback.js?v=0.9.5"></script>
-<script src="/static/keys.js?v=0.9.5"></script>
+<script src="/static/datefmt.js?v=0.9.6"></script>
+<script src="/static/trailer.js?v=0.9.6"></script>
+<script src="/static/calendar.js?v=0.9.6"></script>
+<script src="/static/diary.js?v=0.9.6"></script>
+<script src="/static/recap.js?v=0.9.6"></script>
+<script src="/static/help.js?v=0.9.6"></script>
+<script src="/static/notices.js?v=0.9.6"></script>
+<script src="/static/system.js?v=0.9.6"></script>
+<script src="/static/updates.js?v=0.9.6"></script>
+<script src="/static/support.js?v=0.9.6"></script>
+<script src="/static/notes.js?v=0.9.6"></script>
+<script src="/static/details.js?v=0.9.6"></script>
+<script src="/static/reviewstack.js?v=0.9.6"></script>
+<script src="/static/review.js?v=0.9.6"></script>
+<script src="/static/uiicons.js?v=0.9.6"></script>
+<script src="/static/nexttitle.js?v=0.9.6"></script>
+<script src="/static/queue.js?v=0.9.6"></script>
+<script src="/static/newtitles.js?v=0.9.6"></script>
+<script src="/static/hlpage.js?v=0.9.6"></script>
+<script src="/static/spotlight.js?v=0.9.6"></script>
+<script src="/static/myreviews.js?v=0.9.6"></script>
+<script src="/static/tools.js?v=0.9.6"></script>
+<script src="/static/libimport.js?v=0.9.6"></script>
+<script src="/static/onboard.js?v=0.9.6"></script>
+<script src="/static/account.js?v=0.9.6"></script>
+<script src="/static/titlebuttons.js?v=0.9.6"></script>
+<script src="/static/reviewon.js?v=0.9.6"></script>
+<script src="/static/filters.js?v=0.9.6"></script>
+<script src="/static/libselect.js?v=0.9.6"></script>
+<script src="/static/libphone.js?v=0.9.6"></script>
+<script src="/static/libdesk.js?v=0.9.6"></script>
+<script src="/static/collections.js?v=0.9.6"></script>
+<script src="/static/library.js?v=0.9.6"></script>
+<script src="/static/datepick.js?v=0.9.6"></script>
+<script src="/static/manual.js?v=0.9.6"></script>
+<script src="/static/person.js?v=0.9.6"></script>
+<script src="/static/similar.js?v=0.9.6"></script>
+<script src="/static/serverwatch.js?v=0.9.6"></script>
+<script src="/static/statsplus.js?v=0.9.6"></script>
+<script src="/static/statrings.js?v=0.9.6"></script>
+<script src="/static/watchchart.js?v=0.9.6"></script>
+<script src="/static/invite.js?v=0.9.6"></script>
+<script src="/static/jumpback.js?v=0.9.6"></script>
+<script src="/static/notifyrules.js?v=0.9.6"></script>
+<script src="/static/discover.js?v=0.9.6"></script>
+<script src="/static/dscedit.js?v=0.9.6"></script>
+<script src="/static/dschide.js?v=0.9.6"></script>
+<script src="/static/notyet.js?v=0.9.6"></script>
+<script src="/static/requests.js?v=0.9.6"></script>
+<script src="/static/care.js?v=0.9.6"></script>
+<script src="/static/hubservers.js?v=0.9.6"></script>
+<script src="/static/nowplaying.js?v=0.9.6"></script>
+<script src="/static/reqcenter.js?v=0.9.6"></script>
+<script src="/static/plexwl.js?v=0.9.6"></script>
+<script src="/static/issues.js?v=0.9.6"></script>
+<script src="/static/dsclist.js?v=0.9.6"></script>
+<script src="/static/libsettings.js?v=0.9.6"></script>
+<script src="/static/history.js?v=0.9.6"></script>
+<script src="/static/backups.js?v=0.9.6"></script>
+<script src="/static/users.js?v=0.9.6"></script>
+<script src="/static/media.js?v=0.9.6"></script>
+<script src="/static/myrating.js?v=0.9.6"></script>
+<script src="/static/ratings.js?v=0.9.6"></script>
+<script src="/static/assistant.js?v=0.9.6"></script>
+<script src="/static/integrations.js?v=0.9.6"></script>
+<script src="/static/integmap.js?v=0.9.6"></script>
+<script src="/static/dropdowns.js?v=0.9.6"></script>
+<script src="/static/settings.js?v=0.9.6"></script>
+<script src="/static/secsettings.js?v=0.9.6"></script>
+<script src="/static/following.js?v=0.9.6"></script>
+<script src="/static/timeline.js?v=0.9.6"></script>
+<script src="/static/app.js?v=0.9.6"></script>
+<script src="/static/fixmatch.js?v=0.9.6"></script>
+<script src="/static/markwatched.js?v=0.9.6"></script>
+<script src="/static/watchlist.js?v=0.9.6"></script>
+<script src="/static/palette.js?v=0.9.6"></script>
+<script src="/static/phoneback.js?v=0.9.6"></script>
+<script src="/static/keys.js?v=0.9.6"></script>
 </body>
 </html>

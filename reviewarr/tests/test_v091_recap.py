@@ -128,9 +128,9 @@ def test_too_many_requests_are_stopped(client):
 # ------------------------------------------------------------------ when it opens
 def test_the_window():
     from reviewarr import recap
-    assert recap.this_year(date(2026, 12, 24)) is None and recap.this_year(date(2026, 12, 25)) == 2026 and recap.this_year(date(2026, 12, 31)) == 2026
+    assert recap.this_year(date(2026, 12, 23)) is None and recap.this_year(date(2026, 12, 24)) == 2026 and recap.this_year(date(2026, 12, 31)) == 2026
     assert recap.this_year(date(2027, 1, 7)) == 2026 and recap.this_year(date(2027, 1, 8)) is None
-    assert recap.opened(2026, date(2027, 6, 1)) and not recap.opened(2026, date(2026, 12, 24)) and recap.opened(2026, date(2026, 12, 25))
+    assert recap.opened(2026, date(2027, 6, 1)) and not recap.opened(2026, date(2026, 12, 23)) and recap.opened(2026, date(2026, 12, 24))
 
 
 def test_the_current_year_before_its_time_only_for_admins(client, monkeypatch):
@@ -496,8 +496,29 @@ def test_the_poster_is_drawn_after_what_the_user_did(client, monkeypatch):
     assert set(recap.WHO.values()) | set(recap.SCENE.values()) | themes | {"drama", "anime"} <= drawn
 
 
+def test_the_box_can_be_taken_off_home(client, monkeypatch):
+    """0.9.6: closed by its owner only, for that year only; the year itself stays in the Diary."""
+    from reviewarr import recap
+    from reviewarr.db import get_prefs
+    _year(monkeypatch)
+    _guest(client)
+    monkeypatch.setattr(recap, "this_year", lambda today=None: Y)
+    recap._teaser.clear()
+    assert client.get("/api/home").json["recap"]["year"] == Y
+    for bad in ("2026", True, None, 1.5, 1, 99999, [Y]):
+        assert post(client, "/api/me/prefs", {"recap_closed": bad}).status_code == 400
+    assert post(client, "/api/me/prefs", {"recap_closed": Y - 1}).json["ok"] and client.get("/api/home").json["recap"]
+    assert post(client, "/api/me/prefs", {"recap_closed": Y}).json["ok"]
+    assert client.get("/api/home").json["recap"] is None and "recap_closed" not in get_prefs("guest")
+    assert Y in client.get("/api/recap?year=%d" % Y).json["years"]
+
+
+def test_closing_the_box_needs_a_sign_in(anon):
+    assert post(anon, "/api/me/prefs", {"recap_closed": 2026}).status_code == 401
+
+
 def test_the_days_around_christmas(client, monkeypatch):
-    """The whole round of the notifications on the days that matter: nothing on the 24th, once on the 25th, gone on 8 January."""
+    """The whole round of the notifications on the days that matter: nothing on the 23rd, once on the 24th, gone on 8 January."""
     from datetime import date
     from reviewarr import notify, recap
     _year(monkeypatch)
@@ -509,8 +530,8 @@ def test_the_days_around_christmas(client, monkeypatch):
         monkeypatch.setattr(recap, "this_year", lambda today=None: real(day))
         notify.tick(force=True)
         return client.get("/api/home").json["recap"], [len([x for x in notify.notices(w)[0] if x["kind"] == "recap"]) for w in ("owner", "guest")]
-    assert seen(date(Y, 12, 24)) == (None, [0, 0])
-    box, n = seen(date(Y, 12, 25))
+    assert seen(date(Y, 12, 23)) == (None, [0, 0])
+    box, n = seen(date(Y, 12, 24))
     assert box["year"] == Y and n == [1, 0]   # the guest has no year to tell
     assert seen(date(Y, 12, 31))[1] == [1, 0]
     box, n = seen(date(Y + 1, 1, 7))

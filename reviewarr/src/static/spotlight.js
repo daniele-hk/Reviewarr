@@ -96,7 +96,7 @@ function ysBoard(box, items) {
 async function viewNews() {
   const tab = pref("newsTab", "overview");
   page.innerHTML = `<h1 class="h1">Spotlight</h1>
-    <div class="bar"><div class="bigtabs" id="nwtab" role="tablist"><span role="tab" data-t="overview" class="${esc(tab === "overview" ? "on" : "")}">☰ Lists</span><span role="tab" data-t="headlines" class="${esc(tab === "headlines" ? "on" : "")}">📰 Headlines${tab === "headlines" ? ' <em id="nwcount"></em>' : ""}</span></div><span class="sp"></span><span id="nwtools"></span></div>
+    <div class="bar"><div class="bigtabs" id="nwtab" role="tablist"><span role="tab" data-t="overview" class="${esc(tab === "overview" ? "on" : "")}">${ico("list")} Lists</span><span role="tab" data-t="headlines" class="${esc(tab === "headlines" ? "on" : "")}">📰 Headlines${tab === "headlines" ? ' <em id="nwcount"></em>' : ""}</span></div><span class="sp"></span><span id="nwtools"></span></div>
     <div id="nwbody"></div>`;
   $("nwtab").onclick = e => { const t = e.target.closest("[data-t]"); if (t) { setPref("newsTab", t.dataset.t); viewNews(); } };
   if (tab === "headlines") return viewHeadlines();
@@ -116,6 +116,7 @@ async function viewNews() {
     b.innerHTML = (d.items || []).length ? rowHTML(d.items.map(tile).join(""), "nwrow") : `<div class="empty small">${esc(d.error || empty)}</div>`; syncArrows(b); };
   api("/api/news?part=mine").then(d => { const b = $("nw-mine"); if (!b) return; b.className = "";
     if ((d.items || []).length) { ysBoard(b, d.items); return; }   // 0.8.7: the status board
+    if (d.tmdb === false) { b.innerHTML = '<div class="h2">Your shows</div>' + needBox("Spotlight", "tmdb", "What changed in your shows, and what people watch, comes from TMDB."); return; }
     b.innerHTML = '<div class="h2">Your shows</div><div class="empty small">Nothing yet. Reviewarr compares the status of your shows on TMDB at every refresh: renewals, cancellations, endings and new dates appear here (the first check only takes a picture).</div>'; });
   // lists that change with time: today's theme, anniversaries of the week, something different
   api("/api/news?part=daily").then(d => { const b = $("nw-daily"); if (!b) return;
@@ -125,7 +126,7 @@ async function viewNews() {
   api("/api/news?part=servers").then(d => { const b = $("nw-srv"); if (!b || !(d.items || []).length) return;
     b.innerHTML = `<div class="h2">Most watched on the servers</div><p class="sub" style="margin:-6px 0 12px">${esc("This week, every server together · " + plural(d.people || 0, "person", "people") + " watched something")}</p>${rowHTML(d.items.map(tile).join(""), "nwrow")}`;
     syncArrows(b); });
-  api("/api/news?part=trending").then(d => grid("nw-trend", d, "TMDB is not connected."));
+  api("/api/news?part=trending").then(d => grid("nw-trend", d, "This needs TMDB too."));
   api("/api/news?part=anime").then(d => { if (d.season && $("nw-anime-h")) $("nw-anime-h").textContent = "This anime season · " + d.season; grid("nw-anime", d, "MyAnimeList cannot be reached."); });}
 
 /* News › Headlines: RSS / Atom feeds, "About you" first, your own feeds and languages */
@@ -137,7 +138,7 @@ async function viewHeadlines() {
   const langs = [...new Set((j.feeds || []).filter(f => f.on).map(f => f.lang))];
   $("nwtools").innerHTML = `<span class="chips"><span class="chip ${esc(mine ? "on" : "")}" id="hlmine" title="Headlines that name a title of your library or something you follow">About you</span>
     ${langs.length > 1 ? `<select id="hllang"><option value="">All languages</option>${langs.map(l => `<option value="${esc(l)}" ${l === lang ? "selected" : ""}>${esc(l.toUpperCase())}</option>`).join("")}</select>` : ""}
-    <button class="btn-g btn-s" id="hlref" title="Read the feeds now (they are also read every 30 minutes)">↻</button><button class="btn-g btn-s" id="hlfeeds">Feeds…</button></span>`;
+    <button class="btn-g btn-s" id="hlref" title="Read the feeds now (they are also read every 30 minutes)">${ico("scan")}</button><button class="btn-g btn-s" id="hlfeeds">Feeds…</button></span>`;
   const items = (j.items || []).slice();   // the newest first; older ones are added while you scroll (hlpage.js)
   const count = more => { if ($("nwcount")) $("nwcount").textContent = items.length ? items.length + (more ? "+" : "") : ""; };
   count(j.next);

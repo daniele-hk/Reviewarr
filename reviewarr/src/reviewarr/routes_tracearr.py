@@ -6,7 +6,7 @@ import threading
 from flask import Blueprint, jsonify, request
 
 from . import invites, tracearr
-from .auth import admin_required, current_user, failed, get_user, public_base, reauth_problem, throttled, too_often
+from .auth import admin_required, current_user, failed, get_user, invite_links, public_base, reauth_problem, throttled, too_often
 from .library import lib
 from .settings import update_section
 from .util import json_body
@@ -200,7 +200,7 @@ def users_invite():
     token = invites.create(target["username"], current_user()["username"])
     from .logs import log
     log("security", "Invite link made for %s" % target["username"], "warn")
-    return jsonify(ok=True, link=public_base() + "/#/invite/" + token, hours=invites.HOURS)
+    return jsonify(ok=True, link=public_base() + "/#/invite/" + token, links=invite_links(token), hours=invites.HOURS)
 
 
 @bp.get("/api/users/tracearr-people")

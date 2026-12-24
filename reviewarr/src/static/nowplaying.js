@@ -51,7 +51,7 @@ async function nowBody() {
   const head = `<div class="row" style="gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:6px"><b>Now playing</b>
     ${j.off ? "" : `<span class="nplive"><i></i>${esc(ago == null ? "live" : "live · updated " + plural(ago, "second") + " ago")}</span>`}<span class="sp"></span><span class="chips">${chips}</span></div>`;
   const cnt = $("npcnt"); if (cnt) { cnt.hidden = !j.streams.length; cnt.textContent = j.streams.length; }
-  if (j.off) return head + `<div class="empty">${esc("Reviewarr's viewing history is switched off (Settings › Viewing history): it is what looks at the servers, so nothing can show here.")}</div>`;
+  if (j.off) return head + emptyGo("Who is watching what shows here. The viewing history is switched off, and it is what looks at the servers: turn it on to use this page.", ["#/settings/history", "Viewing history"]);
   if (!list.length) return head + `<div class="empty">${esc("Nothing is playing right now.")}</div>`;
   const n = d => list.filter(s => d.includes(s.decision)).length;
   const kpi = `<div class="hkpi npk"><div><b>${esc(fmtN(list.length))}</b><small>${esc(list.length === 1 ? "stream" : "streams")}</small></div>

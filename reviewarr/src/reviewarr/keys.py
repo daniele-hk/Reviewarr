@@ -204,7 +204,7 @@ def move_ref(old, new):
 
 
 # ---------------------------------------------------------------- moving the data kept under old keys
-KEY_COLS = (("reviews", "plex_key", "key"), ("reviews", "ref", "ref"), ("review_older", "ref", "ref"), ("drafts", "item_key", "key"), ("drafts", "ref", "ref"),
+KEY_COLS = (("reviews", "plex_key", "key"), ("reviews", "ref", "ref"), ("review_older", "ref", "ref"), ("drafts", "item_key", "key"), ("drafts", "ref", "ref"), ("draft_more", "ref", "ref"),
             ("notes", "item_key", "key"), ("notes", "ref", "ref"), ("tags", "ref", "ref"), ("seen", "key", "key"),
             ("follows", "item_key", "key"), ("mal_match", "item_key", "key"), ("issues", "item_key", "key"),
             ("requests", "item_key", "key"), ("care_plan", "ref", "ref"), ("care_history", "ref", "ref"),

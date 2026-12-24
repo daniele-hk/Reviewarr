@@ -70,9 +70,10 @@ def init_db(path=None):
             c.execute("DROP TABLE reviews_old")
         else:
             c.execute(REVIEWS_DDL)
-        from .reviewstack import DDL as OLDER_DDL, INDEX as OLDER_INDEX   # 0.8.19: the earlier reviews of a title
+        from .reviewstack import DDL as OLDER_DDL, DRAFTS_DDL, INDEX as OLDER_INDEX   # 0.8.19: the earlier reviews of a title
         c.execute(OLDER_DDL)
         c.execute(OLDER_INDEX)
+        c.execute(DRAFTS_DDL)   # 0.9.6
         c.execute("""CREATE TABLE IF NOT EXISTS seen (
                        owner TEXT COLLATE NOCASE, key TEXT, at TEXT, PRIMARY KEY (owner, key))""")
         c.execute("""CREATE TABLE IF NOT EXISTS tags (
@@ -180,13 +181,20 @@ def init_db(path=None):
 
 def adopt_orphans(c, username):
     """Whatever was written while sign-in was off belongs to the first user."""
-    for table in ("reviews", "review_older", "seen", "tags", "drafts", "follows", "channels", "notices", "notes"):
+    for table in ("reviews", "review_older", "seen", "tags", "drafts", "draft_more", "follows", "channels", "notices", "notes"):
         c.execute("UPDATE OR IGNORE %s SET owner = ? WHERE owner = ''" % table, (username,))  # nosec B608
     if not c.execute("SELECT 1 FROM prefs WHERE owner = ?", (username,)).fetchone():
         c.execute("UPDATE OR IGNORE prefs SET owner = ? WHERE owner = ''", (username,))
 
 
+def has_words(r):
+    """0.9.6: a review has words, a title or a text. A rating alone is only a rating."""
+    return bool(((r.get("title") or "") + (r.get("body") or "")).strip())
+
+
 def review_rows(owner=None, ref=None):
+    """The user's rows, the last changed first. "told" (0.9.6): the title has a review with words, this one or an earlier
+    one; False when there is only a rating, which counts in the averages but never as a review."""
     conds, args = [], []
     if owner is not None:
         conds.append("owner = ?"); args.append(owner)
@@ -196,7 +204,11 @@ def review_rows(owner=None, ref=None):
         cur = c.execute("SELECT %s FROM reviews %s ORDER BY updated DESC" %  # nosec B608
                         (",".join(REVIEW_COLS), ("WHERE " + " AND ".join(conds)) if conds else ""), args)
         rows = [dict(zip(REVIEW_COLS, r)) for r in cur.fetchall()]
+        behind = set()   # titles whose words are in an earlier review: asked only when some row has none
+        if owner is not None and not all(has_words(d) for d in rows):
+            behind = {r[0] for r in c.execute("SELECT ref FROM review_older WHERE owner = ? AND (title != '' OR body != '')", (owner,))}
     for d in rows:
+        d["told"] = has_words(d) or d["ref"] in behind
         d["genres"] = [g for g in (d["genres"] or "").split("|") if g]
         d["posted"] = [g for g in (d["posted"] or "").split("|") if g]
     return rows

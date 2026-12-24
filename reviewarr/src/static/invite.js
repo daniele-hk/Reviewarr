@@ -15,6 +15,7 @@ function inviteToken() {
 async function showInvite() {
   const token = inviteToken();
   $("login").hidden = true;
+  document.body.classList.remove("boot");
   const r = await api("/api/auth/invite/check", { token });
   if (!r.ok) {
     page.innerHTML = `<div class="panel invbox"><h2>Invite</h2><p class="note">${esc(r.msg || "This invite is not valid any more.")}</p><button class="btn-p" id="inv-login">Sign in</button></div>`;
@@ -37,18 +38,66 @@ async function showInvite() {
     $("l-user").value = a.username; setTimeout(() => $("l-pass").focus(), 40);
   };
 }
-function inviteLinkModal(who, link, hours) {
-  modal(`<h3>Invite link for ${esc(who)}</h3><p class="note">Send it to ${esc(who)} in a private message. It works once, for ${esc(hours || 72)} hours: they choose their own password, then sign in.</p>
-    <div class="codes invlink"><span>${esc(link)}</span></div><div class="row"><button id="il-copy">Copy</button><button class="btn-p" id="il-ok">Done</button></div>`);
-  $("il-copy").onclick = () => copy(link, "Link");
+/* r: the server's answer {links: {home, outside, only_here}, hours}; fresh: just invited, so "Invite another" makes sense.
+   Both links are the same invite: the first one used closes it */
+function inviteLinkModal(who, r, fresh) {
+  const L = r.links, share = !!navigator.share && window.isSecureContext;
+  const row = (k, name, sub) => L[k] ? `<div class="invrow"><div class="invwhere"><b>${esc(name)}</b><small>${esc(sub)}</small></div><span class="sp"></span>${share ? `<button type="button" class="btn-s" data-ilshare="${esc(k)}">Share</button>` : ""}<button type="button" class="btn-p btn-s" data-ilcopy="${esc(k)}">Copy</button><code>${esc(L[k])}</code></div>` : "";
+  const hint = L.only_here ? "You opened Reviewarr as localhost, so this link opens only on this computer. Write your server's addresses once in Settings, then make a new link."
+    : !L.outside ? "To invite someone who does not live with you, write the outside address once (your proxy, domain or VPN), then make a new link."
+    : !L.home ? "For someone at home you can also have a link with the home address: write it once." : "";
+  modal(`<h3>${esc(fresh ? who + " is invited" : "Invite link for " + who)}</h3><p class="note">Send ${esc(who)} the link that fits, in a private message. It works once, for ${esc(r.hours || 72)} hours: they choose their own password, then sign in.</p>
+    ${row("home", "At home", "On your home network")}${row("outside", "Outside", "From anywhere, or through your VPN")}
+    ${hint ? `<div class="invwarn">${esc(hint)} <button type="button" class="linkbtn" id="il-addr">Set the addresses</button></div>` : ""}
+    <div class="row">${fresh ? '<button class="btn-g" id="il-more">Invite another</button>' : ""}<span class="sp"></span><button id="il-ok">Done</button></div>`);
+  document.querySelectorAll("[data-ilcopy]").forEach(b => { b.onclick = () => copy(L[b.dataset.ilcopy], "Link"); });
+  document.querySelectorAll("[data-ilshare]").forEach(b => { b.onclick = () => navigator.share({ title: "Reviewarr", url: L[b.dataset.ilshare] }).catch(() => { /* closed without sending */ }); });
+  if (fresh) $("il-more").onclick = () => { setUsers(); inviteSomeone(); };
+  if (hint) $("il-addr").onclick = async () => { closeModal(); await setUsers(); setTimeout(() => { const a = $(L.home && !L.only_here ? "u-addr" : "u-home"); if (a) { a.scrollIntoView({ block: "center" }); a.focus({ preventScroll: true }); } }, 80); };
   $("il-ok").onclick = () => { closeModal(); setUsers(); };
+}
+/* 0.9.6 INVITE SOMEONE (v122 A): a name, and the link is there. Under More options: an admin (confirmed with your
+   password), or a password you set yourself instead of the link. st: what was written, when the window opens again */
+function inviteSomeone(st = {}) {
+  modal(`<h3>Invite someone</h3><p class="note">They get a link and choose their own password.</p><form id="iv-form">
+    <input type="text" id="iv-name" placeholder="Their username, e.g. marta" maxlength="32" autocomplete="off" value="${esc(st.name || "")}" style="width:100%">
+    <details class="invmore" ${esc(st.admin || st.own ? "open" : "")}><summary>More options</summary>
+      <label class="invopt"><input type="checkbox" id="iv-admin" ${esc(st.admin ? "checked" : "")}> Make them an admin: they manage settings and integrations</label>
+      <label class="invopt"><input type="checkbox" id="iv-own" ${esc(st.own ? "checked" : "")}> I set the password myself, without a link</label>
+      <div id="iv-pwbox" ${esc(st.own ? "" : "hidden")}><input type="password" id="iv-pass" placeholder="Password" autocomplete="new-password" style="width:100%"><div class="small muted">${esc(PW_HINT)}.</div></div></details>
+    <div class="msg" id="iv-msg">${esc(st.msg || "")}</div>
+    <div class="row"><span class="sp"></span><button type="button" class="btn-g" id="iv-no">Cancel</button><button class="btn-p" type="submit" id="iv-go">${esc(st.own ? "Add user" : "Create invite")}</button></div></form>`);
+  setTimeout(() => { if ($("iv-name")) $("iv-name").focus(); }, 30);
+  $("iv-no").onclick = closeModal;
+  $("iv-own").onchange = () => { const on = $("iv-own").checked; $("iv-pwbox").hidden = !on; $("iv-go").textContent = on ? "Add user" : "Create invite"; };
+  $("iv-form").onsubmit = async e => {
+    e.preventDefault();
+    const now = { name: $("iv-name").value.trim(), admin: $("iv-admin").checked, own: $("iv-own").checked };
+    const body = { username: now.name, role: now.admin ? "admin" : "user" };
+    if (now.own) body.password = $("iv-pass").value; else body.invite = true;
+    $("iv-go").disabled = true;
+    if (now.admin) {
+      const c = await confirmAuth("Creating an admin");
+      if (!c) { inviteSomeone(now); return; }
+      Object.assign(body, { admin_password: c.password, code: c.code || "" });
+    }
+    const r = await api("/api/users", body);
+    if (!r.ok) { inviteSomeone(Object.assign(now, { msg: r.msg || "Could not create the user" })); return; }
+    if (now.own) { closeModal(); toast("User added"); setUsers(); return; }
+    inviteLinkModal(r.username, r, true);
+  };
+}
+async function saveAddresses() {
+  const r = await api("/api/users/address", { address: $("u-addr").value, home: $("u-home").value });
+  if (!r.ok) { $("u-addrmsg").textContent = r.msg || "Could not save"; return; }
+  $("u-addrmsg").textContent = ""; $("u-addr").value = r.address; $("u-home").value = r.home; toast(r.same ? "Nothing to change" : "Addresses saved");
 }
 async function newInviteLink(who) {
   const c = await confirmAuth("A new invite link for " + who);
   if (!c) return;
   const r = await api("/api/users/invite", Object.assign({ username: who }, c));
   if (!r.ok) { toast(r.msg, true); return; }
-  inviteLinkModal(who, r.link, r.hours);
+  inviteLinkModal(who, r);
 }
 
 /* ---------------------------------------------------------------- the import */

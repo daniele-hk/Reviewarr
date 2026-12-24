@@ -115,6 +115,11 @@ def prefs_set():
         if t not in TIME_FORMATS or d not in DATE_FORMATS:
             return jsonify(ok=False, msg="Unknown format"), 400
         p["formats"] = {"time": t, "date": d}
+    if "recap_closed" in b:   # 0.9.6: the box of the year in review taken off Home, for that year, on every device
+        y = b["recap_closed"]
+        if isinstance(y, bool) or not isinstance(y, int) or not 2000 <= y <= 2100:
+            return jsonify(ok=False, msg="Unknown year"), 400
+        p["recap_closed"] = y
     if "aud_src" in b:   # 0.8.3: the source of "Audience rating" in each section of the library, on every device
         try:
             p["aud_src"] = libfilters.clean_aud(b.get("aud_src"))

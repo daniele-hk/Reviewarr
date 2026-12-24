@@ -1,5 +1,5 @@
 """Local demo: runs Reviewarr on http://127.0.0.1:8099 with a fake library (no Plex needed).
---day 2026-12-25: the whole app believes it is that day (the year in review opens on 25 December, the calendar moves...)."""
+--day 2026-12-25: the whole app believes it is that day (the year in review opens on 24 December, the calendar moves...)."""
 import datetime as _dt
 import os
 import shutil

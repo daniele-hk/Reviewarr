@@ -53,11 +53,24 @@ function integMapClick(e) {
   return false;
 }
 /* B2: in place of a feature that needs a service. what: "The calendar"; svc: the INTEG_MAP key; why: one plain line */
-function needBox(what, svc, why) {
+function needBox(what, svc, why, title = "") {   // title: instead of "… needs …", when the page works without it too
   const g = INTEG_MAP.find(x => x.k === svc) || { name: svc, any: [svc] };
   const tail = isAdmin() ? "Set it up in Settings › Integrations." : "Ask an admin to set it up.";
-  return `<div class="needbox"><span class="needi" aria-hidden="true">i</span><div><b>${esc(what + " needs " + g.name)}</b><div class="small muted">${esc((why ? why + " " : "") + tail)}</div></div>`
+  return `<div class="needbox"><span class="needi" aria-hidden="true">i</span><div><b>${esc(title || what + " needs " + g.name)}</b><div class="small muted">${esc((why ? why + " " : "") + tail)}</div></div>`
     + (isAdmin() ? `<a class="btn btn-s" href="#/settings/integrations" data-integ="${esc(g.any[0])}">Set up</a>` : "") + "</div>";
 }
+/* 0.9.6: in place of an empty page about what you watched: what is missing (start, from the server: routes.start_hint) and
+   the button that goes there. what: one plain line about the page */
+function startBox(start, what) {
+  const hand = ["#/library/movie", "Open the library"];
+  if (start === "server") return isAdmin() ? emptyGo(what + " Connect a media server to begin, or add a title by hand and mark it as watched.", ["#/settings/integrations", "Connect a server"], hand)
+    : emptyGo(what + " No media server is connected yet: an admin does it. Meanwhile you can add titles by hand in the library.", hand);
+  if (start === "scan") return isAdmin() ? emptyGo(what + " The library has not been read yet: start the first scan.", ["#/settings/library", "Library scans"])
+    : emptyGo(what + " The library has not been read yet: an admin starts the first scan. Meanwhile you can add titles by hand.", hand);
+  if (start === "link") return emptyGo(what + " Reviewarr does not know yet what you watched: link your account of the media server, or open a title and mark it as watched.", ["#/settings/media", "Link my account"], hand);
+  return emptyGo(what + " Nothing is marked as watched yet. Finish something on the servers, or open a title and mark it as watched.", hand);
+}
+/* a service that is set up and does not answer: the way to its settings, for who can open them */
+const checkBtn = svc => isAdmin() ? `<a class="btn btn-s" href="#/settings/integrations" data-integ="${esc(svc)}">Check it</a>` : "";
 /* a Set up button anywhere opens that service in Settings › Integrations */
-document.addEventListener("click", e => { const a = e.target.closest("a[data-integ]"); if (a) integOpen = a.dataset.integ; });
+document.addEventListener("click", e => { const a = e.target.closest("a[data-integ]"); if (a) { integOpen = a.dataset.integ; if (!$("modal").hidden) closeModal(); if ($("maveil")) maClose(); } });

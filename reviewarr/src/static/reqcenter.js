@@ -101,7 +101,7 @@ function rcCardsHTML(items, scope, manage) {
   const empty = scope === "mine" && !items.length ? "You have not requested anything yet. Open a title in Discover and press Request."
     : scope === "pending" && !items.length ? "Nothing waits for an answer." : "No requests here.";
   return `<div class="rchead"><h3>${esc(title)}</h3>${chips}${sub}<span class="sp"></span>${all}</div>` +
-    (list.length ? list.map(x => rcCard(x, scope, manage)).join("") : `<div class="empty">${esc(empty)}</div>`);
+    (list.length ? list.map(x => rcCard(x, scope, manage)).join("") : scope === "mine" && !items.length ? emptyGo(empty, ["#/discover", "Open Discover"]) : `<div class="empty">${esc(empty)}</div>`);
 }
 function rcCard(x, scope, manage) {
   const link = x.item_key ? `<a href="#/title/${esc(encodeURIComponent(x.item_key))}"><b>${esc(x.title)}</b></a>` : `<b>${esc(x.title)}</b>`;

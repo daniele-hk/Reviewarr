@@ -21,8 +21,8 @@ from .auth import admin_required, is_admin, outbound, owner, too_often
 from .logs import log
 from .db import REVIEW_COLS, db, get_review, review_rows, tag_map
 from .library import any_item
-from .library import (brief, children, crumbs_of, find, genres_of, img_url, lib, links_of, new_keys, reviewed_map,
-                      scan_state, stale, start_scan, status_of)
+from .library import (brief, children, crumbs_of, find, genres_of, img_url, is_told, lib, links_of, new_keys, own_backdrop, reviewed_map,
+                      scan_age, scan_state, stale, start_scan, status_of)
 from .settings import load_settings
 from .tautulli import NOBODY, best_watched_at, item_plays, last_plays, tautulli_user, tautulli_users
 from .tmdb import ONGOING, tmdb_cache, upcoming
@@ -61,7 +61,7 @@ def api_state():
         from . import activity, aikeys
         bg = activity.brief()
         ai_waiting = aikeys.waiting_count()   # 0.7.4: home AI servers waiting for an admin (the count on Settings)
-    return jsonify(scan=scan_copy, scanned_at=lib["scanned_at"], counts=counts, stale=stale(),
+    return jsonify(scan=scan_copy, scanned_at=lib["scanned_at"], scan_age=scan_age(), counts=counts, stale=stale(),
                    plex=media_configured(), admin=adm, art=images.job_state(), bg=bg, ai_waiting=ai_waiting, req_waiting=req_waiting, may_issue=may_issue,
                    # 0.7.2: which media servers are set up (names only, never their address): Preferences › Title page button
                    servers=[n for n, m in (("plex", plex), ("jellyfin", jellyfin), ("emby", emby), ("silo", silo)) if m.configured()],
@@ -74,11 +74,6 @@ def api_state():
 def _arr_any():
     from . import arr
     return arr.configured("radarr") or arr.configured("sonarr")
-
-
-def _tracearr_used():
-    from .tracearr import source
-    return source() == "tracearr"
 
 
 def _owns_server():
@@ -99,7 +94,7 @@ def _hist_name():
 def api_scan():
     """Admins only: the library is shared, and scheduled scans and Tautulli keep it up to date for everybody."""
     if not media_configured():
-        return jsonify(ok=False, msg="Set up a media server first (Settings › Media servers)"), 400
+        return jsonify(ok=False, msg="Set up a media server first (Settings › Integrations)"), 400
     inc = bool(body().get("include_episodes", load_settings()["schedule"]["include_episodes"]))
     if not start_scan(inc, "manual"):
         return jsonify(ok=False, msg="A scan is already running"), 409
@@ -110,18 +105,18 @@ def api_scan():
 # Queue, home, library, search
 # --------------------------------------------------------------------------
 def queue_items(who, reviewed=None):
-    """Fully watched movies and shows without a review, most recently watched first."""
+    """Fully watched movies and shows without a review (a rating alone is not one), most recently watched first."""
     reviewed = reviewed if reviewed is not None else reviewed_map(who)
-    out = [i for i in lib["items"].values() if i["level"] in ("movie", "show") and status_of(i) == "watched" and i["ref"] not in reviewed]
+    out = [i for i in lib["items"].values() if i["level"] in ("movie", "show") and status_of(i) == "watched" and not is_told(reviewed, i["ref"])]
     airing = _airing_shows({i["key"] for i in out if i["level"] == "show"})
     out = [i for i in out if i["key"] not in airing]
     from . import manual   # 0.8.3: the user's titles added by hand, watched and not reviewed
-    mine = [i for i in manual.tops(who) if status_of(i) == "watched" and i["ref"] not in reviewed]
+    mine = [i for i in manual.tops(who) if status_of(i) == "watched" and not is_told(reviewed, i["ref"])]
     # 0.9.1: watched elsewhere before the file arrived: still to review, though the servers say unwatched
     have = {i["key"] for i in out}
     for k, at in manual.kept(who):
         i = lib["items"].get(k)
-        if i and i["level"] == "movie" and k not in have and i["ref"] not in reviewed:
+        if i and i["level"] == "movie" and k not in have and not is_told(reviewed, i["ref"]):
             mine.append(dict(i, watched_at=at))
     lp = last_plays(tautulli_user())
     # the shared library items are never written: another user's request reads them at the same time (audit 0.8.0)
@@ -151,17 +146,32 @@ def _airing_shows(keys):
     return out
 
 
+def _draft_of(who, ref):
+    with db() as c:
+        d = c.execute("SELECT title, body, notes, rating, updated FROM drafts WHERE owner = ? AND ref = ?", (who, ref)).fetchone()
+    return dict(zip(("title", "body", "notes", "rating", "updated"), d)) if d else None
+
+
 def draft_rows(who):
     with db() as c:
         rows = c.execute("SELECT ref, item_key, label, level, title, body, notes, rating, updated FROM drafts WHERE owner = ? "
                          "ORDER BY updated DESC", (who,)).fetchall()
     out = []
     for ref, key, label, level, title, text, notes, rating, updated in rows:
+        if not (title or text or notes):
+            continue   # 0.9.6: only a rating: nothing to go on writing, it is in To review › Rated
         i = find(key, ref)
         out.append({"ref": ref, "key": i["key"] if i else key, "label": i["label"] if i else label, "level": level,
                     "title": title or "", "chars": len(text or ""), "has_notes": bool(notes), "rating": rating,
-                    "updated": updated, "poster": img_url(i) if i else ""})
-    return out
+                    "updated": updated, "poster": img_url(i) if i else "", "of": ""})
+    with db() as c:   # 0.9.6: a second review, or changes to an earlier one
+        more = c.execute("SELECT d.ref, d.target, d.title, d.body, d.notes, d.rating, d.updated, r.plex_key, r.label, r.level FROM draft_more d "
+                         "JOIN reviews r ON r.owner = d.owner AND r.ref = d.ref WHERE d.owner = ? AND (d.title != '' OR d.body != '' OR d.notes != '')", (who,)).fetchall()
+    for ref, target, title, text, notes, rating, updated, key, label, level in more:
+        i = find(key, ref)
+        out.append({"ref": ref, "key": i["key"] if i else key, "label": i["label"] if i else label, "level": level, "title": title, "chars": len(text),
+                    "has_notes": bool(notes), "rating": rating, "updated": updated, "poster": img_url(i) if i else "", "of": "again" if target == "again" else "older"})
+    return sorted(out, key=lambda d: d["updated"] or "", reverse=True)
 
 
 @bp.get("/api/new")
@@ -201,22 +211,21 @@ def api_home():
     lp_user = tautulli_user()
     lp = last_plays(lp_user)
     recent = []
-    for r in sorted(reviews.values(), key=lambda r: r["updated"] or "", reverse=True)[:7]:   # the featured one + 6
+    for r in sorted((r for r in reviews.values() if r["told"]), key=lambda r: r["updated"] or "", reverse=True)[:7]:   # the featured one + 6
         i = find(r["plex_key"], r["ref"])
         recent.append({"ref": r["ref"], "key": i["key"] if i else "", "label": r["label"], "title": r["title"], "rating": r["rating"],
                        "updated": r["updated"], "poster": img_url(i) if i else "", "level": r["level"],
                        "excerpt": diary.excerpt(r["body"], 240), "backdrop": img_url(i, "backdrop") if i else ""})
-    from .recap import teaser
+    from .recap import home_box
     from .stats import month_summary
-    new_titles = [brief(i, rolled, tm, reviews) for i in lib["items"].values()
-                  if i["level"] in ("movie", "show") and i["key"] in rolled]
-    new_titles.sort(key=lambda x: x["added"], reverse=True)
+    new_titles = [i for i in lib["items"].values() if i["level"] in ("movie", "show") and i["key"] in rolled]
+    new_titles.sort(key=lambda i: i.get("added", ""), reverse=True)
     today = date.today()
     coming = mark_followed(calendar_events(today, today + timedelta(days=13), user_regions(who)), who)
-    return jsonify(queue=[dict(brief(i, rolled, tm, reviews), watched_at=best_watched_at(i, lp)) for i in q[:30]], queue_n=len(q),
+    return jsonify(queue=[dict(brief(i, rolled, tm, reviews), watched_at=best_watched_at(i, lp)) for i in q[:30]], queue_n=len(q), start="" if q else start_hint(who),
                    drafts=draft_rows(who)[:8], recent=recent, coming=coming[:40], calendar_sources=calendar_sources(),
-                   new=new_titles[:40], reviews_n=len(reviews), scanned_at=lib["scanned_at"], library_n=len(lib["items"]),
-                   month=month_summary(who, lp_user), recap=teaser(who))
+                   new=[brief(i, rolled, tm, reviews) for i in new_titles[:40]], reviews_n=sum(r["told"] for r in reviews.values()), scanned_at=lib["scanned_at"], library_n=len(lib["items"]),
+                   month=month_summary(who, lp_user), recap=home_box(who))
 
 
 def calendar_sources():
@@ -352,6 +361,18 @@ def api_library():
     return jsonify(items=out)
 
 
+@bp.post("/api/library/plots")
+def api_library_plots():
+    """0.9.6 the start of the plots, for the rows of the Library list: only the titles on the page, read when the list is open."""
+    keys = (request.get_json(silent=True) or {}).get("keys")
+    if not isinstance(keys, list) or len(keys) > 400 or not all(isinstance(k, str) and len(k) <= 80 for k in keys):
+        return jsonify(ok=False, msg="Titles expected"), 400
+    from . import arr, manual
+    own = {i["key"]: i for i in manual.tops(owner())}
+    found = ((k, lib["items"].get(k) or own.get(k)) for k in keys)
+    return jsonify(ok=True, plots={k: arr.plot(i.get("summary"), 420) for k, i in found if i})
+
+
 def _with_filter_data(d, i, rv, nn, om=None):
     """0.8.3 the library's custom filters and rating sorts: every rating from the MDBList cache (the media server's IMDb
     when MDBList has none), the Details facts, where the user posted the review and the number of quick notes."""
@@ -377,11 +398,30 @@ def _with_filter_data(d, i, rv, nn, om=None):
 @bp.get("/api/queue")
 def api_queue():
     who = owner()
+    if request.args.get("count"):   # 0.9.6: only the number, for the badge of the menu
+        return jsonify(n=len(queue_items(who)))
     _, rolled = new_keys(who)
     tm = tag_map(who)
     rv = reviewed_map(who)
     nn = qnotes.counts(who)
-    return jsonify(items=[dict(brief(i, rolled, tm, rv), watched_at=i["_w"], notes=nn.get(i["ref"], 0)) for i in queue_items(who, rv)])
+    with db() as c:   # 0.9.6 "rated": a rating without a review, saved or still in a draft
+        half = {r[0] for r in c.execute("SELECT ref FROM drafts WHERE owner = ? AND rating IS NOT NULL", (who,))}
+    half |= {ref for ref, r in rv.items() if r["rating"] is not None}
+    out = [dict(brief(i, rolled, tm, rv), watched_at=i["_w"], notes=nn.get(i["ref"], 0), rated=i["ref"] in half) for i in queue_items(who, rv)]
+    return jsonify(items=out, start="" if out else start_hint(who))
+
+
+def start_hint(who):
+    """0.9.6: why nothing this user watched shows, for the pages that would be empty: "server" (none is set up), "scan" (the
+    library was never read), "link" (their account is not linked), "watch" (nothing watched yet); "" when something is."""
+    from . import manual
+    if any(status_of(i) == "watched" for i in list(lib["items"].values()) + manual.tops(who)) or manual.kept(who):
+        return ""
+    if not media_configured():
+        return "server"
+    if not lib["items"]:
+        return "scan"
+    return "watch" if personal() else "link"
 
 
 @bp.get("/api/search")
@@ -403,7 +443,7 @@ def api_search():
     nn = qnotes.counts(who)
     titles = [dict(brief(h[2], reviewed=rv), notes=nn.get(h[2]["ref"], 0)) for h in hits[:10]]
     reviews = []
-    for r in rv.values():
+    for r in (x for x in rv.values() if x["told"]):
         if q in (r["title"] or "").lower() or q in (r["label"] or "").lower() or q in (r["body"] or "").lower():
             i = find(r["plex_key"], r["ref"])
             reviews.append({"ref": r["ref"], "key": i["key"] if i else "", "label": r["label"], "title": r["title"], "rating": r["rating"],
@@ -542,13 +582,11 @@ def api_item():
     review = get_review(item["ref"] if item else request.args.get("ref"), who)
     if item is None and review is None:
         return jsonify(found=False), 404
-    with db() as c:
-        d = c.execute("SELECT title, body, notes, rating, updated FROM drafts WHERE owner = ? AND ref = ?",
-                      (who, item["ref"] if item else review["ref"])).fetchone()
-    draft = dict(zip(("title", "body", "notes", "rating", "updated"), d)) if d else None
+    draft = _draft_of(who, item["ref"] if item else review["ref"])
     p = ai.ai_prefs(who)
     from . import reviewstack
-    common = dict(found=True, review=review, reviews=reviewstack.stack(who, review["ref"], review) if review else [], draft=draft, notes=qnotes.for_ref(who, item["ref"] if item else review["ref"]), can_push=bool(item and ((is_plex(item) and _push_key(who) is not None) or (_takes_rating("silo", item) and _silo_rater(who)) or _thumb_links(who, item))), push_default=p["push_rating"])
+    common = dict(found=True, review=review, reviews=reviewstack.stack(who, review["ref"], review) if review else [], draft=draft,
+                  more_drafts=reviewstack.drafts(who, review["ref"]) if review else {}, notes=qnotes.for_ref(who, item["ref"] if item else review["ref"]), can_push=bool(item and ((is_plex(item) and _push_key(who) is not None) or (_takes_rating("silo", item) and _silo_rater(who)) or _thumb_links(who, item))), push_default=p["push_rating"])
     if item is None:
         from . import reviewlinks
         from .db import get_prefs
@@ -1093,7 +1131,7 @@ def parse_rating(v):
 def api_reviews():
     who = owner()
     tm = tag_map(who)
-    rows = review_rows(who)
+    rows = [r for r in review_rows(who) if r["told"]]   # 0.9.6: a rating alone stays in To review
     from . import reviewstack
     many = reviewstack.counts(who)   # 0.8.19: My reviews keeps one row per title, with how many reviews it has
     for r in rows:
@@ -1102,6 +1140,7 @@ def api_reviews():
         i = find(r["plex_key"], r["ref"])
         r["key"] = i["key"] if i else ""
         r["poster"] = img_url(i) if i else ""
+        r.update(own_backdrop(i))
         r["anime"] = bool(i and (i.get("anime") or (lib["items"].get(i.get("show_key") or "") or {}).get("anime")))
     from . import reviewlinks
     from .db import get_prefs
@@ -1156,7 +1195,8 @@ def api_reviews_save():
     key = item["key"] if item else old["plex_key"]
     ts = now()
     # "written on": the original date of a review brought over from IMDb or Plex (never in the future)
-    created = old["created"] if (old and not again) else ts
+    first = bool(old and not again and not old["told"] and (title or words))   # 0.9.6: the first words on a title that had only a rating
+    created = old["created"] if (old and not again and not first) else ts
     w = str(b.get("written") or "")
     if re.fullmatch(r"\d{4}-\d{2}-\d{2}", w):
         try:
@@ -1167,7 +1207,7 @@ def api_reviews_save():
             return jsonify(ok=False, msg="The date cannot be in the future"), 400
         if again or rid or not old or old["created"][:10] != w:
             # 0.8.19: a new review dated today takes the time of the save (in front of one written earlier today)
-            created = ts if (again and wd == date.today()) else w + "T12:00:00+00:00"
+            created = ts if ((again or first or not old) and wd == date.today()) else w + "T12:00:00+00:00"
     with db() as c:
         if rid:   # an earlier review: only its own words, rating and date change
             was = reviewstack.created_of(c, me, ref, rid)
@@ -1176,11 +1216,13 @@ def api_reviews_save():
             if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", w) or w == was[:10]:
                 created = was
             reviewstack.edit_older(c, me, ref, rid, title, words, rating, created, ts)
+            reviewstack.drop_draft(c, me, ref, rid)
             reviewstack.settle(c, me, ref)
             c.commit()
-            return jsonify(ok=True, review=get_review(ref, me), stack=reviewstack.stack(me, ref), pushed=False, push_msg="")
+            return jsonify(ok=True, review=get_review(ref, me), stack=reviewstack.stack(me, ref), more_drafts=reviewstack.drafts(me, ref), pushed=False, push_msg="")
         if again:
             reviewstack.push_down(c, me, ref)
+            reviewstack.drop_draft(c, me, ref, "again")
         c.execute(
             """INSERT INTO reviews (owner, ref, level, label, imdb, plex_key, title, body, rating, created, updated, genres, posted)
                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
@@ -1195,7 +1237,7 @@ def api_reviews_save():
     push_msg = " · ".join(msgs)
     from . import dsclist
     dsclist.forget(me)   # 0.8.7: For you follows the new rating
-    return jsonify(ok=True, review=get_review(ref, me), stack=reviewstack.stack(me, ref), pushed=pushed, push_msg=push_msg)
+    return jsonify(ok=True, review=get_review(ref, me), stack=reviewstack.stack(me, ref), more_drafts=reviewstack.drafts(me, ref), pushed=pushed, push_msg=push_msg)
 
 
 @bp.post("/api/reviews/rating-push")
@@ -1226,7 +1268,8 @@ def api_reviews_delete():
     dsclist.forget(owner())   # 0.8.7: a rating less for For you
     if left is None and rid:
         return jsonify(ok=False, msg="Review not found"), 404
-    return jsonify(ok=True, left=left or 0, review=get_review(ref, owner()), stack=reviewstack.stack(owner(), ref))
+    return jsonify(ok=True, left=left or 0, review=get_review(ref, owner()), stack=reviewstack.stack(owner(), ref), more_drafts=reviewstack.drafts(owner(), ref),
+                   draft=_draft_of(owner(), ref))
 
 
 @bp.post("/api/reviews/posted")
@@ -1344,8 +1387,17 @@ def api_drafts_save():
     except (TypeError, ValueError):
         rating = None
     who = owner()
+    from . import reviewstack
+    target = reviewstack.target_of(b)
+    if target is None:
+        return jsonify(ok=False, msg="Invalid review"), 400
+    if target:   # 0.9.6: a second review, or an earlier one, is kept while it is written too
+        w, at = text(b.get("written"), 10), now()
+        if not reviewstack.save_draft(who, ref, target, title, words, notes, rating, w if re.fullmatch(r"\d{4}-\d{2}-\d{2}", w) else "", at):
+            return jsonify(ok=False, msg="Review not found"), 404
+        return jsonify(ok=True, at=at)
     with db() as c:
-        if not (title.strip() or words.strip() or notes.strip()):
+        if not (title.strip() or words.strip() or notes.strip()) and rating is None:   # 0.9.6: a rating picked and not saved is kept too (To review › Rated)
             c.execute("DELETE FROM drafts WHERE owner = ? AND ref = ?", (who, ref))
         else:
             c.execute("""INSERT INTO drafts (owner, ref, item_key, label, level, title, body, notes, rating, updated)
@@ -1425,7 +1477,7 @@ def api_manual_search():
     if len(q) < 2:
         return jsonify(results=[])
     if not tmdb.key():
-        return jsonify(results=[], msg="TMDB is not set up (Settings › Integrations)")
+        return jsonify(results=[], need="tmdb", msg="TMDB is not set up (Settings › Integrations)")
     if too_often("tmdb-search", 60, 60):
         return jsonify(results=[], msg="Too many searches at once: try again in a minute"), 429
     from . import manual
@@ -1486,8 +1538,16 @@ def api_notes_clear():
 
 @bp.post("/api/drafts/delete")
 def api_drafts_delete():
+    from . import reviewstack
+    b = body()
+    ref, target = text(b.get("ref")), reviewstack.target_of(b)
+    if target is None:
+        return jsonify(ok=False, msg="Invalid review"), 400
     with db() as c:
-        c.execute("DELETE FROM drafts WHERE owner = ? AND ref = ?", (owner(), text(body().get("ref"))))
+        if target:
+            reviewstack.drop_draft(c, owner(), ref, target)
+        else:
+            c.execute("DELETE FROM drafts WHERE owner = ? AND ref = ?", (owner(), ref))
         c.commit()
     return jsonify(ok=True)
 
@@ -1535,6 +1595,7 @@ FORMULA_START = ("=", "+", "-", "@", "|", "\t", "\r", "＝", "＋", "－", "＠"
 
 
 def export_rows(rows, fmt):
+    rows = [{k: r[k] for k in REVIEW_COLS} for r in rows]   # the columns of the table only
     if fmt == "md":
         return markdown_export(rows)
     if fmt == "csv":
@@ -1728,6 +1789,7 @@ def api_stats():
     elif is_admin() and (request.args.get("user") or "").strip().startswith("u:"):   # 0.8.13
         d["user"] = request.args.get("user").strip()[:80]
     d["me"] = "u:" + owner()   # the picker shows yourself when nobody else was asked for
+    d["start"] = "" if (d.get("kpis") or {}).get("titles") else start_hint(owner())
     return jsonify(d)
 
 

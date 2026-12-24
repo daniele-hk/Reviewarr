@@ -136,9 +136,10 @@ def _imdb_rating(m):
         return None
 
 
-def movie_events(start, end, regions=None):
+def movie_events(start, end, regions=None, early=False):
     """Movie releases. regions: {"cinema": "IT" or "", "digital": "" (= Radarr's own dates) or a country}.
-    With a TMDB key the dates of the chosen countries replace Radarr's (which follow the original release)."""
+    With a TMDB key the dates of the chosen countries replace Radarr's (which follow the original release).
+    early: the background round (warmup.py), which renews those dates before they are due."""
     from .library import by_imdb_index
     from . import tmdb
     regions = regions or {}
@@ -149,7 +150,7 @@ def movie_events(start, end, regions=None):
     movies = _fetch("radarr", *_months(start - timedelta(days=120 if use_tmdb else 0), end + timedelta(days=121 if use_tmdb else 1)))
     if use_tmdb:   # 0.8.19: the dates missing from the cache are asked together, not one movie after another
         near = [m["tmdbId"] for m in movies if m.get("tmdbId")][:80]
-        tmdb.ahead(tmdb.dates_ahead(near))
+        tmdb.ahead(tmdb.dates_ahead(near, tmdb.DATES_EARLY if early else tmdb.DATES_AGE))
     for m in movies:
         dates = {"3": _day(m.get("inCinemas") or ""), "4": _day(m.get("digitalRelease") or ""), "5": _day(m.get("physicalRelease") or "")}
         tags = {"3": "", "4": "", "5": ""}
@@ -177,6 +178,14 @@ def movie_events(start, end, regions=None):
                             "genres": (m.get("genres") or [])[:3], "time": "", "fanart": fanart_of(m), "arr_poster": fanart_of(m, ("poster",)),
                             "overview": plot(m.get("overview")), "trailer": youtube_id(m.get("youTubeTrailerId"))})
     return out
+
+
+def theaters(start, end):
+    """0.9.6: Soon in theaters without TMDB: Radarr's movies with a cinema date in the window, in the shape of tmdb.theaters."""
+    out = [{"tmdb": e["tmdb"], "imdb": e["imdb"], "trailer": e["trailer"] or "", "trailer_alt": [], "title": e["title"], "date": e["date"],
+            "year": e["year"], "poster": "", "art": e["arr_poster"], "overview": e["overview"] or "", "genres": e["genres"]}
+           for e in movie_events(start, end) if e["release"] == "In cinemas" and e["tmdb"]]
+    return sorted(out, key=lambda x: (x["date"], x["title"]))
 
 
 # a path of plain names: no empty, "." or ".." part, so one picture has one address (and one file in the cache)
@@ -247,7 +256,7 @@ def episode_events(start, end):
     return out
 
 
-def events(start, end, regions=None):
+def events(start, end, regions=None, early=False):
     """Calendar events from Radarr and Sonarr between two dates (inclusive)."""
     out = []
     shows = {}
@@ -261,7 +270,7 @@ def events(start, end, regions=None):
         side = threading.Thread(target=run, daemon=True, name="calendar")
         side.start()
     if configured("radarr"):
-        out += movie_events(start, end, regions)
+        out += movie_events(start, end, regions, early)
     if side:
         side.join(30)
         out += shows.get("v") or []
@@ -380,11 +389,6 @@ def air_time(show, season, episode, day):
 def sonarr_tvdb_ids():
     """TVDB ids of every series already in Sonarr (cached one minute)."""
     return {t for t, _ in _series_ids() if t}
-
-
-def sonarr_tmdb_ids():
-    """0.8.6 Discover: TMDB ids of the series in Sonarr (Sonarr v4 keeps them; v3 has none, then only TVDB counts)."""
-    return {m for _, m in _series_ids() if m}
 
 
 def web_link(app, tvdb=None, tmdb=None, term=""):

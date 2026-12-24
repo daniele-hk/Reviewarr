@@ -377,7 +377,7 @@ def fetch_seasons(who, tid):
 
 
 # ---------------------------------------------------------------- the same title reached the library
-MOVED = (("reviews", "plex_key"), ("review_older", None), ("drafts", "item_key"), ("notes", "item_key"), ("tags", None))
+MOVED = (("reviews", "plex_key"), ("review_older", None), ("draft_more", None), ("drafts", "item_key"), ("notes", "item_key"), ("tags", None))
 
 
 def kept(who):

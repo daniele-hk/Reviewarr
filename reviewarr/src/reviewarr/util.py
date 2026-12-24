@@ -34,6 +34,25 @@ def local_now():
     return datetime.now().astimezone()
 
 
+_libc = {}
+
+
+def give_back():
+    """0.9.6: hands the memory no longer used back to the system. Python and the C library keep it for later: after a
+    scan of a large library that was more than what the app was using. Only on Linux with glibc (the container)."""
+    import gc
+    gc.collect()
+    if "trim" not in _libc:
+        try:
+            import ctypes
+            _libc["trim"] = ctypes.CDLL(None).malloc_trim
+            _libc["trim"].argtypes, _libc["trim"].restype = [ctypes.c_size_t], ctypes.c_int
+        except (AttributeError, OSError, TypeError):   # Windows, musl
+            _libc["trim"] = None
+    if _libc["trim"]:
+        _libc["trim"](0)
+
+
 def read_json(path, default):
     try:
         with open(path, encoding="utf-8") as f:
@@ -72,14 +91,14 @@ def write_file(path, data):
         raise
 
 
-def write_json(path, data, private=False):
+def write_json(path, data, private=False, dump=json.dumps):
     """Writes to a temporary file of its own in the same folder, then swaps it in: two threads saving the same file
     at once no longer share one ".tmp" (audit 0.7.0); one lock per path keeps the writes in order."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with _write_locks_lock:
         lk = _write_locks.setdefault(path, threading.Lock())
     with lk:
-        text = json.dumps(data)   # serialised first: a dict changed by another thread fails here, not halfway into the file
+        text = dump(data)   # serialised first: a dict changed by another thread fails here, not halfway into the file
         fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".tmp-", suffix=".json")
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as f:

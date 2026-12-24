@@ -21,7 +21,7 @@ from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import date, datetime, timedelta
 
-from .db import db, review_rows
+from .db import db, has_words, review_rows
 from .library import any_item, by_ref, external_item, genres_of, img_url, lib
 from .util import listing, mapping, now, text
 
@@ -604,10 +604,13 @@ class Facts:
         if not mine:
             return
         old = [r for r in self.b.all_reviews if r["day"] < self.d]
-        year = len([r for r in old if r["day"].year == self.d.year]) + len(mine)
-        if year >= 5:
+        told = [r for r in mine if has_words(r)]   # 0.9.6: a rating alone counts for "best rating", not as a review
+        year = len([r for r in old if r["day"].year == self.d.year and has_words(r)]) + len(told)
+        if not told:
+            pass
+        elif year >= 5:
             self.add("reviews this year", str(year))
-        elif not old:
+        elif not any(has_words(r) for r in old):
             self.add("The first review of this diary")
         words = sum(len(str(r["body"] or "").split()) for r in mine)
         if words >= 80:
@@ -619,8 +622,8 @@ class Facts:
                 self.add("Your best rating ever")
             elif (self.d - max(higher)).days >= 45:
                 self.add("Your best rating since %s" % MONTHS[max(higher).month - 1])
-        if not self.plays:
-            self.add("Nothing watched, %s written" % ("one review" if len(mine) == 1 else "%d reviews" % len(mine)))
+        if told and not self.plays:
+            self.add("Nothing watched, %s written" % ("one review" if len(told) == 1 else "%d reviews" % len(told)))
 
     def habits(self):
         if not self.plays:

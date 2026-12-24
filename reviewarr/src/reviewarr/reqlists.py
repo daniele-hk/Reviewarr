@@ -267,7 +267,7 @@ def _add_plex(who, opts, name):
     if not plex_ready():
         raise ValueError("Plex is not set up on this Reviewarr")
     if not plex_link(who):
-        raise ValueError("Link Plex first in Settings › Account")
+        raise ValueError("Link Plex first in Settings › My servers")
     if any(r["provider"] == "plex" for r in lists_of(who)):
         raise ValueError("You already have a Plex watchlist")
     with db() as c:

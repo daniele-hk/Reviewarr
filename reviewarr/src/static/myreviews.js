@@ -2,7 +2,7 @@
    MY REVIEWS (moved out of app.js in 0.6.9)
    Uses app.js helpers at call time (api, esc, pref, listRow, bannerCard, poster, modal...), so it loads before app.js.
    0.6.9 Select: pick reviews (in every view) and change them together: Posted on, tags, export, delete.
-   The Posted on marks show outside Select only when the user turns them on (Settings › Account › My reviews).
+   The Posted on marks show outside Select only when the user turns them on (Settings › Reviews › Writing).
    ====================================================================== */
 async function viewReviews() {
   let j = await api("/api/reviews");
@@ -26,8 +26,9 @@ async function viewReviews() {
       && (!q || (r.label + " " + (r.title || "") + " " + (r.body || "")).toLowerCase().includes(q.toLowerCase())));
     const key = sort === "name" ? r => (r.label || "").toLowerCase() : sort === "rating" ? r => (r.rating == null ? -1 : r.rating) : sort === "created" ? r => r.created || "" : r => r.updated || "";
     vis = vis.sort((a, b) => { const x = key(a), y = key(b); return sort === "name" ? (x < y ? -1 : x > y ? 1 : 0) : (x < y ? 1 : x > y ? -1 : 0); });
+    nextList("reviews", vis);   // nexttitle.js: Next on the page of a title
     const rated = all.filter(r => r.rating != null), avg = rated.length ? (rated.reduce((s, r) => s + r.rating, 0) / rated.length).toFixed(1) : null;
-    const asItem = r => ({ key: r.key, ref: r.ref, label: r.label, title: r.label, poster: r.poster, reviewed: false, my_rating: r.rating, level: r.level });
+    const asItem = r => ({ key: r.key, ref: r.ref, label: r.label, title: r.label, poster: r.poster, backdrop: r.backdrop, reviewed: false, my_rating: r.rating, level: r.level });
     const showMarks = pref("rvPostedMarks", false);
     const nNot = all.filter(r => !(r.posted || []).length).length;
     const marks = r => selecting || showMarks ? (postedMarks(r.posted, sites) || (selecting ? '<span class="dim small">not posted</span>' : "")) : "";
@@ -45,22 +46,24 @@ async function viewReviews() {
         <h4>${esc(r.title || "(no title)")}</h4><p>${esc(r.body || "")}</p>
         <div class="ft">${marks(r)}${(r.tags || []).slice(0, 3).map(t => `<span class="pill">#${esc(t)}</span>`).join("")}<span style="margin-left:auto">${esc(fmtDate(r.created))}</span></div></div></a>`).join("")}</div>`;
     const phone = lpOn(), chip = ([k, l]) => `<button type="button" class="chip ${esc(kind === k ? "on" : "")}" data-k="${esc(k)}">${esc(l)}<b>${esc(all.filter(r => match(r, k)).length)}</b></button>`;
-    const np = `<button type="button" class="chip ${esc(notPosted ? "on" : "")}" id="rnp" title="Reviews not marked as posted on any site">Not posted anywhere<b>${esc(nNot)}</b></button>`;
-    const search = `<input type="search" id="rq" placeholder="Search reviews…" value="${esc(q)}">`, views = viewSwitch("rmode", mode, ["cards", "list", "banner"], {}, DEVICE === "mobile" || phone);
+    const kindsOn = kinds.filter(([k]) => !["season", "episode"].includes(k) || kind === k || all.some(r => match(r, k)));   // 0.9.6: seasons and episodes only when there are some
+    const np = `<button type="button" class="chip ${esc(notPosted ? "on" : "")}" id="rnp" title="Reviews not marked as posted on any site">Not posted<b>${esc(nNot)}</b></button>`;
+    const search = `<input type="search" id="rq" placeholder="Search reviews…" value="${esc(q)}">`, views = viewSwitch("rmode", mode, ["cards", "list", "banner"], {});
     const sortSel = `<select id="rs" aria-label="Sort by">${[["updated", "Last edited"], ["created", "Date written"], ["name", "Title"], ["rating", "My rating"]].map(([k, l]) => `<option value="${esc(k)}" ${esc(sort === k ? "selected" : "")}>${esc((phone ? "" : "Sort: ") + l)}</option>`).join("")}</select>`;
     const expSel = `<select id="rx" aria-label="Export"><option value="">${esc(phone ? "Choose a file…" : "Export…")}</option><option value="md">Markdown (zip, for Obsidian)</option><option value="csv">CSV</option><option value="json">JSON</option></select>`;
-    const selBtn = `<button type="button" class="${esc(selecting ? "btn-p" : phone ? "" : "btn-g")}" id="rsel" title="Pick reviews and change them together">${esc(selecting ? "Done" : phone ? "Select reviews" : "Select")}</button>`;
+    const selBtn = `<button type="button" class="${esc(selecting ? "btn-p" : "")}" id="rsel" title="Pick reviews and change them together">${esc(selecting ? "Done" : phone ? "Select reviews" : "Select")}</button>`;
     // 0.9.5, the phone: the search, four groups, and the panel of libphone.js for the rest
     const top = ["all", "movie", "show", "anime"], tags = [[!top.includes(kind) && (kinds.find(x => x[0] === kind) || [])[1], "kind"], [notPosted && "Not posted anywhere", "np"]].filter(x => x[0]);
     const box = $("lpbox"), at = box ? box.scrollTop : 0;
-    const bar = !phone ? `<div class="bar"><div class="chips" id="rk">${kinds.map(chip).join("")}${np}</div><span class="sp"></span>${search}${sortSel}${views}${selBtn}${selecting ? "" : expSel}</div>`
-      : `<div class="lprow">${search}<button type="button" id="lpopen" aria-haspopup="dialog">☰ Filters${tags.length ? `<em>${esc(tags.length)}</em>` : ""}</button>${selecting ? selBtn : ""}</div>
+    const sub = `<p class="sub">${esc(plural(all.length, "review"))}${avg ? " · average " + esc(avg) : ""}</p>`;
+    const bar = !phone ? `<div class="lhead"><h1 class="h1">My reviews</h1><span class="sp"></span>${views}${selBtn}${selecting ? "" : expSel}</div>${sub}
+        <div class="bar rvbar"><div class="chips" id="rk">${kindsOn.map(chip).join("")}${np}</div><span class="sp"></span>${search}${sortSel}</div>`
+      : `<h1 class="h1">My reviews</h1>${sub}<div class="lprow">${search}<button type="button" id="lpopen" aria-haspopup="dialog">${ico("filter")} Filters${tags.length ? `<em>${esc(tags.length)}</em>` : ""}</button>${selecting ? selBtn : ""}</div>
         <div class="lpst four" id="rktop">${kinds.filter(x => top.includes(x[0])).map(chip).join("")}</div>
         ${tags.length ? `<div class="chips lptags" id="rtags">${tags.map(([l, k]) => `<button type="button" class="chip on" data-off="${esc(k)}" aria-label="${esc("Remove the filter " + l)}">${esc(l)} ✕</button>`).join("")}</div>` : ""}
-        ${lpPanel(`${lpLine("Show", `<div class="chips" id="rk">${kinds.map(chip).join("")}${np}</div>`)}${lpLine("Sort by", sortSel)}${lpLine("View", views)}${selecting ? "" : lpLine("Export", expSel)}
+        ${lpPanel(`${lpLine("Show", `<div class="chips" id="rk">${kindsOn.map(chip).join("")}${np}</div>`)}${lpLine("Sort by", sortSel)}${lpLine("View", views)}${selecting ? "" : lpLine("Export", expSel)}
           <div class="lpgo">${selecting ? "" : selBtn}<button type="button" class="btn-p" id="lpgo">Show ${esc(plural(vis.length, "review"))}</button></div>`)}`;
-    page.innerHTML = `<h1 class="h1">My reviews</h1><p class="sub">${plural(all.length, "review")}${avg ? " · average " + avg : ""}</p>
-      ${bar}<div id="rbody" class="${selecting ? "selecting" : ""}">${body}</div>
+    page.innerHTML = `${bar}<div id="rbody" class="${selecting ? "selecting" : ""}">${body}</div>
       ${selecting ? `<div class="actbar"><b id="rselc">${sel.size} selected</b><button type="button" id="rall">${allLabel()}</button><span style="flex:1"></span>
         <button type="button" data-b="posted">Posted on ▾</button><button type="button" data-b="tags">Tags ▾</button><button type="button" data-b="export">Export</button><button type="button" class="btn-d btn-r" data-b="delete">Delete</button></div>` : ""}`;
     const pickKind = e => { const c = e.target.closest("[data-k]"); if (c) { setPref("rvKind", c.dataset.k); render(); } };
@@ -101,6 +104,7 @@ async function viewReviews() {
     closeModal();
     const why = action === "posted" ? " where a site does not fit the title (left out there)" : " would go over 20 tags (left as they were)";
     toast((action === "delete" ? plural(r.changed, "review") + " deleted" : plural(r.changed, "review") + " changed") + (r.skipped ? " · " + plural(r.skipped, "review") + why : ""), !!r.skipped && action === "tags");
+    if (action === "delete") refreshQueueCount();   // app.js
     await reload();
     return true;
   }
@@ -110,7 +114,7 @@ async function viewReviews() {
       return `<div class="bkrow"><span class="pm" style="--c:${esc(siteColor(s.color))}">${esc(siteShort(s))}</span><span class="nm">${esc(s.name)}<span class="small dim"> · on ${n} of ${rs.length}</span></span>
         <span class="seg" data-site="${esc(s.id)}"><span class="on" data-v="">Leave</span><span data-v="add">Add</span><span data-v="remove">Remove</span></span></div>`; };
     modal(`<h3>Posted on · ${esc(plural(rs.length, "review"))}</h3><p class="small muted">Add marks only where the site fits the title (for example, no Letterboxd on a series). The reviews' text and dates stay as they are.</p>
-      <div class="bklist" id="bkp">${sites.map(row).join("") || '<div class="small muted">No review sites: add them in Settings › Account › Review buttons.</div>'}</div>
+      <div class="bklist" id="bkp">${sites.map(row).join("") || '<div class="small muted">No review sites: add them in Settings › Reviews › Review buttons.</div>'}</div>
       <div class="row" style="margin-top:14px"><button class="btn-g" id="bkx">Cancel</button><span class="sp"></span><button class="btn-p" id="bkok">Apply</button></div>`);
     $("bkp").onclick = e => { const o = e.target.closest("[data-v]"); if (!o) return; o.parentElement.querySelectorAll("[data-v]").forEach(x => x.classList.toggle("on", x === o)); };
     $("bkx").onclick = closeModal;

@@ -303,7 +303,7 @@ def library_restart():
     if body().get("confirm") != "restart":
         return jsonify(ok=False, msg="Confirm first"), 400
     if not media_configured():
-        return jsonify(ok=False, msg="Set up a media server first (Settings › Media servers)"), 400
+        return jsonify(ok=False, msg="Set up a media server first (Settings › Integrations)"), 400
     with lock:
         s = load_settings()
         s["schedule"]["forgotten"] = []

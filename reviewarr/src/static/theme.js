@@ -80,7 +80,7 @@ function applyLook() {
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute("content", tokenHex("--bg") || "#0f1115");
 }
-/* called with what the account keeps (loadPrefs, Settings › Look: useLook); anything unknown falls back to the defaults */
+/* called with what the account keeps (loadPrefs, Settings › Profile & look: useLook); anything unknown falls back to the defaults */
 function useLook(look, accent) {
   const l = Object.assign({}, LOOK_DEFAULT);
   if (look && typeof look === "object") {

@@ -42,7 +42,7 @@ function maDraw() {
   }
   d.innerHTML = `<h3>Add a title</h3><div class="sub">From TMDB. Only you see the titles you add; when the same title reaches your media server, it takes its place (your review, notes and tags follow).</div>
     <input type="search" id="maq" maxlength="100" placeholder="Title of a movie or a show" value="${esc(MA.q)}" style="width:100%">
-    <div class="mares" id="mares">${MA.msg ? `<div class="small muted">${esc(MA.msg)}</div>` : MA.results.map((r, n) => `<button type="button" class="mar ${r.have ? "have" : ""}" data-mp="${esc(n)}" ${r.have ? "disabled" : ""}>
+    <div class="mares" id="mares">${MA.need === "tmdb" ? needBox("Adding a title", "tmdb", "Titles are looked up there.") : MA.msg ? `<div class="small muted">${esc(MA.msg)}</div>` : MA.results.map((r, n) => `<button type="button" class="mar ${r.have ? "have" : ""}" data-mp="${esc(n)}" ${r.have ? "disabled" : ""}>
         ${r.poster ? `<img src="${esc(r.poster)}" alt="" loading="lazy">` : '<span class="maph"></span>'}<span class="mat"><b>${esc(r.title)}</b><small>${esc([kind(r), r.year].filter(Boolean).join(" · "))}</small></span>
         <span class="matag">${esc(r.have ? "✓ In your library" : "Choose")}</span></button>`).join("")}</div>`;
   const q = $("maq");
@@ -55,7 +55,7 @@ async function maSearch() {
   if (q.length < 2) { MA.results = []; MA.msg = ""; maDraw(); return; }
   const r = await api("/api/manual/search?q=" + encodeURIComponent(q));
   if (!MA || MA.q.trim() !== q) return;
-  MA.results = r.results || []; MA.msg = r.msg || (MA.results.length ? "" : "Nothing found on TMDB.");
+  MA.need = r.need || ""; MA.results = r.results || []; MA.msg = r.msg || (MA.results.length ? "" : "Nothing found on TMDB.");
   maDraw();
 }
 async function maClick(e) {
@@ -72,6 +72,7 @@ async function maClick(e) {
   MA.busy = false;
   if (!r.ok) { MA.msg = r.msg || "Could not add it"; maDraw(); return; }
   toast("Added: " + MA.pick.title);
+  refreshQueueCount();   // app.js
   maClose();
   libCache = { cat: null, items: [] };   // the library lists it at once
   go("title/" + encodeURIComponent(r.key));
@@ -134,6 +135,7 @@ function wireManual() {
     const res = await api("/api/manual/remove", { key });
     if (!res.ok) { toast(res.msg || "Could not remove it", true); return; }
     toast("Removed from your library");
+    refreshQueueCount();
     libCache = { cat: null, items: [] };
     go("library/" + (T.anime ? "anime" : T.level === "movie" ? "movie" : "show"));
   };
@@ -161,6 +163,7 @@ async function maWatch(key, at) {
   const r = await api("/api/manual/watch", { key, watched: at });
   if (!r.ok) { toast(r.msg || "Could not save", true); return; }
   toast(at ? "Watched on " + fmtDate(at + "T12:00:00") : T && T.manual ? "Marked as not watched" : "Day removed");
+  refreshQueueCount();
   libCache = { cat: null, items: [] };
   route();
 }

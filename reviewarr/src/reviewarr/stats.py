@@ -170,7 +170,8 @@ def dashboard(who, period="", uid=""):
     shows = [k for k, v in by_top.items() if v[0]["kind"] == "show"]
     days = {p["dt"].date() for p in sel}
     secs = sum(p["secs"] for p in sel)
-    rv_period = [r for r in reviews.values() if r["created"] and (period == "all" or r["created"][:4] == period)]
+    told = {k: r for k, r in reviews.items() if r["told"]}   # 0.9.6: ratings count in the averages, only words count as reviews
+    rv_period = [r for r in told.values() if r["created"] and (period == "all" or r["created"][:4] == period)]
     scored = [(k, score(i)) for k, i in tops.items() if i and score(i) is not None]
 
     prev = None
@@ -216,7 +217,7 @@ def dashboard(who, period="", uid=""):
                          "hours": round((t["ms"] + t["ss"]) / 3600, 1), "movies": len(t["movies"]), "episodes": len(t["eps"]),
                          "movie_hours": round(t["ms"] / 3600, 1), "episode_hours": round(t["ss"] / 3600, 1)})
 
-    watch = _watch_series(plays, reviews, period)   # 0.8.10: Watch time with its own range
+    watch = _watch_series(plays, told, period)   # 0.8.10: Watch time with its own range
 
     # your ratings vs the IMDb audience, hot takes
     pairs = []
@@ -265,7 +266,7 @@ def dashboard(who, period="", uid=""):
 
     def poster_row(rows):
         return [{"key": k, "label": tops[k]["label"], "title": tops[k]["title"], "poster": img_url(tops[k]), "score": s,
-                 "reviewed": tops[k]["ref"] in reviews} for k, s in rows]
+                 "reviewed": tops[k]["ref"] in told} for k, s in rows]
     aud = lambda k: float(((tops[k] or {}).get("aud") or {}).get("imdb") or 0)  # noqa: E731
     top_rated = poster_row(sorted(scored, key=lambda x: (-x[1], -aud(x[0])))[:30])
     lowest = poster_row([x for x in sorted(scored, key=lambda x: (x[1], aud(x[0]))) if x[0] not in {t["key"] for t in top_rated[:10]}][:15])
@@ -273,7 +274,7 @@ def dashboard(who, period="", uid=""):
     # review habits (four gauges and a few numbers)
     from .ai import ai_prefs
     pr = ai_prefs(who)
-    reviewed_tops = [k for k, i in tops.items() if i and i["ref"] in reviews]
+    reviewed_tops = [k for k, i in tops.items() if i and i["ref"] in told]
     lengths = [len(r["body"] or "") for r in rv_period]
     per_rday = Counter((r["created"] or "")[:10] for r in rv_period)
     in_target = [n for n in lengths if pr["min_chars"] <= n <= pr["max_chars"]]
@@ -796,6 +797,8 @@ def about_you(plays, reviews, score, source):
             last_play.setdefault(i["ref"], []).append(p["dt"])
     delays = []
     for r in reviews.values():
+        if not r["told"]:
+            continue
         try:
             created = datetime.fromisoformat(r["created"])
         except (TypeError, ValueError):
@@ -841,10 +844,10 @@ def month_summary(who, uid=""):
         sel = [p for p in plays if (p["dt"].year, p["dt"].month) == ym and p["dt"].day <= upto]
         rv = [r for r in reviews if (r["created"] or "")[:7] == "%04d-%02d" % ym and int((r["created"] or "0000-00-00")[8:10] or 0) <= upto]
         rated = [r["rating"] for r in rv if r["rating"] is not None]
-        return {"titles": len({p["top"] for p in sel}), "hours": round(sum(p["secs"] for p in sel) / 3600, 1), "reviews": len(rv),
+        return {"titles": len({p["top"] for p in sel}), "hours": round(sum(p["secs"] for p in sel) / 3600, 1), "reviews": sum(r["told"] for r in rv),
                 "avg": round(sum(rated) / len(rated), 1) if rated else None}
     cur, prev = part(this_m), part(prev_m, today.day)
-    rdays = {(r["created"] or "")[:10] for r in reviews}
+    rdays = {(r["created"] or "")[:10] for r in reviews if r["told"]}
     streak, d = 0, today
     if d.isoformat() not in rdays:
         d -= timedelta(days=1)

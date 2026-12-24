@@ -2,7 +2,7 @@
 watched and wrote.
 
 - A user only ever gets their own year: everything comes from the Diary's Book (diary.py), built for one person.
-- It opens on 25 December and stays on Home until 7 January; then it is read from the Diary, with the years before.
+- It opens on 24 December and stays on Home until 7 January; then it is read from the Diary, with the years before.
   Admins may open the current year earlier (a preview).
 - It is computed when it is opened, as things stood at the end of that year: nothing that came later counts.
 - A page without enough data is None, and the browser skips it.
@@ -15,12 +15,12 @@ from contextlib import closing
 from datetime import date, datetime, timedelta
 
 from . import diary
-from .db import db
+from .db import db, get_prefs, has_words
 from .library import audience, genres_of, img_url, lib, plex_watched, plex_watched_at
 from .recapwords import COMMON
 from .util import safe_error, text
 
-OPENS, CLOSES = (12, 25), (1, 7)
+OPENS, CLOSES = (12, 24), (1, 7)
 MIN_THINGS = 5           # titles watched or reviews written: less than this is not a year to tell
 MAX_OUTSIDE = 10         # reviewed titles outside the library looked up for one recap
 MIN_BEFORE = 10          # titles of the year before, to compare with it
@@ -45,7 +45,7 @@ PLACE = ("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eig
 
 
 def this_year(today=None):
-    """The year on Home today (25 December to 7 January), or None."""
+    """The year on Home today (24 December to 7 January), or None."""
     t = today or date.today()
     return t.year if (t.month, t.day) >= OPENS else t.year - 1 if (t.month, t.day) <= CLOSES else None
 
@@ -142,7 +142,7 @@ class Year:
     def numbers(self, plays, reviews):
         g = self._group(plays)
         return {"hours": round(sum(p["secs"] for p in plays) / 3600), "movies": sum(v[0]["kind"] == "movie" for v in g.values()),
-                "shows": sum(v[0]["kind"] != "movie" for v in g.values()), "episodes": len({p["ep"] for p in plays if p["kind"] == "show"}), "reviews": len(reviews)}
+                "shows": sum(v[0]["kind"] != "movie" for v in g.values()), "episodes": len({p["ep"] for p in plays if p["kind"] == "show"}), "reviews": sum(has_words(r) for r in reviews)}
 
     def before(self):
         """The plays of the year before, when it was followed from its start and holds enough to compare with."""
@@ -266,7 +266,7 @@ class Year:
         days = {}
         for p in self.plays:
             days.setdefault(p["day"], p)
-        told = sorted((r for r in self.b.all_reviews if r["day"] <= self.last), key=lambda r: r["created"] or "")
+        told = sorted((r for r in self.b.all_reviews if r["day"] <= self.last and has_words(r)), key=lambda r: r["created"] or "")
         shows = defaultdict(list)
         for p in ever:
             if p["kind"] == "show":
@@ -676,8 +676,14 @@ def word_of_year(reviews):
 _teaser = {}   # {user: (until, (year, today), answer)}: Home is opened often, a year changes slowly
 
 
+def home_box(who):
+    """The teaser for Home, or None once the user closed it for that year (0.9.6): the year stays in the Diary."""
+    y = this_year()
+    return teaser(who) if y and get_prefs(who).get("recap_closed") != y else None
+
+
 def teaser(who, uid=None):
-    """What Home shows between 25 December and 7 January: {year, line}, or None."""
+    """What Home shows between 24 December and 7 January: {year, line}, or None."""
     y = this_year()
     if not y:
         return None
@@ -751,7 +757,7 @@ def house(year):
             hours.append(["of " + which, "%s h" % format(round(sum(secs[k] for k in mine) / 3600), ",")])
     added = [i for i in items.values() if i["level"] in ("movie", "show") and str(i.get("added") or "")[:4] == str(year)]
     with db() as c:
-        reviews = c.execute("SELECT COUNT(*) FROM reviews WHERE created >= ? AND created < ?", (str(year), str(year + 1))).fetchone()[0]
+        reviews = c.execute("SELECT COUNT(*) FROM reviews WHERE created >= ? AND created < ? AND (title != '' OR body != '')", (str(year), str(year + 1))).fetchone()[0]
     out = [["Hours watched", format(round(sum(secs.values()) / 3600), ",")]] + (hours if len(hours) > 1 else []) if rows else []
     out += [[name, format(n, ",")] for name, n in (("Titles added", len(added)), ("Reviews written", reviews)) if n]
     if days and max(days.values()):

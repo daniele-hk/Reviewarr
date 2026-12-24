@@ -431,7 +431,7 @@ class Facts:
             self.plays = {}
         with db() as c:
             self.rated = {r[0] for r in c.execute("SELECT ref FROM reviews WHERE (body IS NOT NULL AND body != '') OR rating IS NOT NULL")}
-            self.drafts = {r[0] for r in c.execute("SELECT ref FROM drafts")}
+            self.drafts = {r[0] for r in c.execute("SELECT ref FROM drafts UNION SELECT ref FROM draft_more")}
             self.noted = {r[0] for r in c.execute("SELECT ref FROM notes")}
         self.kids = {}
         for i in self.items.values():

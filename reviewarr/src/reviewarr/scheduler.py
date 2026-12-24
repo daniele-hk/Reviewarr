@@ -11,7 +11,7 @@ from .settings import load_settings, save_settings
 from .tautulli import tautulli_tick
 from .tracearr import tick as tracearr_tick
 from .tmdb import tmdb_refresh
-from .util import local_now, lock
+from .util import give_back, local_now, lock
 
 _daily = {"at": 0.0}
 
@@ -49,6 +49,7 @@ def daily_cleanup():
     limit = (datetime.utcnow() - timedelta(days=90)).isoformat(timespec="seconds")
     with db() as c:
         c.execute("DELETE FROM drafts WHERE updated < ?", (limit,))
+        c.execute("DELETE FROM draft_more WHERE updated < ?", (limit,))
         c.commit()
     images.clean_cache(load_settings()["images"]["keep_days"])
     from . import notify
@@ -63,6 +64,17 @@ def _ratings():
     if not paused("omdb"):
         from . import omdb
         omdb.tick()
+
+
+_tidied = {"at": time.time()}
+
+
+def tidy_memory():
+    """0.9.6: every five minutes the memory pages and pictures needed for a moment goes back to the system (util.give_back)."""
+    if time.time() - _tidied["at"] < 300:
+        return
+    _tidied["at"] = time.time()
+    give_back()
 
 
 def _loop():
@@ -89,7 +101,7 @@ def _loop():
         from .care import tick as care_tick   # 0.8.9: Library care, once a day at the admin's hour
         for job in (scheduler_tick, backups.backup_tick, lambda: paused("tmdb") or tmdb_refresh(25), _ratings, tautulli_tick, tracearr_tick, daily_cleanup,
                     flush_meta, lambda: paused("notify") or notify_tick(),
-                    collections_tick, lambda: paused("tmdb") or keywords_tick(), news_tick, warm_tick, requests_tick, lists_tick, care_tick):
+                    collections_tick, lambda: paused("tmdb") or keywords_tick(), news_tick, warm_tick, requests_tick, lists_tick, care_tick, tidy_memory):
             try:
                 job()
             except Exception:  # noqa: BLE001

@@ -49,7 +49,7 @@ def check_url(url):
 
 
 def save(p, data):
-    """Validates and stores what Settings › Account sends: sections of each site, custom sites, defaults."""
+    """Validates and stores what Settings › Reviews sends: sections of each site, custom sites, defaults."""
     data = data if isinstance(data, dict) else {}
     cur = (p or {}).get("review_buttons") or {}
     out = {"sections": {}, "custom": [], "defaults": {}}

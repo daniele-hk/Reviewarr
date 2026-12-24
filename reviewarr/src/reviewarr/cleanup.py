@@ -56,15 +56,27 @@ def _fresh_tmp(name, mtime):
     return name.endswith(".tmp") and time.time() - mtime < TMP_AGE
 
 
+def _pieces(f, size=1024 * 1024, tail=1024):
+    """A file in pieces. Each starts with the end of the one before: an address cut in two is whole in the next."""
+    end = ""
+    while True:
+        new = f.read(size)
+        if not new:
+            return
+        yield end + new
+        end = (end + new)[-tail:]
+
+
 def _corpus():
-    """Every text Reviewarr keeps that may hold a TMDB or MyAnimeList picture address (read only, in memory)."""
+    """Every text Reviewarr keeps that may hold a TMDB or MyAnimeList picture address (read only), a piece at a time
+    (0.9.6: the library, TMDB's answers and each server's copy were whole texts of 20 to 30 MB)."""
     from . import tmdb
     from .library import lib
-    yield json.dumps(lib["items"])
-    try:
-        yield json.dumps(tmdb._meta["data"] or {})
-    except (TypeError, ValueError):
-        pass
+    for i in list(lib["items"].values()):
+        yield json.dumps(i)
+    with tmdb._meta_lock:
+        kept = list((tmdb._meta["data"] or {}).values())
+    yield from kept
     skip = {os.path.join(CACHE_DIR, d) for d in ("img", "tmdb_img", "mal_img", "arr_img", "news_img")}
     skip.add(os.path.join(DATA, "backups"))
     for root, dirs, names in os.walk(DATA):
@@ -73,7 +85,7 @@ def _corpus():
             if n.endswith(".json"):
                 try:
                     with open(os.path.join(root, n), encoding="utf-8", errors="replace") as f:
-                        yield f.read()
+                        yield from _pieces(f)
                 except OSError:
                     continue
     from .db import db
@@ -132,15 +144,22 @@ def _news_used():
     return stems
 
 
-def scan():
-    """Per cache: the unused files (path, size) and how many are kept for Undo. Raises Busy while the artwork
-    refresh runs (files are arriving) or before the library is read (everything would look unused)."""
+def ready():
+    """Raises Busy while the artwork refresh runs (files are arriving) or before the library is read (everything
+    would look unused)."""
     from . import images
     from .library import lib
     if images.art_job["status"] == "running":
         raise Busy("Wait for the artwork refresh to end")
     if not lib["items"]:
         raise Busy("Scan the library first")
+
+
+def scan():
+    """Per cache: the unused files (path, size) and how many are kept for Undo. Raises Busy (ready)."""
+    from . import images
+    from .library import lib
+    ready()
     out = {d: {"files": [], "undo": 0} for d in EXACT}
     used, undo, person = _img_used()
     base = os.path.join(CACHE_DIR, "img")
@@ -162,12 +181,12 @@ def scan():
     for p, n, size, mt in _files(os.path.join(CACHE_DIR, "news_img")):
         if n.rsplit(".", 1)[0] not in stems and not _fresh_tmp(n, mt):
             out["news_img"]["files"].append((p, size))
-    tmdb_names, mal_names = set(), set()
+    paths, urls = set(), set()
     for text in _corpus():
-        for path in set(_TMDB_PATH.findall(text)):
-            tmdb_names.update(hashlib.sha256((s + path).encode()).hexdigest() + ".img" for s in TMDB_SIZES)
-        for u in set(_MAL_URL.findall(text)):
-            mal_names.add(hashlib.sha256(u.encode()).hexdigest() + ".img")
+        paths.update(_TMDB_PATH.findall(text))
+        urls.update(_MAL_URL.findall(text))
+    tmdb_names = {hashlib.sha256((s + p).encode()).hexdigest() + ".img" for p in paths for s in TMDB_SIZES}
+    mal_names = {hashlib.sha256(u.encode()).hexdigest() + ".img" for u in urls}
     for d, keep in (("tmdb_img", tmdb_names), ("mal_img", mal_names)):
         for p, n, size, mt in _files(os.path.join(CACHE_DIR, d)):
             if n not in keep and not _fresh_tmp(n, mt):
@@ -186,9 +205,33 @@ def _summary(found):
             "undo": rows["img"]["undo"], "by_age": ["arr_img"]}
 
 
+_counted = {"of": None, "at": 0.0, "v": None}
+COUNT_KEPT = 600
+
+
+def _state():
+    """Changes with the library, the artwork order and the files of the picture folders."""
+    from . import images
+    from .library import lib
+    from .settings import load_settings
+    out = [lib["scanned_at"], len(lib["items"]), images.sources(), load_settings()["images"].get("prev_sources")]
+    for d in ["cast"] + [os.path.join("img", k) for k in (*images.SIZES, "person")] + list(EXACT):
+        try:
+            out.append(os.stat(os.path.join(CACHE_DIR, d)).st_mtime_ns)
+        except OSError:
+            out.append(0)
+    return json.dumps(out)
+
+
 def preview():
+    """What clean() would remove. 0.9.6: the same answer for ten minutes while nothing changed (every visit of
+    Settings › System read the whole library and the servers' copies again, six seconds with 32,000 titles)."""
     with _lock:
-        return _summary(scan())
+        ready()
+        of = _state()
+        if _counted["v"] is None or _counted["of"] != of or not 0 <= time.time() - _counted["at"] < COUNT_KEPT:
+            _counted.update(v=_summary(scan()), of=of, at=time.time())
+        return _counted["v"]
 
 
 def clean():

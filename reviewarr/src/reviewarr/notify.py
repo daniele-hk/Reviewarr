@@ -634,10 +634,6 @@ def set_muted(who, fkey, days):
     return n, val
 
 
-def follow_keys(who):
-    return {f["fkey"] for f in follows(who)}
-
-
 def set_follow(who, kind, tmdb, imdb, title, year, poster, item_key, on):
     tmdb = str(tmdb or "").strip()
     imdb = str(imdb or "").strip()
@@ -912,7 +908,7 @@ def due_for(who, at=None):
     recent_limit = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat(timespec="seconds")
     plex_mine = _plex_account_of(who)   # what Plex says was watched belongs to the server's account (its admins)
     if (r["review"]["on"] or r["season"]["on"]) and plex_mine:
-        reviewed = {x["ref"] for x in review_rows(who)}
+        reviewed = {x["ref"] for x in review_rows(who) if x["told"]}
         for i in list(lib["items"].values()):
             w = plex_watched_at(i)[:19]
             if not w or w < since[:19] or w < recent_limit or i["ref"] in reviewed or status_of(i) != "watched":
@@ -924,6 +920,17 @@ def due_for(who, at=None):
             if r["season"]["on"] and i["level"] == "season" and not season_airing(i):   # an ongoing season is not finished
                 new("season", "season", "Season finished: %s" % i["label"], "You watched the whole season. Ready to write about it?",
                     "#/title/%s" % i["key"], "season:%s" % i["ref"])
+    from . import manual
+    byhand = [i for i in manual.tops(who) if status_of(i) == "watched"]   # 0.9.6: added by hand and marked watched; not watched = nothing to review
+    if byhand:
+        told = {x["ref"] for x in review_rows(who) if x["told"]}
+        byhand = [i for i in byhand if i["ref"] not in told]
+    if r["review"]["on"]:
+        for i in byhand:
+            w = (i.get("watched_at") or "")[:10]
+            if w and w >= since[:10] and w >= recent_limit[:10] and _d(w) and (today - _d(w)).days >= r["review"]["days"]:
+                new("review", "review", "Time to review %s?" % i["label"],
+                    "You watched it %d days ago and it has no review yet." % (today - _d(w)).days, "#/title/%s" % i["key"], "rev:%s" % i["ref"])
     if r["season"]["on"]:   # built on the user's own reviews and TMDB: every user, not only the Plex account
         season_reviews_due(who, today, new)
     if r["digest"]["on"] and at.weekday() == 0 and at.hour >= 9:
@@ -941,7 +948,7 @@ def due_for(who, at=None):
                     if d and 0 <= (d - today).days < 7:
                         lines.append((d, "%s · %s %s" % (d.strftime("%a %d"), f["title"], what)))
         from .routes import queue_items
-        todo = len(queue_items(who)) if plex_mine else 0
+        todo = len(queue_items(who)) if plex_mine else len(byhand)
         body = "\n".join(x[1] for x in sorted(lines)) or "Nothing you follow comes out this week."
         if todo:
             body += "\n\n%d title%s waiting for a review." % (todo, "" if todo == 1 else "s")
@@ -982,7 +989,7 @@ def season_reviews_due(who, today, new):
     from .library import find, lib, status_of
     keep = set((get_prefs(who).get("season_keep") or []))
     for rv in review_rows(who):
-        if rv["level"] not in ("season", "show"):
+        if rv["level"] not in ("season", "show") or not rv["told"]:
             continue
         item = find(rv["plex_key"], rv["ref"])
         if not item:

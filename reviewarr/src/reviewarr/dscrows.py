@@ -82,7 +82,7 @@ def extra_rows(kind, who, have, region="", wregion=""):
     from . import colls
     rows = []
     if kind in ("all", "movie") and tmdb.key():
-        cs = [c for c in colls.movie_collections(who) if not c.get("complete")]
+        cs = [c for c in colls.movie_collections(who, by_hand=False) if not c.get("complete")]
         cs.sort(key=lambda c: (not c.get("upcoming"), -c.get("owned", 0)))
         rows.append({"id": "collections", "type": "piles", "title": "Collections", "note": "with a part you don't have yet", "more": "", "seeall": "#/discover/more/collections",
                      "items": [{"id": c["id"], "name": c["name"], "owned": c["owned"], "total": c["total"], "posters": c.get("posters") or [],

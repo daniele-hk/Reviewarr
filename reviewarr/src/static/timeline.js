@@ -17,7 +17,7 @@ async function viewCollection(id) {
       : `<small class="muted">${p.date && p.date > today ? "Out " + esc(fmtDate(p.date + "T12:00:00")) : p.status_mal === "not_yet_aired" ? "Announced" : "Not in library"}</small>`;
     const meta = [p.episodes ? plural(p.episodes, "episode") : p.aired ? p.aired + " episodes aired" : "", p.seasons_n > 1 ? p.seasons_n + " seasons" : "", p.minutes && p.kind === "Movie" ? Math.floor(p.minutes / 60) + " h " + String(p.minutes % 60).padStart(2, "0") + " min" : ""].filter(Boolean).join(" · ");
     const ca = j.can_add_arr || {};
-    const act = owned ? "" : p.tmdb ? (p.in_radarr ? '<span class="tstate ok">✓ In Radarr</span>' : ca.radarr ? `<button class="btn-s radd" data-arr="radarr" data-id="${esc(p.tmdb)}" data-t="${esc(p.title)}">+ Add to Radarr</button>` : "")
+    const act = owned && !p.by_hand ? "" : p.tmdb ? (p.in_radarr ? '<span class="tstate ok">✓ In Radarr</span>' : ca.radarr ? `<button class="btn-s radd" data-arr="radarr" data-id="${esc(p.tmdb)}" data-t="${esc(p.title)}">+ Add to Radarr</button>` : "")
       : p.arr ? (p.arr.have ? `<span class="tstate ok">✓ In ${esc(p.arr.app === "sonarr" ? "Sonarr" : "Radarr")}${p.arr.monitored === false ? " · not monitored" : ""}</span>` : ca[p.arr.app] ? `<button class="btn-s radd" data-arr="${esc(p.arr.app)}" data-id="${esc(p.arr.id || "")}" data-term="${esc(p.arr.term || "")}" data-t="${esc(p.title)}" data-anime="${esc(j.source === "MyAnimeList" ? 1 : "")}">+ ${esc(p.arr.label || "Add to " + (p.arr.app === "sonarr" ? "Sonarr" : "Radarr"))}</button>` : "") : "";
     // no rating on the covers here: the ratings are in "Your rating, chapter by chapter"
     const cover = `${poster(p.poster, p.title, watchedMark(owned && p.status === "watched"))}`;
@@ -634,4 +634,17 @@ function startCountdown() {
   });
   tick();
   if (document.querySelector(".tlcd[data-at]")) startCountdown.t = setInterval(() => { if (!document.querySelector(".tlcd[data-at]")) clearInterval(startCountdown.t); else tick(); }, 1000);
+}
+/* 0.9.6: the marks on the line are placed by measure: with another window width the page is drawn again, where it was.
+   Not during a replay, nor with a window open over the page */
+let tlWidth = window.innerWidth, tlTimer = null;
+window.addEventListener("resize", () => { clearTimeout(tlTimer); tlTimer = setTimeout(tlResized, 300); });
+async function tlResized() {
+  if (window.innerWidth === tlWidth) return;
+  tlWidth = window.innerWidth;
+  const at = current;
+  if (!/^collection\//.test(at) || !$("zig") || $("rpx") || document.querySelector(".rpsum") || !$("modal").hidden) return;
+  const y = window.scrollY;
+  await viewCollection(at.split("/")[1]);
+  if (current === at) window.scrollTo(0, y);
 }

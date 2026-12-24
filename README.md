@@ -45,7 +45,7 @@ https://github.com/user-attachments/assets/b29c1e35-3c56-42ba-85da-a953a9321c51
 | ✍️ **Reviews** | Movies, shows, seasons and episodes, rated from 1 to 10. Drafts saved while you type, quick notes, tags, and more than one review of a title after a rewatch. |
 | 📚 **One library** | All your media servers together, with posters, cast and ratings. Titles that are on no server can be added by hand. |
 | 📔 **Diary** | A page for every day, made by itself like a collage. You can rearrange it, write on it and add stickers. |
-| 🎬 **Year in review** | Your year told as a show, from 25 December, with a picture to share. |
+| 🎬 **Year in review** | Your year told as a show, from 24 December, with a picture to share. |
 | 📊 **Stats** | Hours, genres, people, habits, and how your taste changes. |
 | 🔭 **Discover and Calendar** | What is trending, what is coming, what is in cinemas. Follow titles and people, and ask for new ones through Radarr and Sonarr. |
 | 🤖 **Writing assistant** | Optional. It prepares a prompt from your notes for any AI chat, or writes a draft with your own API key. |
@@ -116,6 +116,12 @@ docker compose pull && docker compose up -d
 ```
 
 On Unraid: Docker › reviewarr › Apply update. What changed is in the [changelog](reviewarr/CHANGELOG.md).
+
+From 0.9.6 every image is signed by GitHub when it is built. If you want to check that yours really comes from this repository, use the [GitHub CLI](https://cli.github.com):
+
+```sh
+gh attestation verify oci://ghcr.io/daniele-hk/reviewarr:latest --repo daniele-hk/reviewarr
+```
 
 ## Help and feedback
 
