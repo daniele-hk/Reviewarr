@@ -36,9 +36,10 @@ async function libRead(cat) {
 /* 0.9.6 THE LIST: a row per title with the start of its plot. The plots are read for the rows on the page only (never on a
    phone, where they do not fit) and stay in the memory of the open page */
 const libPlots = new Map();
-const RSRC_ICON = { imdb: "rv-imdb", mal: "mal", tmdb: "tmdb", rt: "rv-rt", mdb: "mdblist", popcorn: "rv-rt", lb: "rv-letterboxd", trakt: "rv-trakt", al: "rv-anilist" };
-const RSRC_TAG = { tvdb: "TVDB", meta: "m" };   // no icon of theirs in the app: a small mark in their colour
-const rsrcMark = s => RSRC_ICON[s] ? `<img class="lvi" src="/static/icons/${esc(RSRC_ICON[s])}.svg?v=${esc(VERSION)}" alt="${esc(RSRC_SHORT[s] || "")}">` : `<i class="rb3 ${esc(s)}">${esc(RSRC_TAG[s] || "★")}</i>`;
+const RSRC_ICON = { imdb: "rv-imdb", mal: "mal", tmdb: "tmdb", rt: "rv-rt", mdb: "mdblist", lb: "rv-letterboxd", trakt: "rv-trakt", al: "rv-anilist" };
+const RSRC_TAG = { tvdb: "TVDB" };   // no icon in the app (only in Automatic, when the media server gives its rating)
+const RSRC_MARK = { meta: "metacritic", popcorn: "popcorn" };   // drawn as on the title page (ratings.js)
+const rsrcMark = s => RSRC_MARK[s] ? ratingMark(RSRC_MARK[s]) : RSRC_ICON[s] ? `<img class="lvi" src="/static/icons/${esc(RSRC_ICON[s])}.svg?v=${esc(VERSION)}" alt="${esc(RSRC_SHORT[s] || "")}">` : `<i class="rb3 ${esc(s)}">${esc(RSRC_TAG[s] || "★")}</i>`;
 function libRow(i, aud) {
   const seen = statusText(i), at = i.status === "watched" && i.watched_at ? fmtDate(i.watched_at) : "";
   const theirs = aud && aud.txt ? `<span class="lva" title="${esc(RSRC[aud.src] || "")}">${rsrcMark(aud.src)}${esc(aud.txt)}</span>` : "";

@@ -2,7 +2,7 @@
 
 Versions 0.x are beta. 1.0.0 will be the first stable release.
 
-## 0.9.6 · Not released yet
+## 0.9.6 · 2026-12-24 · Invites by link, a clearer Library, drafts that stay
 
 ### Better
 - **Library** on the computer: one tidy row, with *★ Ratings* one click away; views are icons, the cover size is under *Add a title*, and genre and custom filters are in *Filters*.
