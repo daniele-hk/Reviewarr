@@ -201,7 +201,7 @@ def api_home():
         recent.append({"ref": r["ref"], "key": i["key"] if i else "", "label": r["label"], "title": r["title"], "rating": r["rating"],
                        "updated": r["updated"], "poster": img_url(i) if i else "", "level": r["level"],
                        "excerpt": diary.excerpt(r["body"], 240), "backdrop": img_url(i, "backdrop") if i else ""})
-    from .recap import teaser
+    from .recap import home_box
     from .stats import month_summary
     new_titles = [i for i in lib["items"].values() if i["level"] in ("movie", "show") and i["key"] in rolled]
     new_titles.sort(key=lambda i: i.get("added", ""), reverse=True)
@@ -210,7 +210,7 @@ def api_home():
     return jsonify(queue=[dict(brief(i, rolled, tm, reviews), watched_at=best_watched_at(i, lp)) for i in q[:30]], queue_n=len(q),
                    drafts=draft_rows(who)[:8], recent=recent, coming=coming[:40], calendar_sources=calendar_sources(),
                    new=[brief(i, rolled, tm, reviews) for i in new_titles[:40]], reviews_n=sum(r["told"] for r in reviews.values()), scanned_at=lib["scanned_at"], library_n=len(lib["items"]),
-                   month=month_summary(who, lp_user), recap=teaser(who))
+                   month=month_summary(who, lp_user), recap=home_box(who))
 
 
 def calendar_sources():

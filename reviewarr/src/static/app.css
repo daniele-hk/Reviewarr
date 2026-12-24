@@ -2955,11 +2955,12 @@ body.obopen{overflow:hidden}
 
 /* 0.9.1 The year in review on Home, in the free place at the right of the greeting (recap.js; the show is in recap.css) */
 .rchome{display:flex;align-items:flex-start;justify-content:space-between;gap:24px;margin-bottom:10px}.rchome .sub{margin-bottom:12px}
-.rcbox{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:18px;width:min(620px,60%);height:96px;padding-right:22px;border-radius:12px;overflow:hidden;background:#b3201f;color:#f4ead2}
+.rcbox{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:18px;height:96px;padding-right:22px;border-radius:12px;overflow:hidden;background:#b3201f;color:#f4ead2}
+.rcwrap{position:relative;width:min(620px,60%)}.rcx{position:absolute;top:5px;right:5px;width:22px;height:22px;padding:0;display:grid;place-items:center;border:0;border-radius:50%;background:none;color:#f9dcc6;font-size:12px;line-height:1}.rcx:hover,.rcx:focus-visible{background:rgba(0,0,0,.35);color:#fff}
 .rcbox .yr{align-self:stretch;display:grid;place-items:center;padding:0 22px;background:#f4ead2;color:#b3201f;font:700 36px/1 var(--serif)}.rcbox .tx{min-width:0}.rcbox b{display:block;font:700 22px/1.2 var(--serif)}.rcbox small{display:block;font-size:13px;color:#f9dcc6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rcbox .go{background:#1b1613;border-radius:9px;padding:9px 16px;font-weight:650;white-space:nowrap}.rcbox:hover .go{background:#000}
-@media (max-width:1000px){.rchome{flex-direction:column;gap:0}.rchome .rcbox{width:100%;margin-bottom:6px}}   /* a tablet held upright too */
-@media (max-width:760px){.rcbox{height:88px;gap:13px;padding-right:13px}.rcbox .yr{font-size:24px;padding:0 12px}.rcbox b{font-size:18px}.rcbox small{white-space:normal;max-height:2.9em;font-size:12px;line-height:1.4}.rcbox .go{padding:8px 12px}}
+@media (max-width:1000px){.rchome{flex-direction:column;gap:0}.rchome .rcwrap{width:100%;margin-bottom:6px}}   /* a tablet held upright too */
+@media (max-width:760px){.rcbox{height:88px;gap:13px;padding-right:13px}.rcbox .yr{font-size:24px;padding:0 12px}.rcbox b{font-size:18px}.rcbox small{white-space:normal;max-height:2.9em;font-size:12px;line-height:1.4}.rcbox .go{padding:8px 12px}.rcx{top:0;right:0;width:28px;height:28px}}
 /* ======================= 0.9.1 not on the server yet (notyet.js) ======================= */
 .nymore .caret{border-radius:9px;border-left:1px solid var(--line);padding-left:13px;padding-right:13px}
 .rmenu .nyit{display:block;width:100%;text-align:left;background:none;border:1px solid transparent;border-radius:7px;padding:8px 10px;color:var(--text);font:inherit;font-size:13px;cursor:pointer}

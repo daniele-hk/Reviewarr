@@ -15,7 +15,7 @@ from contextlib import closing
 from datetime import date, datetime, timedelta
 
 from . import diary
-from .db import db, has_words
+from .db import db, get_prefs, has_words
 from .library import audience, genres_of, img_url, lib, plex_watched, plex_watched_at
 from .recapwords import COMMON
 from .util import safe_error, text
@@ -674,6 +674,12 @@ def word_of_year(reviews):
 
 # ---------------------------------------------------------------- Home and the notification
 _teaser = {}   # {user: (until, (year, today), answer)}: Home is opened often, a year changes slowly
+
+
+def home_box(who):
+    """The teaser for Home, or None once the user closed it for that year (0.9.6): the year stays in the Diary."""
+    y = this_year()
+    return teaser(who) if y and get_prefs(who).get("recap_closed") != y else None
 
 
 def teaser(who, uid=None):

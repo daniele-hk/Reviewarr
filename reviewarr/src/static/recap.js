@@ -10,8 +10,21 @@ let recapReady = null, recapFrom = "#/home";   // where the close button leads b
 /* Home, in the free place beside the greeting */
 function recapBox(r) {
   if (!r) return "";
-  return `<a class="rcbox" href="#/recap/${esc(r.year)}"><span class="yr">${esc(r.year)}</span><span class="tx"><b>Your year is ready</b><small>${esc(r.line)}</small></span><span class="go">Watch it</span></a>`;
+  return `<div class="rcwrap" id="rcwrap"><a class="rcbox" href="#/recap/${esc(r.year)}"><span class="yr">${esc(r.year)}</span><span class="tx"><b>Your year is ready</b><small>${esc(r.line)}</small></span><span class="go">Watch it</span></a><button type="button" class="rcx" data-y="${esc(r.year)}" title="Take it off Home" aria-label="Take it off Home">✕</button></div>`;
 }
+/* 0.9.6 the ✕: off Home for this year, on every device, and where to find it again */
+document.addEventListener("click", async e => {
+  const x = e.target.closest(".rcx"); if (!x) return;
+  x.disabled = true;
+  const r = await api("/api/me/prefs", { recap_closed: Number(x.dataset.y) });
+  if (!r.ok) { x.disabled = false; toast(r.msg || "Could not save", true); return; }
+  if ($("rcwrap")) $("rcwrap").remove();
+  modal(`<h3>Your year is not lost</h3><p class="note">Watch it again whenever you like: it is in the <b>Diary</b>, under <b>Year in review</b>.</p>
+    <div class="row" style="margin-top:14px"><span style="flex:1"></span><button type="button" class="btn-g" id="rcx-d">Open the Diary</button><button type="button" class="btn-p" id="rcx-ok">OK</button></div>`);
+  $("rcx-d").onclick = () => { closeModal(); go("diary"); };
+  $("rcx-ok").onclick = closeModal;
+  $("rcx-ok").focus();
+});
 /* the Diary's bar: every year that can be told (0.9.6: only here, the show itself tells one year). The menu opens and
    closes like the ones of the title page (titlebuttons.js) */
 function recapButton(years) {
