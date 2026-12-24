@@ -76,8 +76,6 @@ code{background:var(--bg2);padding:1px 6px;border-radius:5px;font-size:13px}
 .poster img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .poster img.bad{display:none}
 .rb{position:absolute;top:7px;right:7px;background:rgba(10,12,16,.85);color:var(--ink);font-weight:800;font-size:12px;border-radius:7px;padding:2px 7px;border:1px solid color-mix(in srgb,var(--acc) 35.0%,transparent)}
-.nb{position:absolute;top:7px;left:7px;background:var(--acc);color:var(--onacc);font-weight:800;font-size:11px;letter-spacing:.06em;border-radius:5px;padding:1px 6px}
-.nb.inl{position:static;display:inline-block;vertical-align:middle}
 .rv{position:absolute;bottom:9px;right:8px;width:22px;height:22px;border-radius:50%;background:#3ecf8e;display:grid;place-items:center;color:#06281a;font-size:12px;font-weight:900}
 .pbar{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(0,0,0,.55)}
 .pbar i{display:block;height:100%;background:var(--acc)}
@@ -361,7 +359,7 @@ th{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--dim)
 .hrow,.tabsline,.pstrip,.heat,.cast,.vbars,.scrollx{scrollbar-width:none}
 .hrow::-webkit-scrollbar,.tabsline::-webkit-scrollbar,.pstrip::-webkit-scrollbar,.heat::-webkit-scrollbar,.cast::-webkit-scrollbar,.vbars::-webkit-scrollbar,.scrollx::-webkit-scrollbar{display:none}
 .logo i{background:linear-gradient(135deg,var(--acc),var(--acc2))}
-.btn-p,.nb,.nav .cnt,.rate span.on,.ai .n,.bnav .cnt{color:var(--onacc)}
+.btn-p,.nav .cnt,.rate span.on,.ai .n,.bnav .cnt{color:var(--onacc)}
 .cols>*,.tgrid>*,.half>*,.dash>*{min-width:0}
 .ava{overflow:hidden}.ava img{width:100%;height:100%;object-fit:cover;display:block}
 .ver{font-size:11px;color:var(--dim);padding:6px 12px 0}
@@ -377,7 +375,6 @@ th{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--dim)
 .pstrip{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory}.pstrip .card{flex:0 0 112px;scroll-snap-align:start}
 /* reviewed: a simple check, top left */
 .rv{top:6px;left:7px;bottom:auto;right:auto;width:auto;height:auto;background:none;color:#3ecf8e;font-size:20px;text-shadow:0 1px 3px #000,0 0 8px rgba(0,0,0,.85);font-weight:900;border-radius:0}
-.poster .rv + .nb,.poster .nb{left:auto;right:7px}
 .poster .rb{top:auto;bottom:9px;right:7px}
 /* home */
 .half{display:grid;grid-template-columns:1fr 1fr;gap:20px}
@@ -1144,7 +1141,7 @@ img.rbic,.rbic{width:36px;height:36px;border-radius:9px;font-size:11px}
 /* cover size slider (library posters and collections) */
 .csize{display:inline-flex;align-items:center;gap:6px;color:var(--mute);font-size:12px}
 .csize input{width:90px;accent-color:var(--acc)}
-#lbody .grid{grid-template-columns:repeat(auto-fill,minmax(calc(150px * var(--csz,1)),1fr))}
+:is(#lbody,.szd) .grid{grid-template-columns:repeat(auto-fill,minmax(calc(150px * var(--csz,1)),1fr))}
 /* collections / franchises: piles with depth; 2 covers for a pair, 3 for more; the whole pile moves on hover */
 .cgrid2{grid-template-columns:repeat(auto-fill,minmax(calc(240px * var(--csz,1)),1fr));gap:34px 26px}
 .coll{display:block;color:inherit}
@@ -3124,3 +3121,7 @@ body.obopen{overflow:hidden}
 .ldf .lpshade{position:fixed;inset:0;z-index:40;background:none}
 .ldf .lpbox{position:absolute;left:auto;right:0;top:calc(100% + 8px);bottom:auto;z-index:41;width:390px;border:1px solid var(--line);border-radius:14px;padding:12px 16px;box-shadow:0 18px 50px rgba(0,0,0,.4)}
 .ldf #lpsheet.rise .lpbox{animation:lpfade .15s}
+/* 0.9.6: drawn icons (uiicons.js) and the next title beside "Go back" (nexttitle.js) */
+.uic{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;vertical-align:-3px}
+.crumb a.nxt{display:inline-block;max-width:min(100%,360px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom;margin-left:16px;padding:2px 0;color:var(--dim)}
+.crumb a.nxt b{font-weight:600}.crumb a.nxt:hover,.crumb a.nxt:focus-visible{color:var(--ink)}

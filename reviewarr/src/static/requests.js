@@ -144,7 +144,7 @@ const UD_PERMS = [["request", "Request", "The Request button on Discover."], ["m
   ["auto_movie", "Auto-approve movies", "Requests go straight to Radarr."], ["auto_show", "Auto-approve shows and anime", "Requests go straight to Sonarr."],
   ["manage", "Manage requests", "Approve and decline the others' requests (Pending, All, Stats)."],
   ["see_others", "See the others' requests", "Who asked what, in All. Off: only \"Requested\" on the poster."],
-  ["issues", "Report issues", "⚑ Report a problem on library titles; the admins see it in Media hub › Issues."],
+  ["issues", "Report issues", "Report a problem (⋯ on the page of a title) on library titles; the admins see it in Media hub › Issues."],
   ["lists", "Requests from lists", "They link their own lists in Media hub › My lists; new titles become their requests (auto-approved only with Auto-approve)."]];
 let udData = null;
 function udChips(p, admin) {

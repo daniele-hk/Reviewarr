@@ -21,10 +21,17 @@ async function viewQueue() {
   else if (mode === "list") body = `<div class="panel blist">${vis.map(i => listRow(i, [LEVEL[i.level] + (i.anime ? " · Anime" : ""), i.year, (i.genres || []).slice(0, 2).join(", ")].filter(Boolean).join(" · "), { status: when(i), noPill: true, note: qnMark(i) })).join("")}</div>`;
   else if (mode === "banner") body = `<div class="banners">${vis.map(i => bannerCard(i, [LEVEL[i.level] + (i.anime ? " · Anime" : ""), i.year, (i.genres || []).slice(0, 2).join(", ")].filter(Boolean).join(" · "), bnText(i),
     `<a class="btn btn-p btn-s" href="#/title/${encodeURIComponent(i.key)}/edit">Write review</a><a class="btn btn-g btn-s" href="#/title/${encodeURIComponent(i.key)}">Open</a>`)).join("")}</div>`;
-  else body = `<div class="grid">${vis.map(i => card(i, when(i) || LEVEL[i.level], { noNew: true, metaRight: qnShort(i) })).join("")}</div>`;
-  page.innerHTML = `<h1 class="h1">To review</h1><p class="sub">Everything you finished and have not reviewed yet</p>
-    <div class="bar"><div class="chips" id="qf">${[["all", "All"], ["movie", "Movies"], ["show", "Shows"], ["anime", "Anime"]].map(([k, l]) => `<span class="chip ${filter === k ? "on" : ""}" data-k="${k}">${l}<b>${cats[k]}</b></span>`).join("")}</div><span class="sp"></span>
-    <select id="qsort" aria-label="Sort">${[["watched", "Last watched"], ["added", "Date added"]].map(([k, l]) => `<option value="${esc(k)}" ${esc(k === sort ? "selected" : "")}>Sort: ${esc(l)}</option>`).join("")}</select><button id="qdir" title="Reverse the order">${desc ? "↓" : "↑"}</button>${viewSwitch("qmode", mode)}</div>${body}`;
+  else body = `<div class="grid">${vis.map(i => card(i, when(i) || LEVEL[i.level], { metaRight: qnShort(i) })).join("")}</div>`;
+  nextList("queue", vis);   // nexttitle.js: Next on the page of a title
+  // 0.9.6: on the computer the same layout as the Library (libdesk.js): views beside the name, the cover size under them
+  const phone = lpOn(), sub = "Everything you finished and have not reviewed yet", views = viewSwitch("qmode", mode);
+  const chips = `<div class="chips" id="qf">${[["all", "All"], ["movie", "Movies"], ["show", "Shows"], ["anime", "Anime"]].map(([k, l]) => `<span class="chip ${esc(filter === k ? "on" : "")}" data-k="${esc(k)}">${esc(l)}<b>${esc(cats[k])}</b></span>`).join("")}</div>`;
+  const order = `<select id="qsort" aria-label="Sort">${[["watched", "Last watched"], ["added", "Date added"]].map(([k, l]) => `<option value="${esc(k)}" ${esc(k === sort ? "selected" : "")}>Sort: ${esc(l)}</option>`).join("")}</select><button id="qdir" title="Reverse the order">${esc(desc ? "↓" : "↑")}</button>`;
+  page.innerHTML = phone ? `<h1 class="h1">To review</h1><p class="sub">${esc(sub)}</p><div class="bar">${chips}<span class="sp"></span>${order}${views}</div><div id="qbody">${body}</div>`
+    : `<div class="lhead"><h1 class="h1">To review</h1><span class="sp"></span>${views}</div><div class="ldl2"><p class="sub">${esc(sub)}</p><span class="sp"></span>${mode === "grid" ? sizeSlider() : ""}</div>
+      <div class="bar ldbar">${chips}<span class="ldr"><span class="row">${order}</span></span></div><div id="qbody" class="szd">${body}</div>`;
+  wireSize();
+  lpRedraw("qbody", viewQueue);
   $("qf").onclick = e => { const c = e.target.closest("[data-k]"); if (c) { setPref("queueFilter", c.dataset.k); viewQueue(); } };
   $("qsort").onchange = e => { setPref("queueSort", e.target.value); setPref("queueDesc", true); viewQueue(); };
   $("qdir").onclick = () => { setPref("queueDesc", !desc); viewQueue(); };

@@ -26,6 +26,7 @@ async function viewReviews() {
       && (!q || (r.label + " " + (r.title || "") + " " + (r.body || "")).toLowerCase().includes(q.toLowerCase())));
     const key = sort === "name" ? r => (r.label || "").toLowerCase() : sort === "rating" ? r => (r.rating == null ? -1 : r.rating) : sort === "created" ? r => r.created || "" : r => r.updated || "";
     vis = vis.sort((a, b) => { const x = key(a), y = key(b); return sort === "name" ? (x < y ? -1 : x > y ? 1 : 0) : (x < y ? 1 : x > y ? -1 : 0); });
+    nextList("reviews", vis);   // nexttitle.js: Next on the page of a title
     const rated = all.filter(r => r.rating != null), avg = rated.length ? (rated.reduce((s, r) => s + r.rating, 0) / rated.length).toFixed(1) : null;
     const asItem = r => ({ key: r.key, ref: r.ref, label: r.label, title: r.label, poster: r.poster, reviewed: false, my_rating: r.rating, level: r.level });
     const showMarks = pref("rvPostedMarks", false);
@@ -47,7 +48,7 @@ async function viewReviews() {
     const phone = lpOn(), chip = ([k, l]) => `<button type="button" class="chip ${esc(kind === k ? "on" : "")}" data-k="${esc(k)}">${esc(l)}<b>${esc(all.filter(r => match(r, k)).length)}</b></button>`;
     const kindsOn = kinds.filter(([k]) => !["season", "episode"].includes(k) || kind === k || all.some(r => match(r, k)));   // 0.9.6: seasons and episodes only when there are some
     const np = `<button type="button" class="chip ${esc(notPosted ? "on" : "")}" id="rnp" title="Reviews not marked as posted on any site">Not posted<b>${esc(nNot)}</b></button>`;
-    const search = `<input type="search" id="rq" placeholder="Search reviews…" value="${esc(q)}">`, views = viewSwitch("rmode", mode, ["cards", "list", "banner"], {}, true);
+    const search = `<input type="search" id="rq" placeholder="Search reviews…" value="${esc(q)}">`, views = viewSwitch("rmode", mode, ["cards", "list", "banner"], {});
     const sortSel = `<select id="rs" aria-label="Sort by">${[["updated", "Last edited"], ["created", "Date written"], ["name", "Title"], ["rating", "My rating"]].map(([k, l]) => `<option value="${esc(k)}" ${esc(sort === k ? "selected" : "")}>${esc((phone ? "" : "Sort: ") + l)}</option>`).join("")}</select>`;
     const expSel = `<select id="rx" aria-label="Export"><option value="">${esc(phone ? "Choose a file…" : "Export…")}</option><option value="md">Markdown (zip, for Obsidian)</option><option value="csv">CSV</option><option value="json">JSON</option></select>`;
     const selBtn = `<button type="button" class="${esc(selecting ? "btn-p" : "")}" id="rsel" title="Pick reviews and change them together">${esc(selecting ? "Done" : phone ? "Select reviews" : "Select")}</button>`;
@@ -57,7 +58,7 @@ async function viewReviews() {
     const sub = `<p class="sub">${esc(plural(all.length, "review"))}${avg ? " · average " + esc(avg) : ""}</p>`;
     const bar = !phone ? `<div class="lhead"><h1 class="h1">My reviews</h1><span class="sp"></span>${views}${selBtn}${selecting ? "" : expSel}</div>${sub}
         <div class="bar rvbar"><div class="chips" id="rk">${kindsOn.map(chip).join("")}${np}</div><span class="sp"></span>${search}${sortSel}</div>`
-      : `<h1 class="h1">My reviews</h1>${sub}<div class="lprow">${search}<button type="button" id="lpopen" aria-haspopup="dialog">☰ Filters${tags.length ? `<em>${esc(tags.length)}</em>` : ""}</button>${selecting ? selBtn : ""}</div>
+      : `<h1 class="h1">My reviews</h1>${sub}<div class="lprow">${search}<button type="button" id="lpopen" aria-haspopup="dialog">${ico("filter")} Filters${tags.length ? `<em>${esc(tags.length)}</em>` : ""}</button>${selecting ? selBtn : ""}</div>
         <div class="lpst four" id="rktop">${kinds.filter(x => top.includes(x[0])).map(chip).join("")}</div>
         ${tags.length ? `<div class="chips lptags" id="rtags">${tags.map(([l, k]) => `<button type="button" class="chip on" data-off="${esc(k)}" aria-label="${esc("Remove the filter " + l)}">${esc(l)} ✕</button>`).join("")}</div>` : ""}
         ${lpPanel(`${lpLine("Show", `<div class="chips" id="rk">${kindsOn.map(chip).join("")}${np}</div>`)}${lpLine("Sort by", sortSel)}${lpLine("View", views)}${selecting ? "" : lpLine("Export", expSel)}

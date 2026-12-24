@@ -19,6 +19,11 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Easier to read**: lighter greys in the dark themes, darker links and ratings in the light ones, and fewer different text sizes across the app.
 - **Side menu**: on a laptop the rows are closer, so everything fits and your account stays in sight at the bottom.
 - **Your year in review** opens on 24 December, Christmas Eve, instead of the 25th.
+- **Next**: open a title from *To review* or *My reviews* and go on to the one after it, in the order and with the filters of that page, without going back each time.
+- **To review** on the computer has the layout of the Library, with the cover size slider.
+- **Title page**: *Report a problem* is under *⋯*, and the line about the servers is now what *Mark watched* says when you point at it.
+- **The NEW badge is gone** from posters and pages: what arrived is on Home, in *New since the last scan*.
+- **Icons**: search, scan, notes, filters and views are drawn like the ones of the menu.
 - **To review**: the number in the menu follows at once when you save or delete a review, or mark a title watched.
 - **Settings**: on a laptop, the names of all the sections fit one row. Messages and the guide name each section as it is called now.
 

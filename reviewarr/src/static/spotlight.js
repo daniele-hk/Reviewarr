@@ -96,7 +96,7 @@ function ysBoard(box, items) {
 async function viewNews() {
   const tab = pref("newsTab", "overview");
   page.innerHTML = `<h1 class="h1">Spotlight</h1>
-    <div class="bar"><div class="bigtabs" id="nwtab" role="tablist"><span role="tab" data-t="overview" class="${esc(tab === "overview" ? "on" : "")}">☰ Lists</span><span role="tab" data-t="headlines" class="${esc(tab === "headlines" ? "on" : "")}">📰 Headlines${tab === "headlines" ? ' <em id="nwcount"></em>' : ""}</span></div><span class="sp"></span><span id="nwtools"></span></div>
+    <div class="bar"><div class="bigtabs" id="nwtab" role="tablist"><span role="tab" data-t="overview" class="${esc(tab === "overview" ? "on" : "")}">${ico("list")} Lists</span><span role="tab" data-t="headlines" class="${esc(tab === "headlines" ? "on" : "")}">📰 Headlines${tab === "headlines" ? ' <em id="nwcount"></em>' : ""}</span></div><span class="sp"></span><span id="nwtools"></span></div>
     <div id="nwbody"></div>`;
   $("nwtab").onclick = e => { const t = e.target.closest("[data-t]"); if (t) { setPref("newsTab", t.dataset.t); viewNews(); } };
   if (tab === "headlines") return viewHeadlines();
@@ -137,7 +137,7 @@ async function viewHeadlines() {
   const langs = [...new Set((j.feeds || []).filter(f => f.on).map(f => f.lang))];
   $("nwtools").innerHTML = `<span class="chips"><span class="chip ${esc(mine ? "on" : "")}" id="hlmine" title="Headlines that name a title of your library or something you follow">About you</span>
     ${langs.length > 1 ? `<select id="hllang"><option value="">All languages</option>${langs.map(l => `<option value="${esc(l)}" ${l === lang ? "selected" : ""}>${esc(l.toUpperCase())}</option>`).join("")}</select>` : ""}
-    <button class="btn-g btn-s" id="hlref" title="Read the feeds now (they are also read every 30 minutes)">↻</button><button class="btn-g btn-s" id="hlfeeds">Feeds…</button></span>`;
+    <button class="btn-g btn-s" id="hlref" title="Read the feeds now (they are also read every 30 minutes)">${ico("scan")}</button><button class="btn-g btn-s" id="hlfeeds">Feeds…</button></span>`;
   const items = (j.items || []).slice();   // the newest first; older ones are added while you scroll (hlpage.js)
   const count = more => { if ($("nwcount")) $("nwcount").textContent = items.length ? items.length + (more ? "+" : "") : ""; };
   count(j.next);

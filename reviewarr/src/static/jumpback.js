@@ -29,6 +29,9 @@ function jumpBackHTML() {
 let trail = [], trailPending = null;
 function trailEnter(h, prev, fromMenu) {
   if (fromMenu) trail = [];
+  if (nextTaken(h)) {   // nexttitle.js: "Next" keeps the way back to the list
+    trail = trail.filter(e => e.hash !== h).concat({ hash: h, from: crumbFrom(nextUp.from) }); trailPending = null; return;
+  }
   const at = trail.findIndex(e => e.hash === h);
   if (at >= 0) { trail = trail.slice(0, at + 1); trailPending = null; return; }   // back to a title already on the trail
   if (trailPending && trailPending.moved && trailPending.hash === h) { trailPending.moved = false; return; }   // trailMoved

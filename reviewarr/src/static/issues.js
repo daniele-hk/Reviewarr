@@ -1,5 +1,5 @@
 /* ======================================================================
-   0.8.8 ISSUE REPORTS (Discovery part 3): "⚑ Report a problem" on the page of a library title (users with
+   0.8.8 ISSUE REPORTS (Discovery part 3): ⋯ › "Report a problem" on the page of a library title (users with
    "Report issues"; admins always) opens a small window: what is wrong (video, audio, subtitles, missing episodes,
    other) and a few words. Discover › Requests › Issues: your reports; admins and users who manage requests see the
    open and fixed ones of everybody, mark them fixed (with a reply) or open again. Notices both ways.
@@ -10,7 +10,8 @@ let isScope = null;   // managers start on Open, the others on their own
 
 function issueButton(j) {
   if (!j || j.dsc || j.manual || !STATE.may_issue) return "";
-  return '<button type="button" class="btn" id="isbtn" title="Tell the admins something is wrong with this title">⚑ Report a problem</button>';
+  return '<span class="rsplit nymore"><button type="button" class="btn caret" aria-haspopup="menu" aria-label="More" title="More">⋯</button><span class="rmenu" role="menu" hidden>' +
+    '<button type="button" class="nyit" role="menuitem" id="isbtn" title="Tell the admins something is wrong with this title">' + ico("flag") + " Report a problem</button></span></span>";
 }
 
 function wireIssue() {
@@ -53,7 +54,7 @@ async function issuesBody(manage) {
       ${manage && x.state === "open" ? '<input type="text" maxlength="500" data-reply placeholder="Reply (optional)"><button type="button" class="btn-g btn-s" data-a="fix">Mark fixed</button>' : ""}
       ${manage && x.state === "fixed" ? '<button type="button" class="btn-g btn-s" data-a="reopen">Open again</button>' : ""}
       ${x.state === "open" || manage ? `<button type="button" class="btn-g btn-s btn-d" data-a="del">${esc(manage ? "Remove" : "Take back")}</button>` : ""}</div></div>`;
-  return `<div class="rchead"><h3>Issues</h3><span class="small muted">${esc(manage ? "Problems users reported on library titles. Mark them fixed: the reporter gets a notice." : "Problems you reported on library titles (⚑ Report a problem on a title page).")}</span></div>
+  return `<div class="rchead"><h3>Issues</h3><span class="small muted">${esc(manage ? "Problems users reported on library titles. Mark them fixed: the reporter gets a notice." : "Problems you reported on library titles (⋯ › Report a problem on a title page).")}</span></div>
     ${chips}<div class="panel isl-panel">${j.items.length ? j.items.map(row).join("") : `<div class="empty small">${esc(isScope === "open" ? "No open reports." : "Nothing here.")}</div>`}</div>`;
 }
 

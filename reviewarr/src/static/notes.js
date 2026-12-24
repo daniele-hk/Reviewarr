@@ -22,7 +22,7 @@ function qnWhen(iso) {
 function qnButton(j) {
   if (!j.in_library || j.external || !j.ref) return "";
   const n = (j.notes || []).length;
-  return `<button type="button" class="btn qnb" id="qnbtn" aria-expanded="false" title="Quick notes">✎ Note${n ? `<span class="cnt">${esc(n)}</span>` : ""}</button>`;
+  return `<button type="button" class="btn qnb" id="qnbtn" aria-expanded="false" title="Quick notes">${ico("note")} Note${n ? `<span class="cnt">${esc(n)}</span>` : ""}</button>`;
 }
 
 function wireQuickNote() {
@@ -123,7 +123,7 @@ function qnList() {
 function qnCountUpdate() {
   const b = $("qnbtn"); if (!b) return;
   const n = qnCount();
-  b.innerHTML = "✎ Note" + (n ? `<span class="cnt">${esc(n)}</span>` : "");
+  b.innerHTML = ico("note") + " Note" + (n ? `<span class="cnt">${esc(n)}</span>` : "");
 }
 /* saves the box now (one save at a time: a new note is created once, then rewritten) */
 function qnFlush() {

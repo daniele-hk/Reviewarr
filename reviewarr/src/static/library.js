@@ -111,7 +111,7 @@ async function viewLibrary(cat, soft) {
     const b = base(), cnt = { all: b.length, watched: 0, progress: 0, unwatched: 0 };
     b.forEach(i => { cnt[i.status]++; });
     const vis = sorted(b.filter(i => st.status === "all" || i.status === st.status));
-    const watched = items.filter(i => i.status === "watched").length, reviewed = items.filter(i => i.reviewed).length, nNew = items.filter(i => i.new).length;
+    const watched = items.filter(i => i.status === "watched").length, reviewed = items.filter(i => i.reviewed).length;
     const coll = st.mode === "coll" && cat !== "show";
     if (coll) { LS.on = false; LP.open = false; }
     const inView = new Set(vis.map(i => i.key));
@@ -123,13 +123,13 @@ async function viewLibrary(cat, soft) {
     const genreSel = genres.length ? `<select id="lgenre" aria-label="Genre"><option value="">All genres</option>${genres.map(g => `<option ${g === st.genre ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>` : "";
     const sortSel = `<select id="lsort" aria-label="Sort by">${sorts.map(k => `<option value="${k}" ${k === st.sort ? "selected" : ""}>${phone ? "" : "Sort: "}${esc(sortName(k))}</option>`).join("")}</select>`;
     const dirBtn = `<button id="ldir" title="Reverse the order">${st.desc ? "↓" : "↑"}</button>`, search = `<input type="search" id="lq" placeholder="Search…" value="${esc(st.q)}">`;
-    const views = viewSwitch("lmode", st.mode, cat === "show" ? ["grid", "list", "banner"] : ["grid", "list", "banner", "coll"], { coll: cat === "anime" ? "◫ Franchises" : "◫ Collections" }, true);
+    const views = viewSwitch("lmode", st.mode, cat === "show" ? ["grid", "list", "banner"] : ["grid", "list", "banner", "coll"], { coll: cat === "anime" ? "Franchises" : "Collections" });
     const f = active();
     const bars = coll ? clBar({ phone: lpOn(), search, views }) : phone ? lpBar({ st, stats: stats.map(([k, l]) => [k, l, cnt[k]]), manual: nMan, genreSel, sortSel, dirBtn, search, views, legend, filter: lfButton(f), name: f ? f.name || "Custom filter" : "",
       rates: ["auto"].concat(srcs), now: shown(), forced: st.sort === "aud" || st.sort === "meta", slider: st.mode === "grid" ? sizeSlider() : "", count: vis.length })
       : ldBar({ st, stats: stats.map(([k, l]) => [k, l, cnt[k]]), manual: nMan, genreSel, sortSel, dirBtn, search, rate: rateButton(), filter: lfButton(f), name: f ? f.name || "Custom filter" : "" });   // libdesk.js
     const add = '<button type="button" class="btn" id="madd" title="Add a movie or a show that is not on your media server">+ Add a title</button>';
-    const sub = `<p class="sub" id="lsub">${coll ? (cat === "anime" ? "Franchises from MyAnimeList" : "Collections from TMDB") : `${esc(plural(items.length, "title"))} · ${esc(watched)} watched · ${esc(reviewed)} reviewed${nNew ? ` · <span class="score">${esc(nNew)} new</span>` : ""}`}</p>`;
+    const sub = `<p class="sub" id="lsub">${coll ? (cat === "anime" ? "Franchises from MyAnimeList" : "Collections from TMDB") : `${esc(plural(items.length, "title"))} · ${esc(watched)} watched · ${esc(reviewed)} reviewed`}</p>`;
     const head = lpOn() ? `<div class="lhead"><h1 class="h1">${esc(CAT_NAMES[cat])}</h1><span class="sp"></span>${add}</div>${sub}`
       : ldHead({ title: CAT_NAMES[cat], sub, views, add, coll, legend, slider: coll || st.mode === "grid" ? sizeSlider() : "" });
     page.innerHTML = `${head}

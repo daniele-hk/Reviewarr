@@ -100,7 +100,7 @@ async function viewDiscover(kind) {
   const phone = lpOn(), hideSw = '<span class="switch ' + (hide ? "on" : "") + '" id="dschide" role="switch" tabindex="0" aria-checked="' + (hide ? "true" : "false") + '"><i></i>Hide what is on the servers</span>';
   // 0.9.5, the phone: the four kinds and ☰; the rest in the panel of libphone.js (while editing: ✓ Done in its place)
   const bar = !phone ? '<div class="dscbar">' + seg + hideSw + '<span class="sp"></span>' + dscEditBadge() + dhButtons(j, "dsc") + "</div>" + (dscEditing ? "" : legend)
-    : '<div class="lprow dscp">' + seg + (dscEditing ? dscEditBadge() : '<button type="button" id="lpopen" aria-haspopup="dialog" aria-label="Options" title="Options">☰' + (hide ? "<em>1</em>" : "") + "</button>") + "</div>" +
+    : '<div class="lprow dscp">' + seg + (dscEditing ? dscEditBadge() : '<button type="button" id="lpopen" aria-haspopup="dialog" aria-label="Options" title="Options">' + ico("filter") + (hide ? "<em>1</em>" : "") + "</button>") + "</div>" +
       (dscEditing ? "" : lpPanel(lpLine("Servers", hideSw) + lpLine("Left out", '<div class="lpbtns">' + dhButtons(j, "dsc") + "</div>") + (isAdmin() ? lpLine("Page", '<div class="lpbtns">' + dscEditBadge() + "</div>") : "") +
         lpLine("Marks", legend) + '<div class="lpgo"><button type="button" class="btn-p" id="lpgo">Done</button></div>', "Options", false));
   page.innerHTML = '<h1 class="h1">Discover</h1>' + bar + '<div id="dscbody">' + body + "</div>";   // dschide.js, dscedit.js

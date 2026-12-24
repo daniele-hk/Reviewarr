@@ -138,7 +138,7 @@ function card(it, meta, opt = {}) {
   // opt.rate: {src, txt} shown small in the bottom right corner, coloured by its source (sorting by rating)
   const rate = opt.rate ? (opt.rate.txt ? `<span class="rb3 ${esc(opt.rate.src)} ${esc(opt.rate.src === "me" ? mrc(opt.rate.txt) : "")}" title="${esc(RSRC[opt.rate.src] || "")}">${esc(opt.rate.txt)}</span>` : "")
     : it.my_rating != null && !opt.noRating ? `<span class="rb ${esc(mrc(it.my_rating))}">${fmtN(it.my_rating)}</span>` : "";
-  const extra = watchedMark(it.status === "watched")   // 0.8.4: ✓ = watched (To review lists the ones to review) + (it.new && !opt.noNew ? '<span class="nb">NEW</span>' : "") +
+  const extra = watchedMark(it.status === "watched")   // 0.8.4: ✓ = watched (To review lists the ones to review) + 
     rate + (p != null ? `<div class="pbar"><i style="width:${p}%"></i></div>` : "");
   // opt.aud: {src, txt} the audience rating at the right end of the year's line (library.js, 0.9.5)
   const aud = opt.aud && opt.aud.txt ? `<span class="mr arate" title="${esc(RSRC[opt.aud.src] || "")}"><i class="${esc(opt.aud.src)}"></i>${esc(opt.aud.txt)}</span>` : "";
@@ -183,10 +183,6 @@ document.addEventListener("click", e => {
 window.addEventListener("resize", debounce(() => syncArrows(), 200));
 
 /* view switcher (posters / list / banners), remembered per account and device */
-function viewSwitch(id, mode, modes = ["grid", "list", "banner"], extra = {}, icons = true) {
-  const names = Object.assign({ grid: "▦ Posters", cards: "▤ Cards", list: "☰ List", banner: "▭ Banners" }, extra);
-  return `<div class="seg" id="${id}">${modes.map(m => `<span data-m="${m}" class="${m === mode ? "on" : ""}" title="${names[m].slice(2)}">${icons ? names[m].slice(0, 1) : names[m]}</span>`).join("")}</div>`;
-}
 function listRow(it, sub, right = {}) {
   return `<a class="row2" href="${titleHref(it)}">${poster(it.poster, it.title || it.label)}<div class="tx"><b>${esc(it.label)}</b><small>${esc(sub)}</small></div>
     <span class="hide-m muted small${right.note ? " stn" : ""}">${right.note ? `<span class="qnlm">${esc(right.note)}</span>` : ""}<span>${esc(right.status != null ? right.status : statusText(it))}</span></span>
@@ -675,9 +671,9 @@ async function viewHome(soft) {
     : `<div class="banner"><b>Your library is empty</b><span class="muted">An admin runs the first scan; after that it stays up to date by itself.</span></div>`;
 
   h += `<div class="h2">To review <span class="pill">${esc(j.queue_n)}</span><a class="more" href="#/queue">See all →</a></div>`;
-  h += j.queue.length ? rowHTML(j.queue.map(it => card(it, (LEVEL[it.level] || "") + (it.watched_at ? " · " + fmtDate(it.watched_at) : ""), { noNew: true })).join(""), "one")
+  h += j.queue.length ? rowHTML(j.queue.map(it => card(it, (LEVEL[it.level] || "") + (it.watched_at ? " · " + fmtDate(it.watched_at) : ""))).join(""), "one")
     : `<div class="empty">${esc(j.library_n ? "Everything you finished has a review. Nice." : "What you finish watching waits here for its review.")}</div>`;
-  if (j.new.length) h += `<div class="h2">New since the last scan<a class="more" href="#/new">See all →</a></div>` + rowHTML(j.new.map(it => card(it, null, { noNew: true })).join(""), "one");
+  if (j.new.length) h += `<div class="h2">New since the last scan<a class="more" href="#/new">See all →</a></div>` + rowHTML(j.new.map(it => card(it)).join(""), "one");
   if (j.drafts.length) h += `<div class="h2">Continue writing</div><div class="panel list">${j.drafts.map(d => `<a class="it" href="${d.key ? "#/title/" + encodeURIComponent(d.key) + "/edit" : "#/ref/" + encodeURIComponent(d.ref)}">${poster(d.poster, d.label)}<div class="tx"><b>${esc(d.label)}</b><small>Draft · ${d.chars ? plural(d.chars, "character") : "notes only"} · edited ${esc(ago(d.updated))}</small></div><span class="btn btn-s">Continue</span></a>`).join("")}</div>`;
 
   const m = j.month, c = m.cur, p = m.prev;
@@ -817,12 +813,11 @@ function heroHTML(j) {
   if (j.minutes) meta.push(`<span>${Math.floor(j.minutes / 60) ? Math.floor(j.minutes / 60) + " h " : ""}${j.minutes % 60} min</span>`);
   if (j.manual) meta.push(manualMeta(j));   // manual.js: a title added by hand
   if (j.plays) meta.push(playsMeta(j));   // manual.js
-  if (j.new) meta.push(`<span class="nb inl">NEW</span>`);
   const links = heroLinks(j) +
     (j.group ? `<a class="btn" href="#/collection/${esc(j.group.id)}" title="${j.group.kind === "Timeline" ? "Every season in order, where you are, the next episode" : "The whole " + (j.group.kind === "Franchise" ? "franchise" : "saga") + " in release order"}">◫ ${esc(j.group.kind)} (${esc(j.group.count)})</a>` : "") + onServerBtn(j);
   return `<div class="hero"><div class="bd" style="${grad((j.title || j.label) + " bd")}">${j.backdrop ? `<img src="${esc(j.backdrop)}" alt="">` : ""}</div>
     <div class="in">${poster(j.poster, j.title || j.label, watchedMark(j.in_library && j.status === "watched"))}<div style="min-width:0">
-      <div class="crumb">${crumbHead(j, section, crumbs)}${crumbs}</div>
+      <div class="crumb">${crumbHead(j, section, crumbs)}${crumbs}${nextTitleHTML(j)}</div>
       <h1 class="ttl">${esc(name)} ${j.year && (j.level === "movie" || j.level === "show") ? `<small>(${esc(j.year)})</small>` : ""}</h1>
       ${j.level === "episode" ? `<div class="muted">${esc(j.show_title || "")} · Season ${esc(j.season)} · Episode ${esc(j.episode)}</div>` : ""}
       ${j.level === "season" && j.season_name ? `<div class="sname2">${esc(j.season_name)}</div>` : ""}
@@ -964,7 +959,7 @@ function renderKids() {
   if (!kids.length) { box.innerHTML = `<div class="empty">${T.level === "season" ? "No episodes found. Turn on “Include single episodes” in Settings › Library and scan again." : "No seasons found."}</div>`; return; }
   box.innerHTML = `<div class="panel kids" style="padding:6px 14px">${kids.map(k => {
     const p = k.eps_total ? Math.round(100 * (k.eps_seen || 0) / k.eps_total) : (k.watched ? 100 : 0);
-    return `<div class="s" data-key="${esc(k.key)}"><b>${esc(k.short)}${k.season_name ? `<span class="sname"> · ${esc(k.season_name)}</span>` : ""}</b>${k.new ? '<span class="nb inl">NEW</span>' : ""}
+    return `<div class="s" data-key="${esc(k.key)}"><b>${esc(k.short)}${k.season_name ? `<span class="sname"> · ${esc(k.season_name)}</span>` : ""}</b>
       ${(k.links || []).filter(l => l.id !== "imdb_review").map(l => `<a class="lk" href="${esc(safeHref(l.url))}" target="_blank" rel="noopener noreferrer">${esc(l.label)} ↗</a>`).join("")}
       ${k.reviewed ? `<span class="pill ok">✓ reviewed${k.my_rating != null ? " · " : ""}<b class="mrt ${esc(mrc(k.my_rating))}">${k.my_rating != null ? fmtN(k.my_rating) : ""}</b></span>` : '<span class="pill">not reviewed</span>'}
       <div class="mini"><i style="width:${p}%"></i></div><small class="muted" style="width:62px;text-align:right">${k.eps_total ? (k.eps_seen || 0) + "/" + k.eps_total : (k.watched ? "watched" : "")}</small>${T.manual ? maKidSwitch(k) : ""}</div>`;

@@ -15,7 +15,7 @@ async function viewNew() {
   const body = vis.length ? `<div class="grid">${vis.map(i => card(i, added(i))).join("")}</div>`
     : `<div class="empty">${esc(items.length ? "Nothing in this group." : "Nothing reached the library in the last " + (j.days || 30) + " days.")}</div>`;
   page.innerHTML = `<div class="crumb"><a href="#/">Home</a></div><h1 class="h1">New since the last scan</h1>
-    <p class="sub">${esc(plural(items.length, "title") + " in the last " + (j.days || 30) + " days · the last arrived first · " + items.filter(i => i.new).length + " new for you")}</p>
+    <p class="sub">${esc(plural(items.length, "title") + " in the last " + (j.days || 30) + " days · the last arrived first")}</p>
     <div class="bar"><div class="chips" id="nwf">${[["all", "All"], ["movie", "Movies"], ["show", "Shows"], ["anime", "Anime"]].map(([k, l]) =>
       `<span class="chip ${esc(filter === k ? "on" : "")}" data-k="${esc(k)}">${esc(l)}<b>${esc(cats[k])}</b></span>`).join("")}</div></div>${body}`;
   $("nwf").onclick = e => { const c = e.target.closest("[data-k]"); if (c) { setPref("newFilter", c.dataset.k); viewNew(); } };

@@ -31,7 +31,7 @@ function dscButtonsHTML(j) {
   if (nyInArr(j)) h += reviewSplit(j);   // titlebuttons.js: already yours to review
   const tl = (j.links || []).find(l => trailerOf(l));
   if (tl) h += trailerBtn(tl, j);
-  if (mine) h += '<button type="button" class="btn qnb" id="ny-note" title="Quick notes: the title becomes yours, only for you">✎ Note</button>' +
+  if (mine) h += '<button type="button" class="btn qnb" id="ny-note" title="Quick notes: the title becomes yours, only for you">' + ico("note") + " Note</button>" +
     '<button type="button" class="btn" id="ny-watch" aria-haspopup="dialog" aria-expanded="false" title="Watched at the cinema or anywhere else: the title becomes yours, only for you">✓ Mark watched</button>';
   return h + '<span class="rsplit nymore"><button type="button" class="btn caret" id="ny-more" aria-haspopup="menu" aria-label="More">⋯</button><span class="rmenu" role="menu" id="ny-menu" hidden>' + nyMenuHTML(d) + "</span></span>";
 }

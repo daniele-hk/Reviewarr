@@ -42,7 +42,7 @@ async function setLogs(more) {
   if (more) { $("logbox").insertAdjacentHTML("beforeend", rows); $("logmore").dataset.before = ev.length ? ev[ev.length - 1].id : ""; $("logmore").hidden = ev.length < 150; return; }
   ($("evlog") || sbox()).innerHTML = `<div class="bar"><div class="chips" id="lcat">${[["", "Everything"], ["security", "Security"], ["app", "Activity"]].map(([k, l]) => `<span class="chip ${logState.cat === k ? "on" : ""}" data-k="${k}">${l}</span>`).join("")}</div>
       <div class="chips" id="llev">${[["", "All levels"], ["warn", "Warnings"], ["error", "Errors"]].map(([k, l]) => `<span class="chip ${logState.level === k ? "on" : ""}" data-k="${k}">${l}</span>`).join("")}</div>
-      <span class="sp"></span><input type="search" id="lq2" placeholder="Search…" value="${esc(logState.q)}"><button id="lref">↻ Refresh</button></div>
+      <span class="sp"></span><input type="search" id="lq2" placeholder="Search…" value="${esc(logState.q)}"><button id="lref">${ico("scan")} Refresh</button></div>
     <div class="panel" style="padding:4px 6px" id="logbox">${rows || '<div class="empty" style="border:0">Nothing logged yet.</div>'}</div>
     <div style="text-align:center;margin-top:14px"><button id="logmore" data-before="${esc(ev.length ? ev[ev.length - 1].id : "")}" ${esc(ev.length < 150 && ev.length <= LOG_FIRST ? "hidden" : "")}>Older events</button></div>
     <p class="note" style="margin-top:10px">Kept for 90 days. Keys and tokens are removed from every message before it is stored.</p>`;

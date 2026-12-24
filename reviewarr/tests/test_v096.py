@@ -254,3 +254,40 @@ def test_the_number_beside_to_review(client):
     assert r.json["ok"] and client.get("/api/queue?count=1").json["n"] == len(items) - 1
     post(client, "/api/reviews/delete", {"ref": items[0]["ref"]})
     assert client.get("/api/queue?count=1").json["n"] == len(items)
+
+
+def test_no_new_badge_and_no_line_for_every_title():
+    """The maintainer's choice of 24 December: what is new is on Home; a mark that works needs no line under the buttons."""
+    js = "".join(f.read_text(encoding="utf-8") for f in sorted(STATIC.glob("*.js")))
+    assert ">NEW<" not in js and "NEW mark" not in js
+    line = (STATIC / "markwatched.js").read_text(encoding="utf-8").split("function markLineHTML(j) {")[1].split("\n}")[0]
+    assert "m.targets.some(t => t.ok)" in line
+
+
+def test_every_drawn_icon_has_its_symbol():
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    have = set(re.findall(r'<symbol id="i-([a-z0-9-]+)"', html))
+    used = set(re.findall(r'href="#i-([a-z0-9-]+)"', html + (STATIC / "help.html").read_text(encoding="utf-8")))
+    for f in STATIC.glob("*.js"):
+        used |= set(re.findall(r'\bico\("([a-z0-9-]+)"\)', f.read_text(encoding="utf-8")))
+    assert used | {"grid", "cards", "list", "banner"} <= have
+
+
+def test_next_title_follows_the_list_on_screen():
+    """Both pages leave the titles as they show them (after filters and sort), and the trail keeps the way back to them."""
+    read = lambda n: (STATIC / n).read_text(encoding="utf-8")
+    assert 'nextList("queue", vis)' in read("queue.js") and 'nextList("reviews", vis)' in read("myreviews.js")
+    assert read("myreviews.js").index("vis = vis.sort(") < read("myreviews.js").index('nextList("reviews", vis)')
+    assert "nextTaken(h)" in read("jumpback.js")
+
+
+def test_no_two_scripts_share_a_name():
+    """The scripts are plain ones, all in one space: a function declared twice silently replaces the first."""
+    seen, twice = {}, []
+    names = re.findall(r'<script src="/static/([\w.]+)', (STATIC / "index.html").read_text(encoding="utf-8"))   # the Diary's own files are modules
+    for f in [STATIC / n for n in names]:
+        for name in re.findall(r"^(?:async )?(?:function\*? |const |let |var |class )([A-Za-z_$][\w$]*)", f.read_text(encoding="utf-8"), re.M):
+            if name in seen and seen[name] != f.name:
+                twice.append((name, seen[name], f.name))
+            seen[name] = f.name
+    assert not twice

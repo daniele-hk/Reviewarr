@@ -180,7 +180,7 @@ function drawerHTML(s, it) {
 const AI_IDS = ["anthropic", "openai", "gemini", "compatible"], MDL_OTHER = "__other__";
 function modelField(name, label, ph, val) {
   return `<div><span class="fl">${esc(label)}</span><div class="mdl"><select class="mdlsel" hidden aria-label="${esc(label)}"></select><input type="text" data-val="${esc(name)}" value="${esc(val || "")}" placeholder="${esc(ph)}" spellcheck="false">
-    <button type="button" class="mdlr" title="Read the list of models again" aria-label="Read the list of models again">↻</button></div><small class="mdlh"></small></div>`;
+    <button type="button" class="mdlr" title="Read the list of models again" aria-label="Read the list of models again">${ico("scan")}</button></div><small class="mdlh"></small></div>`;
 }
 function wireModels(box, it, s, own) {   // own (0.7.4): {body(), stored} for a user's own key in assistant.js
   const sel = box.querySelector(".mdlsel"), inp = box.querySelector(".mdl input"), hint = box.querySelector(".mdlh");
@@ -192,7 +192,7 @@ function wireModels(box, it, s, own) {   // own (0.7.4): {body(), stored} for a 
     const url = own ? "/api/me/ai/models" : "/api/integrations/models", form = () => own ? own.body() : Object.assign({ service: it.id }, collect(box));
     let r = await api(url, form());
     if (r.reauth) {   // the stored key would go to a new address: confirm it is you (never on its own)
-      if (auto) { say("Press ↻ to read the models from the new address."); return; }
+      if (auto) { say("Press the arrows to read the models from the new address."); return; }
       const c = await confirmAuth("Reading the models with the stored key on a new address");
       r = c ? await api(url, Object.assign(form(), c)) : { ok: false, msg: "Not confirmed" };
     }
