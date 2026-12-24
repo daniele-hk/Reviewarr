@@ -3167,3 +3167,7 @@ body.obopen{overflow:hidden}
   .coll{min-width:0}.coll b{overflow-wrap:anywhere;text-align:center;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.coll small{display:none}
   .mtop .ic .bellb{padding:0}}
 @media (max-width:600px){.two :is(#lbody .grid,.szd .grid,.cgrid2){grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* 0.9.6 Settings › Users: Invite someone (invite.js) */
+.uhead{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px}.uhead h3{margin:0}.uhead .sp{flex:1}
+#modalbox .row>.sp{flex:1}.invmore{margin-top:12px}.invmore summary{cursor:pointer;color:var(--mute);font-size:14px}.invopt{display:flex;gap:9px;align-items:center;margin-top:10px;font-size:14px;cursor:pointer}#iv-pwbox{margin-top:10px}
+.invwarn{background:var(--accbg);border:1px solid color-mix(in srgb,var(--acc) 45%,transparent);border-radius:10px;padding:10px 13px;margin:0 0 14px;font-size:14px}

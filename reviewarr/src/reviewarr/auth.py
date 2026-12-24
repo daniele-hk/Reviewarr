@@ -122,10 +122,38 @@ def wants_secure():
 
 
 def public_base():
-    """The address of this page for a link sent to somebody else (invites). Behind a proxy the web server itself sees
-    plain http: the scheme comes from what the proxy says about the visitor."""
+    """The address of this page for a link sent to somebody else (invites): the one an admin wrote in Settings › Users,
+    else the one in use. Behind a proxy the web server itself sees plain http: the scheme comes from what the proxy says
+    about the visitor."""
+    from .settings import load_settings
+    kept = load_settings()["share"]["address"]
+    if kept:
+        return kept
     base = request.host_url.rstrip("/")
     return "https://" + base[7:] if base.startswith("http://") and wants_secure() else base
+
+
+HOME_NAMES = (".local", ".lan", ".home", ".internal", ".localhost", ".home.arpa", ".test")
+
+
+def home_only(base):
+    """0.9.6: an address that opens only on the home network (or a VPN), so an invite to somebody outside would not work."""
+    import urllib.parse
+    from . import netguard
+    host = (urllib.parse.urlsplit(base).hostname or "").lower()
+    try:
+        return not netguard.is_public(ipaddress.ip_address(host))
+    except ValueError:
+        return "." not in host or host.endswith(HOME_NAMES)
+
+
+def clean_address(v):
+    """The public address as scheme://host[:port], "" for none, None when it is not one (a path, a user name, anything else)."""
+    v = (v if isinstance(v, str) else "").strip().rstrip("/")
+    if not v:
+        return ""
+    m = re.fullmatch(r"(https?)://([A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?|\[[0-9A-Fa-f:.]{2,45}\])(?::(\d{1,5}))?", v, re.I)
+    return v.lower() if m and 0 < int(m.group(3) or 1) < 65536 else None
 
 
 def proxy_info():
@@ -929,6 +957,7 @@ def users_get():
             x["shared_drafts"] = shared.get(x["username"].lower(), 0)
     from .ai import month_limit   # 0.7.4: the monthly limit of the shared keys
     return jsonify(users=users, me=me["username"] if me else None, auth=True, admin=admin, tautulli_users=tt,
+                   address=load_settings()["share"]["address"] if admin else "",
                    tracearr_users=tr, watch_source=source() if admin else "",
                    ai_limit=month_limit() if admin else 0,
                    mfa=bool(me and me["mfa_enabled"]), recovery_left=len(json.loads(me["recovery"] or "[]")) if me else 0,
@@ -962,7 +991,10 @@ def users_create():
     role = "admin" if first or b.get("role") == "admin" else "user"
     if not USERNAME_RE.fullmatch(name):
         return jsonify(ok=False, msg="Username: 3 to 32 characters, letters, numbers, dot, dash or underscore"), 400
-    problem = password_problem(pw)
+    invite = not first and b.get("invite") is True   # 0.9.6: no password from the admin, a link to choose one's own
+    if invite:
+        pw = secrets.token_urlsafe(32)   # nobody knows it: only the link opens the account
+    problem = None if invite else password_problem(pw)
     if problem:
         return jsonify(ok=False, msg=problem), 400
     if get_user(name):
@@ -979,8 +1011,30 @@ def users_create():
         login_session(get_user(name))
         log("security", "First admin %s created" % name, user=name)
         return jsonify(ok=True, first=True, csrf=session["csrf"])
-    log("security", "User %s created (%s)" % (name, role))
+    log("security", "User %s created (%s%s)" % (name, role, ", invite" if invite else ""))
+    if invite:
+        from . import invites
+        base = public_base()
+        return jsonify(ok=True, first=False, username=name, link=base + "/#/invite/" + invites.create(name, current_user()["username"]),
+                       hours=invites.HOURS, home=home_only(base))
     return jsonify(ok=True, first=False)
+
+
+@bp.post("/api/users/address")
+@admin_required
+def users_address():
+    """0.9.6: the address invite links use. It decides where new users type their first password: asks the admin's own."""
+    b = json_body()
+    address = clean_address(b.get("address"))
+    if address is None:
+        return jsonify(ok=False, msg="Write it like https://reviewarr.example.com, without anything after it"), 400
+    problem = reauth_problem(b, "public address")
+    if problem:
+        return jsonify(ok=False, msg=problem, reauth=True), 403
+    from .settings import update_section
+    update_section("share", address=address)
+    log("security", "Public address for invite links: %s" % (address or "none (the one in use)"), "warn")
+    return jsonify(ok=True, address=address)
 
 
 USER_TABLES = ("reviews", "review_older", "drafts", "draft_more", "tags", "seen", "prefs", "channels", "follows", "notices", "media_links", "media_watched", "ai_hosts", "ai_usage", "notes",

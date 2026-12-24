@@ -38,6 +38,7 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Empty pages** say what is missing and take you there: link your account, connect a service, start the first scan.
 - **Library as a list**: each row has the start of the plot, when you watched it, and two ratings kept apart: the one you chose under *★ Ratings*, and yours.
 - **On a phone**: collections and franchises show only their name, which no longer runs over the one beside it; posters and collections start in two columns, until you move the slider; the list keeps to the title and the rating you chose; the bell at the top is centred.
+- **Invite someone** (*Settings › Users*): write a name and send the link, no password to make up. The new *Public address* makes the links work for people outside your home; without one, the window says when a link only works at home.
 - **Banner view**: titles added by hand have their wide picture too, in *Library*, *To review* and *My reviews*.
 - **Settings**: on a laptop, the names of all the sections fit one row. Messages and the guide name each section as it is called now.
 
