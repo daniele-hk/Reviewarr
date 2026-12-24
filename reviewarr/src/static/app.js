@@ -24,7 +24,7 @@ const isoDay = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2,
 const parseDay = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
 
 let CSRF = "", ME = { user: null, role: null, required: false, mfa: false }, STATE = {}, VERSION = "";
-const APP_JS = "0.9.6";   // must match reviewarr/__init__.py VERSION (and the ?v= in index.html)
+const APP_JS = "0.9.7";   // must match reviewarr/__init__.py VERSION (and the ?v= in index.html)
 const isAdmin = () => ME.role === "admin";
 /* links built from server data: only http(s), app pages (#/...) and app paths (/...); anything else (javascript:, data:) becomes "#" */
 // http(s), an in-page hash or a path of this site; never "//host", "/\host" or control characters (tab, new line),

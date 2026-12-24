@@ -102,7 +102,7 @@ def test_nginx_limits_the_requests_that_check_a_password():
     rx = re.compile(re.search(r"location ~ (\S+) \{\s+limit_req zone=rv_sensitive", NGINX).group(1))
     posts = {r.rule for r in appmod.app.url_map.iter_rules() if "POST" in r.methods and rx.search(r.rule)}
     assert posts == {"/api/users", "/api/users/password", "/api/users/set-password", "/api/users/delete", "/api/users/role",
-                     "/api/users/reset-mfa", "/api/users/invite", "/api/users/address", "/api/users/tracearr-import", "/api/users/media/unlink",
+                     "/api/users/reset-mfa", "/api/users/invite", "/api/users/address", "/api/users/tracearr-import", "/api/users/server-import", "/api/users/media/unlink",
                      "/api/mfa/setup", "/api/mfa/enable", "/api/mfa/disable", "/api/mfa/recovery", "/api/security/reveal",
                      "/api/me/ai/key", "/api/me/media/jellyfin", "/api/me/media/emby"}
     assert "zone=rv_sensitive:" in _read("deploy", "nginx", "reviewarr.conf")

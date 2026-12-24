@@ -2,6 +2,11 @@
 
 Versions 0.x are beta. 1.0.0 will be the first stable release.
 
+## 0.9.7 · Not released yet
+
+### New
+- **Import people from the servers** (*Settings › Users*): everybody on Plex, Jellyfin, Emby and Silo in one list. Choose who gets an account, settle the names that are not certain, confirm, and send each one their link. Nobody is joined or created without your word.
+
 ## 0.9.6 · Not released yet
 
 ### Better

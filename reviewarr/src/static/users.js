@@ -50,7 +50,7 @@ async function setUsers() {
   const media = (STATE.servers || []).length > 0;   // 0.7.3: the account each user linked in Settings › My servers
   // 0.8.14: one grid per user (icon | account | Unlink), so the Unlink buttons stand one under the other
   const mediaCell = x => (x.media || []).length ? `<div class="mlinks">${x.media.map(l => `<img class="msic" src="${esc(svcIconSrc(l.server))}" alt="" title="${esc(SERVER_NAMES[l.server] || l.server)}"><span class="mlname" title="${esc(l.account)}">${esc(l.account)}</span><button class="btn-g btn-s btn-d" data-unl="${esc(x.username)}" data-srv="${esc(l.server)}" title="Remove this link: their own watched marks go back to none">Unlink</button>`).join("")}</div>` : '<span class="dim small">not linked</span>';
-  sbox().innerHTML = `<div class="cols2 ucols"><div class="panel"><div class="uhead"><h3>Users</h3><span class="sp"></span>${trk ? '<button class="btn-g" id="u-import" title="The people on your servers, with an invite each">Import from Tracearr…</button>' : ""}<button class="btn-p" id="u-invite">+ Invite someone</button></div>
+  sbox().innerHTML = `<div class="cols2 ucols"><div class="panel"><div class="uhead"><h3>Users</h3><span class="sp"></span>${media || trk ? '<button class="btn-g" id="u-import">Import from the servers</button>' : ""}<button class="btn-p" id="u-invite">+ Invite someone</button></div>
     <p class="note">Everyone sees the same library. Each user has their own reviews, drafts, tags, markers, colours and assistant. Only admins manage settings and integrations.</p>
     <table class="utab"><tbody>${u.users.map(x => `<tr><td><b>${esc(x.username)}</b>${x.server_owner ? '<svg class="uown" role="img" aria-label="Owns or runs a media server"><title>Owns or runs a media server</title><use href="#i-crown"/></svg>' : ""}${isMe(x) ? ' <span class="small muted">(you)</span>' : ""}<div class="small dim">added ${esc(fmtDate(x.created))}${x.mfa ? " · 2FA on" : ""}${x.must_change ? " · must choose a new password" : ""}${x.invite ? " · invited, no password chosen yet" : ""}${esc(" · " + seen(x))}</div>${ownAi(x)}</td>
       <td><select data-role="${esc(x.username)}" title="Role"><option value="user" ${x.role === "user" ? "selected" : ""}>User</option><option value="admin" ${x.role === "admin" ? "selected" : ""}>Admin</option></select></td>
@@ -71,7 +71,7 @@ async function setUsers() {
       <h4 style="margin-top:18px">Someone is locked out?</h4>
       <p class="note">Forgotten password: <b>Temporary password</b> next to their name; they choose a new one at the next sign-in. Lost phone: they can sign in with a recovery code, or you press <b>Reset 2FA</b>. If no admin can sign in, see <a class="score" href="#/help/lost-2fa">Help › Locked out</a>.</p></div></div>`;
   histAccountsFill();   // history.js (0.8.13): each user's viewing history accounts
-  if ($("u-import")) $("u-import").onclick = importTracearr;   // invite.js (0.8.10)
+  if ($("u-import")) $("u-import").onclick = () => !media ? importTracearr() : importServers(u.users.map(x => x.username), trk);   // srvimport.js (0.9.7)
   $("u-invite").onclick = () => inviteSomeone();   // invite.js (0.9.6)
   $("u-addrsave").onclick = saveAddresses;
   sbox().onchange = async e => {

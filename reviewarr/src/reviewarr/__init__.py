@@ -1,5 +1,5 @@
 """Reviewarr: a self-hosted review journal for your movies, shows and anime."""
-VERSION = "0.9.6"
+VERSION = "0.9.7"
 
 import os as _os
 import re as _re

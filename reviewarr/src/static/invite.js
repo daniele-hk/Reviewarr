@@ -2,7 +2,7 @@
    INVITES AND THE IMPORT FROM TRACEARR (0.8.10)
    - #/invite/<token>: someone opens their invite link, chooses a password, then signs in as usual. The link works
      once, for 72 hours; the email of an invite never holds a password.
-   - Settings › Users › Import from Tracearr… (admins): the people on the servers become users (role user) with an
+   - Settings › Users › Import from the servers › from Tracearr (admins): the people on the servers become users (role user) with an
      invite each, sent by email when Tracearr knows the address and the admin has an email channel; a user with the
      same name is linked only when ticked. Confirmed with the admin's password.
    - Invite link next to a user: a new link (the old one stops working).

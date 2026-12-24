@@ -206,6 +206,7 @@ def undo(by):
 
 # ---------------------------------------------------------------- one person, all their accounts
 ACC_DDL = "CREATE TABLE IF NOT EXISTS history_accounts (account TEXT PRIMARY KEY, username TEXT NOT NULL)"
+NAMES_DDL = "CREATE TABLE IF NOT EXISTS server_names (account TEXT PRIMARY KEY, name TEXT NOT NULL)"   # 0.9.7: of the imported accounts
 ID_RE = re.compile(r"(?:(?:plex|jellyfin|emby|silo|rv):[A-Za-z0-9._/-]{1,140}|\d{1,20}|[0-9a-f-]{36})")
 
 
@@ -261,12 +262,16 @@ def _labels():
         out[p["id"]] = (nm or p["name"], where.rstrip(")").capitalize() if where else "")
     from .db import db
     from .playlog import account_of
+    kinds = {"plex": "Plex", "jellyfin": "Jellyfin", "emby": "Emby", "silo": "Silo"}
     with db() as c:   # the accounts linked in My servers: their names (a Jellyfin id says nothing)
+        c.execute(NAMES_DDL)
+        for a, name in c.execute("SELECT account, name FROM server_names").fetchall():
+            out.setdefault(a, (name, kinds.get(a.split(":", 1)[0], "")))
         links = c.execute("SELECT server, account, account_id FROM media_links").fetchall()
     for server, name, aid in links:
         a = account_of(server, aid or "")
         if a and name:
-            out[server + ":" + a] = (str(name)[:80], {"plex": "Plex", "jellyfin": "Jellyfin", "emby": "Emby", "silo": "Silo"}.get(server, server))
+            out[server + ":" + a] = (str(name)[:80], kinds.get(server, server))
     return out
 
 

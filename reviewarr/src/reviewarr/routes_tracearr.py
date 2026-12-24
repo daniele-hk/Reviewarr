@@ -5,7 +5,7 @@ import threading
 
 from flask import Blueprint, jsonify, request
 
-from . import invites, tracearr
+from . import invites, srvpeople, tracearr
 from .auth import admin_required, current_user, failed, get_user, invite_links, public_base, reauth_problem, throttled, too_often
 from .library import lib
 from .settings import update_section
@@ -201,6 +201,32 @@ def users_invite():
     from .logs import log
     log("security", "Invite link made for %s" % target["username"], "warn")
     return jsonify(ok=True, link=public_base() + "/#/invite/" + token, links=invite_links(token), hours=invites.HOURS)
+
+
+@bp.get("/api/users/server-people")
+@admin_required
+def server_people():
+    """0.9.7: who has an account on the media servers (srvpeople.py), read now."""
+    me = current_user()["username"]
+    if too_often("server-people:" + me.lower(), 6, 60):
+        return jsonify(ok=False, msg="Too many reads at once: try again in a minute"), 429
+    return jsonify(ok=True, **srvpeople.read(me))
+
+
+@bp.post("/api/users/server-import")
+@admin_required
+def server_import():
+    """0.9.7: makes the users the admin reviewed, always with the normal role; asks the admin's password."""
+    b = json_body()
+    problem = reauth_problem(b, "import users")
+    if problem:
+        return jsonify(ok=False, msg=problem, reauth=True), 403
+    res = srvpeople.create(current_user()["username"], b.get("people"))
+    if res is None:
+        return jsonify(ok=False, msg="Choose from 1 to %d people" % srvpeople.MAX_IMPORT), 400
+    if res == {}:
+        return jsonify(ok=False, msg="The list is too old: close this window and read the servers again"), 409
+    return jsonify(ok=True, results=res)
 
 
 @bp.get("/api/users/tracearr-people")

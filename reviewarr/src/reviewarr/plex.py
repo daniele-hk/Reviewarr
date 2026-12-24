@@ -324,6 +324,43 @@ def scrobble(key, watched, token=None):
              method="PUT", token=token)
 
 
+# ---------------------------------------------------------------- the people of the server (0.9.7, srvpeople.py)
+def server_accounts():
+    """[{id, name, managed}]: the names the Plex server remembers (its owner, 1, left out), also of who lost access."""
+    out = []
+    for a in _list(_request("/accounts", timeout=20), "Account"):
+        uid, name = str(_num(a.get("id")) if _num(a.get("id")) is not None else ""), _str(a.get("name"), 80).strip()
+        if re.fullmatch(r"\d{2,15}", uid) and name:
+            out.append({"id": uid, "name": name, "managed": False})
+    return out
+
+
+def tv_people(machine):
+    """[{id, name, managed}]: who the server is shared with and who is in its Plex Home, from plex.tv, with the server's
+    own key. The answer is XML and carries emails: only the id and the name are taken."""
+    from defusedxml import ElementTree as ET
+    if not MACHINE.fullmatch(machine or ""):
+        raise ValueError("the Plex server did not say its id")
+    req = urllib.request.Request("https://plex.tv/api/users", headers={
+        "X-Plex-Token": get_secret("plex_token"), "Accept": "application/xml", "X-Plex-Product": "Reviewarr",
+        "X-Plex-Version": VERSION, "X-Plex-Client-Identifier": client_id()})
+    with _urlopen(req, timeout=20) as r:
+        raw = r.read()
+    try:
+        root = ET.fromstring(raw)
+    except Exception:  # noqa: BLE001
+        raise ValueError("unexpected answer from plex.tv") from None
+    if root.tag != "MediaContainer":
+        raise ValueError("unexpected answer from plex.tv")
+    out = []
+    for u in root.findall("User"):
+        uid, name = u.get("id") or "", _str(u.get("title") or u.get("username"), 80).strip()
+        home = u.get("home") == "1"
+        if re.fullmatch(r"\d{2,15}", uid) and name and (home or any(s.get("machineIdentifier") == machine for s in u.findall("Server"))):
+            out.append({"id": uid, "name": name.split("@")[0] if "@" in name else name, "managed": home and u.get("restricted") == "1"})
+    return out
+
+
 # ---------------------------------------------------------------- a user's own account (0.7.3)
 # Sign-in with plex.tv (PIN): Reviewarr asks plex.tv for a PIN, the user allows it on app.plex.tv in their browser,
 # Reviewarr reads the account and the servers it can open, keeps only the key of the admin's server and forgets the

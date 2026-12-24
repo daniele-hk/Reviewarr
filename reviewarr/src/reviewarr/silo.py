@@ -487,6 +487,16 @@ class SiloServer(MediaServer):
         """Closes the session the device sign-in opened (best effort)."""
         self.request("/auth/logout", url=self.url(), token=token, device=device, body={}, timeout=15)
 
+    def accounts(self):
+        """0.9.7: the accounts that can sign in (admin key): [{id, name}]. Their emails are never taken."""
+        out = []
+        for batch in self._pages("/admin/users", [], timeout=30, limit=1000, patient=False):
+            for u in batch:
+                uid = _str(u.get("id"), 64)
+                if ACCOUNT.fullmatch(uid) and u.get("enabled") is not False:
+                    out.append({"id": uid, "name": _str(u.get("username"), 80)})
+        return out
+
     def profiles(self, account):
         """The profiles of a Silo account (admin key): [{id, name, primary}], the primary one first."""
         if not ACCOUNT.fullmatch(account or ""):
