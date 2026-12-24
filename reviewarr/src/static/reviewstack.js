@@ -111,6 +111,7 @@ function rvAfter(r, body) {
   const i = body != null ? T.reviews.findIndex(x => x.body === body) : -1;
   RV_AT = i >= 0 ? i : 0;
   E.target = null;
+  refreshQueueCount();   // app.js
 }
 /* the server refused the same text twice: say which review has it, and offer to open it */
 function rvSame(r, msgBox) {

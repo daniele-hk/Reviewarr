@@ -106,6 +106,7 @@ function lsServers(action, on, list, reload, title, text) {
       modal(`<h3>${esc(title)}</h3>${lines.map(l => `<p class="small">${esc(l)}</p>`).join("")}<div class="row" style="margin-top:14px"><span class="sp"></span><button class="btn-p" id="lsx">Close</button></div>`);
       $("lsx").onclick = closeModal;
     } else { closeModal(); toast(lines[0]); }
+    if (action === "watched") refreshQueueCount();   // app.js
     await reload();
   });
 }

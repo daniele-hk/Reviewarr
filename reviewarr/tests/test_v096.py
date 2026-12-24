@@ -242,3 +242,15 @@ def test_texts_name_the_sections_of_settings_as_they_are_called():
     wrong = [(f.name, m) for f in [*STATIC.glob("*.js"), STATIC / "help.html", *(STATIC.parent / "reviewarr").glob("*.py")]
              for m in old.findall(f.read_text(encoding="utf-8").replace("&amp;", "&"))]
     assert not wrong
+
+
+def test_the_number_beside_to_review(client):
+    """Only the number, the same titles as the page; it goes down by one when a review is saved, back up when it is deleted."""
+    from conftest import new_client
+    assert new_client(client).get("/api/queue?count=1").status_code == 401
+    items = client.get("/api/queue").json["items"]
+    assert items and client.get("/api/queue?count=1").json == {"n": len(items)}
+    r = post(client, "/api/reviews", {"ref": items[0]["ref"], "key": items[0]["key"], "title": "T", "body": "Words", "rating": 7})
+    assert r.json["ok"] and client.get("/api/queue?count=1").json["n"] == len(items) - 1
+    post(client, "/api/reviews/delete", {"ref": items[0]["ref"]})
+    assert client.get("/api/queue?count=1").json["n"] == len(items)

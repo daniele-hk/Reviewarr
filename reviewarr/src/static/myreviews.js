@@ -103,6 +103,7 @@ async function viewReviews() {
     closeModal();
     const why = action === "posted" ? " where a site does not fit the title (left out there)" : " would go over 20 tags (left as they were)";
     toast((action === "delete" ? plural(r.changed, "review") + " deleted" : plural(r.changed, "review") + " changed") + (r.skipped ? " · " + plural(r.skipped, "review") + why : ""), !!r.skipped && action === "tags");
+    if (action === "delete") refreshQueueCount();   // app.js
     await reload();
     return true;
   }

@@ -531,6 +531,8 @@ $("libBtn").onclick = e => { e.preventDefault(); const open = $("libpop").hidden
 document.addEventListener("click", e => { if (!$("libpop").hidden && !e.target.closest("#libpop,#libBtn")) libPop(false); else if (e.target.closest("#libpop a, #sheet a[href]")) closeSheet(); });
 document.addEventListener("click", e => { if ($("sheet").classList.contains("open") && !e.target.closest("#sheet,#moreBtn")) closeSheet(); });
 function setQueueCount(n) { document.querySelectorAll("[data-qn]").forEach(el => { el.hidden = !n; el.textContent = n > 99 ? "99+" : n; }); }
+/* 0.9.6: a review saved or deleted, or a title marked watched: the number beside To review follows at once */
+async function refreshQueueCount() { const j = await api("/api/queue?count=1"); if (j.n != null) setQueueCount(j.n); }
 
 /* ---------- one line of fun in the top bar, a new one each time you come back to Home ---------- */
 const QUOTES = [

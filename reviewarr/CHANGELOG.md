@@ -18,6 +18,8 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Signed images**: anyone can check that an image really comes from this repository (see *Update* in the README).
 - **Easier to read**: lighter greys in the dark themes, darker links and ratings in the light ones, and fewer different text sizes across the app.
 - **Side menu**: on a laptop the rows are closer, so everything fits and your account stays in sight at the bottom.
+- **Your year in review** opens on 24 December, Christmas Eve, instead of the 25th.
+- **To review**: the number in the menu follows at once when you save or delete a review, or mark a title watched.
 - **Settings**: on a laptop, the names of all the sections fit one row. Messages and the guide name each section as it is called now.
 
 ## 0.9.5 · 2026-12-23 · Lighter, faster, tidier

@@ -22,7 +22,7 @@ def recap_year():
     if y is None:
         return jsonify(ok=False, msg="Invalid year"), 400
     if not is_admin() and not recap.opened(y):   # admins may look before: a preview
-        return jsonify(ok=False, msg="Your %d opens on 25 December" % y), 404
+        return jsonify(ok=False, msg="Your %d opens on 24 December" % y), 404
     if too_often("recap", 60, 60):
         return jsonify(ok=False, msg="Too many requests at once. Wait a moment."), 429
     book = diary.Book(owner())

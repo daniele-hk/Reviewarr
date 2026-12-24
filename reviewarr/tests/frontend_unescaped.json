@@ -1593,7 +1593,7 @@
 "recapcard.js | size": 2,
 "recapshow.js | \"<i></i>\".repeat(v ? Math.max(1, Math.round(v / j.per)) : 0)": 1,
 "recapshow.js | (more > 0 ? e.done.slice(0, 23) : e.done).map(x => link(x, pic(x))).join(\"\")": 1,
-"recapshow.js | D.early ? '<p class=\"early\">Preview for admins: it opens for everyone on 25 December.</p>' : \"\"": 1,
+"recapshow.js | D.early ? '<p class=\"early\">Preview for admins: it opens for everyone on 24 December.</p>' : \"\"": 1,
 "recapshow.js | D.years.length > 1 ? `<div class=\"ys\">${D.years.map(y => y === D.year ? `<b>${esc(y)}</b>` : `<a href=\"#/recap/${esc(y)}\">${esc(y)}</a>`).join(\"\")}</div>` : \"\"": 1,
 "recapshow.js | D.years.map(y => y === D.year ? `<b>${esc(y)}</b>` : `<a href=\"#/recap/${esc(y)}\">${esc(y)}</a>`).join(\"\")": 1,
 "recapshow.js | H.charts.map(c => `<section><h3>${esc(c.name)}</h3><ol>${c.rows.map((x, i) => `<li><i>${esc(i + 1)}</i>${pic(x)}<span><b>${esc(x.title)}</b><small>${esc((x.people === 1 ? \"1 person\" : x.people + \" peo …eada20445b": 1,

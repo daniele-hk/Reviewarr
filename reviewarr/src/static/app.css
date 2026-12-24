@@ -2780,6 +2780,7 @@ button.wlbtn{cursor:pointer;font:inherit;font-size:13px}button.wlbtn .st{margin-
 .srw .src .srvchk{display:flex;gap:12px;flex-wrap:wrap}.srw .src select{max-width:100%}
 .srw .src input[type="text"],.srw .src input[type="password"]{width:min(260px,100%)}
 .srw .src .btn-s,.srw .src button+button{margin-left:6px}
+.srw .src .lkgrid button{margin-left:0}
 .setC label.chk{font-size:14px;font-weight:500;text-transform:none;letter-spacing:normal;padding:0;border:0;background:none;display:inline-flex;align-items:center;gap:6px}
 /* 0.8.17 What works here: a box that opens and closes on top of Settings › Integrations */
 .imap{border:1px solid var(--line);border-radius:14px;background:var(--panel);margin:0 0 16px}

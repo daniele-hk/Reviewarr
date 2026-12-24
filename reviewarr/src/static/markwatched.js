@@ -31,5 +31,6 @@ document.addEventListener("click", async e => {
   const done = r.results.filter(x => x.ok).map(x => x.name), bad = r.results.filter(x => !x.ok && x.msg);
   if (done.length) toast((watched ? "Marked watched " : "Marked unwatched ") + (done.join("") === "Reviewarr" ? "in Reviewarr" : "on " + joinNames(done)) + (bad.length ? " · " + bad.map(x => x.name + ": " + x.msg).join(" · ") : ""), !!bad.length);
   else toast(bad.map(x => x.name + ": " + x.msg).join(" · ") || "Nothing was changed", true);
+  if (done.length) refreshQueueCount();   // app.js
   if (done.length) route();   // not soft: a soft route never redraws a title page (the button becomes Mark unwatched)
 });

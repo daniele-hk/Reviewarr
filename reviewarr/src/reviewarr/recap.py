@@ -2,7 +2,7 @@
 watched and wrote.
 
 - A user only ever gets their own year: everything comes from the Diary's Book (diary.py), built for one person.
-- It opens on 25 December and stays on Home until 7 January; then it is read from the Diary, with the years before.
+- It opens on 24 December and stays on Home until 7 January; then it is read from the Diary, with the years before.
   Admins may open the current year earlier (a preview).
 - It is computed when it is opened, as things stood at the end of that year: nothing that came later counts.
 - A page without enough data is None, and the browser skips it.
@@ -20,7 +20,7 @@ from .library import audience, genres_of, img_url, lib, plex_watched, plex_watch
 from .recapwords import COMMON
 from .util import safe_error, text
 
-OPENS, CLOSES = (12, 25), (1, 7)
+OPENS, CLOSES = (12, 24), (1, 7)
 MIN_THINGS = 5           # titles watched or reviews written: less than this is not a year to tell
 MAX_OUTSIDE = 10         # reviewed titles outside the library looked up for one recap
 MIN_BEFORE = 10          # titles of the year before, to compare with it
@@ -45,7 +45,7 @@ PLACE = ("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eig
 
 
 def this_year(today=None):
-    """The year on Home today (25 December to 7 January), or None."""
+    """The year on Home today (24 December to 7 January), or None."""
     t = today or date.today()
     return t.year if (t.month, t.day) >= OPENS else t.year - 1 if (t.month, t.day) <= CLOSES else None
 
@@ -677,7 +677,7 @@ _teaser = {}   # {user: (until, (year, today), answer)}: Home is opened often, a
 
 
 def teaser(who, uid=None):
-    """What Home shows between 25 December and 7 January: {year, line}, or None."""
+    """What Home shows between 24 December and 7 January: {year, line}, or None."""
     y = this_year()
     if not y:
         return None

@@ -371,6 +371,8 @@ def _with_filter_data(d, i, rv, nn, om=None):
 @bp.get("/api/queue")
 def api_queue():
     who = owner()
+    if request.args.get("count"):   # 0.9.6: only the number, for the badge of the menu
+        return jsonify(n=len(queue_items(who)))
     _, rolled = new_keys(who)
     tm = tag_map(who)
     rv = reviewed_map(who)

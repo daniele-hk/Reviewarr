@@ -1,6 +1,6 @@
 /* ======================================================================
    THE YEAR IN REVIEW (0.9.1)
-   This small file is always loaded: the box on Home (25 December to 7 January), the button in the Diary and the route
+   This small file is always loaded: the box on Home (24 December to 7 January), the button in the Diary and the route
    #/recap/2026. The show itself (recapshow.js, recapcard.js, recap.css, and the Diary's drawings and fonts) is loaded
    only when a year is opened.
    ====================================================================== */

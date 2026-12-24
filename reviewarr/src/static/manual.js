@@ -72,6 +72,7 @@ async function maClick(e) {
   MA.busy = false;
   if (!r.ok) { MA.msg = r.msg || "Could not add it"; maDraw(); return; }
   toast("Added: " + MA.pick.title);
+  refreshQueueCount();   // app.js
   maClose();
   libCache = { cat: null, items: [] };   // the library lists it at once
   go("title/" + encodeURIComponent(r.key));
@@ -134,6 +135,7 @@ function wireManual() {
     const res = await api("/api/manual/remove", { key });
     if (!res.ok) { toast(res.msg || "Could not remove it", true); return; }
     toast("Removed from your library");
+    refreshQueueCount();
     libCache = { cat: null, items: [] };
     go("library/" + (T.anime ? "anime" : T.level === "movie" ? "movie" : "show"));
   };
@@ -161,6 +163,7 @@ async function maWatch(key, at) {
   const r = await api("/api/manual/watch", { key, watched: at });
   if (!r.ok) { toast(r.msg || "Could not save", true); return; }
   toast(at ? "Watched on " + fmtDate(at + "T12:00:00") : T && T.manual ? "Marked as not watched" : "Day removed");
+  refreshQueueCount();
   libCache = { cat: null, items: [] };
   route();
 }
