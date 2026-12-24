@@ -908,7 +908,7 @@ def due_for(who, at=None):
     recent_limit = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat(timespec="seconds")
     plex_mine = _plex_account_of(who)   # what Plex says was watched belongs to the server's account (its admins)
     if (r["review"]["on"] or r["season"]["on"]) and plex_mine:
-        reviewed = {x["ref"] for x in review_rows(who)}
+        reviewed = {x["ref"] for x in review_rows(who) if x["told"]}
         for i in list(lib["items"].values()):
             w = plex_watched_at(i)[:19]
             if not w or w < since[:19] or w < recent_limit or i["ref"] in reviewed or status_of(i) != "watched":
@@ -978,7 +978,7 @@ def season_reviews_due(who, today, new):
     from .library import find, lib, status_of
     keep = set((get_prefs(who).get("season_keep") or []))
     for rv in review_rows(who):
-        if rv["level"] not in ("season", "show"):
+        if rv["level"] not in ("season", "show") or not rv["told"]:
             continue
         item = find(rv["plex_key"], rv["ref"])
         if not item:

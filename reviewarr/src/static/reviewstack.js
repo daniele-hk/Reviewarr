@@ -121,11 +121,12 @@ function rvSame(r, msgBox) {
 }
 async function rvDelete() {
   const t = E.target;
+  const only = T.review && !T.review.told;   // a rating alone
   const r = await api("/api/reviews/delete", Object.assign({ ref: T.ref }, t && t.mode === "older" ? { older: t.id } : {}));
   if (!r.ok) { toast(r.msg || "Could not delete", true); return; }
   rvAfter(r, null);
   resetEditorFromSource();
-  toast(r.left ? "Review deleted · " + plural(r.left, "review") + " left" : "Review deleted");
+  toast(r.left ? "Review deleted · " + plural(r.left, "review") + " left" : only ? "Rating removed" : "Review deleted");
   E.tab = T.review ? "review" : "edit";
   renderTitle();
 }

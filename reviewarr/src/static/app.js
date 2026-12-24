@@ -138,8 +138,8 @@ function card(it, meta, opt = {}) {
   // opt.rate: {src, txt} shown small in the bottom right corner, coloured by its source (sorting by rating)
   const rate = opt.rate ? (opt.rate.txt ? `<span class="rb3 ${esc(opt.rate.src)} ${esc(opt.rate.src === "me" ? mrc(opt.rate.txt) : "")}" title="${esc(RSRC[opt.rate.src] || "")}">${esc(opt.rate.txt)}</span>` : "")
     : it.my_rating != null && !opt.noRating ? `<span class="rb ${esc(mrc(it.my_rating))}">${fmtN(it.my_rating)}</span>` : "";
-  const extra = watchedMark(it.status === "watched")   // 0.8.4: ✓ = watched (To review lists the ones to review) + 
-    rate + (p != null ? `<div class="pbar"><i style="width:${p}%"></i></div>` : "");
+  // 0.8.4: ✓ = watched (To review lists the ones to review)
+  const extra = watchedMark(it.status === "watched") + rate + (p != null ? `<div class="pbar"><i style="width:${p}%"></i></div>` : "");
   // opt.aud: {src, txt} the audience rating at the right end of the year's line (library.js, 0.9.5)
   const aud = opt.aud && opt.aud.txt ? `<span class="mr arate" title="${esc(RSRC[opt.aud.src] || "")}"><i class="${esc(opt.aud.src)}"></i>${esc(opt.aud.txt)}</span>` : "";
   return `<a class="card" href="${titleHref(it)}">${poster(it.poster, it.title || it.label, extra)}<div class="t" title="${esc(it.label)}">${esc(it.title || it.label)}</div><div class="m${opt.metaRight || aud ? " split" : ""}"><span>${esc(meta != null ? meta : (it.year || "") + (p != null ? " · " + p + "%" : ""))}</span>${opt.metaRight ? `<span class="mr">${esc(opt.metaRight)}</span>` : ""}${aud}</div></a>`;   // 0.8.2: metaRight, e.g. the ✎ of quick notes
@@ -835,7 +835,7 @@ function renderTitle() {
   // floats on the right on wide screens: Cast and More like this stop at it while they are beside it and take the
   // whole width once they are below it (a long review pushes them down). On narrow screens it goes under the review.
   page.innerHTML = heroHTML(j) + `<div class="tgrid tgrid2"><div class="side2">${sideHTML(j)}</div><div class="tmain">
-      <div class="tabsline" id="ttabs">${hasJournal(j) ? `<span data-t="review">Review</span><span data-t="edit">${esc(j.review ? "Edit" : "Write")}${j.draft && !E.dirty ? " · draft" : ""}</span>` : ""}${hasKids ? `<span data-t="kids">${kidsName} (${j.children.length})</span>` : ""}</div>
+      <div class="tabsline" id="ttabs">${hasJournal(j) ? `<span data-t="review">Review</span><span data-t="edit">${esc(j.review && j.review.told ? "Edit" : "Write")}${j.draft && !E.dirty ? " · draft" : ""}</span>` : ""}${hasKids ? `<span data-t="kids">${kidsName} (${j.children.length})</span>` : ""}</div>
       <div id="tbody"></div>${j.dsc ? '<div id="dscwatch"></div>' : ""}</div>
       ${castable ? '<div id="castbox" class="twide"></div>' : ""}${["movie", "show", "season"].includes(j.level) ? '<div id="simbox" class="twide"></div>' : ""}</div>`;
   $("ttabs").onclick = e => { const t = e.target.closest("[data-t]"); if (t && t.dataset.t === "edit") rvEditTab(); else if (t) { E.tab = t.dataset.t; renderTab(); } };

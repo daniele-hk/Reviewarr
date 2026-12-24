@@ -15,7 +15,7 @@ from contextlib import closing
 from datetime import date, datetime, timedelta
 
 from . import diary
-from .db import db
+from .db import db, has_words
 from .library import audience, genres_of, img_url, lib, plex_watched, plex_watched_at
 from .recapwords import COMMON
 from .util import safe_error, text
@@ -142,7 +142,7 @@ class Year:
     def numbers(self, plays, reviews):
         g = self._group(plays)
         return {"hours": round(sum(p["secs"] for p in plays) / 3600), "movies": sum(v[0]["kind"] == "movie" for v in g.values()),
-                "shows": sum(v[0]["kind"] != "movie" for v in g.values()), "episodes": len({p["ep"] for p in plays if p["kind"] == "show"}), "reviews": len(reviews)}
+                "shows": sum(v[0]["kind"] != "movie" for v in g.values()), "episodes": len({p["ep"] for p in plays if p["kind"] == "show"}), "reviews": sum(has_words(r) for r in reviews)}
 
     def before(self):
         """The plays of the year before, when it was followed from its start and holds enough to compare with."""
@@ -266,7 +266,7 @@ class Year:
         days = {}
         for p in self.plays:
             days.setdefault(p["day"], p)
-        told = sorted((r for r in self.b.all_reviews if r["day"] <= self.last), key=lambda r: r["created"] or "")
+        told = sorted((r for r in self.b.all_reviews if r["day"] <= self.last and has_words(r)), key=lambda r: r["created"] or "")
         shows = defaultdict(list)
         for p in ever:
             if p["kind"] == "show":
@@ -751,7 +751,7 @@ def house(year):
             hours.append(["of " + which, "%s h" % format(round(sum(secs[k] for k in mine) / 3600), ",")])
     added = [i for i in items.values() if i["level"] in ("movie", "show") and str(i.get("added") or "")[:4] == str(year)]
     with db() as c:
-        reviews = c.execute("SELECT COUNT(*) FROM reviews WHERE created >= ? AND created < ?", (str(year), str(year + 1))).fetchone()[0]
+        reviews = c.execute("SELECT COUNT(*) FROM reviews WHERE created >= ? AND created < ? AND (title != '' OR body != '')", (str(year), str(year + 1))).fetchone()[0]
     out = [["Hours watched", format(round(sum(secs.values()) / 3600), ",")]] + (hours if len(hours) > 1 else []) if rows else []
     out += [[name, format(n, ",")] for name, n in (("Titles added", len(added)), ("Reviews written", reviews)) if n]
     if days and max(days.values()):

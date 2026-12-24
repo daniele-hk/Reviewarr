@@ -5,15 +5,21 @@
    only when a year is opened.
    ====================================================================== */
 "use strict";
-const RECAP_V = (document.currentScript.src.split("?")[1] || "") + "&r=3";   // r: raised when those files change within a version
+const RECAP_V = (document.currentScript.src.split("?")[1] || "") + "&r=4";   // r: raised when those files change within a version
 let recapReady = null, recapFrom = "#/home";   // where the close button leads back to
 /* Home, in the free place beside the greeting */
 function recapBox(r) {
   if (!r) return "";
   return `<a class="rcbox" href="#/recap/${esc(r.year)}"><span class="yr">${esc(r.year)}</span><span class="tx"><b>Your year is ready</b><small>${esc(r.line)}</small></span><span class="go">Watch it</span></a>`;
 }
-/* the Diary's bar: the latest year that can be told (the others are chosen on its first page) */
-const recapButton = years => Array.isArray(years) && years.length ? `<a class="btn" href="#/recap/${esc(years[0])}" title="Your years, told in a dozen pages">Year in review</a>` : "";
+/* the Diary's bar: every year that can be told (0.9.6: only here, the show itself tells one year). The menu opens and
+   closes like the ones of the title page (titlebuttons.js) */
+function recapButton(years) {
+  if (!Array.isArray(years) || !years.length) return "";
+  if (years.length === 1) return `<a class="btn" href="#/recap/${esc(years[0])}" title="Your year, told in a dozen pages">Year in review</a>`;
+  return `<span class="rsplit ssplit rcyears"><button type="button" class="btn caret" aria-haspopup="menu" aria-expanded="false" title="Your years, told in a dozen pages">Year in review ▾</button>
+    <span class="rmenu" hidden>${years.map(y => `<a href="#/recap/${esc(y)}">${esc(y)}</a>`).join("")}</span></span>`;
+}
 window.addEventListener("hashchange", e => {
   const was = (e.oldURL.split("#")[1] || ""), now = location.hash;
   if (/^#\/recap\//.test(now) && !/^\/(recap|title|ref|person)\//.test(was)) recapFrom = "#" + (was || "/home");

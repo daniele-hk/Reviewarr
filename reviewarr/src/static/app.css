@@ -3126,3 +3126,20 @@ body.obopen{overflow:hidden}
 .uic{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;vertical-align:-3px}
 .crumb a.nxt{display:inline-block;max-width:min(100%,360px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom;margin-left:16px;padding:2px 0;color:var(--dim)}
 .crumb a.nxt b{font-weight:600}.crumb a.nxt:hover,.crumb a.nxt:focus-visible{color:var(--ink)}
+.rsplit.rcyears>.caret{border-radius:9px;border-left:1px solid var(--line);padding-left:14px;padding-right:14px}
+/* 0.9.6: writing on the computer (mockup v120): rating, title, text, the assistant folded, Save always in sight */
+.edpc #e-body{height:clamp(210px,calc(100vh / var(--zf) - 1090px),560px);resize:vertical}
+.aiz{border:1px solid color-mix(in srgb,var(--acc) 35%,var(--line));border-radius:12px;margin:16px 0 0;background:var(--panel)}
+.aiz>summary{list-style:none;cursor:pointer;padding:12px 16px;font-weight:650;display:flex;gap:10px;align-items:baseline;user-select:none}.aiz>summary::-webkit-details-marker{display:none}
+.aiz>summary small{color:var(--mute);font-weight:400;font-size:13px}.aiz>summary::after{content:"▾";margin-left:auto;color:var(--mute);transition:transform .15s}.aiz[open]>summary::after{transform:rotate(180deg)}
+.aiz .ai{border:0;margin:0;background:none;padding-top:0}
+.savebar{position:sticky;bottom:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:12px 0;margin-top:16px;background:var(--bg);border-top:1px solid var(--line)}
+.savebar .dpop{top:auto;bottom:calc(100% + 8px)}   /* the calendar opens upwards: the bar is at the bottom of the window */
+.savebar .msg{flex:1 0 100%;margin:0!important}.savebar .msg:empty{display:none}
+/* a window that is not tall (a laptop): the banner gets small while you write, every button stays. The larger numbers are
+   the same height on the screens where the whole page is enlarged (--zf) */
+@media (min-width:821px) and (max-height:1080px),(min-width:2880px) and (max-height:1350px),(min-width:3400px) and (max-height:1620px){
+  .hero.hwrite{padding-top:18px;padding-bottom:14px;min-height:0}.hero.hwrite .in{align-items:center}.hero.hwrite .in>div:not(.poster){padding-top:0}
+  .hero.hwrite .poster{width:78px}.hero.hwrite .poster .ph span,.hero.hwrite :is(.meta,.plot,.markline){display:none}
+  .hero.hwrite .ttl{font-size:27px;margin:0}.hero.hwrite .acts{margin-top:8px!important}.hero.hwrite .acts .btn{padding:6px 12px;font-size:13px}
+  .edpc #e-body{height:clamp(190px,calc(100vh / var(--zf) - 690px),420px)}}

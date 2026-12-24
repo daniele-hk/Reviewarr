@@ -18,7 +18,10 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Signed images**: anyone can check that an image really comes from this repository (see *Update* in the README).
 - **Easier to read**: lighter greys in the dark themes, darker links and ratings in the light ones, and fewer different text sizes across the app.
 - **Side menu**: on a laptop the rows are closer, so everything fits and your account stays in sight at the bottom.
-- **Your year in review** opens on 24 December, Christmas Eve, instead of the 25th.
+- **Writing a review** on the computer: rating, title and text come first, the AI assistant is a row that opens and closes, and *Save review* is always in sight. In a window that is not tall the banner gets smaller while you write, with all its buttons.
+- **A rating alone is not a review**: the title stays in *To review*, in the new group *Rated*, and no longer fills *My reviews* and Home with empty entries. The rating still counts in your averages. Titles you had only rated come back to *To review*.
+- **Posters** show your rating and how far you are in a show again: they had disappeared by mistake.
+- **Your year in review** opens on 24 December, Christmas Eve, instead of the 25th. It tells one year; the ones before are under *Year in review* in the *Diary*.
 - **Next**: open a title from *To review* or *My reviews* and go on to the one after it, in the order and with the filters of that page, without going back each time.
 - **To review** on the computer has the layout of the Library, with the cover size slider.
 - **Title page**: *Report a problem* is under *⋯*, and the line about the servers is now what *Mark watched* says when you point at it.

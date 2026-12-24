@@ -21,7 +21,7 @@ from .auth import admin_required, is_admin, outbound, owner, too_often
 from .logs import log
 from .db import REVIEW_COLS, db, get_review, review_rows, tag_map
 from .library import any_item
-from .library import (brief, children, crumbs_of, find, genres_of, img_url, lib, links_of, new_keys, reviewed_map,
+from .library import (brief, children, crumbs_of, find, genres_of, img_url, is_told, lib, links_of, new_keys, reviewed_map,
                       scan_age, scan_state, stale, start_scan, status_of)
 from .settings import load_settings
 from .tautulli import NOBODY, best_watched_at, item_plays, last_plays, tautulli_user, tautulli_users
@@ -105,18 +105,18 @@ def api_scan():
 # Queue, home, library, search
 # --------------------------------------------------------------------------
 def queue_items(who, reviewed=None):
-    """Fully watched movies and shows without a review, most recently watched first."""
+    """Fully watched movies and shows without a review (a rating alone is not one), most recently watched first."""
     reviewed = reviewed if reviewed is not None else reviewed_map(who)
-    out = [i for i in lib["items"].values() if i["level"] in ("movie", "show") and status_of(i) == "watched" and i["ref"] not in reviewed]
+    out = [i for i in lib["items"].values() if i["level"] in ("movie", "show") and status_of(i) == "watched" and not is_told(reviewed, i["ref"])]
     airing = _airing_shows({i["key"] for i in out if i["level"] == "show"})
     out = [i for i in out if i["key"] not in airing]
     from . import manual   # 0.8.3: the user's titles added by hand, watched and not reviewed
-    mine = [i for i in manual.tops(who) if status_of(i) == "watched" and i["ref"] not in reviewed]
+    mine = [i for i in manual.tops(who) if status_of(i) == "watched" and not is_told(reviewed, i["ref"])]
     # 0.9.1: watched elsewhere before the file arrived: still to review, though the servers say unwatched
     have = {i["key"] for i in out}
     for k, at in manual.kept(who):
         i = lib["items"].get(k)
-        if i and i["level"] == "movie" and k not in have and i["ref"] not in reviewed:
+        if i and i["level"] == "movie" and k not in have and not is_told(reviewed, i["ref"]):
             mine.append(dict(i, watched_at=at))
     lp = last_plays(tautulli_user())
     # the shared library items are never written: another user's request reads them at the same time (audit 0.8.0)
@@ -196,7 +196,7 @@ def api_home():
     lp_user = tautulli_user()
     lp = last_plays(lp_user)
     recent = []
-    for r in sorted(reviews.values(), key=lambda r: r["updated"] or "", reverse=True)[:7]:   # the featured one + 6
+    for r in sorted((r for r in reviews.values() if r["told"]), key=lambda r: r["updated"] or "", reverse=True)[:7]:   # the featured one + 6
         i = find(r["plex_key"], r["ref"])
         recent.append({"ref": r["ref"], "key": i["key"] if i else "", "label": r["label"], "title": r["title"], "rating": r["rating"],
                        "updated": r["updated"], "poster": img_url(i) if i else "", "level": r["level"],
@@ -209,7 +209,7 @@ def api_home():
     coming = mark_followed(calendar_events(today, today + timedelta(days=13), user_regions(who)), who)
     return jsonify(queue=[dict(brief(i, rolled, tm, reviews), watched_at=best_watched_at(i, lp)) for i in q[:30]], queue_n=len(q),
                    drafts=draft_rows(who)[:8], recent=recent, coming=coming[:40], calendar_sources=calendar_sources(),
-                   new=[brief(i, rolled, tm, reviews) for i in new_titles[:40]], reviews_n=len(reviews), scanned_at=lib["scanned_at"], library_n=len(lib["items"]),
+                   new=[brief(i, rolled, tm, reviews) for i in new_titles[:40]], reviews_n=sum(r["told"] for r in reviews.values()), scanned_at=lib["scanned_at"], library_n=len(lib["items"]),
                    month=month_summary(who, lp_user), recap=teaser(who))
 
 
@@ -399,7 +399,7 @@ def api_search():
     nn = qnotes.counts(who)
     titles = [dict(brief(h[2], reviewed=rv), notes=nn.get(h[2]["ref"], 0)) for h in hits[:10]]
     reviews = []
-    for r in rv.values():
+    for r in (x for x in rv.values() if x["told"]):
         if q in (r["title"] or "").lower() or q in (r["label"] or "").lower() or q in (r["body"] or "").lower():
             i = find(r["plex_key"], r["ref"])
             reviews.append({"ref": r["ref"], "key": i["key"] if i else "", "label": r["label"], "title": r["title"], "rating": r["rating"],
@@ -1089,7 +1089,7 @@ def parse_rating(v):
 def api_reviews():
     who = owner()
     tm = tag_map(who)
-    rows = review_rows(who)
+    rows = [r for r in review_rows(who) if r["told"]]   # 0.9.6: a rating alone stays in To review
     from . import reviewstack
     many = reviewstack.counts(who)   # 0.8.19: My reviews keeps one row per title, with how many reviews it has
     for r in rows:
@@ -1152,7 +1152,8 @@ def api_reviews_save():
     key = item["key"] if item else old["plex_key"]
     ts = now()
     # "written on": the original date of a review brought over from IMDb or Plex (never in the future)
-    created = old["created"] if (old and not again) else ts
+    first = bool(old and not again and not old["told"] and (title or words))   # 0.9.6: the first words on a title that had only a rating
+    created = old["created"] if (old and not again and not first) else ts
     w = str(b.get("written") or "")
     if re.fullmatch(r"\d{4}-\d{2}-\d{2}", w):
         try:
@@ -1163,7 +1164,7 @@ def api_reviews_save():
             return jsonify(ok=False, msg="The date cannot be in the future"), 400
         if again or rid or not old or old["created"][:10] != w:
             # 0.8.19: a new review dated today takes the time of the save (in front of one written earlier today)
-            created = ts if (again and wd == date.today()) else w + "T12:00:00+00:00"
+            created = ts if ((again or first or not old) and wd == date.today()) else w + "T12:00:00+00:00"
     with db() as c:
         if rid:   # an earlier review: only its own words, rating and date change
             was = reviewstack.created_of(c, me, ref, rid)
@@ -1531,6 +1532,7 @@ FORMULA_START = ("=", "+", "-", "@", "|", "\t", "\r", "＝", "＋", "－", "＠"
 
 
 def export_rows(rows, fmt):
+    rows = [{k: r[k] for k in REVIEW_COLS} for r in rows]   # the columns of the table only
     if fmt == "md":
         return markdown_export(rows)
     if fmt == "csv":

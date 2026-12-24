@@ -609,13 +609,20 @@ def brief(i, rolled=frozenset(), tags=None, reviewed=None):
     d["aud_src"], d["aud"], d["aud_txt"] = audience(i)
     if reviewed is not None:
         r = reviewed.get(i["ref"])
-        d["reviewed"] = bool(r)
+        d["reviewed"] = bool(r and r["told"])   # 0.9.6: a rating alone is not a review
         d["my_rating"] = r["rating"] if r else None
     return d
 
 
 def reviewed_map(who):
+    """{ref: row} of everything the user rated or reviewed; "told" says which ones are reviews (is_told)."""
     return {r["ref"]: r for r in review_rows(who)}
+
+
+def is_told(reviewed, ref):
+    """The title has a review with words (0.9.6: a rating alone leaves it in To review)."""
+    r = reviewed.get(ref)
+    return bool(r and r["told"])
 
 
 def children(parent):

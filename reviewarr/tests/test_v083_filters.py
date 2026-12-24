@@ -188,10 +188,10 @@ def test_the_editor_has_every_piece_on_the_phone_and_on_the_computer():
     """0.9.5: the phone only changes the order of the editor; no piece is lost, and each is drawn once per layout."""
     code = (STATIC / "review.js").read_text(encoding="utf-8")
     drawn = code[code.index("box.innerHTML = phone ?"):code.index("lpPanelWire();", code.index("box.innerHTML = phone ?"))]
-    phone, computer = drawn.split(": `${top}${push}")
+    phone, computer = drawn.split(": `<div class=\"edpc\">")
     for piece in ("${title}", "${text}", "${count}", "${saved}", "${save}", "${rest}", "${msg}", "postedRow()", "qnEditorHTML()"):
         assert phone.count(piece) == 1 and computer.count(piece) == 1, piece
-    assert "lpPanel(ai," in phone and "${ai}" in computer and "${top}" in phone and "${push}" in phone
+    assert "lpPanel(ai," in phone and "${ai}" in computer and all(x in side for x in ("${top}", "${push}") for side in (phone, computer))
     for id_ in ("rate", "e-title", "e-body", "e-notes", "e-paste", "e-save", "e-saved", "e-count", "e-msg", "e-date", "ai-web", "ai-use"):
         assert code.count('id="%s"' % id_) == 1, id_
 

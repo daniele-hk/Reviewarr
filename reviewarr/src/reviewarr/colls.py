@@ -150,7 +150,7 @@ def _state_of(i, reviewed):
     from .library import audience, status_of
     r = reviewed.get(i["ref"])
     src, val, _ = audience(i)
-    return {"key": i["key"], "status": status_of(i), "reviewed": bool(r), "my_rating": r["rating"] if r else None,
+    return {"key": i["key"], "status": status_of(i), "reviewed": bool(r and r["told"]), "my_rating": r["rating"] if r else None,
             "aud": val, "aud_src": src or "", "lib_minutes": i.get("minutes") or None, "watched_at": plex_watched_at(i)}
 
 
@@ -163,7 +163,7 @@ def _distinct(urls):
 
 
 def movie_collections(who):
-    from .library import img_url, lib, reviewed_map
+    from .library import img_url, is_told, lib, reviewed_map
     rv = reviewed_map(who)
     groups = {}
     for i in lib["items"].values():
@@ -187,7 +187,7 @@ def movie_collections(who):
         out.append({"id": "m%s" % cid, "name": c.get("name") or g["name"], "total": total, "owned": len(owned),
                     "watched": sum(1 for i in owned if plex_watched(i)), "posters": posters[:3],
                     "upcoming": bool(nxt), "complete": len(owned) >= total, "year": (owned[0].get("released") or str(owned[0].get("year") or ""))[:4],
-                    "next": {"title": nxt["title"], "date": nxt["date"]} if nxt else None, "reviewed": sum(1 for i in owned if i["ref"] in rv)})
+                    "next": {"title": nxt["title"], "date": nxt["date"]} if nxt else None, "reviewed": sum(1 for i in owned if is_told(rv, i["ref"]))})
     out.sort(key=lambda c: c["name"].lower())
     return out
 
@@ -237,7 +237,7 @@ def _backdrop(c):
 
 def anime_franchises(who):
     from . import mal
-    from .library import img_url, lib, reviewed_map
+    from .library import img_url, is_told, lib, reviewed_map
     rv = reviewed_map(who)
     by_mal = {}
     for k, m in mal.matches().items():
@@ -267,7 +267,7 @@ def anime_franchises(who):
             posters = _distinct(posters + [img_url(i) for i in shows[:1]])
         out.append({"id": "a%s" % fid, "name": _franchise_name(entries), "total": len(entries), "owned": len(owned),
                     "watched": sum(1 for x in owned if all(plex_watched(i) for i in by_mal[x])),
-                    "posters": posters[:3], "reviewed": sum(1 for i in items if i["ref"] in rv),
+                    "posters": posters[:3], "reviewed": sum(1 for i in items if is_told(rv, i["ref"])),
                     "upcoming": bool(nxt), "complete": len(owned) >= len(entries), "year": (entries[0].get("start") or "")[:4],
                     "next": {"title": nxt["title"], "date": nxt["start"]} if nxt else None})
     out.sort(key=lambda c: c["name"].lower())

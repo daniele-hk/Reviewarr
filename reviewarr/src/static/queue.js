@@ -6,12 +6,13 @@ async function viewQueue() {
   const j = await api("/api/queue");
   const items = j.items || [];
   setQueueCount(items.length);
-  const filter = pref("queueFilter", "all"), mode = pref("queueMode", "grid");
-  const cats = { all: items.length, movie: items.filter(i => i.level === "movie" && !i.anime).length, show: items.filter(i => i.level === "show" && !i.anime).length, anime: items.filter(i => i.anime).length };
+  const rated = items.filter(i => i.my_rating != null).length;   // 0.9.6: a rating and no words yet; the group shows only when there are some
+  const kept = pref("queueFilter", "all"), filter = kept === "rated" && !rated ? "all" : kept, mode = pref("queueMode", "grid");
+  const cats = { all: items.length, movie: items.filter(i => i.level === "movie" && !i.anime).length, show: items.filter(i => i.level === "show" && !i.anime).length, anime: items.filter(i => i.anime).length, rated };
   // 0.8.3: Last watched (latest first, as before) or Date added, either way round
   const sort = pref("queueSort", "watched") === "added" ? "added" : "watched", desc = pref("queueDesc", true) !== false;
   const sk = i => (sort === "added" ? i.added : i.watched_at) || "";
-  const vis = items.filter(i => filter === "all" || (filter === "anime" ? i.anime : i.level === filter && !i.anime))
+  const vis = items.filter(i => filter === "all" || (filter === "rated" ? i.my_rating != null : filter === "anime" ? i.anime : i.level === filter && !i.anime))
     .sort((a, b) => { const x = sk(a), y = sk(b); return (x < y ? -1 : x > y ? 1 : 0) * (desc ? -1 : 1); }).slice(0, 600);
   const when = i => (i.watched_at ? "watched " + fmtDate(i.watched_at) : "");
   // 0.8.2 quick notes (notes.js; off in Settings › Profile & look): banner after the date, list next to it, poster on the right
@@ -25,7 +26,7 @@ async function viewQueue() {
   nextList("queue", vis);   // nexttitle.js: Next on the page of a title
   // 0.9.6: on the computer the same layout as the Library (libdesk.js): views beside the name, the cover size under them
   const phone = lpOn(), sub = "Everything you finished and have not reviewed yet", views = viewSwitch("qmode", mode);
-  const chips = `<div class="chips" id="qf">${[["all", "All"], ["movie", "Movies"], ["show", "Shows"], ["anime", "Anime"]].map(([k, l]) => `<span class="chip ${esc(filter === k ? "on" : "")}" data-k="${esc(k)}">${esc(l)}<b>${esc(cats[k])}</b></span>`).join("")}</div>`;
+  const chips = `<div class="chips" id="qf">${[["all", "All"], ["movie", "Movies"], ["show", "Shows"], ["anime", "Anime"]].concat(rated ? [["rated", "Rated"]] : []).map(([k, l]) => `<span class="chip ${esc(filter === k ? "on" : "")}" data-k="${esc(k)}">${esc(l)}<b>${esc(cats[k])}</b></span>`).join("")}</div>`;
   const order = `<select id="qsort" aria-label="Sort">${[["watched", "Last watched"], ["added", "Date added"]].map(([k, l]) => `<option value="${esc(k)}" ${esc(k === sort ? "selected" : "")}>Sort: ${esc(l)}</option>`).join("")}</select><button id="qdir" title="Reverse the order">${esc(desc ? "↓" : "↑")}</button>`;
   page.innerHTML = phone ? `<h1 class="h1">To review</h1><p class="sub">${esc(sub)}</p><div class="bar">${chips}<span class="sp"></span>${order}${views}</div><div id="qbody">${body}</div>`
     : `<div class="lhead"><h1 class="h1">To review</h1><span class="sp"></span>${views}</div><div class="ldl2"><p class="sub">${esc(sub)}</p><span class="sp"></span>${mode === "grid" ? sizeSlider() : ""}</div>

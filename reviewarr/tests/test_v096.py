@@ -291,3 +291,74 @@ def test_no_two_scripts_share_a_name():
                 twice.append((name, seen[name], f.name))
             seen[name] = f.name
     assert not twice
+
+
+def _rate(client, i, title="", words="", **more):
+    r = post(client, "/api/reviews", dict({"ref": i["ref"], "key": i["key"], "title": title, "body": words, "rating": 7}, **more))
+    assert r.json["ok"], r.json
+    return r.json
+
+
+def test_a_rating_alone_is_not_a_review(client):
+    q = client.get("/api/queue").json["items"]
+    i = q[0]
+    before = client.get("/api/home").json
+    assert _rate(client, i)["review"]["told"] is False
+    again = {x["key"]: x for x in client.get("/api/queue").json["items"]}
+    assert len(again) == len(q) and again[i["key"]]["my_rating"] == 7 and again[i["key"]]["reviewed"] is False
+    home = client.get("/api/home").json
+    assert home["reviews_n"] == before["reviews_n"] and i["ref"] not in {r["ref"] for r in home["recent"]}
+    assert i["ref"] not in {r["ref"] for r in client.get("/api/reviews").json["reviews"]}
+    assert not client.get("/api/search?q=" + i["title"][:6]).json["reviews"]
+    assert client.get("/api/item?key=" + i["key"]).json["review"]["rating"] == 7
+    # the rating is never lost from an export, whose columns stay the same
+    for fmt in ("json", "csv", "md"):
+        r = client.get("/api/reviews/export?format=" + fmt)
+        assert r.status_code == 200 and b"told" not in r.data
+    # the first words make it a review, written today and not on the day of the rating
+    from reviewarr.db import db
+    with db() as c:
+        c.execute("UPDATE reviews SET created = '2020-01-01T12:00:00+00:00' WHERE ref = ?", (i["ref"],))
+        c.commit()
+    r = _rate(client, i, "T", "Words")["review"]
+    assert r["told"] is True and not r["created"].startswith("2020")
+    assert i["key"] not in {x["key"] for x in client.get("/api/queue").json["items"]}
+    assert i["ref"] in {x["ref"] for x in client.get("/api/reviews").json["reviews"]}
+
+
+def test_ratings_alone_count_in_the_averages_not_as_reviews(client):
+    from reviewarr import stats
+    from reviewarr.db import review_rows
+    i = client.get("/api/queue").json["items"][0]
+    was = stats.month_summary("owner")
+    _rate(client, i)
+    now = stats.month_summary("owner")
+    assert now["cur"]["reviews"] == was["cur"]["reviews"] and now["streak"] == was["streak"] and now["cur"]["avg"] is not None
+    assert [r["told"] for r in review_rows("owner", i["ref"])] == [False]
+
+
+def test_a_rating_alone_of_another_user_stays_theirs(client):
+    i = client.get("/api/queue").json["items"][0]
+    _rate(client, i, "Mine", "Mine words")
+    post(client, "/api/users", {"username": "guest", "password": "Guest-pass-1!", "role": "user"})
+    login(client, "guest", "Guest-pass-1!")
+    assert _rate(client, i)["review"]["told"] is False   # the owner's words do not make the guest's rating a review
+    assert client.get("/api/reviews").json["reviews"] == []
+
+
+def test_the_writing_page_keeps_the_text_first():
+    js = (STATIC / "review.js").read_text(encoding="utf-8")
+    page = js[js.index('<div class="edpc">'):js.index('class="savebar"')]
+    order = [page.index(x) for x in ("${title}", "${text}", "id=\"aiz\"", "${postedRow()}")]
+    assert order == sorted(order)
+
+
+def test_no_operator_is_lost_in_a_comment():
+    """"a // note +" and the rest on the next line: the rest is never used (the ratings on the posters had gone that way)."""
+    bad = []
+    for f in sorted(STATIC.glob("*.js")):
+        for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+            code, _, note = line.partition("   // ")
+            if note and code.strip() and re.search(r"(\+|&&|\|\|)\s*$", note):
+                bad.append("%s:%d" % (f.name, n))
+    assert bad == []
