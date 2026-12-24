@@ -38,17 +38,22 @@ async function showInvite() {
     $("l-user").value = a.username; setTimeout(() => $("l-pass").focus(), 40);
   };
 }
-/* r: the server's answer {link, hours, home}; fresh: just invited, so "Invite another" makes sense */
+/* r: the server's answer {links: {home, outside, only_here}, hours}; fresh: just invited, so "Invite another" makes sense.
+   Both links are the same invite: the first one used closes it */
 function inviteLinkModal(who, r, fresh) {
-  const share = !!navigator.share && window.isSecureContext;
-  modal(`<h3>${esc(fresh ? who + " is invited" : "Invite link for " + who)}</h3><p class="note">Send this link to ${esc(who)} in a private message. It works once, for ${esc(r.hours || 72)} hours: they choose their own password, then sign in.</p>
-    <div class="codes invlink"><span>${esc(r.link)}</span></div>
-    ${r.home ? '<div class="invwarn">This link only works on your home network. For someone outside, <button type="button" class="linkbtn" id="il-addr">set the public address</button> once, then make a new link.</div>' : ""}
-    <div class="row">${fresh ? '<button class="btn-g" id="il-more">Invite another</button>' : ""}<span class="sp"></span>${share ? '<button id="il-share">Share</button>' : ""}<button class="btn-p" id="il-copy">Copy</button><button id="il-ok">Done</button></div>`);
-  $("il-copy").onclick = () => copy(r.link, "Link");
-  if (share) $("il-share").onclick = () => navigator.share({ title: "Reviewarr", url: r.link }).catch(() => { /* closed without sending */ });
+  const L = r.links, share = !!navigator.share && window.isSecureContext;
+  const row = (k, name, sub) => L[k] ? `<div class="invrow"><div class="invwhere"><b>${esc(name)}</b><small>${esc(sub)}</small></div><span class="sp"></span>${share ? `<button type="button" class="btn-s" data-ilshare="${esc(k)}">Share</button>` : ""}<button type="button" class="btn-p btn-s" data-ilcopy="${esc(k)}">Copy</button><code>${esc(L[k])}</code></div>` : "";
+  const hint = L.only_here ? "You opened Reviewarr as localhost, so this link opens only on this computer. Write your server's addresses once in Settings, then make a new link."
+    : !L.outside ? "To invite someone who does not live with you, write the outside address once (your proxy, domain or VPN), then make a new link."
+    : !L.home ? "For someone at home you can also have a link with the home address: write it once." : "";
+  modal(`<h3>${esc(fresh ? who + " is invited" : "Invite link for " + who)}</h3><p class="note">Send ${esc(who)} the link that fits, in a private message. It works once, for ${esc(r.hours || 72)} hours: they choose their own password, then sign in.</p>
+    ${row("home", "At home", "On your home network")}${row("outside", "Outside", "From anywhere, or through your VPN")}
+    ${hint ? `<div class="invwarn">${esc(hint)} <button type="button" class="linkbtn" id="il-addr">Set the addresses</button></div>` : ""}
+    <div class="row">${fresh ? '<button class="btn-g" id="il-more">Invite another</button>' : ""}<span class="sp"></span><button id="il-ok">Done</button></div>`);
+  document.querySelectorAll("[data-ilcopy]").forEach(b => { b.onclick = () => copy(L[b.dataset.ilcopy], "Link"); });
+  document.querySelectorAll("[data-ilshare]").forEach(b => { b.onclick = () => navigator.share({ title: "Reviewarr", url: L[b.dataset.ilshare] }).catch(() => { /* closed without sending */ }); });
   if (fresh) $("il-more").onclick = () => { setUsers(); inviteSomeone(); };
-  if (r.home) $("il-addr").onclick = async () => { closeModal(); await setUsers(); setTimeout(() => { const a = $("u-addr"); if (a) { a.scrollIntoView({ block: "center" }); a.focus({ preventScroll: true }); } }, 80); };
+  if (hint) $("il-addr").onclick = async () => { closeModal(); await setUsers(); setTimeout(() => { const a = $(L.home && !L.only_here ? "u-addr" : "u-home"); if (a) { a.scrollIntoView({ block: "center" }); a.focus({ preventScroll: true }); } }, 80); };
   $("il-ok").onclick = () => { closeModal(); setUsers(); };
 }
 /* 0.9.6 INVITE SOMEONE (v122 A): a name, and the link is there. Under More options: an admin (confirmed with your
@@ -82,12 +87,12 @@ function inviteSomeone(st = {}) {
     inviteLinkModal(r.username, r, true);
   };
 }
-async function savePublicAddress() {
-  const c = await confirmAuth("Changing the public address");
+async function saveAddresses() {
+  const body = { address: $("u-addr").value, home: $("u-home").value }, c = await confirmAuth("Changing the addresses of the invite links");
   if (!c) return;
-  const r = await api("/api/users/address", Object.assign({ address: $("u-addr").value }, c));
+  const r = await api("/api/users/address", Object.assign(body, c));
   if (!r.ok) { $("u-addrmsg").textContent = r.msg || "Could not save"; return; }
-  $("u-addrmsg").textContent = ""; $("u-addr").value = r.address; toast(r.address ? "Public address saved" : "Public address removed");
+  $("u-addrmsg").textContent = ""; $("u-addr").value = r.address; $("u-home").value = r.home; toast("Addresses saved");
 }
 async function newInviteLink(who) {
   const c = await confirmAuth("A new invite link for " + who);

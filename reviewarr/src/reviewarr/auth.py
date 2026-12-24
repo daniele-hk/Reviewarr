@@ -126,9 +126,10 @@ def public_base():
     else the one in use. Behind a proxy the web server itself sees plain http: the scheme comes from what the proxy says
     about the visitor."""
     from .settings import load_settings
-    kept = load_settings()["share"]["address"]
-    if kept:
-        return kept
+    return load_settings()["share"]["address"] or _in_use()
+
+
+def _in_use():
     base = request.host_url.rstrip("/")
     return "https://" + base[7:] if base.startswith("http://") and wants_secure() else base
 
@@ -137,14 +138,36 @@ HOME_NAMES = (".local", ".lan", ".home", ".internal", ".localhost", ".home.arpa"
 
 
 def home_only(base):
-    """0.9.6: an address that opens only on the home network (or a VPN), so an invite to somebody outside would not work."""
+    """0.9.6: an address that opens only on the home network, so an invite to somebody outside would not work. A VPN's
+    own range (100.64.0.0/10, Tailscale) is for people outside."""
     import urllib.parse
     from . import netguard
     host = (urllib.parse.urlsplit(base).hostname or "").lower()
     try:
-        return not netguard.is_public(ipaddress.ip_address(host))
+        ip = ipaddress.ip_address(host)
+        return not netguard.is_public(ip) and not (ip.version == 4 and ip in ipaddress.ip_network("100.64.0.0/10"))
     except ValueError:
         return "." not in host or host.endswith(HOME_NAMES)
+
+
+def _this_computer(base):
+    """localhost: it opens only on the very computer Reviewarr runs on."""
+    return bool(re.match(r"https?://(localhost|127\.|\[::1\])", base))
+
+
+def addresses():
+    """Where people open Reviewarr: {home, outside}, what an admin wrote in Settings › Users, else the address in use for
+    the one it is. The container cannot know the server's own address: only the browser tells it."""
+    from .settings import load_settings
+    kept, cur = load_settings()["share"], _in_use()
+    at_home = home_only(cur)
+    return {"home": kept["home"] or (cur if at_home else ""), "outside": kept["address"] or ("" if at_home else cur)}
+
+
+def invite_links(token):
+    """The same one-time invite at both addresses: which one to send is chosen when copying."""
+    a = addresses()
+    return dict({k: v + "/#/invite/" + token if v else "" for k, v in a.items()}, only_here=not a["outside"] and _this_computer(a["home"]))
 
 
 def clean_address(v):
@@ -932,6 +955,13 @@ def my_sessions_end():
 # --------------------------------------------------------------------------
 # Routes: users
 # --------------------------------------------------------------------------
+def _home_field():
+    """What the page writes in Home address: the one saved, else the one in use when it is a home address."""
+    from .settings import load_settings
+    a = addresses()["home"]
+    return a if load_settings()["share"]["home"] or not _this_computer(a) else ""
+
+
 @bp.get("/api/users")
 def users_get():
     me = current_user()
@@ -958,6 +988,7 @@ def users_get():
     from .ai import month_limit   # 0.7.4: the monthly limit of the shared keys
     return jsonify(users=users, me=me["username"] if me else None, auth=True, admin=admin, tautulli_users=tt,
                    address=load_settings()["share"]["address"] if admin else "",
+                   home_address=_home_field() if admin else "",
                    tracearr_users=tr, watch_source=source() if admin else "",
                    ai_limit=month_limit() if admin else 0,
                    mfa=bool(me and me["mfa_enabled"]), recovery_left=len(json.loads(me["recovery"] or "[]")) if me else 0,
@@ -1014,27 +1045,27 @@ def users_create():
     log("security", "User %s created (%s%s)" % (name, role, ", invite" if invite else ""))
     if invite:
         from . import invites
-        base = public_base()
-        return jsonify(ok=True, first=False, username=name, link=base + "/#/invite/" + invites.create(name, current_user()["username"]),
-                       hours=invites.HOURS, home=home_only(base))
+        return jsonify(ok=True, first=False, username=name, hours=invites.HOURS,
+                       links=invite_links(invites.create(name, current_user()["username"])))
     return jsonify(ok=True, first=False)
 
 
 @bp.post("/api/users/address")
 @admin_required
 def users_address():
-    """0.9.6: the address invite links use. It decides where new users type their first password: asks the admin's own."""
+    """0.9.6: the addresses invite links use, at home and from outside. They decide where new users type their first password: asks the admin's own."""
     b = json_body()
-    address = clean_address(b.get("address"))
-    if address is None:
-        return jsonify(ok=False, msg="Write it like https://reviewarr.example.com, without anything after it"), 400
-    problem = reauth_problem(b, "public address")
+    address, home = clean_address(b.get("address")), clean_address(b.get("home"))
+    if address is None or home is None:
+        return jsonify(ok=False, msg="Write %s, without anything after it" % ("Outside address like https://reviewarr.example.com" if address is None
+                                                                             else "Home address like http://192.168.1.20:8099")), 400
+    problem = reauth_problem(b, "invite addresses")
     if problem:
         return jsonify(ok=False, msg=problem, reauth=True), 403
     from .settings import update_section
-    update_section("share", address=address)
-    log("security", "Public address for invite links: %s" % (address or "none (the one in use)"), "warn")
-    return jsonify(ok=True, address=address)
+    update_section("share", address=address, home=home)
+    log("security", "Addresses for invite links: outside %s, home %s" % (address or "none", home or "none"), "warn")
+    return jsonify(ok=True, address=address, home=home)
 
 
 USER_TABLES = ("reviews", "review_older", "drafts", "draft_more", "tags", "seen", "prefs", "channels", "follows", "notices", "media_links", "media_watched", "ai_hosts", "ai_usage", "notes",

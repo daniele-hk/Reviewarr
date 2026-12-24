@@ -64,13 +64,16 @@ async function setUsers() {
     <div class="panel" id="haccbox" style="margin-top:20px"></div>
     ${aiHostsPanel(ah.hosts || [])}
     </div><div class="panel"><h3>Invite links</h3>
-      ${srow("Public address", "Where people outside your home open Reviewarr. Invite links use it; empty, they use the address you have open.", `<input type="text" id="u-addr" placeholder="https://reviewarr.example.com" maxlength="280" autocomplete="off" value="${esc(u.address || "")}"><button id="u-addrsave">Save</button>`)}<div class="msg" id="u-addrmsg"></div>
+      <p class="note">Write these once: every invite then gives you a link for each, and you send the one that fits.</p>
+      ${srow("Home address", "For people on your home network: your server's address and port. Filled in when you open Reviewarr from home.", `<input type="text" id="u-home" placeholder="http://192.168.1.20:8099" maxlength="280" autocomplete="off" value="${esc(u.home_address || "")}">`)}
+      ${srow("Outside address", "For everybody else: your domain, reverse proxy or VPN (for example Tailscale).", `<input type="text" id="u-addr" placeholder="https://reviewarr.example.com" maxlength="280" autocomplete="off" value="${esc(u.address || "")}">`)}
+      ${srow("", "", '<button class="btn-p" id="u-addrsave">Save</button>')}<div class="msg" id="u-addrmsg"></div>
       <h4 style="margin-top:18px">Someone is locked out?</h4>
       <p class="note">Forgotten password: <b>Temporary password</b> next to their name; they choose a new one at the next sign-in. Lost phone: they can sign in with a recovery code, or you press <b>Reset 2FA</b>. If no admin can sign in, see <a class="score" href="#/help/lost-2fa">Help › Locked out</a>.</p></div></div>`;
   histAccountsFill();   // history.js (0.8.13): each user's viewing history accounts
   if ($("u-import")) $("u-import").onclick = importTracearr;   // invite.js (0.8.10)
   $("u-invite").onclick = () => inviteSomeone();   // invite.js (0.9.6)
-  $("u-addrsave").onclick = savePublicAddress;
+  $("u-addrsave").onclick = saveAddresses;
   sbox().onchange = async e => {
     const s = e.target.closest("[data-role]"), t = e.target.closest("[data-tt]"), tk = e.target.closest("[data-tr]");
     if (tk) { const r = await api("/api/users/tracearr", { username: tk.dataset.tr, tracearr_user: tk.value }); toast(r.ok ? "Viewing history linked" : r.msg, !r.ok); return; }
