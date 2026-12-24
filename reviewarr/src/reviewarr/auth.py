@@ -1053,16 +1053,17 @@ def users_create():
 @bp.post("/api/users/address")
 @admin_required
 def users_address():
-    """0.9.6: the addresses invite links use, at home and from outside. They decide where new users type their first password: asks the admin's own."""
+    """0.9.6: the addresses invite links use, at home and from outside. Admins only, without their password
+    again: an address opens no account, every invite window shows it, and the event log keeps each change."""
     b = json_body()
     address, home = clean_address(b.get("address")), clean_address(b.get("home"))
     if address is None or home is None:
         return jsonify(ok=False, msg="Write %s, without anything after it" % ("Outside address like https://reviewarr.example.com" if address is None
                                                                              else "Home address like http://192.168.1.20:8099")), 400
-    problem = reauth_problem(b, "invite addresses")
-    if problem:
-        return jsonify(ok=False, msg=problem, reauth=True), 403
-    from .settings import update_section
+    from .settings import load_settings, update_section
+    old = load_settings()["share"]
+    if (old["address"], old["home"]) == (address, home):
+        return jsonify(ok=True, address=address, home=home, same=True)
     update_section("share", address=address, home=home)
     log("security", "Addresses for invite links: outside %s, home %s" % (address or "none", home or "none"), "warn")
     return jsonify(ok=True, address=address, home=home)

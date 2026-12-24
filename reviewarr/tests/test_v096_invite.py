@@ -42,10 +42,10 @@ def test_an_invite_never_skips_the_checks(client):
 
 def test_both_addresses_go_in_the_links(client):
     both = {"address": "https://RV.example.com/", "home": "http://192.168.1.20:8099"}
-    assert post(client, "/api/users/address", dict(both, password="wrong")).status_code == 403
     assert client.get("/api/users").json["address"] == "" and client.get("/api/users").json["home_address"] == ""   # never localhost
-    assert post(client, "/api/users/address", dict(both, home="tower", password=OWNER_PW)).status_code == 400
-    j = post(client, "/api/users/address", dict(both, password=OWNER_PW)).json
+    assert post(client, "/api/users/address", dict(both, home="tower")).status_code == 400
+    j = post(client, "/api/users/address", both).json                                       # an admin, without the password again
+    assert "same" not in j and post(client, "/api/users/address", both).json["same"] is True   # nothing changed: nothing written
     assert (j["address"], j["home"]) == ("https://rv.example.com", "http://192.168.1.20:8099")
     r = post(client, "/api/users", {"username": "marta", "invite": True}).json["links"]
     assert r["outside"].startswith("https://rv.example.com/#/invite/") and r["home"].startswith("http://192.168.1.20:8099/#/invite/")
@@ -72,7 +72,7 @@ def test_the_address_in_use_fills_the_one_it_is(client, host, home, outside):
 def test_what_is_not_an_address_is_refused(client, bad):
     if isinstance(bad, str):
         assert auth.clean_address(bad) is None
-        assert post(client, "/api/users/address", {"address": bad, "password": OWNER_PW}).status_code == 400
+        assert post(client, "/api/users/address", {"address": bad}).status_code == 400
     else:
         assert auth.clean_address(bad) == ""
 

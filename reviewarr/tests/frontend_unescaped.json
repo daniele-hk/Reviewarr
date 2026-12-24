@@ -1345,6 +1345,7 @@
 "library.js | phone ? \"\" : \"Sort: \"": 1,
 "library.js | phone ? \"Tap the titles to pick them\" : \"Click the titles to pick them · Shift + click picks everything in between\"": 1,
 "library.js | poster(i.poster, i.title || i.label)": 1,
+"library.js | rsrcMark(aud.src)": 1,
 "library.js | s && s !== \"auto\" ? `<i class=\"${esc(s)}\"></i>` : \"\"": 1,
 "library.js | sorts.map(k => `<option value=\"${k}\" ${k === st.sort ? \"selected\" : \"\"}>${phone ? \"\" : \"Sort: \"}${esc(sortName(k))}</option>`).join(\"\")": 1,
 "library.js | st.desc ? \"↓\" : \"↑\"": 1,

@@ -36,10 +36,12 @@ async function libRead(cat) {
 /* 0.9.6 THE LIST: a row per title with the start of its plot. The plots are read for the rows on the page only (never on a
    phone, where they do not fit) and stay in the memory of the open page */
 const libPlots = new Map();
-const RSRC_TAG = { imdb: "IMDb", mal: "MAL", tmdb: "TMDB", tvdb: "TVDB", rt: "RT", meta: "MC", mdb: "MDB", popcorn: "RT", lb: "LB", trakt: "Trakt", al: "AL" };
+const RSRC_ICON = { imdb: "rv-imdb", mal: "mal", tmdb: "tmdb", rt: "rv-rt", mdb: "mdblist", popcorn: "rv-rt", lb: "rv-letterboxd", trakt: "rv-trakt", al: "rv-anilist" };
+const RSRC_TAG = { tvdb: "TVDB", meta: "m" };   // no icon of theirs in the app: a small mark in their colour
+const rsrcMark = s => RSRC_ICON[s] ? `<img class="lvi" src="/static/icons/${esc(RSRC_ICON[s])}.svg?v=${esc(VERSION)}" alt="${esc(RSRC_SHORT[s] || "")}">` : `<i class="rb3 ${esc(s)}">${esc(RSRC_TAG[s] || "★")}</i>`;
 function libRow(i, aud) {
   const seen = statusText(i), at = i.status === "watched" && i.watched_at ? fmtDate(i.watched_at) : "";
-  const theirs = aud && aud.txt ? `<span class="lva" title="${esc(RSRC[aud.src] || "")}"><i class="rb3 ${esc(aud.src)}">${esc(RSRC_TAG[aud.src] || "★")}</i>${esc(aud.txt)}</span>` : "";
+  const theirs = aud && aud.txt ? `<span class="lva" title="${esc(RSRC[aud.src] || "")}">${rsrcMark(aud.src)}${esc(aud.txt)}</span>` : "";
   const mine = i.my_rating != null ? `<span class="lvm" title="Your rating">${theirs ? '<i class="lvd" aria-hidden="true"></i>' : ""}<small>You</small><i class="rb3 me ${esc(mrc(i.my_rating))}">${esc(fmtN(i.my_rating))}</i></span>` : "";
   return `<a class="row2" href="${titleHref(i)}">${poster(i.poster, i.title || i.label)}<div class="tx"><b>${esc(i.label)}</b><small>${esc([(i.genres || []).slice(0, 3).join(", "), i.minutes ? hmin(i.minutes) : "", i.air].filter(Boolean).join(" · "))}</small></div>
     <p class="lpl" data-plot="${esc(i.key)}">${esc(libPlots.get(i.key) || "")}</p>
