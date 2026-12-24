@@ -635,3 +635,16 @@ function startCountdown() {
   tick();
   if (document.querySelector(".tlcd[data-at]")) startCountdown.t = setInterval(() => { if (!document.querySelector(".tlcd[data-at]")) clearInterval(startCountdown.t); else tick(); }, 1000);
 }
+/* 0.9.6: the marks on the line are placed by measure: with another window width the page is drawn again, where it was.
+   Not during a replay, nor with a window open over the page */
+let tlWidth = window.innerWidth, tlTimer = null;
+window.addEventListener("resize", () => { clearTimeout(tlTimer); tlTimer = setTimeout(tlResized, 300); });
+async function tlResized() {
+  if (window.innerWidth === tlWidth) return;
+  tlWidth = window.innerWidth;
+  const at = current;
+  if (!/^collection\//.test(at) || !$("zig") || $("rpx") || document.querySelector(".rpsum") || !$("modal").hidden) return;
+  const y = window.scrollY;
+  await viewCollection(at.split("/")[1]);
+  if (current === at) window.scrollTo(0, y);
+}

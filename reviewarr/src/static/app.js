@@ -294,7 +294,7 @@ function showMustChange() {
     closeModal(); toast("Password changed"); await refreshAuth(); await loadPrefs(); setAvatar(); poll(); route(); pollNotices(); maybeOnboard();
   };
 }
-async function logout() { await api("/api/auth/logout", {}); impForget(); page.innerHTML = ""; closeModal(); await refreshAuth(); closeSheet(); showLogin(); }
+async function logout() { await api("/api/auth/logout", {}); impForget(); recentForget(); page.innerHTML = ""; closeModal(); await refreshAuth(); closeSheet(); showLogin(); }
 $("logout").onclick = logout; $("logoutM").onclick = logout;
 /* the account menu: click on your name or photo */
 function closeMeMenu() { $("memenu").hidden = true; }
@@ -767,6 +767,7 @@ async function viewTitle(q, edit, kids) {
   if (q.key && j.key !== q.key && /^m\d/.test(q.key)) { trailMoved(j.key); return; }   // 0.9.1: a title added by hand that is in the library now
   if (j.mine_key) { trailMoved(j.mine_key); return; }   // 0.8.9: you added it: your own page
   T = j;
+  recentAdd(j);   // palette.js: the last titles opened
   await loadAssistant();
   const hasKids = j.level === "show" || j.level === "season";
   const startTab = !hasJournal(j) ? (hasKids && j.children.length ? "kids" : "none")   // 0.8.9: nothing to review on a title that is not yours

@@ -24,6 +24,7 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Title page**: *Report a problem* is under *⋯*, and the line about the servers is now what *Mark watched* says when you point at it.
 - **The NEW badge is gone** from posters and pages: what arrived is on Home, in *New since the last scan*.
 - **Timeline** and collections on a laptop: the cards have room for their text, with the two side panels together on the right; the timeline of a show lights up *Shows* in the menu.
+- **Search** (Ctrl K) opens on the last titles you opened.
 - **Icons**: search, scan, notes, filters, views and collections are drawn like the ones of the menu.
 - **To review**: the number in the menu follows at once when you save or delete a review, or mark a title watched.
 - **Settings**: on a laptop, the names of all the sections fit one row. Messages and the guide name each section as it is called now.

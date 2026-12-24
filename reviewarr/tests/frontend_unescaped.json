@@ -1547,7 +1547,7 @@
 "onboard.js | tabs": 1,
 "palette.js | palItems.length - 1": 3,
 "palette.js | poster(r.poster, r.label)": 1,
-"palette.js | poster(t.poster, t.title)": 1,
+"palette.js | poster(t.poster, t.title)": 2,
 "palette.js | qnPencil(t)": 1,
 "palette.js | t.reviewed ? \" · reviewed\" : \"\"": 1,
 "person.js | BELL": 1,
