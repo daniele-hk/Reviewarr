@@ -187,7 +187,7 @@ function listRow(it, sub, right = {}) {
   return `<a class="row2" href="${titleHref(it)}">${poster(it.poster, it.title || it.label)}<div class="tx"><b>${esc(it.label)}</b><small>${esc(sub)}</small></div>
     <span class="hide-m muted small${right.note ? " stn" : ""}">${right.note ? `<span class="qnlm">${esc(right.note)}</span>` : ""}<span>${esc(right.status != null ? right.status : statusText(it))}</span></span>
     <span class="hide-m">${it.reviewed ? '<span class="pill ok">✓ reviewed</span>' : right.noPill ? "" : '<span class="pill">not reviewed</span>'}</span>
-    <span class="score sc ${esc(right.scoreTxt === undefined && right.score == null ? mrc(it.my_rating) : right.src === "me" ? mrc(right.score) : "")}">${right.scoreTxt !== undefined ? esc(right.scoreTxt) : right.score != null ? fmtN(right.score) : (it.my_rating != null ? fmtN(it.my_rating) : "")}</span></a>`;
+    <span class="score sc ${esc(right.score == null ? mrc(it.my_rating) : right.src === "me" ? mrc(right.score) : "")}">${right.score != null ? fmtN(right.score) : (it.my_rating != null ? fmtN(it.my_rating) : "")}</span></a>`;
 }
 function bannerCard(it, meta, text, buttons) {
   // a title added by hand is on no server: its picture comes with it ("" = it has none)
@@ -1427,8 +1427,9 @@ function sizeSlider() {
   return `<label class="csize" title="Cover size">Size<input type="range" id="lsize" min="50" max="170" step="5" value="${v}" style="--p:${(v - 50) / 120}"></label>`;
 }
 function wireSize() {
+  page.classList.toggle("two", pref("coverSize", null) == null);   // 0.9.6: on a phone two columns, until the slider is used
   page.style.setProperty("--csz", Math.min(170, Math.max(50, pref("coverSize", 100))) / 100);
-  if ($("lsize")) $("lsize").oninput = e => { const v = Number(e.target.value); e.target.style.setProperty("--p", (v - 50) / 120); page.style.setProperty("--csz", v / 100); setPref("coverSize", v); };
+  if ($("lsize")) $("lsize").oninput = e => { const v = Number(e.target.value); e.target.style.setProperty("--p", (v - 50) / 120); page.style.setProperty("--csz", v / 100); setPref("coverSize", v); page.classList.remove("two"); };
 }
 
 /* MOVIES › COLLECTIONS, ANIME › FRANCHISES (the list): see collections.js (0.9.5) */

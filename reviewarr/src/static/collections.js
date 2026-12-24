@@ -55,7 +55,7 @@ function clPile(c) {
   const pics = n === 3 ? [c.posters[2], c.posters[1], c.posters[0]] : n === 2 ? [c.posters[1], c.posters[0]] : [c.posters[0] || ""];
   const next = c.next ? " · next: " + c.next.title + (c.next.date ? ", " + fmtDate(c.next.date + "T12:00:00") : "") : "";
   return `<a class="coll n${esc(n)}" href="#/collection/${esc(c.id)}"><div class="stack3">${slots.map((s, k) => `<div class="pl ${esc(s)}">${poster(pics[k], c.name)}</div>`).join("")}</div>
-    <b>${esc(c.name)}</b><small>${esc((c.owned >= c.total ? `${c.total} of ${c.total} · complete ✓` : `${c.owned} of ${c.total} in library`) + next)}</small></a>`;
+    <b>${c.name.split("/").map(esc).join("/<wbr>")}</b><small>${esc((c.owned >= c.total ? `${c.total} of ${c.total} · complete ✓` : `${c.owned} of ${c.total} in library`) + next)}</small></a>`;
 }
 function clNote(j, cat, busy) {
   const s = j.stats || {}, pr = j.progress || {};

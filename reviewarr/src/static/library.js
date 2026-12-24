@@ -33,6 +33,29 @@ async function libRead(cat) {
   libKept[cat] = { user: ME.user, mark: j.mark, items: j.items, base: j.base };
   return { items: libUnpack(j) };
 }
+/* 0.9.6 THE LIST: a row per title with the start of its plot. The plots are read for the rows on the page only (never on a
+   phone, where they do not fit) and stay in the memory of the open page */
+const libPlots = new Map();
+const RSRC_TAG = { imdb: "IMDb", mal: "MAL", tmdb: "TMDB", tvdb: "TVDB", rt: "RT", meta: "MC", mdb: "MDB", popcorn: "RT", lb: "LB", trakt: "Trakt", al: "AL" };
+function libRow(i, aud) {
+  const seen = statusText(i), at = i.status === "watched" && i.watched_at ? fmtDate(i.watched_at) : "";
+  const theirs = aud && aud.txt ? `<span class="lva" title="${esc(RSRC[aud.src] || "")}"><i class="rb3 ${esc(aud.src)}">${esc(RSRC_TAG[aud.src] || "★")}</i>${esc(aud.txt)}</span>` : "";
+  const mine = i.my_rating != null ? `<span class="lvm" title="Your rating">${theirs ? '<i class="lvd" aria-hidden="true"></i>' : ""}<small>You</small><i class="rb3 me ${esc(mrc(i.my_rating))}">${esc(fmtN(i.my_rating))}</i></span>` : "";
+  return `<a class="row2" href="${titleHref(i)}">${poster(i.poster, i.title || i.label)}<div class="tx"><b>${esc(i.label)}</b><small>${esc([(i.genres || []).slice(0, 3).join(", "), i.minutes ? hmin(i.minutes) : "", i.air].filter(Boolean).join(" · "))}</small></div>
+    <p class="lpl" data-plot="${esc(i.key)}">${esc(libPlots.get(i.key) || "")}</p>
+    <span class="lst"><span class="${esc(i.status === "watched" ? "ok" : "")}">${esc((i.status === "watched" ? "✓ " : "") + seen)}</span><small>${esc([at, i.reviewed ? "reviewed" : ""].filter(Boolean).join(" · "))}</small></span>
+    <span class="lv">${theirs}${mine}</span></a>`;
+}
+async function libPlotsRead() {
+  if (DEVICE === "mobile") return;
+  const rows = [...document.querySelectorAll("#lbody [data-plot]")], keys = rows.map(r => r.dataset.plot).filter(k => !libPlots.has(k));
+  for (let n = 0; n < keys.length; n += 400) {
+    const r = await api("/api/library/plots", { keys: keys.slice(n, n + 400) });
+    if (!r.ok) return;   // the rows stay as they are, without a plot
+    keys.slice(n, n + 400).forEach(k => libPlots.set(k, r.plots[k] || ""));
+  }
+  rows.forEach(r => { r.textContent = libPlots.get(r.dataset.plot) || ""; });
+}
 const CAT_NAMES = { movie: "Movies", show: "Shows", anime: "Anime" };
 
 function rateLegend(list, src) {
@@ -152,9 +175,8 @@ async function viewLibrary(cat, soft) {
     if (!vis.length) return `<div class="empty">Nothing matches these filters.</div>`;
     const part = vis.slice(0, libLimit), src = shown();
     const aud = i => src ? audOf(i, src) : null, pick = (html, i) => LS.on ? lsPick(html, i) : html;
-    const score = i => src ? aud(i).txt || "–" : undefined;   // the list shows it in the rating column
     const audText = i => src && aud(i).txt ? " · " + (RSRC_SHORT[aud(i).src] || "") + " " + aud(i).txt : "";
-    if (st.mode === "list") return `<div class="panel blist">${part.map(i => pick(listRow(i, [i.year, (i.genres || []).slice(0, 3).join(", "), i.air].filter(Boolean).join(" · "), { scoreTxt: score(i) }), i)).join("")}</div>`;
+    if (st.mode === "list") return `<div class="panel blist lib">${part.map(i => pick(libRow(i, aud(i)), i)).join("")}</div>`;
     if (st.mode === "banner") return `<div class="banners">${part.map(i => pick(bannerCard(i, [LEVEL[i.level], i.year, (i.genres || []).slice(0, 2).join(", ")].filter(Boolean).join(" · "), statusText(i) + audText(i) + (i.air ? " · " + i.air : ""),
       `<a class="btn btn-p btn-s" href="#/title/${encodeURIComponent(i.key)}${i.reviewed ? "" : "/edit"}">${i.reviewed ? "Open" : "Write review"}</a>`), i)).join("")}</div>`;
     return `<div class="grid">${part.map(i => pick(card(i, undefined, { rate: st.sort === "rating" ? { src: "me", txt: i.my_rating != null ? fmtN(i.my_rating) : "" } : null, aud: aud(i) }), i)).join("")}</div>`;
@@ -181,6 +203,7 @@ async function viewLibrary(cat, soft) {
     if ($("lmore")) $("lmore").onclick = () => { libLimit += 240; render(); };
     lfWireButton({ cat, items, active: st.cf, choose: refilter, redraw: () => render() });
     wireSize();
+    if (st.mode === "list") libPlotsRead();
     if (coll) { clWire(cat, st); return; }
     lpWire({ st, rate: pickRate, change: fn => { fn(); libLimit = 120; save(); render(); } });
   }

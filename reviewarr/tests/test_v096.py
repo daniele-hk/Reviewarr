@@ -433,3 +433,23 @@ def test_everything_reviewed_is_said_only_when_it_is_true(client):
     assert j["items"] == [] and j["start"] == ""
     q = (STATIC / "queue.js").read_text(encoding="utf-8")
     assert q.index("!items.length && j.start") < q.index("Everything you finished has a review")
+
+
+def test_the_plots_of_the_library_list(client, monkeypatch):
+    from conftest import new_client
+    from reviewarr import manual
+    keys = [i["key"] for i in client.get("/api/library?cat=movie").json["items"]][:3]
+    library.lib["items"][keys[0]]["summary"] = "A  long\nstory. " * 200
+    r = post(client, "/api/library/plots", {"keys": keys + ["nobody-has-it"]}).json
+    assert set(r["plots"]) == set(keys) and r["plots"][keys[0]].startswith("A long story.") and len(r["plots"][keys[0]]) <= 421
+    for bad in (None, "x", ["a"] * 401, [1], ["a" * 81]):
+        assert post(client, "/api/library/plots", {"keys": bad}).status_code == 400
+    admin = client.get("/api/auth/status").json["user"]
+    # a title added by hand: its plot goes to who added it and to nobody else
+    monkeypatch.setattr(manual, "tops", lambda who, cat=None: [{"key": "m1", "summary": "Mine"}] if who == admin else [])
+    assert post(client, "/api/library/plots", {"keys": ["m1"]}).json["plots"] == {"m1": "Mine"}
+    post(client, "/api/users", {"username": "guest", "password": "Guest-pass-1!", "role": "user"})
+    g = new_client(client)
+    login(g, "guest", "Guest-pass-1!")
+    assert post(g, "/api/library/plots", {"keys": ["m1"]}).json["plots"] == {}
+    assert new_client(client).post("/api/library/plots", json={"keys": keys}).status_code in (401, 403)

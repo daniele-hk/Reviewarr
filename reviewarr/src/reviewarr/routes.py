@@ -361,6 +361,18 @@ def api_library():
     return jsonify(items=out)
 
 
+@bp.post("/api/library/plots")
+def api_library_plots():
+    """0.9.6 the start of the plots, for the rows of the Library list: only the titles on the page, read when the list is open."""
+    keys = (request.get_json(silent=True) or {}).get("keys")
+    if not isinstance(keys, list) or len(keys) > 400 or not all(isinstance(k, str) and len(k) <= 80 for k in keys):
+        return jsonify(ok=False, msg="Titles expected"), 400
+    from . import arr, manual
+    own = {i["key"]: i for i in manual.tops(owner())}
+    found = ((k, lib["items"].get(k) or own.get(k)) for k in keys)
+    return jsonify(ok=True, plots={k: arr.plot(i.get("summary"), 420) for k, i in found if i})
+
+
 def _with_filter_data(d, i, rv, nn, om=None):
     """0.8.3 the library's custom filters and rating sorts: every rating from the MDBList cache (the media server's IMDb
     when MDBList has none), the Details facts, where the user posted the review and the number of quick notes."""
