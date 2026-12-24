@@ -17,9 +17,10 @@ function recentTitles() {
 function recentAdd(j) {
   if (!j || !j.key || j.external || !ME || !ME.user) return;
   const t = { key: String(j.key), label: String(j.label || j.title || ""), title: String(j.title || j.label || ""), level: j.level, anime: !!j.anime, poster: j.poster || "" };
+  recentForget(recentKey());   // a session that ended by itself left its list: gone when somebody else uses this browser
   try { localStorage.setItem(recentKey(), JSON.stringify([t].concat(recentTitles().filter(x => x.key !== t.key)).slice(0, RECENT_MAX))); } catch (e) { /* private window */ }
 }
-function recentForget() { try { Object.keys(localStorage).filter(k => k.startsWith("recent:")).forEach(k => localStorage.removeItem(k)); } catch (e) { /* private window */ } }
+function recentForget(keep) { try { Object.keys(localStorage).filter(k => k.startsWith("recent:") && k !== keep).forEach(k => localStorage.removeItem(k)); } catch (e) { /* private window */ } }
 function openPal() { $("pal").hidden = false; $("palin").value = ""; renderPal([], []); $("palin").focus(); }
 function closePal() { $("pal").hidden = true; }
 function renderPal(titles, reviews) {

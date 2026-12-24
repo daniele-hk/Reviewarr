@@ -199,10 +199,13 @@ function bannerCard(it, meta, text, buttons) {
 }
 
 /* ---------------- auth ---------------- */
+let tabUser = "";   // who this tab was opened for
 async function refreshAuth() {
   const a = await api("/api/auth/status");
   CSRF = a.csrf || CSRF; VERSION = a.version || VERSION;
   ME = { user: a.user, role: a.role, required: true, mfa: !!a.mfa, onboard: !!a.onboard, setup: !!a.setup, must_change: !!a.must_change, code_only: !!a.code_only };
+  if (ME.user && tabUser && ME.user !== tabUser) { try { sessionStorage.clear(); } catch (e) { /* storage off */ } location.reload(); await new Promise(() => {}); }   // somebody else signed in: nothing the pages of the one before kept in memory stays
+  tabUser = ME.user || tabUser;
   if (ME.user) document.body.classList.remove("boot");   // index.html: the empty app is not shown before the sign-in box
   $("meName").textContent = ME.user || "Signed out";
   $("meRole").textContent = ME.user ? (isAdmin() ? "Admin" : "User") : "";

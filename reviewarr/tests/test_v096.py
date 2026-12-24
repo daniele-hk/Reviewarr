@@ -396,3 +396,12 @@ def test_the_assistant_is_closed_at_first_and_the_preview_follows():
     prev = acc[acc.index("function lookAside"):acc.index("async function setReviews")]
     assert all('pref("%s"' % k in prev for k in ("watchedCheck", "queueNotes", "posterRating", "posterProgress"))
     assert "lookAside()" in acc[acc.index("function wirePref"):acc.index("function wirePref") + 700]
+
+
+def test_nothing_of_the_user_before_stays_in_the_tab():
+    app, pal = ((STATIC / f).read_text(encoding="utf-8") for f in ("app.js", "palette.js"))
+    auth = app[app.index("async function refreshAuth"):app.index("async function refreshAuth") + 1400]
+    assert "ME.user !== tabUser" in auth and auth.index("location.reload()") < auth.index("tabUser = ME.user || tabUser")
+    add = pal[pal.index("function recentAdd"):pal.index("function recentForget")]
+    assert add.index("recentForget(recentKey())") < add.index("localStorage.setItem")
+    assert "impForget(); recentForget(); page.innerHTML" in app   # signing out leaves neither
