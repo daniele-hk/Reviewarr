@@ -116,6 +116,7 @@ async function viewNews() {
     b.innerHTML = (d.items || []).length ? rowHTML(d.items.map(tile).join(""), "nwrow") : `<div class="empty small">${esc(d.error || empty)}</div>`; syncArrows(b); };
   api("/api/news?part=mine").then(d => { const b = $("nw-mine"); if (!b) return; b.className = "";
     if ((d.items || []).length) { ysBoard(b, d.items); return; }   // 0.8.7: the status board
+    if (d.tmdb === false) { b.innerHTML = '<div class="h2">Your shows</div>' + needBox("Spotlight", "tmdb", "What changed in your shows, and what people watch, comes from TMDB."); return; }
     b.innerHTML = '<div class="h2">Your shows</div><div class="empty small">Nothing yet. Reviewarr compares the status of your shows on TMDB at every refresh: renewals, cancellations, endings and new dates appear here (the first check only takes a picture).</div>'; });
   // lists that change with time: today's theme, anniversaries of the week, something different
   api("/api/news?part=daily").then(d => { const b = $("nw-daily"); if (!b) return;
@@ -125,7 +126,7 @@ async function viewNews() {
   api("/api/news?part=servers").then(d => { const b = $("nw-srv"); if (!b || !(d.items || []).length) return;
     b.innerHTML = `<div class="h2">Most watched on the servers</div><p class="sub" style="margin:-6px 0 12px">${esc("This week, every server together · " + plural(d.people || 0, "person", "people") + " watched something")}</p>${rowHTML(d.items.map(tile).join(""), "nwrow")}`;
     syncArrows(b); });
-  api("/api/news?part=trending").then(d => grid("nw-trend", d, "TMDB is not connected."));
+  api("/api/news?part=trending").then(d => grid("nw-trend", d, "This needs TMDB too."));
   api("/api/news?part=anime").then(d => { if (d.season && $("nw-anime-h")) $("nw-anime-h").textContent = "This anime season · " + d.season; grid("nw-anime", d, "MyAnimeList cannot be reached."); });}
 
 /* News › Headlines: RSS / Atom feeds, "About you" first, your own feeds and languages */

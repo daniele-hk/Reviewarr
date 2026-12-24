@@ -405,3 +405,31 @@ def test_nothing_of_the_user_before_stays_in_the_tab():
     add = pal[pal.index("function recentAdd"):pal.index("function recentForget")]
     assert add.index("recentForget(recentKey())") < add.index("localStorage.setItem")
     assert "impForget(); recentForget(); page.innerHTML" in app   # signing out leaves neither
+
+
+def test_an_empty_page_says_what_is_missing(client, monkeypatch):
+    from conftest import new_client
+    from reviewarr import routes
+    assert client.get("/api/queue").json["start"] == ""                                       # there are titles
+    post(client, "/api/users", {"username": "guest", "password": "Guest-pass-1!", "role": "user"})
+    g = new_client(client)
+    login(g, "guest", "Guest-pass-1!")
+    monkeypatch.setattr(routes, "media_configured", lambda: True)
+    for url in ("/api/queue", "/api/home", "/api/stats"):
+        assert g.get(url).json["start"] == "link", url                                        # never the admin's viewings
+    monkeypatch.setattr(routes, "personal", lambda: True)
+    assert g.get("/api/queue").json["start"] == "watch"
+    monkeypatch.setattr(routes, "media_configured", lambda: False)
+    assert g.get("/api/queue").json["start"] == "server"
+    monkeypatch.setattr(routes, "media_configured", lambda: True)
+    monkeypatch.setitem(library.lib, "items", {})
+    assert g.get("/api/queue").json["start"] == "scan"
+
+
+def test_everything_reviewed_is_said_only_when_it_is_true(client):
+    for i in client.get("/api/queue").json["items"]:
+        post(client, "/api/reviews", {"ref": i["ref"], "key": i["key"], "title": "T", "body": "About %s." % i["key"], "rating": 7})
+    j = client.get("/api/queue").json
+    assert j["items"] == [] and j["start"] == ""
+    q = (STATIC / "queue.js").read_text(encoding="utf-8")
+    assert q.index("!items.length && j.start") < q.index("Everything you finished has a review")

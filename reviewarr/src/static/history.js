@@ -148,6 +148,8 @@ async function histLoad() {
   const list = () => window.matchMedia("(max-width: 1100px)").matches || lpOn() ? `<div class="histsort"><span class="small muted">Sort by</span><div class="seg">${sorts}</div></div>${plays.map(line).join("")}` : `<div class="histwrap"><table class="tbl hist"><tr><th><a href="#" data-hsort="date">Date${esc(arrow("date"))}</a></th>${admin ? "<th>User</th>" : ""}<th>Title</th><th>Player</th><th>Server</th><th>Quality</th><th><a href="#" data-hsort="duration">Duration${esc(arrow("duration"))}</a></th><th>Progress</th></tr>${plays.map(row).join("")}</table></div>`;
   box.innerHTML = filters + (plays.length ? `${list()}
     <div class="row small" style="margin-top:8px;gap:12px;align-items:center"><span class="muted">${esc(Number(j.total).toLocaleString())} plays · page ${esc(j.page)} of ${esc(j.pages)}</span><span class="sp"></span><button class="btn-g btn-s" id="hq-prev" ${esc(j.page > 1 ? "" : "disabled")}>‹ Previous</button><button class="btn-g btn-s" id="hq-next" ${esc(j.page < j.pages ? "" : "disabled")}>Next ›</button></div>`
+    : ![histQ.find, histQ.user, histQ.server, histQ.kind, histQ.state].some(Boolean) ? (isAdmin() || !(STATE.servers || []).length ? '<div class="empty">No plays yet. What is watched on the servers shows here from now on.</div>'
+      : emptyGo("No plays yet. Link your account of the media server, and what you watch shows here from then on.", ["#/settings/media", "My servers"]))
     : `<div class="empty">${esc(histQ.find ? "No play of “" + histQ.find + "” here." : "No plays here yet.")}</div>`);
   const fi = $("hq-find");
   if (here) { fi.focus(); fi.setSelectionRange(at, at); }

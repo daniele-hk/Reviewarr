@@ -15,6 +15,12 @@ DDL = """CREATE TABLE IF NOT EXISTS review_older (
            title TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '', rating REAL, created TEXT NOT NULL DEFAULT '',
            updated TEXT NOT NULL DEFAULT '')"""
 INDEX = "CREATE INDEX IF NOT EXISTS review_older_ref ON review_older(owner, ref)"
+# 0.9.6: what is being written and not saved yet on a second review ("again") or on an earlier one (its id). The draft of
+# the review in front stays in `drafts`, as always
+DRAFTS_DDL = """CREATE TABLE IF NOT EXISTS draft_more (
+           owner TEXT NOT NULL COLLATE NOCASE, ref TEXT NOT NULL, target TEXT NOT NULL, title TEXT NOT NULL DEFAULT '',
+           body TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', rating REAL, written TEXT NOT NULL DEFAULT '',
+           updated TEXT NOT NULL DEFAULT '', PRIMARY KEY (owner, ref, target))"""
 COLS = ("id", "title", "body", "rating", "created", "updated")
 
 
@@ -62,12 +68,74 @@ def same_text(owner, ref, body, skip=None):
     return None
 
 
+# ---------------------------------------------------------------- drafts of a second or an earlier review
+def target_of(b):
+    """Which review of the title a request is about: "" the one in front, "again" a new one, "12" an earlier one; None = not valid."""
+    if b.get("again") is True:
+        return "again"
+    rid = b.get("older")
+    if rid is None:
+        return ""
+    return None if isinstance(rid, bool) or not isinstance(rid, int) or not 0 < rid < 2 ** 53 else str(rid)
+
+
+def drafts(owner, ref):
+    """{target: draft} of a title, only for reviews that are there."""
+    with db() as c:
+        rows = c.execute("SELECT target, title, body, notes, rating, written, updated FROM draft_more WHERE owner = ? AND ref = ?", (owner, ref)).fetchall()
+        return {r[0]: dict(zip(("title", "body", "notes", "rating", "written", "updated"), r[1:])) for r in rows if _there(c, owner, ref, r[0])}
+
+
+def _there(c, owner, ref, target):
+    if target == "again":
+        return bool(c.execute("SELECT 1 FROM reviews WHERE owner = ? AND ref = ?", (owner, ref)).fetchone())
+    return created_of(c, owner, ref, target) is not None
+
+
+def save_draft(owner, ref, target, title, body, notes, rating, written, at):
+    """Keeps the draft (nothing in it: gone). False when that review is not the user's."""
+    with db() as c:
+        if not _there(c, owner, ref, target):
+            return False
+        if not (title.strip() or body.strip() or notes.strip()) and rating is None:
+            drop_draft(c, owner, ref, target)
+        else:
+            c.execute("INSERT OR REPLACE INTO draft_more (owner, ref, target, title, body, notes, rating, written, updated) VALUES (?,?,?,?,?,?,?,?,?)",
+                      (owner, ref, target, title, body, notes, rating, written, at))
+        c.commit()
+    return True
+
+
+def drop_draft(c, owner, ref, target):
+    c.execute("DELETE FROM draft_more WHERE owner = ? AND ref = ? AND target = ?", (owner, ref, str(target)))
+
+
+def _draft_to_front(c, owner, ref, target):
+    """The review this draft belongs to is the one in front now (or there is none left): so is its draft."""
+    r = c.execute("SELECT title, body, notes, rating, updated FROM draft_more WHERE owner = ? AND ref = ? AND target = ?", (owner, ref, str(target))).fetchone()
+    if not r:
+        return
+    was = c.execute("SELECT plex_key, label, level FROM reviews WHERE owner = ? AND ref = ?", (owner, ref)).fetchone() or ("", "", "")
+    c.execute("INSERT OR REPLACE INTO drafts (owner, ref, item_key, label, level, title, body, notes, rating, updated) VALUES (?,?,?,?,?,?,?,?,?,?)",
+              (owner, ref, *was, *r))
+    drop_draft(c, owner, ref, target)
+
+
+def _draft_down(c, owner, ref, rid):
+    """The review in front is the earlier one `rid` now: the draft of its changes goes with it."""
+    if c.execute("INSERT OR IGNORE INTO draft_more (owner, ref, target, title, body, notes, rating, updated) SELECT owner, ref, ?, COALESCE(title, ''), "
+                 "COALESCE(body, ''), COALESCE(notes, ''), rating, COALESCE(updated, '') FROM drafts WHERE owner = ? AND ref = ? AND (title != '' OR body != '')",
+                 (str(rid), owner, ref)).rowcount:
+        c.execute("DELETE FROM drafts WHERE owner = ? AND ref = ?", (owner, ref))
+
+
 def push_down(c, owner, ref):
-    """The current review becomes an earlier one (before a new one is written in its place)."""
+    """The current review becomes an earlier one (before a new one is written in its place), with the draft of its changes."""
     row = c.execute("SELECT title, body, rating, created, updated FROM reviews WHERE owner = ? AND ref = ?", (owner, ref)).fetchone()
     if row:
-        c.execute("INSERT INTO review_older (owner, ref, title, body, rating, created, updated) VALUES (?,?,?,?,?,?,?)",
-                  (owner, ref, row[0] or "", row[1] or "", row[2], row[3] or "", row[4] or ""))
+        rid = c.execute("INSERT INTO review_older (owner, ref, title, body, rating, created, updated) VALUES (?,?,?,?,?,?,?)",
+                        (owner, ref, row[0] or "", row[1] or "", row[2], row[3] or "", row[4] or "")).lastrowid
+        _draft_down(c, owner, ref, rid)
     return bool(row)
 
 
@@ -84,6 +152,7 @@ def settle(c, owner, ref):
               (top[1], top[2], top[3], top[4], top[5], owner, ref))
     c.execute("UPDATE review_older SET title = ?, body = ?, rating = ?, created = ?, updated = ? WHERE id = ? AND owner = ?",
               (cur[0] or "", cur[1] or "", cur[2], cur[3] or "", cur[4] or "", top[0], owner))
+    _draft_down(c, owner, ref, top[0])
 
 
 def edit_older(c, owner, ref, rid, title, body, rating, created, updated):
@@ -105,6 +174,7 @@ def delete(owner, ref, rid=0):
         if rid:
             if not c.execute("DELETE FROM review_older WHERE id = ? AND owner = ? AND ref = ?", (int(rid), owner, ref)).rowcount:
                 return None
+            drop_draft(c, owner, ref, rid)
         else:
             if not c.execute("SELECT 1 FROM reviews WHERE owner = ? AND ref = ?", (owner, ref)).fetchone():
                 return None
@@ -114,7 +184,9 @@ def delete(owner, ref, rid=0):
                 c.execute("UPDATE reviews SET title = ?, body = ?, rating = ?, created = ?, updated = ? WHERE owner = ? AND ref = ?",
                           (top[1], top[2], top[3], top[4], top[5], owner, ref))
                 c.execute("DELETE FROM review_older WHERE id = ?", (top[0],))
+                _draft_to_front(c, owner, ref, top[0])
             else:
+                _draft_to_front(c, owner, ref, "again")   # no review left: what was a second one is the first
                 c.execute("DELETE FROM reviews WHERE owner = ? AND ref = ?", (owner, ref))
         left = c.execute("SELECT (SELECT COUNT(*) FROM reviews WHERE owner = ? AND ref = ?) + "
                          "(SELECT COUNT(*) FROM review_older WHERE owner = ? AND ref = ?)", (owner, ref, owner, ref)).fetchone()[0]
@@ -125,6 +197,7 @@ def delete(owner, ref, rid=0):
 def drop_titles(c, owner, refs):
     """Every earlier review of these titles (My reviews › Select › Delete removes the whole title)."""
     c.executemany("DELETE FROM review_older WHERE owner = ? AND ref = ?", [(owner, r) for r in refs])
+    c.executemany("DELETE FROM draft_more WHERE owner = ? AND ref = ?", [(owner, r) for r in refs])
 
 
 def add_older(c, owner, ref, title, body, rating, created, updated):

@@ -677,9 +677,10 @@ async function viewHome(soft) {
 
   h += `<div class="h2">To review <span class="pill">${esc(j.queue_n)}</span><a class="more" href="#/queue">See all →</a></div>`;
   h += j.queue.length ? rowHTML(j.queue.map(it => card(it, (LEVEL[it.level] || "") + (it.watched_at ? " · " + fmtDate(it.watched_at) : ""))).join(""), "one")
+    : j.start && j.library_n ? startBox(j.start, "What you finish watching waits here for its review.")   // integmap.js (0.9.6): what is missing, and where to go
     : `<div class="empty">${esc(j.library_n ? "Everything you finished has a review. Nice." : "What you finish watching waits here for its review.")}</div>`;
   if (j.new.length) h += `<div class="h2">New since the last scan<a class="more" href="#/new">See all →</a></div>` + rowHTML(j.new.map(it => card(it)).join(""), "one");
-  if (j.drafts.length) h += `<div class="h2">Continue writing</div><div class="panel list">${j.drafts.map(d => `<a class="it" href="${d.key ? "#/title/" + encodeURIComponent(d.key) + "/edit" : "#/ref/" + encodeURIComponent(d.ref)}">${poster(d.poster, d.label)}<div class="tx"><b>${esc(d.label)}</b><small>Draft · ${d.chars ? plural(d.chars, "character") : "notes only"} · edited ${esc(ago(d.updated))}</small></div><span class="btn btn-s">Continue</span></a>`).join("")}</div>`;
+  if (j.drafts.length) h += `<div class="h2">Continue writing</div><div class="panel list">${j.drafts.map(d => `<a class="it" href="${d.key ? "#/title/" + encodeURIComponent(d.key) + (d.of ? "" : "/edit") : "#/ref/" + encodeURIComponent(d.ref)}">${poster(d.poster, d.label)}<div class="tx"><b>${esc(d.label)}</b><small>${esc({ again: "Draft of a new review", older: "Draft of an earlier review" }[d.of] || "Draft")} · ${d.chars ? plural(d.chars, "character") : "notes only"} · edited ${esc(ago(d.updated))}</small></div><span class="btn btn-s">Continue</span></a>`).join("")}</div>`;
 
   const m = j.month, c = m.cur, p = m.prev;
   const prevName = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1).toLocaleDateString(undefined, { month: "long" });
@@ -701,10 +702,10 @@ async function viewHome(soft) {
       <div class="row" style="gap:8px">${rbadge(f.rating)}<span class="small muted">${esc(LEVEL[f.level] || "")} · ${esc(ago(f.updated))}</span></div><h4>${esc(f.title || f.label)}</h4><div class="small muted">${esc(f.label)}</div>${f.excerpt ? `<p>${esc(f.excerpt)}</p>` : ""}</div></div></a>
       ${rest.map(r => `<a class="rrow rrow2" href="${titleHref(r)}">${poster(r.poster, r.label)}<div class="rr-t"><b>${esc(r.label)}</b><small>${esc(ago(r.updated))}</small></div>
         <i class="rr-q">${r.title ? "“" + esc(r.title) + "”" : ""}</i>${r.rating != null ? rbadge(r.rating) : '<span class="rbadge none" title="No rating">–</span>'}</a>`).join("")}</div>`;
-  } else h += j.library_n ? emptyGo("No reviews yet. Pick something you watched to start.", ["#/queue", "Open To review"]) : emptyGo("No reviews yet. Do you keep them somewhere else?", ["#/discover/requests/sync-reviews", "Import my reviews"]);
+  } else h += j.start && j.library_n ? '<div class="empty">The last reviews you wrote show here.</div>' : j.library_n ? emptyGo("No reviews yet. Pick something you watched to start.", ["#/queue", "Open To review"]) : emptyGo("No reviews yet. Do you keep them somewhere else?", ["#/discover/requests/sync-reviews", "Import my reviews"]);
   const onlyF = pref("comingFollowed", false);
   h += `</div><div><div class="h2">Coming up<span class="chip ${esc(onlyF ? "on" : "")}" id="conly" style="margin-left:12px;font-size:11.5px;font-weight:500">Only followed</span><a class="more" href="#/calendar">Calendar →</a></div>`;
-  if (!anySrc) h += `<div class="empty small">New episodes and movie releases from Radarr and Sonarr. ${isAdmin() ? 'Connect them in <a class="score" href="#/settings/integrations">Settings › Integrations</a>.' : "Ask an admin to connect them."}</div>`;
+  if (!anySrc) h += needBox("Coming up", "arr", "New episodes and movie releases come from there.");
   else {
     const days = [...Array(7)].map((_, i) => { const d = new Date(); d.setDate(d.getDate() + i); return isoDay(d); });
     if (!days.includes(homeDay)) homeDay = days[0];   // a day is always picked: today when the page opens
@@ -962,7 +963,9 @@ async function setTags(tags) {
 function renderKids() {
   const box = $("tbody"), kids = T.children || [];
   if (!kids.length && T.manual && !T.manual.ready) { box.innerHTML = '<div class="empty">TMDB is sending the seasons and episodes: a moment…</div>'; return; }
-  if (!kids.length) { box.innerHTML = `<div class="empty">${T.level === "season" ? "No episodes found. Turn on “Include single episodes” in Settings › Library and scan again." : "No seasons found."}</div>`; return; }
+  if (!kids.length) { box.innerHTML = T.level !== "season" ? '<div class="empty">No seasons found.</div>'
+    : isAdmin() ? emptyGo("The episodes of this season are not in Reviewarr yet. Turn on “Include single episodes”, then scan again.", ["#/settings/library", "Library scans"])
+    : '<div class="empty">The episodes of this season are not in Reviewarr yet: an admin can add them.</div>'; return; }
   box.innerHTML = `<div class="panel kids" style="padding:6px 14px">${kids.map(k => {
     const p = k.eps_total ? Math.round(100 * (k.eps_seen || 0) / k.eps_total) : (k.watched ? 100 : 0);
     return `<div class="s" data-key="${esc(k.key)}"><b>${esc(k.short)}${k.season_name ? `<span class="sname"> · ${esc(k.season_name)}</span>` : ""}</b>
@@ -1092,11 +1095,11 @@ async function viewStats() {
   const PODL = { Morning: "6 to 12", Afternoon: "12 to 18", Evening: "18 to midnight", Night: "after midnight" };
   const pctText = p => p.pct ? p.pct + "%" : p.n ? "<1%" : "0%";
   const parts = hb.parts.map(p => Object.assign({}, p, { w: p.pct >= 1 ? Math.max(p.pct, 9) : 0 }));
-  page.innerHTML = `<h1 class="h1">Stats</h1><p class="sub">${s.period === "all" ? "Everything you watched" : "Your " + esc(s.period) + " in movies, shows and reviews"}${s.source === "plex" ? " · based on the last watch date kept by the media server (connect Tautulli for every viewing)" : s.source === "none" ? " · your viewing history appears here once an admin links your account to its Tautulli user (Settings › Users)" : " · viewing history from Tautulli, reviews and ratings from your Reviewarr account"}</p>
+  page.innerHTML = `<h1 class="h1">Stats</h1><p class="sub">${s.period === "all" ? "Everything you watched" : "Your " + esc(s.period) + " in movies, shows and reviews"}${s.source === "plex" ? " · based on the last watch date kept by the media server (connect Tautulli for every viewing)" : s.source === "none" ? "" : " · viewing history from Tautulli, reviews and ratings from your Reviewarr account"}</p>
   <div class="bar"><div class="chips" id="speriod"><span class="chip ${esc(s.period === "all" ? "on" : "")}" data-p="all">All time</span>${s.years.map(y => `<span class="chip ${String(y) === s.period ? "on" : ""}" data-p="${y}">${y}</span>`).join("")}</div>
     <span class="sp"></span>${s.users.length > 1 ? `<span class="small muted" title="Viewing history comes from ${esc(s.history || "Tautulli")}: these are the people of your media servers, not Reviewarr accounts">Plays of</span><select id="suser" title="Each Reviewarr user with all their accounts, then the people of your servers without a Reviewarr account">${histPickerOptions(s.users, s.user === "all" || !s.user ? "all" : (s.users.some(u => String(u.id) === String(s.user)) ? s.user : s.me))}</select>` : ""}</div>
   ${statRings(s)}
-  ${empty ? '<div class="empty">Nothing watched in this period yet.</div>' : `<div class="dash">
+  ${empty ? (s.start ? startBox(s.start, "Your numbers and charts show here.") : '<div class="empty">Nothing watched in this period yet.</div>') : `<div class="dash">
    <div class="panel c12"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Activity</h3><span class="hleg">Less <i style="background:var(--bg2)"></i><i style="background:color-mix(in srgb,var(--acc) 22%,var(--bg2))"></i><i style="background:color-mix(in srgb,var(--acc) 45%,var(--bg2))"></i><i style="background:color-mix(in srgb,var(--acc) 72%,var(--bg2))"></i><i style="background:var(--acc2)"></i> More</span></div>
      <div class="scrollx heatwrap" style="margin-top:12px">${heatHTML(s.heat)}</div></div>
    <div class="panel c7" id="wtpanel">${watchTimeHTML(s)}</div>
@@ -1361,7 +1364,7 @@ async function viewTheaters() {
       : `Movies opening in cinemas ${esc(where)} in the next three months · <a class="score" href="#/settings/look">change country</a>`}</p>
     ${!j.enabled ? needBox("Soon in theaters", "tmdb", "Cinema dates come from TMDB.")
       : j.source === "radarr" ? needBox("Soon in theaters", "tmdb", "This is a light version: only the movies already in your Radarr. With TMDB you see everything that opens in your country.", "This page is better with TMDB") : ""}
-    ${j.error ? `<div class="banner"><b>${esc(j.source === "radarr" ? "Radarr" : "TMDB")}</b><span class="muted">${esc(j.error)}</span></div>` : ""}
+    ${j.error ? `<div class="banner"><b>${esc(j.source === "radarr" ? "Radarr" : "TMDB")}</b><span class="muted">${esc(j.error)}</span>${checkBtn(j.source === "radarr" ? "radarr" : "tmdb")}</div>` : ""}
     ${!j.enabled ? "" : `<div class="bar"><div class="chips" id="thf">${[["all", "All"], ["following", "Following"]].map(([k, l]) => `<span class="chip ${filt === k ? "on" : ""}" data-k="${k}">${l}<b>${k === "all" ? (j.items || []).length : (j.items || []).filter(m => m.followed).length}</b></span>`).join("")}</div>
       <span class="sp"></span><span class="small muted">Tap the bell to get a notification before it opens.</span></div>`}
     ${!j.enabled ? "" : j.building && !(j.items || []).length ? `<div class="empty"><span class="spin"></span> Gathering what is coming to cinemas ${esc(where)}… the first time takes a minute.</div>`

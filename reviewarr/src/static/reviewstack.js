@@ -69,7 +69,16 @@ function rvWire(box) {
 }
 
 /* ---------- the editor's target: the review in front, an earlier one, or a new one ---------- */
+/* 0.9.6: the draft of what is in the editor: the review in front has the title's (T.draft), a second or an earlier one its own */
+const rvDraftKey = t => t.mode === "again" ? "again" : String(t.id);
+function rvDraft(t = E.target) { return (t ? (T.more_drafts || {})[rvDraftKey(t)] : T.draft) || null; }
+function rvKeepDraft(title, t, d) {
+  if (!t) { title.draft = d; return; }
+  title.more_drafts = title.more_drafts || {};
+  if (d) title.more_drafts[rvDraftKey(t)] = d; else delete title.more_drafts[rvDraftKey(t)];
+}
 function rvEdit(again) {
+  if (E.dirty) saveDraft();   // what was being written on another review of this title
   const x = rvList()[rvAt()];
   E.target = again ? { mode: "again" } : x && x.id ? { mode: "older", id: x.id } : null;
   resetEditorFromSource();
@@ -90,6 +99,8 @@ function rvEditInto(e) {
   if (t.mode === "older" && !x) { e.target = null; return false; }
   e.rating = x ? x.rating : null; e.title = x ? x.title : ""; e.body = x ? x.body : ""; e.notes = "";
   e.written = x ? (x.created || "").slice(0, 10) : isoDay(new Date());
+  const d = rvDraft(t);
+  if (d) { e.rating = d.rating; e.title = d.title || ""; e.body = d.body || ""; e.notes = d.notes || ""; if (x && d.written) e.written = d.written; }   // a new review is dated the day it is saved
   e.posted = []; e.dirty = false;
   return true;
 }
@@ -108,6 +119,8 @@ function rvSaveArgs() {
 function rvAfter(r, body) {
   T.review = r.review || null;
   T.reviews = r.stack || [];
+  T.more_drafts = r.more_drafts || {};
+  if ("draft" in r) T.draft = r.draft;   // after a delete: an earlier review in front brings its draft
   const i = body != null ? T.reviews.findIndex(x => x.body === body) : -1;
   RV_AT = i >= 0 ? i : 0;
   E.target = null;

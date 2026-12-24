@@ -33,6 +33,9 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Icons**: search, scan, notes, filters, views and collections are drawn like the ones of the menu.
 - **To review**: the number in the menu follows at once when you save or delete a review, or mark a title watched.
 - **A shared computer**: when somebody else signs in, the page starts afresh, so nothing of the person before stays in it.
+- **Review it again**: a second review, and the changes to an earlier one, are kept as drafts while you write. Before, leaving the page lost them.
+- **Titles added by hand** count in collections and on the pages of people, and *Time to review* reminds you of them once you marked them watched.
+- **Empty pages** say what is missing and take you there: link your account, connect a service, start the first scan.
 - **Banner view**: titles added by hand have their wide picture too, in *Library*, *To review* and *My reviews*.
 - **Settings**: on a laptop, the names of all the sections fit one row. Messages and the guide name each section as it is called now.
 

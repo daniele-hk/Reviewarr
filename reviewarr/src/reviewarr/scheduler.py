@@ -49,6 +49,7 @@ def daily_cleanup():
     limit = (datetime.utcnow() - timedelta(days=90)).isoformat(timespec="seconds")
     with db() as c:
         c.execute("DELETE FROM drafts WHERE updated < ?", (limit,))
+        c.execute("DELETE FROM draft_more WHERE updated < ?", (limit,))
         c.commit()
     images.clean_cache(load_settings()["images"]["keep_days"])
     from . import notify

@@ -920,6 +920,17 @@ def due_for(who, at=None):
             if r["season"]["on"] and i["level"] == "season" and not season_airing(i):   # an ongoing season is not finished
                 new("season", "season", "Season finished: %s" % i["label"], "You watched the whole season. Ready to write about it?",
                     "#/title/%s" % i["key"], "season:%s" % i["ref"])
+    from . import manual
+    byhand = [i for i in manual.tops(who) if status_of(i) == "watched"]   # 0.9.6: added by hand and marked watched; not watched = nothing to review
+    if byhand:
+        told = {x["ref"] for x in review_rows(who) if x["told"]}
+        byhand = [i for i in byhand if i["ref"] not in told]
+    if r["review"]["on"]:
+        for i in byhand:
+            w = (i.get("watched_at") or "")[:10]
+            if w and w >= since[:10] and w >= recent_limit[:10] and _d(w) and (today - _d(w)).days >= r["review"]["days"]:
+                new("review", "review", "Time to review %s?" % i["label"],
+                    "You watched it %d days ago and it has no review yet." % (today - _d(w)).days, "#/title/%s" % i["key"], "rev:%s" % i["ref"])
     if r["season"]["on"]:   # built on the user's own reviews and TMDB: every user, not only the Plex account
         season_reviews_due(who, today, new)
     if r["digest"]["on"] and at.weekday() == 0 and at.hour >= 9:
@@ -937,7 +948,7 @@ def due_for(who, at=None):
                     if d and 0 <= (d - today).days < 7:
                         lines.append((d, "%s · %s %s" % (d.strftime("%a %d"), f["title"], what)))
         from .routes import queue_items
-        todo = len(queue_items(who)) if plex_mine else 0
+        todo = len(queue_items(who)) if plex_mine else len(byhand)
         body = "\n".join(x[1] for x in sorted(lines)) or "Nothing you follow comes out this week."
         if todo:
             body += "\n\n%d title%s waiting for a review." % (todo, "" if todo == 1 else "s")

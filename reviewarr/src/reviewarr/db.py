@@ -70,9 +70,10 @@ def init_db(path=None):
             c.execute("DROP TABLE reviews_old")
         else:
             c.execute(REVIEWS_DDL)
-        from .reviewstack import DDL as OLDER_DDL, INDEX as OLDER_INDEX   # 0.8.19: the earlier reviews of a title
+        from .reviewstack import DDL as OLDER_DDL, DRAFTS_DDL, INDEX as OLDER_INDEX   # 0.8.19: the earlier reviews of a title
         c.execute(OLDER_DDL)
         c.execute(OLDER_INDEX)
+        c.execute(DRAFTS_DDL)   # 0.9.6
         c.execute("""CREATE TABLE IF NOT EXISTS seen (
                        owner TEXT COLLATE NOCASE, key TEXT, at TEXT, PRIMARY KEY (owner, key))""")
         c.execute("""CREATE TABLE IF NOT EXISTS tags (
@@ -180,7 +181,7 @@ def init_db(path=None):
 
 def adopt_orphans(c, username):
     """Whatever was written while sign-in was off belongs to the first user."""
-    for table in ("reviews", "review_older", "seen", "tags", "drafts", "follows", "channels", "notices", "notes"):
+    for table in ("reviews", "review_older", "seen", "tags", "drafts", "draft_more", "follows", "channels", "notices", "notes"):
         c.execute("UPDATE OR IGNORE %s SET owner = ? WHERE owner = ''" % table, (username,))  # nosec B608
     if not c.execute("SELECT 1 FROM prefs WHERE owner = ?", (username,)).fetchone():
         c.execute("UPDATE OR IGNORE prefs SET owner = ? WHERE owner = ''", (username,))

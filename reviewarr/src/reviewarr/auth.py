@@ -983,7 +983,7 @@ def users_create():
     return jsonify(ok=True, first=False)
 
 
-USER_TABLES = ("reviews", "review_older", "drafts", "tags", "seen", "prefs", "channels", "follows", "notices", "media_links", "media_watched", "ai_hosts", "ai_usage", "notes",
+USER_TABLES = ("reviews", "review_older", "drafts", "draft_more", "tags", "seen", "prefs", "channels", "follows", "notices", "media_links", "media_watched", "ai_hosts", "ai_usage", "notes",
                "manual_titles", "manual_watch", "manual_kept", "manual_moved", "discover_hidden", "user_discover", "sync_files", "sync_skips", "media_ratings",
                "local_marks", "diary_pages", "diary_stickers")   # fixed names
 

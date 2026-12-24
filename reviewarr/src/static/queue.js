@@ -18,7 +18,8 @@ async function viewQueue() {
   // 0.8.2 quick notes (notes.js; off in Settings › Profile & look): banner after the date, list next to it, poster on the right
   const bnText = i => [when(i), qnMark(i)].filter(Boolean).join(" · ");
   let body;
-  if (!vis.length) body = `<div class="empty">${esc(items.length ? filter === "rated" ? "No title with a rating and without a review. When you rate one and do not write about it yet, you find it here." : "Nothing in this group." : "Everything you finished has a review. Nice.")}</div>`;
+  if (!items.length && j.start) body = startBox(j.start, "What you finish watching waits here for its review.");   // integmap.js
+  else if (!vis.length) body = `<div class="empty">${esc(items.length ? filter === "rated" ? "No title with a rating and without a review. When you rate one and do not write about it yet, you find it here." : "Nothing in this group." : "Everything you finished has a review. Nice.")}</div>`;
   else if (mode === "list") body = `<div class="panel blist">${vis.map(i => listRow(i, [LEVEL[i.level] + (i.anime ? " · Anime" : ""), i.year, (i.genres || []).slice(0, 2).join(", ")].filter(Boolean).join(" · "), { status: when(i), noPill: true, note: qnMark(i) })).join("")}</div>`;
   else if (mode === "banner") body = `<div class="banners">${vis.map(i => bannerCard(i, [LEVEL[i.level] + (i.anime ? " · Anime" : ""), i.year, (i.genres || []).slice(0, 2).join(", ")].filter(Boolean).join(" · "), bnText(i),
     `<a class="btn btn-p btn-s" href="#/title/${encodeURIComponent(i.key)}/edit">Write review</a><a class="btn btn-g btn-s" href="#/title/${encodeURIComponent(i.key)}">Open</a>`)).join("")}</div>`;

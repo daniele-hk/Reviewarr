@@ -182,7 +182,7 @@ async function toolUnrated() {
   const tr = i => `<tr data-key="${esc(i.key)}"><td><a href="#/title/${esc(encodeURIComponent(i.key))}"><b style="font-weight:600">${esc(i.label)}</b></a><div class="small dim">${esc(LEVEL[i.level] + " · " + (i.servers || []).join(", "))}</div></td><td class="hide-m muted">${esc(i.section || "")}</td><td class="score">${esc(i.imdb_rating != null ? fmtN(i.imdb_rating) : "")}</td>
       <td><select>${opts(i)}</select></td><td><button class="btn-s" data-save>Save</button></td></tr>`;
   const table = items.length ? `<div class="panel" style="padding:4px 6px"><table><thead><tr><th>Title</th><th class="hide-m">Library</th><th title="The rating in your file">CSV</th><th>Rating</th><th></th></tr></thead><tbody>
-    ${items.slice(0, 500).map(tr).join("")}</tbody></table></div>` : `<div class="empty">${esc(servers.length ? "Nothing here: everything you watched has a rating on the servers." : "Link a server first.")}</div>`;
+    ${items.slice(0, 500).map(tr).join("")}</tbody></table></div>` : `<div class="empty">${esc(servers.length ? "Nothing here: everything you watched has a rating on the servers." : "What you watched and did not rate shows here, once an account of yours is linked.")}</div>`;
   box.innerHTML = `<div class="bar"><div class="chips" id="ulv">${chips}</div><span class="sp"></span><span class="small muted">${esc(plural(items.length, "watched title") + " with no rating from you")}</span></div>
     ${j.warn ? `<div class="small warn" style="margin:6px 0">${esc(j.warn)}</div>` : ""}${table}`;
   $("ulv").onclick = e => { const c = e.target.closest("[data-k]"); if (!c) return; const k = c.dataset.k; setPref("unrLv", levels.includes(k) ? levels.filter(x => x !== k) : [...levels, k]); toolUnrated(); };

@@ -146,6 +146,12 @@ def _airing_shows(keys):
     return out
 
 
+def _draft_of(who, ref):
+    with db() as c:
+        d = c.execute("SELECT title, body, notes, rating, updated FROM drafts WHERE owner = ? AND ref = ?", (who, ref)).fetchone()
+    return dict(zip(("title", "body", "notes", "rating", "updated"), d)) if d else None
+
+
 def draft_rows(who):
     with db() as c:
         rows = c.execute("SELECT ref, item_key, label, level, title, body, notes, rating, updated FROM drafts WHERE owner = ? "
@@ -157,8 +163,15 @@ def draft_rows(who):
         i = find(key, ref)
         out.append({"ref": ref, "key": i["key"] if i else key, "label": i["label"] if i else label, "level": level,
                     "title": title or "", "chars": len(text or ""), "has_notes": bool(notes), "rating": rating,
-                    "updated": updated, "poster": img_url(i) if i else ""})
-    return out
+                    "updated": updated, "poster": img_url(i) if i else "", "of": ""})
+    with db() as c:   # 0.9.6: a second review, or changes to an earlier one
+        more = c.execute("SELECT d.ref, d.target, d.title, d.body, d.notes, d.rating, d.updated, r.plex_key, r.label, r.level FROM draft_more d "
+                         "JOIN reviews r ON r.owner = d.owner AND r.ref = d.ref WHERE d.owner = ? AND (d.title != '' OR d.body != '' OR d.notes != '')", (who,)).fetchall()
+    for ref, target, title, text, notes, rating, updated, key, label, level in more:
+        i = find(key, ref)
+        out.append({"ref": ref, "key": i["key"] if i else key, "label": i["label"] if i else label, "level": level, "title": title, "chars": len(text),
+                    "has_notes": bool(notes), "rating": rating, "updated": updated, "poster": img_url(i) if i else "", "of": "again" if target == "again" else "older"})
+    return sorted(out, key=lambda d: d["updated"] or "", reverse=True)
 
 
 @bp.get("/api/new")
@@ -209,7 +222,7 @@ def api_home():
     new_titles.sort(key=lambda i: i.get("added", ""), reverse=True)
     today = date.today()
     coming = mark_followed(calendar_events(today, today + timedelta(days=13), user_regions(who)), who)
-    return jsonify(queue=[dict(brief(i, rolled, tm, reviews), watched_at=best_watched_at(i, lp)) for i in q[:30]], queue_n=len(q),
+    return jsonify(queue=[dict(brief(i, rolled, tm, reviews), watched_at=best_watched_at(i, lp)) for i in q[:30]], queue_n=len(q), start="" if q else start_hint(who),
                    drafts=draft_rows(who)[:8], recent=recent, coming=coming[:40], calendar_sources=calendar_sources(),
                    new=[brief(i, rolled, tm, reviews) for i in new_titles[:40]], reviews_n=sum(r["told"] for r in reviews.values()), scanned_at=lib["scanned_at"], library_n=len(lib["items"]),
                    month=month_summary(who, lp_user), recap=home_box(who))
@@ -382,7 +395,21 @@ def api_queue():
     with db() as c:   # 0.9.6 "rated": a rating without a review, saved or still in a draft
         half = {r[0] for r in c.execute("SELECT ref FROM drafts WHERE owner = ? AND rating IS NOT NULL", (who,))}
     half |= {ref for ref, r in rv.items() if r["rating"] is not None}
-    return jsonify(items=[dict(brief(i, rolled, tm, rv), watched_at=i["_w"], notes=nn.get(i["ref"], 0), rated=i["ref"] in half) for i in queue_items(who, rv)])
+    out = [dict(brief(i, rolled, tm, rv), watched_at=i["_w"], notes=nn.get(i["ref"], 0), rated=i["ref"] in half) for i in queue_items(who, rv)]
+    return jsonify(items=out, start="" if out else start_hint(who))
+
+
+def start_hint(who):
+    """0.9.6: why nothing this user watched shows, for the pages that would be empty: "server" (none is set up), "scan" (the
+    library was never read), "link" (their account is not linked), "watch" (nothing watched yet); "" when something is."""
+    from . import manual
+    if any(status_of(i) == "watched" for i in list(lib["items"].values()) + manual.tops(who)) or manual.kept(who):
+        return ""
+    if not media_configured():
+        return "server"
+    if not lib["items"]:
+        return "scan"
+    return "watch" if personal() else "link"
 
 
 @bp.get("/api/search")
@@ -543,13 +570,11 @@ def api_item():
     review = get_review(item["ref"] if item else request.args.get("ref"), who)
     if item is None and review is None:
         return jsonify(found=False), 404
-    with db() as c:
-        d = c.execute("SELECT title, body, notes, rating, updated FROM drafts WHERE owner = ? AND ref = ?",
-                      (who, item["ref"] if item else review["ref"])).fetchone()
-    draft = dict(zip(("title", "body", "notes", "rating", "updated"), d)) if d else None
+    draft = _draft_of(who, item["ref"] if item else review["ref"])
     p = ai.ai_prefs(who)
     from . import reviewstack
-    common = dict(found=True, review=review, reviews=reviewstack.stack(who, review["ref"], review) if review else [], draft=draft, notes=qnotes.for_ref(who, item["ref"] if item else review["ref"]), can_push=bool(item and ((is_plex(item) and _push_key(who) is not None) or (_takes_rating("silo", item) and _silo_rater(who)) or _thumb_links(who, item))), push_default=p["push_rating"])
+    common = dict(found=True, review=review, reviews=reviewstack.stack(who, review["ref"], review) if review else [], draft=draft,
+                  more_drafts=reviewstack.drafts(who, review["ref"]) if review else {}, notes=qnotes.for_ref(who, item["ref"] if item else review["ref"]), can_push=bool(item and ((is_plex(item) and _push_key(who) is not None) or (_takes_rating("silo", item) and _silo_rater(who)) or _thumb_links(who, item))), push_default=p["push_rating"])
     if item is None:
         from . import reviewlinks
         from .db import get_prefs
@@ -1179,11 +1204,13 @@ def api_reviews_save():
             if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", w) or w == was[:10]:
                 created = was
             reviewstack.edit_older(c, me, ref, rid, title, words, rating, created, ts)
+            reviewstack.drop_draft(c, me, ref, rid)
             reviewstack.settle(c, me, ref)
             c.commit()
-            return jsonify(ok=True, review=get_review(ref, me), stack=reviewstack.stack(me, ref), pushed=False, push_msg="")
+            return jsonify(ok=True, review=get_review(ref, me), stack=reviewstack.stack(me, ref), more_drafts=reviewstack.drafts(me, ref), pushed=False, push_msg="")
         if again:
             reviewstack.push_down(c, me, ref)
+            reviewstack.drop_draft(c, me, ref, "again")
         c.execute(
             """INSERT INTO reviews (owner, ref, level, label, imdb, plex_key, title, body, rating, created, updated, genres, posted)
                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
@@ -1198,7 +1225,7 @@ def api_reviews_save():
     push_msg = " · ".join(msgs)
     from . import dsclist
     dsclist.forget(me)   # 0.8.7: For you follows the new rating
-    return jsonify(ok=True, review=get_review(ref, me), stack=reviewstack.stack(me, ref), pushed=pushed, push_msg=push_msg)
+    return jsonify(ok=True, review=get_review(ref, me), stack=reviewstack.stack(me, ref), more_drafts=reviewstack.drafts(me, ref), pushed=pushed, push_msg=push_msg)
 
 
 @bp.post("/api/reviews/rating-push")
@@ -1229,7 +1256,8 @@ def api_reviews_delete():
     dsclist.forget(owner())   # 0.8.7: a rating less for For you
     if left is None and rid:
         return jsonify(ok=False, msg="Review not found"), 404
-    return jsonify(ok=True, left=left or 0, review=get_review(ref, owner()), stack=reviewstack.stack(owner(), ref))
+    return jsonify(ok=True, left=left or 0, review=get_review(ref, owner()), stack=reviewstack.stack(owner(), ref), more_drafts=reviewstack.drafts(owner(), ref),
+                   draft=_draft_of(owner(), ref))
 
 
 @bp.post("/api/reviews/posted")
@@ -1347,6 +1375,15 @@ def api_drafts_save():
     except (TypeError, ValueError):
         rating = None
     who = owner()
+    from . import reviewstack
+    target = reviewstack.target_of(b)
+    if target is None:
+        return jsonify(ok=False, msg="Invalid review"), 400
+    if target:   # 0.9.6: a second review, or an earlier one, is kept while it is written too
+        w, at = text(b.get("written"), 10), now()
+        if not reviewstack.save_draft(who, ref, target, title, words, notes, rating, w if re.fullmatch(r"\d{4}-\d{2}-\d{2}", w) else "", at):
+            return jsonify(ok=False, msg="Review not found"), 404
+        return jsonify(ok=True, at=at)
     with db() as c:
         if not (title.strip() or words.strip() or notes.strip()) and rating is None:   # 0.9.6: a rating picked and not saved is kept too (To review › Rated)
             c.execute("DELETE FROM drafts WHERE owner = ? AND ref = ?", (who, ref))
@@ -1428,7 +1465,7 @@ def api_manual_search():
     if len(q) < 2:
         return jsonify(results=[])
     if not tmdb.key():
-        return jsonify(results=[], msg="TMDB is not set up (Settings › Integrations)")
+        return jsonify(results=[], need="tmdb", msg="TMDB is not set up (Settings › Integrations)")
     if too_often("tmdb-search", 60, 60):
         return jsonify(results=[], msg="Too many searches at once: try again in a minute"), 429
     from . import manual
@@ -1489,8 +1526,16 @@ def api_notes_clear():
 
 @bp.post("/api/drafts/delete")
 def api_drafts_delete():
+    from . import reviewstack
+    b = body()
+    ref, target = text(b.get("ref")), reviewstack.target_of(b)
+    if target is None:
+        return jsonify(ok=False, msg="Invalid review"), 400
     with db() as c:
-        c.execute("DELETE FROM drafts WHERE owner = ? AND ref = ?", (owner(), text(body().get("ref"))))
+        if target:
+            reviewstack.drop_draft(c, owner(), ref, target)
+        else:
+            c.execute("DELETE FROM drafts WHERE owner = ? AND ref = ?", (owner(), ref))
         c.commit()
     return jsonify(ok=True)
 
@@ -1732,6 +1777,7 @@ def api_stats():
     elif is_admin() and (request.args.get("user") or "").strip().startswith("u:"):   # 0.8.13
         d["user"] = request.args.get("user").strip()[:80]
     d["me"] = "u:" + owner()   # the picker shows yourself when nobody else was asked for
+    d["start"] = "" if (d.get("kpis") or {}).get("titles") else start_hint(owner())
     return jsonify(d)
 
 

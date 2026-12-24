@@ -25,7 +25,7 @@ OWNER, OWNER_PW = "owner", "Passw0rd!x"
 
 def _fresh():
     with db() as c:
-        for t in ("users", "sessions", "devices", "reviews", "review_older", "seen", "tags", "drafts", "prefs", "secrets", "channels", "follows", "notices", "mal_match", "media_links", "media_watched", "ai_hosts", "ai_usage", "notes", "manual_titles", "manual_watch", "manual_kept", "discover_hidden", "discover_blocklist", "requests", "request_votes", "user_discover", "request_lists", "issues", "care_added", "care_plan", "care_history"):
+        for t in ("users", "sessions", "devices", "reviews", "review_older", "seen", "tags", "drafts", "draft_more", "prefs", "secrets", "channels", "follows", "notices", "mal_match", "media_links", "media_watched", "ai_hosts", "ai_usage", "notes", "manual_titles", "manual_watch", "manual_kept", "discover_hidden", "discover_blocklist", "requests", "request_votes", "user_discover", "request_lists", "issues", "care_added", "care_plan", "care_history"):
             c.execute("DELETE FROM %s" % t)
         c.commit()
     secretbox.clear_cache()

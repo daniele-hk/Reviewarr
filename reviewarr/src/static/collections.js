@@ -61,7 +61,7 @@ function clNote(j, cat, busy) {
   const s = j.stats || {}, pr = j.progress || {};
   if (cat === "anime") return s.todo > 0 ? `Matching your anime on MyAnimeList: ${s.matched + s.missing} of ${s.total} done. Franchises are built right after.`
     : busy ? `Building franchises from MyAnimeList relations: ${s.franchise_todo} entries left. They appear as they are ready.` : s.error || "";
-  return !j.tmdb ? "Collections need TMDB (Settings › Integrations)." : busy ? `Looking up collections on TMDB, only the first time: ${pr.done || 0} of ${pr.total || j.left} movies.` : pr.error || "";
+  return !j.tmdb ? "" : busy ? `Looking up collections on TMDB, only the first time: ${pr.done || 0} of ${pr.total || j.left} movies.` : pr.error || "";
 }
 function clPercent(j, cat) {
   const s = j.stats || {}, pr = j.progress || {}, of = (a, b) => b ? Math.round(100 * a / b) : 0;
@@ -86,4 +86,5 @@ function clDraw(st) {
   const busy = clBusy(j, cat), note = clNote(j, cat, busy);
   box.innerHTML = `${busy ? `<div class="cbusy"><div class="mprog"><i style="width:${esc(clPercent(j, cat))}%"></i></div><small class="muted">${esc(note)}</small></div>` : note ? `<div class="small muted" style="margin-bottom:12px">${esc(note)}</div>` : ""}
     ${list.length ? `<div class="cgrid2">${list.map(clPile).join("")}</div>` : `<div class="empty">${esc(all.length ? "Nothing in this group." : items.length ? "Nothing matches this search." : `No ${one}s yet.`)}</div>`}`;
+  if (cat !== "anime" && !j.tmdb && !items.length) box.innerHTML = needBox("Collections", "tmdb", "TMDB knows which movies belong together.");   // integmap.js
 }

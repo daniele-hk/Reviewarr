@@ -26,7 +26,7 @@ function renderRead() {
       <div class="saved">Written ${esc(fmtDate(rv.created))}${rv.updated && rv.updated !== rv.created ? " · edited " + esc(fmtDate(rv.updated)) : ""} · ${plural(Array.from(rv.body || "").length, "character")}${esc(rvCountText())}</div></div></div>
     <h3>${rv.title ? esc(rv.title) : '<span class="dim">(no title)</span>'}</h3>
     <div class="body">${rv.body ? esc(rv.body) : '<span class="dim">(no text)</span>'}</div>
-    <div class="tools"><button class="btn-g" id="r-again" title="${esc("Write a new review of this title: this one stays")}">${esc("＋ Review it again")}</button><span style="flex:1"></span>
+    <div class="tools"><button class="btn-g" id="r-again" title="${esc("Write a new review of this title: this one stays")}">${esc((T.more_drafts || {}).again ? "Continue your new review · draft" : "＋ Review it again")}</button><span style="flex:1"></span>
       <button id="c-t">Copy title</button><button id="c-b">Copy review</button><button id="c-a">Copy both</button></div></div>`);
   rvWire(box);
   $("r-again").onclick = () => rvEdit(true);
@@ -50,10 +50,16 @@ function pushRatingSoon() {
   }, 1500);
 }
 const saveDraftSoon = () => { (draftTimer = draftTimer || debounce(saveDraft, 1200))(); };   // debounce comes from app.js, loaded after this file
+let draftSent = null;   // the draft on its way to the server: Save waits for it, or it would come back after the review
 async function saveDraft() {
-  if (!E || !E.dirty || !T || E.target) return;   // 0.8.19: an earlier review or a new one is not the title's draft
-  const r = await api("/api/drafts", { ref: T.ref, key: T.key, title: E.title, body: E.body, notes: E.notes, rating: E.rating });
-  if (r.ok) { E.savedAt = new Date(); const s = $("e-saved"); if (s) s.textContent = "● Draft saved automatically · " + E.savedAt.toLocaleTimeString(); T.draft = { title: E.title, body: E.body, notes: E.notes, rating: E.rating, updated: r.at }; }
+  if (!E || !E.dirty || !T || E.saving) return;
+  // 0.9.6: a second review and an earlier one have a draft of their own (reviewstack.js). What is sent is what is kept: meanwhile the page may show another one
+  const e = E, t = T, target = E.target, d = { title: E.title, body: E.body, notes: E.notes, rating: E.rating };
+  if (target) d.written = E.written || "";
+  const r = await (draftSent = api("/api/drafts", { ref: t.ref, key: t.key, ...d, ...rvSaveArgs() }));
+  if (!r.ok || E !== e || e.target !== target) { if (r.ok) rvKeepDraft(t, target, { ...d, updated: r.at }); return; }
+  e.savedAt = new Date(); const s = $("e-saved"); if (s) s.textContent = "● Draft saved automatically · " + e.savedAt.toLocaleTimeString();
+  rvKeepDraft(t, target, { ...d, updated: r.at });
 }
 function counterHTML() {
   const p = ASSIST.prefs, n = Array.from(E.body || "").length;
@@ -107,12 +113,12 @@ function renderEditor() {
       </div></div>` : "";
   const title = `<label class="fl">Review title</label><input type="text" id="e-title" maxlength="300" value="${esc(E.title)}">`;
   const text = `<label class="fl">Review</label><textarea id="e-body" rows="10">${esc(E.body)}</textarea>`;
-  const saved = `<span class="saved" id="e-saved">${T.draft ? "● Draft saved " + esc(ago(T.draft.updated)) : "Changes are saved as a draft while you type"}</span>`;
+  const saved = `<span class="saved" id="e-saved">${rvDraft() ? "● Draft saved " + esc(ago(rvDraft().updated)) : "Changes are saved as a draft while you type"}</span>`;
   const count = `<span id="e-count">${counterHTML()}</span>`, save = '<button class="btn-p" id="e-save">Save review</button>', msg = '<div class="msg" id="e-msg" style="margin-top:8px"></div>';
   const rest = `<span class="wdate" title="When you wrote it: keep the original date of a review you are bringing over from IMDb or Plex">Written on
         <span class="dpick" id="e-dp"><input type="hidden" id="e-date" value="${esc(E.written || (T.review && T.review.told && T.review.created ? T.review.created.slice(0, 10) : isoDay(new Date())))}">
         <button type="button" class="dpbtn" id="e-dpb"></button></span></span>
-      ${T.review || T.draft ? '<button class="btn-g" id="e-cancel">' + (T.draft && !E.target ? "Discard draft" : "Cancel") + "</button>" : ""}
+      ${T.review || T.draft ? '<button class="btn-g" id="e-cancel">' + (rvDraft() ? "Discard draft" : "Cancel") + "</button>" : ""}
       <span style="flex:1"></span>${T.review && !(E.target && E.target.mode === "again") ? '<button class="btn-g btn-d btn-r" id="e-del">' + esc(T.review.told ? "Delete review" : "Remove rating") + "</button>" : ""}`;
   box.innerHTML = phone ? `<div class="edph">${top}${title}${text}<div class="cnt">${count}</div>
     <div class="qnwrap">${qnEditorHTML()}</div>${push}${postedRow()}
@@ -138,8 +144,14 @@ function renderEditor() {
   $("e-save").onclick = saveReview;
   datePicker($("e-dp"), isoDay(new Date()), v => { E.written = v; });
   if ($("e-cancel")) $("e-cancel").onclick = async () => {
-    if (E.target) { E.target = null; resetEditorFromSource(); E.tab = "review"; renderTitle(); return; }   // an earlier review, or a new one not saved
-    if (T.draft) { if (!await ask("Throw away the draft and go back to the saved version?", "Throw away", true)) return; await api("/api/drafts/delete", { ref: T.ref }); T.draft = null; }
+    if (rvDraft()) {
+      if (!await ask(E.target && E.target.mode === "again" ? "Throw away the draft of the new review? The one you wrote before stays." : "Throw away the draft and go back to the saved version?", "Throw away", true)) return;
+      E.dirty = false;   // nothing saves it again meanwhile
+      const r = await api("/api/drafts/delete", { ref: T.ref, ...rvSaveArgs() });
+      if (!r.ok) { toast(r.msg || "Could not delete the draft", true); return; }
+      rvKeepDraft(T, E.target, null);
+    }
+    E.target = null;
     resetEditorFromSource(); E.tab = T.review ? "review" : "edit"; renderTitle();
   };
   if ($("e-del")) $("e-del").onclick = async () => {
@@ -242,13 +254,18 @@ async function saveReview(ev, noRating) {
   const data = { ref: T.ref, key: T.key, title: E.title, body: E.body, rating: E.rating, push_rating: !!(T.can_push && E.push),
     written: ($("e-date") || {}).value || "", ...rvSaveArgs() };
   if ((T.posted_sites || []).length) data.posted = E.posted || [];
-  const r = await api("/api/reviews", data);
+  const e = E;
+  if (e.saving) return;   // a second click while it is being saved
+  e.saving = true;   // no draft of a review that is being saved
+  let r = {};
+  try { try { await draftSent; } catch (x) { /* the draft failed: the review is saved all the same */ } r = await api("/api/reviews", data); } finally { if (!r.ok) e.saving = false; }
   if (!r.ok) { if (r.same) rvSame(r, $("e-msg")); else $("e-msg").textContent = r.msg || "Could not save"; return; }
   await impKeep(true);   // notes.js
-  const wasDraft = !E.target || E.target.mode === "again";   // the server drops the draft unless an earlier review was edited
+  const wasDraft = !E.target || E.target.mode === "again";   // the server drops the draft unless an earlier review was edited (after a new one, the draft of the one before went with it)
   rvAfter(r, data.body.trim());   // reviewstack.js
   if (wasDraft) T.draft = null;
-  E.dirty = false;
+  resetEditorFromSource();   // the editor follows the newest review again: never the text of the earlier one just saved
+  E.dirty = E.saving = false;
   toast((r.review && !r.review.told ? "Rating saved" : "Review saved") + (r.push_msg ? " · " + r.push_msg : ""), r.push_msg && !r.pushed);
   E.tab = "review"; leaveHook = null; renderTitle();
 }
