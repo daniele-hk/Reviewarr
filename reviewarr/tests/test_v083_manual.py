@@ -177,3 +177,16 @@ def test_the_cast_of_a_title_added_by_hand(client, fake_tmdb, monkeypatch):
     assert client.get("/api/cast?key=" + key + "9").json["cast"] == []
     assert _guest(client).get("/api/cast?key=" + key).json["cast"] == []
     assert new_client(client).get("/api/cast?key=" + key).status_code == 401
+
+
+def test_the_banner_views_have_the_picture_of_a_title_added_by_hand(client, fake_tmdb):
+    key, bare = _add(client).json["key"], _add(client, tid=5).json["key"]
+    want = "/api/tmdb-img?p=/pbb.jpg&s=w780"
+    for url in ("/api/library?cat=anime", "/api/library?slim=1&cat=anime", "/api/queue"):
+        assert next(i for i in client.get(url).json["items"] if i["key"] == key)["backdrop"] == want, url
+    films = client.get("/api/library?cat=movie").json["items"]
+    assert next(i for i in films if i["key"] == bare)["backdrop"] == ""                   # none on TMDB: nothing is asked for
+    assert all("backdrop" not in i for i in films if not i["f"].get("manual"))             # the library's own go by their key
+    assert post(client, "/api/reviews", {"ref": "tt0156887", "key": key, "title": "Mima", "body": "Who is she?", "rating": 9}).json["ok"]
+    assert next(r for r in client.get("/api/reviews").json["reviews"] if r["key"] == key)["backdrop"] == want
+    assert all(i["key"] != key for i in _guest(client).get("/api/library?cat=anime").json["items"])   # still nobody else's

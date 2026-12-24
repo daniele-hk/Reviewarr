@@ -595,6 +595,11 @@ def audience(i):
     return None, None, ""
 
 
+def own_backdrop(i):
+    """The wide picture of a title that is not on a server, for the banner views: the page finds the others by their key."""
+    return {"backdrop": img_url(i, "backdrop")} if i and (i.get("manual") or i.get("external")) else {}
+
+
 def brief(i, rolled=frozenset(), tags=None, reviewed=None):
     from .tmdb import tmdb_air
     air = tmdb_air(i)
@@ -607,6 +612,7 @@ def brief(i, rolled=frozenset(), tags=None, reviewed=None):
          "released": i.get("released") or (str(i["year"]) if i.get("year") else ""),
          "watched_at": plex_watched_at(i), "minutes": i.get("minutes")}
     d["aud_src"], d["aud"], d["aud_txt"] = audience(i)
+    d.update(own_backdrop(i))
     if reviewed is not None:
         r = reviewed.get(i["ref"])
         d["reviewed"] = bool(r and r["told"])   # 0.9.6: a rating alone is not a review

@@ -32,6 +32,7 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Search** (Ctrl K) opens on the last titles you opened.
 - **Icons**: search, scan, notes, filters, views and collections are drawn like the ones of the menu.
 - **To review**: the number in the menu follows at once when you save or delete a review, or mark a title watched.
+- **Banner view**: titles added by hand have their wide picture too, in *Library*, *To review* and *My reviews*.
 - **Settings**: on a laptop, the names of all the sections fit one row. Messages and the guide name each section as it is called now.
 
 ## 0.9.5 · 2026-12-23 · Lighter, faster, tidier

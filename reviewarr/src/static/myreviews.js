@@ -28,7 +28,7 @@ async function viewReviews() {
     vis = vis.sort((a, b) => { const x = key(a), y = key(b); return sort === "name" ? (x < y ? -1 : x > y ? 1 : 0) : (x < y ? 1 : x > y ? -1 : 0); });
     nextList("reviews", vis);   // nexttitle.js: Next on the page of a title
     const rated = all.filter(r => r.rating != null), avg = rated.length ? (rated.reduce((s, r) => s + r.rating, 0) / rated.length).toFixed(1) : null;
-    const asItem = r => ({ key: r.key, ref: r.ref, label: r.label, title: r.label, poster: r.poster, reviewed: false, my_rating: r.rating, level: r.level });
+    const asItem = r => ({ key: r.key, ref: r.ref, label: r.label, title: r.label, poster: r.poster, backdrop: r.backdrop, reviewed: false, my_rating: r.rating, level: r.level });
     const showMarks = pref("rvPostedMarks", false);
     const nNot = all.filter(r => !(r.posted || []).length).length;
     const marks = r => selecting || showMarks ? (postedMarks(r.posted, sites) || (selecting ? '<span class="dim small">not posted</span>' : "")) : "";

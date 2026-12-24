@@ -21,7 +21,7 @@ from .auth import admin_required, is_admin, outbound, owner, too_often
 from .logs import log
 from .db import REVIEW_COLS, db, get_review, review_rows, tag_map
 from .library import any_item
-from .library import (brief, children, crumbs_of, find, genres_of, img_url, is_told, lib, links_of, new_keys, reviewed_map,
+from .library import (brief, children, crumbs_of, find, genres_of, img_url, is_told, lib, links_of, new_keys, own_backdrop, reviewed_map,
                       scan_age, scan_state, stale, start_scan, status_of)
 from .settings import load_settings
 from .tautulli import NOBODY, best_watched_at, item_plays, last_plays, tautulli_user, tautulli_users
@@ -1103,6 +1103,7 @@ def api_reviews():
         i = find(r["plex_key"], r["ref"])
         r["key"] = i["key"] if i else ""
         r["poster"] = img_url(i) if i else ""
+        r.update(own_backdrop(i))
         r["anime"] = bool(i and (i.get("anime") or (lib["items"].get(i.get("show_key") or "") or {}).get("anime")))
     from . import reviewlinks
     from .db import get_prefs

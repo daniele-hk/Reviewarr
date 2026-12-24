@@ -190,8 +190,9 @@ function listRow(it, sub, right = {}) {
     <span class="score sc ${esc(right.scoreTxt === undefined && right.score == null ? mrc(it.my_rating) : right.src === "me" ? mrc(right.score) : "")}">${right.scoreTxt !== undefined ? esc(right.scoreTxt) : right.score != null ? fmtN(right.score) : (it.my_rating != null ? fmtN(it.my_rating) : "")}</span></a>`;
 }
 function bannerCard(it, meta, text, buttons) {
-  const bd = it.key ? "/api/img/" + encodeURIComponent(it.key) + "/backdrop" : "";
-  return `<div class="bn"><div class="bg" style="${grad((it.title || it.label) + " bd", 110)}">${bd ? `<img loading="lazy" src="${bd}" alt="">` : ""}</div>
+  // a title added by hand is on no server: its picture comes with it ("" = it has none)
+  const bd = it.backdrop != null ? it.backdrop : it.key ? "/api/img/" + encodeURIComponent(it.key) + "/backdrop" : "";
+  return `<div class="bn"><div class="bg" style="${grad((it.title || it.label) + " bd", 110)}">${bd ? `<img loading="lazy" src="${esc(bd)}" alt="">` : ""}</div>
     <div class="in">${poster(it.poster, it.title || it.label, watchedMark(it.status === "watched"))}<div style="flex:1;min-width:0">
       <div class="small muted">${esc(meta)}</div><h4>${esc(it.label)}</h4>${text ? `<p>${esc(text)}</p>` : '<p></p>'}
       <div class="row">${buttons}</div></div></div></div>`;
