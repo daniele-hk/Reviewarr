@@ -270,7 +270,7 @@ def test_every_drawn_icon_has_its_symbol():
     used = set(re.findall(r'href="#i-([a-z0-9-]+)"', html + (STATIC / "help.html").read_text(encoding="utf-8")))
     for f in STATIC.glob("*.js"):
         used |= set(re.findall(r'\bico\("([a-z0-9-]+)"\)', f.read_text(encoding="utf-8")))
-    assert used | {"grid", "cards", "list", "banner"} <= have
+    assert used | {"grid", "cards", "list", "banner", "coll"} <= have
 
 
 def test_next_title_follows_the_list_on_screen():

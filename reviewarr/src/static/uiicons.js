@@ -8,5 +8,5 @@ const ico = name => `<svg class="uic" viewBox="0 0 24 24" aria-hidden="true"><us
 /* the views of a list as icons; extra: the name of a view this page calls its own way */
 function viewSwitch(id, mode, modes = ["grid", "list", "banner"], extra = {}) {
   const names = Object.assign({ grid: "Posters", cards: "Cards", list: "List", banner: "Banners", coll: "Collections" }, extra);
-  return `<div class="seg" id="${esc(id)}">${modes.map(m => `<span data-m="${esc(m)}" class="${esc(m === mode ? "on" : "")}" title="${esc(names[m])}">${m === "coll" ? "◫" : ico(m)}</span>`).join("")}</div>`;
+  return `<div class="seg" id="${esc(id)}">${modes.map(m => `<span data-m="${esc(m)}" class="${esc(m === mode ? "on" : "")}" title="${esc(names[m])}">${ico(m)}</span>`).join("")}</div>`;
 }

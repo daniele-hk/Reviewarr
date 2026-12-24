@@ -814,7 +814,7 @@ function heroHTML(j) {
   if (j.manual) meta.push(manualMeta(j));   // manual.js: a title added by hand
   if (j.plays) meta.push(playsMeta(j));   // manual.js
   const links = heroLinks(j) +
-    (j.group ? `<a class="btn" href="#/collection/${esc(j.group.id)}" title="${j.group.kind === "Timeline" ? "Every season in order, where you are, the next episode" : "The whole " + (j.group.kind === "Franchise" ? "franchise" : "saga") + " in release order"}">◫ ${esc(j.group.kind)} (${esc(j.group.count)})</a>` : "") + onServerBtn(j);
+    (j.group ? `<a class="btn" href="#/collection/${esc(j.group.id)}" title="${j.group.kind === "Timeline" ? "Every season in order, where you are, the next episode" : "The whole " + (j.group.kind === "Franchise" ? "franchise" : "saga") + " in release order"}">${ico("coll")} ${esc(j.group.kind)} (${esc(j.group.count)})</a>` : "") + onServerBtn(j);
   return `<div class="hero"><div class="bd" style="${grad((j.title || j.label) + " bd")}">${j.backdrop ? `<img src="${esc(j.backdrop)}" alt="">` : ""}</div>
     <div class="in">${poster(j.poster, j.title || j.label, watchedMark(j.in_library && j.status === "watched"))}<div style="min-width:0">
       <div class="crumb">${crumbHead(j, section, crumbs)}${crumbs}${nextTitleHTML(j)}</div>
