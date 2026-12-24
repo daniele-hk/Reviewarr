@@ -468,7 +468,7 @@ async function route(soft) {
   else if (v === "discover") { setNav(parts[1] === "requests" ? "hub" : "discover"); if (parts[1] === "requests") await viewRequests(parts[2]); else if (parts[1] === "more") await viewDscMore(parts[2]); else if (parts[2] === "list") await viewDiscoverList(parts[1], parts.slice(3).join("/")); else await viewDiscover(parts[1]); }   // 0.8.6: discover.js, dsclist.js   // 0.8.6: discover.js
   else if (v === "following") { setNav("following"); await viewFollowing(); }
   else if (v === "news") { setNav("news"); await viewNews(); }
-  else if (v === "collection") { setNav((parts[1] || "").startsWith("a") ? "library/anime" : "library/movie"); await viewCollection(parts[1]); }
+  else if (v === "collection") { setNav("library/" + ({ a: "anime", s: "show" }[(parts[1] || "")[0]] || "movie")); await viewCollection(parts[1]); }
   else if (v === "stats") { setNav("stats"); await viewStats(); }
   else if (v === "tools") {   // 0.8.14: Ratings sync for every user; 0.8.15: a tab of the Media hub
     location.replace("#/discover/requests/" + (parts[1] === "unrated" ? "sync-unrated" : parts[1] === "reviews" ? "sync-reviews" : "sync")); return; }

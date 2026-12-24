@@ -1479,7 +1479,8 @@ a.tlnext[href]:hover b{color:var(--ink)}
 .tpl-l{font-size:11px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;margin:2px 0 8px}
 .tpl-l.me{color:var(--c-f5c518)}.tpl-l.nx{color:var(--ink)}.tpl-l.ms{color:var(--c-fb7185)}
 .tpl-miss{border-top:1px dashed var(--line);padding-top:12px;margin-top:2px}
-@media (max-width:1400px){.tl3{grid-template-columns:280px minmax(0,1fr) 280px}}
+/* 0.9.6: on a laptop both side panels stand on the right, one under the other: between two columns the cards had no room for their text */
+@media (min-width:1151px) and (max-width:1560px){.tl3{grid-template-columns:minmax(0,1fr) 290px;grid-template-rows:auto 1fr;gap:16px 26px}.tl3>.tlmid{grid-column:1;grid-row:1/3}.tl3>.tlside{position:static;grid-column:2}#tlright{grid-row:1}#tlleft{grid-row:2}}
 @media (max-width:1150px){.tl3{grid-template-columns:1fr}.tlbar,.tltk,.tllb,.tldot{display:none}}
 /* a light glow behind the page from the banner's own colours */
 .tlpage.tint{background:radial-gradient(ellipse 55% 380px at 15% 260px,rgba(var(--tA),.10),transparent 70%),radial-gradient(ellipse 50% 420px at 88% 520px,rgba(var(--tB),.09),transparent 70%),radial-gradient(ellipse 70% 400px at 50% 100%,rgba(var(--tA),.05),transparent 70%)}
