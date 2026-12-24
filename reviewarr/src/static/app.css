@@ -3144,3 +3144,5 @@ body.obopen{overflow:hidden}
   .hero.hwrite .poster{width:78px}.hero.hwrite .poster .ph span,.hero.hwrite :is(.meta,.plot,.markline){display:none}
   .hero.hwrite .ttl{font-size:27px;margin:0}.hero.hwrite .acts{margin-top:8px!important}.hero.hwrite .acts .btn{padding:6px 12px;font-size:13px}
   .edpc #e-body{height:clamp(190px,calc(100vh / var(--zf) - 690px),420px)}}
+.aiz{scroll-margin:80px 0 84px}   /* clear of the bar at the top and of the one with Save review */
+.boot :is(.app,.bnav,.sheet){visibility:hidden}   /* until it is known who is there: no empty page before the sign-in box */

@@ -15,6 +15,7 @@ function inviteToken() {
 async function showInvite() {
   const token = inviteToken();
   $("login").hidden = true;
+  document.body.classList.remove("boot");
   const r = await api("/api/auth/invite/check", { token });
   if (!r.ok) {
     page.innerHTML = `<div class="panel invbox"><h2>Invite</h2><p class="note">${esc(r.msg || "This invite is not valid any more.")}</p><button class="btn-p" id="inv-login">Sign in</button></div>`;

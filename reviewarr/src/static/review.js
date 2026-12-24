@@ -125,7 +125,12 @@ function renderEditor() {
     ${push}${postedRow()}
     <div class="savebar">${msg}${save}${rest}</div></div>`;
   // left open or closed by hand, it is found that way the next time
-  if ($("aiz")) $("aiz").firstElementChild.onclick = () => setPref("aiOpen", !$("aiz").open);
+  if ($("aiz")) $("aiz").firstElementChild.onclick = () => {
+    const box = $("aiz"), opens = !box.open;
+    setPref("aiOpen", opens);
+    // opened: the page glides just enough to show the whole box above the bar of Save (its margins are in app.css)
+    if (opens) setTimeout(() => box.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" }), 30);
+  };
   if ($("lpsheet")) lpPanelWire();
   lpRedraw("e-body", renderTab);
   const touch = () => { E.dirty = true; saveDraftSoon(); };

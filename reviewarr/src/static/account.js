@@ -31,6 +31,8 @@ async function setLook() {
       ${srow("Digital and physical", ["Which digital and disc releases you follow.", "Which digital and disc releases you follow, for example the international ones if you watch in the original language."], `<select id="rg-d">${regionOptions(REGIONS.digital)}</select>`)}</div>
     <div class="panel"><h3>Posters and pages</h3>
       ${srow("Watched ✓", ["The ✓ on the posters of titles you watched.", "On the posters of the titles you watched: library, Home banners, title page, collections. Off: cleaner posters; the Watched filter still finds them."], prefSwitch("w-wcheck", pref("watchedCheck", true)))}
+      ${srow("My ratings", ["Your rating in the corner of the posters.", "Your rating in the corner of the posters: library, To review, Home, collections. Off: only when you sort the library by your rating."], prefSwitch("w-prate", pref("posterRating", false)))}
+      ${srow("Progress of a show", ["A bar with the episodes you watched.", "A bar at the bottom of the poster of a show you have started: how many of its episodes you watched."], prefSwitch("w-pbar", pref("posterProgress", false)))}
       ${srow("Quick notes ✎", ["The ✎ count on posters and in To review.", "The ✎ and the number of your quick notes on the posters, list and banners of To review. Off: the notes stay on the title page."], prefSwitch("w-qnotes", pref("queueNotes", true)))}
       ${srow("Audience rating", ["The rating for Sort, posters and filters.", "The rating used by Sort, the posters and the custom filters, for each section. Automatic: the best one each title has. Ratings other than your media server's come from MDBList."],
         `<div class="audsel" id="w-aud">${AUD_CHOICES.map(([sec, ids]) => `<label><span class="small muted">${esc(CAT_NAMES[sec])}</span><select data-sec="${esc(sec)}">${["auto"].concat(ids).map(k => `<option value="${esc(k)}" ${esc(audSrc(sec) === k ? "selected" : "")}>${esc(k === "auto" ? "Automatic" : LF_SOURCES[k].name)}</option>`).join("")}</select></label>`).join("")}</div>`)}</div>
@@ -41,6 +43,8 @@ async function setLook() {
     $("w-intro").onclick = () => obAgain();
   }
   wirePref("w-wcheck", "watchedCheck", true, "Watched titles show a ✓", "No ✓ on the posters");
+  wirePref("w-prate", "posterRating", false, "Your ratings show on the posters", "No ratings on the posters");
+  wirePref("w-pbar", "posterProgress", false, "Shows have their progress bar", "No progress bar on the posters");
   wirePref("w-qnotes", "queueNotes", true, "To review shows your notes", "Notes hidden in To review");
   wirePref("w-hovertr", "hoverTrailers", true, "Trailers play on hover", "Trailers play on click");
   const saveFormats = async () => {   // 0.8.2: the page is drawn again with the new style

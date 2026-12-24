@@ -134,12 +134,12 @@ const RSRC = { me: "Your rating", imdb: "IMDb audience", mal: "MyAnimeList score
 const RSRC_SHORT = { me: "yours", imdb: "IMDb", mal: "MyAnimeList", tmdb: "TMDB", tvdb: "TVDB", rt: "Rotten Tomatoes",
   meta: "Metascore", mdb: "MDBList", popcorn: "Popcornmeter", lb: "Letterboxd", trakt: "Trakt", al: "AniList" };   // 0.8.3: the MDBList sources
 function card(it, meta, opt = {}) {
-  const p = progressPct(it);
+  const p = progressPct(it), bar = p != null && pref("posterProgress", false);   // 0.9.6: the bar and the user's ratings only when they want them (Profile & look)
   // opt.rate: {src, txt} shown small in the bottom right corner, coloured by its source (sorting by rating)
   const rate = opt.rate ? (opt.rate.txt ? `<span class="rb3 ${esc(opt.rate.src)} ${esc(opt.rate.src === "me" ? mrc(opt.rate.txt) : "")}" title="${esc(RSRC[opt.rate.src] || "")}">${esc(opt.rate.txt)}</span>` : "")
-    : it.my_rating != null && !opt.noRating ? `<span class="rb ${esc(mrc(it.my_rating))}">${fmtN(it.my_rating)}</span>` : "";
+    : it.my_rating != null && !opt.noRating && pref("posterRating", false) ? `<span class="rb3 me ${esc(mrc(it.my_rating))}" title="Your rating">${esc(fmtN(it.my_rating))}</span>` : "";
   // 0.8.4: ✓ = watched (To review lists the ones to review)
-  const extra = watchedMark(it.status === "watched") + rate + (p != null ? `<div class="pbar"><i style="width:${p}%"></i></div>` : "");
+  const extra = watchedMark(it.status === "watched") + rate + (bar ? `<div class="pbar"><i style="width:${p}%"></i></div>` : "");
   // opt.aud: {src, txt} the audience rating at the right end of the year's line (library.js, 0.9.5)
   const aud = opt.aud && opt.aud.txt ? `<span class="mr arate" title="${esc(RSRC[opt.aud.src] || "")}"><i class="${esc(opt.aud.src)}"></i>${esc(opt.aud.txt)}</span>` : "";
   return `<a class="card" href="${titleHref(it)}">${poster(it.poster, it.title || it.label, extra)}<div class="t" title="${esc(it.label)}">${esc(it.title || it.label)}</div><div class="m${opt.metaRight || aud ? " split" : ""}"><span>${esc(meta != null ? meta : (it.year || "") + (p != null ? " · " + p + "%" : ""))}</span>${opt.metaRight ? `<span class="mr">${esc(opt.metaRight)}</span>` : ""}${aud}</div></a>`;   // 0.8.2: metaRight, e.g. the ✎ of quick notes
@@ -202,6 +202,7 @@ async function refreshAuth() {
   const a = await api("/api/auth/status");
   CSRF = a.csrf || CSRF; VERSION = a.version || VERSION;
   ME = { user: a.user, role: a.role, required: true, mfa: !!a.mfa, onboard: !!a.onboard, setup: !!a.setup, must_change: !!a.must_change, code_only: !!a.code_only };
+  if (ME.user) document.body.classList.remove("boot");   // index.html: the empty app is not shown before the sign-in box
   $("meName").textContent = ME.user || "Signed out";
   $("meRole").textContent = ME.user ? (isAdmin() ? "Admin" : "User") : "";
   setAvatar();

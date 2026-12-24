@@ -362,3 +362,17 @@ def test_no_operator_is_lost_in_a_comment():
             if note and code.strip() and re.search(r"(\+|&&|\|\|)\s*$", note):
                 bad.append("%s:%d" % (f.name, n))
     assert bad == []
+
+
+def test_ratings_and_progress_on_posters_are_the_users_choice():
+    app, acc = ((STATIC / f).read_text(encoding="utf-8") for f in ("app.js", "account.js"))
+    for key, row in (("posterRating", "w-prate"), ("posterProgress", "w-pbar")):
+        assert app.count('pref("%s", false)' % key) == 1
+        assert 'prefSwitch("%s", pref("%s", false))' % (row, key) in acc and 'wirePref("%s", "%s", false' % (row, key) in acc
+
+
+def test_nothing_of_the_app_shows_before_the_sign_in():
+    html, css, app, inv = ((STATIC / f).read_text(encoding="utf-8") for f in ("index.html", "app.css", "app.js", "invite.js"))
+    assert '<body class="boot">' in html and ".boot :is(.app,.bnav,.sheet){visibility:hidden}" in css
+    assert 'if (ME.user) document.body.classList.remove("boot")' in app and 'classList.remove("boot")' in inv
+    assert html.index('<div id="login"') > html.index('<nav class="bnav"')   # the sign-in box is outside what is hidden
