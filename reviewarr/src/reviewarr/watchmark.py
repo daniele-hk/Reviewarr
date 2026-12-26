@@ -3,6 +3,8 @@ always with the user's own link (never the admin's key): Plex with their Link Pl
 Jellyfin and Emby with their link's token (/Users/{id}/PlayedItems/{item}), Silo with their personal key when it may
 write (POST / DELETE /watched/{id}, scope watch:write). The line under the button says where it goes and why a server
 is skipped. Every request goes through the servers' clients (netguard)."""
+from datetime import datetime, timezone
+
 from .db import db
 from .logs import log
 from .util import now, safe_error
@@ -55,7 +57,9 @@ def _send(owner, server, item, watched):
     else:
         token, uid = medialinks.link_token(owner, server)
         from .jellyfin import device_of
-        medialinks.MB[server].set_played(uid, token, device_of(owner), iid, watched)
+        # 0.9.7: one movie or episode is watched now; of a whole show the episodes seen before keep their own dates
+        at = datetime.now(timezone.utc) if watched and item["level"] in ("movie", "episode") else None
+        medialinks.MB[server].set_played(uid, token, device_of(owner), iid, watched, at)
 
 
 def _remember(owner, server, item, watched):

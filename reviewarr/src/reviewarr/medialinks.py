@@ -51,6 +51,11 @@ def links_of(owner):
     return [dict(zip(cols, r), owned=bool(r[4])) for r in rows if r[0] in NAMES]
 
 
+def thumb_servers(owner):
+    """The servers of this user's links that take a Like or Dislike: Jellyfin, and Emby until it shows that it keeps none (0.9.7)."""
+    return {lk["server"] for lk in links_of(owner) if lk["server"] in ("jellyfin", "emby") and MB[lk["server"]].thumbs is not False}
+
+
 def summary():
     """Every user's links for Settings › Users (admins): {username lower: [{server, account}]}."""
     out = {}
@@ -790,16 +795,17 @@ def overlay(owner, items):
         at = max(at, (r[1] if r else "") or "")
         if got or (r and r[0]):
             out[k] = (bool(r and r[0]) or (total > 0 and got >= total), at, got)
-        s = shows.setdefault(i.get("show_key"), [0, ""])
+        s = shows.setdefault(i.get("show_key"), [0, "", False])
+        s[2] = s[2] or r is not None or n > 0
         s[0] += got
         s[1] = max(s[1], at)
     for k, i in items.items():
         if i["level"] != "show":
             continue
         total = int(i.get("eps_total") or 0)
-        got, at = shows.get(k, (0, ""))
+        got, at, known = shows.get(k, (0, "", False))
         r = unpl.get(k)
-        if not got and r and r[2] >= 0:
+        if not got and not known and r and r[2] >= 0:   # 0.9.7: its seasons know better (Emby leaves the specials out of a show's count)
             got = max(0, total - r[2])
         at = max(at, (r[1] if r else "") or "")
         if got or (r and r[0]):

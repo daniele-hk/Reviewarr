@@ -550,6 +550,8 @@ def _push_rating(me, item, rating):
             remember(me, server, item["jf" if server == "jellyfin" else "em"], None if likes is None else 1.0 if likes else 0.0)
             pushed = True
             msgs.append(("Like" if likes else "Dislike" if likes is False else "no thumb") + " set on " + nm)
+        except jellyfin.NoThumbs as e:
+            msgs.append(str(e))
         except Exception as e:  # noqa: BLE001
             msgs.append(safe_error(e, nm + " thumb not saved: "))
             log("app", "%s: %s" % (item["label"], msgs[-1]), "warn")
@@ -558,8 +560,8 @@ def _push_rating(me, item, rating):
 
 def _thumb_links(who, item):
     """0.8.13: the servers among Jellyfin and Emby where this user has a link and the title is."""
-    from .medialinks import links_of
-    have = {lk["server"] for lk in links_of(who)}
+    from .medialinks import thumb_servers
+    have = thumb_servers(who)
     return [s for s, f in (("jellyfin", "jf"), ("emby", "em")) if s in have and (item or {}).get(f)]
 
 

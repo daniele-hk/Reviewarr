@@ -661,6 +661,12 @@ function wireUpList() {
   }, { passive: false });
   update(); setTimeout(update, 120);   // once now, once after pictures and fonts settle
 }
+/* 0.9.7 Home › Continue writing (v125): small covers with a pencil; a click opens the draft where it was left */
+function draftCard(d) {
+  const kind = { again: "Draft of a new review", older: "Draft of an earlier review" }[d.of] || "Draft", name = String(d.label).replace(/ \(\d{4}\)$/, "");   // the year is in the tooltip: a small cover has little room
+  return `<a class="card" href="${esc(d.key ? "#/title/" + encodeURIComponent(d.key) + (d.of ? "" : "/edit") : "#/ref/" + encodeURIComponent(d.ref))}" title="${esc(d.label + " · " + kind + " · " + (d.chars ? plural(d.chars, "character") : "notes only"))}">
+    ${poster(d.poster, name, '<span class="dpen"><svg aria-hidden="true"><use href="#i-pen"/></svg></span>')}<div class="t">${esc(name)}</div><div class="m">${esc(ago(d.updated))}</div></a>`;
+}
 let homeDay = "";   // reset at every full load, so the page always opens on today
 async function viewHome(soft) {
   const j = await api("/api/home");
@@ -680,7 +686,7 @@ async function viewHome(soft) {
     : j.start && j.library_n ? startBox(j.start, "What you finish watching waits here for its review.")   // integmap.js (0.9.6): what is missing, and where to go
     : `<div class="empty">${esc(j.library_n ? "Everything you finished has a review. Nice." : "What you finish watching waits here for its review.")}</div>`;
   if (j.new.length) h += `<div class="h2">New since the last scan<a class="more" href="#/new">See all →</a></div>` + rowHTML(j.new.map(it => card(it)).join(""), "one");
-  if (j.drafts.length) h += `<div class="h2">Continue writing</div><div class="panel list">${j.drafts.map(d => `<a class="it" href="${d.key ? "#/title/" + encodeURIComponent(d.key) + (d.of ? "" : "/edit") : "#/ref/" + encodeURIComponent(d.ref)}">${poster(d.poster, d.label)}<div class="tx"><b>${esc(d.label)}</b><small>${esc({ again: "Draft of a new review", older: "Draft of an earlier review" }[d.of] || "Draft")} · ${d.chars ? plural(d.chars, "character") : "notes only"} · edited ${esc(ago(d.updated))}</small></div><span class="btn btn-s">Continue</span></a>`).join("")}</div>`;
+  if (j.drafts.length) h += `<div class="h2">Continue writing</div>` + rowHTML(j.drafts.map(draftCard).join(""), "one dfts");
 
   const m = j.month, c = m.cur, p = m.prev;
   const prevName = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1).toLocaleDateString(undefined, { month: "long" });

@@ -214,10 +214,10 @@ def avatar_get(name):
 def media_get():
     """Your links (names, when read, a plain error), never a key or an address."""
     from . import ai, plex, silo
-    from .medialinks import links_of, plex_key_of, public, silo_rater
+    from .medialinks import plex_key_of, public, silo_rater, thumb_servers
     who = owner()
     p = ai.ai_prefs(who)
-    thumbs = sorted({lk["server"] for lk in links_of(who) if lk["server"] in ("jellyfin", "emby")})   # 0.8.13
+    thumbs = sorted(thumb_servers(who))   # 0.8.13
     return jsonify(ok=True, push=p["push_rating"], push_watched=p["push_watched"],   # 0.8.13: Plex, and Silo with a key of the profile's own
                    can_push=bool((plex.configured() and (plex_key_of(who) or is_admin())) or (silo.configured() and silo_rater(who)) or thumbs),
                    thumbs=thumbs, dislike_upto=p["dislike_upto"], like_from=p["like_from"], plextv=_plextv(who), **public(who))

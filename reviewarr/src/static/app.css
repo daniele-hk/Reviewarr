@@ -3172,6 +3172,12 @@ body.obopen{overflow:hidden}
 #modalbox .row>.sp{flex:1}.invmore{margin-top:12px}.invmore summary{cursor:pointer;color:var(--mute);font-size:14px}.invopt{display:flex;gap:9px;align-items:center;margin-top:10px;font-size:14px;cursor:pointer}#iv-pwbox{margin-top:10px}
 .invwarn{background:var(--accbg);border:1px solid color-mix(in srgb,var(--acc) 45%,transparent);border-radius:10px;padding:10px 13px;margin:0 0 14px;font-size:14px}
 .invrow{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px}.invrow .sp{flex:1}.invrow code{flex:0 0 100%;font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.invwhere small{display:block;color:var(--mute);font-size:12px}
+/* 0.9.7 Home › Continue writing: smaller covers than the rows above, with a pencil */
+.rowwrap.dfts .hrow .card{flex:0 0 100px}.dfts .card .t{font-size:12px}
+.dpen{position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;background:rgba(10,12,16,.85);border:1px solid color-mix(in srgb,var(--acc) 50%,transparent);color:var(--acc);display:grid;place-items:center}.dpen svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+@media (max-width:820px){.rowwrap.dfts .hrow .card{flex:0 0 88px}}
+/* 0.9.7 the code of Link Silo / Link Jellyfin, with Copy (media.js) */
+.lkcode{display:flex;gap:14px;align-items:center;justify-content:center;flex-wrap:wrap;margin:14px 0}.lkcode b{font-size:24px;letter-spacing:4px}
 /* 0.9.7 Import from the servers (srvimport.js) */
 #modalbox:has(.siwin){width:min(720px,calc(calc(100vw / var(--zf)) - 32px));max-width:none;overflow-x:hidden}
 .sisteps{display:flex;gap:16px;font-size:13px;color:var(--mute);margin-bottom:12px}.sisteps .on{color:var(--ink);font-weight:700}

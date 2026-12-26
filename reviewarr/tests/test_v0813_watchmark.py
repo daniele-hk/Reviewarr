@@ -25,7 +25,7 @@ def _setup(monkeypatch, calls):
     monkeypatch.setattr(medialinks, "read_soon", lambda owner, server: calls.append(("read", owner, server)))
     monkeypatch.setattr(plex, "scrobble", lambda key, watched, token=None: calls.append(("plex", key, watched, token)))
     monkeypatch.setattr(medialinks.MB["jellyfin"], "set_played",
-                        lambda uid, token, device, iid, watched: calls.append(("jellyfin", uid, token, iid, watched)))
+                        lambda uid, token, device, iid, watched, at=None: calls.append(("jellyfin", uid, token, iid, watched)))
     monkeypatch.setattr(medialinks.MB["silo"], "set_watched",
                         lambda key, profile, cid, watched: calls.append(("silo", key, profile, cid, watched)))
     return i

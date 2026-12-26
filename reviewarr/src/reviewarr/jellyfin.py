@@ -17,6 +17,7 @@ import re
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import date, timedelta
 
 from . import VERSION
 from .secretbox import get_secret
@@ -35,6 +36,7 @@ _BASE = "ProviderIds,DateCreated,PremiereDate,CommunityRating,CriticRating"
 _TITLE = _BASE + ",Genres,Overview,ProductionLocations,Studios,People"
 FIELDS = {"movie": _TITLE, "show": _TITLE + ",ChildCount,RecursiveItemCount",
           "season": "DateCreated,PremiereDate,Overview,ChildCount,RecursiveItemCount", "episode": _BASE}
+EMBY_MORE = ",ProductionYear"   # 0.9.7: Emby gives the year only when asked (Jellyfin always does)
 IMG = {"poster": "Primary", "backdrop": "Backdrop", "still": "Primary"}
 DEVICE = re.compile(r"reviewarr(-[0-9a-f]{16})?")
 TOKEN = re.compile(r"[0-9A-Za-z]{16,128}")
@@ -89,8 +91,14 @@ def iso_of(v):
 
 
 def _date(v):
-    s = _str(v, 40)[:10]
-    return s if re.fullmatch(r"\d{4}-\d{2}-\d{2}", s) else ""
+    """The day of a premiere. Emby keeps the midnight of its own clock and answers in UTC ('1995-04-30T22:00:00Z' for 1 May in
+    Rome): the nearest midnight is the day (0.9.7, seen on a real Emby)."""
+    s = _str(v, 40)
+    try:
+        day = date.fromisoformat(s[:10])
+        return (day + timedelta(days=1) if re.match(r"T(1[2-9]|2[0-3]):", s[10:]) else day).isoformat()
+    except (ValueError, OverflowError):
+        return ""
 
 
 def _names(v, n):
@@ -108,8 +116,14 @@ def _images(it):
 
 
 def device_of(owner):
-    """The DeviceId of one Reviewarr user's link (a hash: the user name never goes to the server)."""
-    return "reviewarr-" + hashlib.sha256(("rv-link:" + owner.lower()).encode()).hexdigest()[:16]
+    """The DeviceId of one Reviewarr user's link (a hash: the user name never goes to the server). 0.9.7: with this Reviewarr's
+    own id, or two Reviewarrs on the same Jellyfin end each other's link (one sign-in per device; the older keys still work)."""
+    from .plex import client_id
+    return "reviewarr-" + hashlib.sha256(("rv-link:%s:%s" % (client_id(), owner.lower())).encode()).hexdigest()[:16]
+
+
+class NoThumbs(ValueError):
+    """This server keeps no Like or Dislike (Emby 4.10 answers yes and forgets them). Its text is for the page."""
 
 
 class MediaServer:
@@ -119,6 +133,7 @@ class MediaServer:
     def __init__(self, mod, name, source, prefix, setting, id_re, base="", emby=False):
         self.mod, self.name, self.source, self.prefix, self.setting = mod, name, source, prefix, setting
         self.ID, self.base, self.emby = id_re, base, emby
+        self.thumbs = None   # Emby: whether it keeps a Like or Dislike, known after the first one (0.9.7)
         self.fields = (prefix, prefix + "_p", prefix + "_b")   # id, has a poster, has a backdrop
         self.photo = prefix + "p:"                            # a cast photo: '<prefix>p:<person id>'
 
@@ -195,13 +210,14 @@ class MediaServer:
             raise ValueError("unexpected answer from %s" % self.name)
         return data
 
-    def set_played(self, uid, token, device, iid, watched):
+    def set_played(self, uid, token, device, iid, watched, at=None):
         """0.8.13 Mark watched / unwatched for one user, with the token of their own link (a show or season: every
-        episode)."""
+        episode). at (0.9.7, a UTC datetime): when; without it the server may keep the date of an older play."""
+        when = None if not at else {"DatePlayed": at.strftime("%Y%m%d%H%M%S")} if self.emby else {"datePlayed": at.strftime("%Y-%m-%dT%H:%M:%SZ")}
         iid, uid = self.clean_id(iid), self.clean_id(uid)
         if not iid or not uid or not token:
             raise ValueError("not a %s title or link" % self.name)
-        self.request("/Users/%s/PlayedItems/%s" % (uid, iid), url=self.url(), token=token, device=device, timeout=20,
+        self.request("/Users/%s/PlayedItems/%s" % (uid, iid), params=when if watched else None, url=self.url(), token=token, device=device, timeout=20,
                      body={}, method="POST" if watched else "DELETE")
 
     def set_like(self, uid, token, device, iid, likes):
@@ -214,8 +230,12 @@ class MediaServer:
         if likes is None:
             self.request(path, url=self.url(), token=token, device=device, timeout=20, body={}, method="DELETE")
         else:
-            self.request(path, {"Likes": "true" if likes else "false"}, url=self.url(), token=token, device=device, timeout=20,
-                         body={}, method="POST")
+            d = self.request(path, {"Likes": "true" if likes else "false"}, url=self.url(), token=token, device=device, timeout=20,
+                             body={}, method="POST")
+            if self.emby:   # 0.9.7: its answer says whether the thumb was kept
+                self.thumbs = isinstance(d, dict) and isinstance(d.get("Likes"), bool)
+                if not self.thumbs:
+                    raise NoThumbs("this version of Emby keeps no Like or Dislike: your rating stays in Reviewarr")
 
     def server_info(self, timeout=30, url=None, token=None, extra_origin=None):
         d = self.request("/System/Info", timeout=timeout, url=url, token=token, extra_origin=extra_origin)
@@ -238,7 +258,7 @@ class MediaServer:
     def _page(self, lib_id, level, start, size, timeout=120):
         # 0.8.3: CollapseBoxSetItems false: with "Group movies into collections" on, Jellyfin otherwise answers with
         # the collections (BoxSet) in place of the movies they hold, and they entered Movies as if they were movies
-        params = {"ParentId": lib_id, "Recursive": "true", "IncludeItemTypes": TYPE[level], "Fields": FIELDS[level],
+        params = {"ParentId": lib_id, "Recursive": "true", "IncludeItemTypes": TYPE[level], "Fields": FIELDS[level] + (EMBY_MORE if self.emby else ""),
                   "StartIndex": start, "Limit": size, "CollapseBoxSetItems": "false", "EnableUserData": "false",
                   "EnableTotalRecordCount": "false" if size else "true"}   # the count only when it is what is asked
         d = self.request("/Items", params, timeout=timeout)
@@ -338,7 +358,35 @@ class MediaServer:
                 progress(None, len(batch), None)
                 if len(batch) < PAGE:
                     break
+        self._count(items, None if include_episodes else [lb for lb in self.libraries() if lb["type"] == "show"])
         return items, server
+
+    def _count(self, items, libs):
+        """0.9.7: without a user, Emby says how many episodes neither a show nor a season has, and Jellyfin not the show's: with a
+        scan without episodes (libs) they are counted from a bare list, never kept. A show has what its seasons have."""
+        seasons = [i for i in items.values() if i["level"] == "season"]
+        if libs and any(not i["eps_total"] for i in seasons):
+            n = {}
+            for lb in libs:
+                start = 0
+                while True:
+                    d = self.request("/Items", {"ParentId": lb["id"], "Recursive": "true", "IncludeItemTypes": TYPE["episode"], "Fields": "", "EnableImages": "false",
+                                                "EnableUserData": "false", "EnableTotalRecordCount": "false", "CollapseBoxSetItems": "false", "StartIndex": start, "Limit": PAGE}, timeout=120)
+                    batch = _list(d.get("Items")) if isinstance(d, dict) else []
+                    for it in batch:
+                        k = self.key_of(self.clean_id(it.get("SeasonId")))
+                        n[k] = n.get(k, 0) + 1
+                    start += len(batch)
+                    if len(batch) < PAGE:
+                        break
+            for i in seasons:
+                i["eps_total"] = i["eps_total"] or n.get(i["key"], 0)
+        shows = {}
+        for i in seasons:
+            shows[i["show_key"]] = shows.get(i["show_key"], 0) + i["eps_total"]
+        for k, total in shows.items():
+            if k in items and not items[k]["eps_total"]:
+                items[k]["eps_total"] = total
 
     # ------------------------------------------------------------ a user's own account (0.7.3)
     def authenticate(self, username, password, device):
@@ -404,7 +452,7 @@ class MediaServer:
         out, start = [], 0
         while True:
             params = {"Recursive": "true", "IncludeItemTypes": ",".join(TYPE[t] for t in types), "EnableUserData": "true",
-                      "Fields": "", "EnableImages": "false", "StartIndex": start, "Limit": PAGE, "CollapseBoxSetItems": "false"}
+                      "Fields": "UserDataLastPlayedDate" if self.emby else "", "EnableImages": "false", "StartIndex": start, "Limit": PAGE, "CollapseBoxSetItems": "false"}
             if played_only:
                 params["IsPlayed"] = "true"
             d = self.request("/Users/%s/Items" % uid, params, url=self.url(), token=token, device=device, timeout=120)
