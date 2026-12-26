@@ -216,11 +216,9 @@ def server_people():
 @bp.post("/api/users/server-import")
 @admin_required
 def server_import():
-    """0.9.7: makes the users the admin reviewed, always with the normal role; asks the admin's password."""
+    """0.9.7: makes the users the admin reviewed, always with the normal role. No password, as for inviting one
+    normal user (the maintainer's choice, 2026-12-26); deleting users, new admins and roles keep asking it."""
     b = json_body()
-    problem = reauth_problem(b, "import users")
-    if problem:
-        return jsonify(ok=False, msg=problem, reauth=True), 403
     res = srvpeople.create(current_user()["username"], b.get("people"))
     if res is None:
         return jsonify(ok=False, msg="Choose from 1 to %d people" % srvpeople.MAX_IMPORT), 400
@@ -244,11 +242,8 @@ def tracearr_people():
 @bp.post("/api/users/tracearr-import")
 @admin_required
 def tracearr_import():
-    """Creates the people the admin ticked as users (role user) with an invite each; asks the admin's password."""
+    """Creates the people the admin ticked as users (role user) with an invite each. No password, as server_import."""
     b = json_body()
-    problem = reauth_problem(b, "import users")
-    if problem:
-        return jsonify(ok=False, msg=problem, reauth=True), 403
     picks = [p for p in (b.get("people") or []) if isinstance(p, dict)] if isinstance(b.get("people"), list) else []
     if not picks:
         return jsonify(ok=False, msg="Tick at least one person"), 400

@@ -2,8 +2,8 @@
    IMPORT FROM THE SERVERS (0.9.7, v124): Settings › Users, admins. Three steps in one window:
    1 Choose: everybody Plex, Jellyfin, Emby and Silo know, by server; 2 Review: what is not certain is asked (the same name
    on two servers, a name that is already a user), nobody is ever joined on its own and who is left without an answer stays
-   out; 3 Links: an invite for each new user. Nothing is created before Confirm and import (with the admin's password).
-   Uses app.js / invite.js helpers at call time (api, esc, modal, closeModal, confirmAuth, copy, plural, setUsers, $).
+   out; 3 Links: an invite for each new user. Nothing is created before Confirm and import.
+   Uses app.js / invite.js helpers at call time (api, esc, modal, closeModal, copy, plural, setUsers, $).
    ====================================================================== */
 let SI = null;   // {people, notes, servers, users, f, on: Set, dec: {question: answer}, names: {id: username}, join: {id: id}}
 const siNorm = n => { const s = String(n || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); return s.replace(/[^\p{L}\p{N}\p{M}]/gu, "") || s.trim(); };   // a name of emoji only is compared as it is
@@ -115,10 +115,8 @@ function siReview(msg) {
   $("si-back").onclick = siChoose;
   $("si-go").onclick = async () => {
     const plan = siPlan(), people = plan.go.map(u => Object.assign({ accounts: u.acc.map(p => p.id) }, u.a === "link" ? { link_to: u.who } : { username: u.name }));
-    const c = await confirmAuth("Importing " + plural(people.length, "person", "people"));
-    if (!c) { siReview(); return; }
     modal('<p class="note"><span class="spin"></span> Importing…</p>');
-    const r = await api("/api/users/server-import", Object.assign({ people }, c));
+    const r = await api("/api/users/server-import", { people });
     if (!r.ok) { siReview(r.msg || "Could not import"); return; }
     siLinks(r.results || [], plan.out);
   };

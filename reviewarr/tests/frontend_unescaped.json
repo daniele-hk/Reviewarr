@@ -294,7 +294,7 @@
 "app.js | plural(usedBy(c), \"rule\")": 1,
 "app.js | plural(vs.imdb[i], \"title\")": 1,
 "app.js | plural(vs.mine[i], \"title\")": 1,
-"app.js | poster(d.poster, name, '<span class=\"dpen\"><svg aria-hidden=\"true\"><use href=\"#i-pen\"/></svg></span>')": 1,
+"app.js | poster(d.poster, name)": 1,
 "app.js | poster(e.poster, e.title)": 2,
 "app.js | poster(f.poster, f.label)": 1,
 "app.js | poster(it.poster, it.title || it.label)": 1,

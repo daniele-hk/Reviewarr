@@ -18,6 +18,7 @@ def test_one_refused_title_does_not_stop_the_others(client, monkeypatch):
         if i["key"] == "300":
             raise urllib.error.HTTPError("u", 400, "Bad Request (invalid q)", None, None)
         return 52991, "table"
+    monkeypatch.setattr(mal, "recheck_long_shows", lambda: 0)   # it downloads the ID table: a slow network used up the time of the tick
     monkeypatch.setattr(mal, "match_one", match)
     monkeypatch.setattr(mal, "get", lambda m, refresh=False: {"id": m})
     mal._fr["data"] = {"by_id": {}, "groups": {}}
@@ -30,6 +31,7 @@ def test_one_refused_title_does_not_stop_the_others(client, monkeypatch):
 
 
 def test_mal_network_down_stops_and_keeps_titles_to_match(client, monkeypatch):
+    monkeypatch.setattr(mal, "recheck_long_shows", lambda: 0)   # it downloads the ID table: a slow network used up the time of the tick
     monkeypatch.setattr(mal, "match_one", lambda i: (_ for _ in ()).throw(urllib.error.URLError("Network is unreachable")))
     mal.state.update(last=0, running=False)
     mal.tick(budget=10)

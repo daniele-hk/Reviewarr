@@ -126,13 +126,23 @@ def test_what_is_not_an_import_is_refused(client, servers):
     good = [{"accounts": ["plex:1001"], "username": "alex"}]
     assert post(client, "/api/users/server-import", {"people": good, "password": OWNER_PW}).status_code == 409         # nothing was read yet
     _people(client)
-    assert post(client, "/api/users/server-import", {"people": good, "password": "wrong"}).status_code == 403
     for bad in (None, [], "x", [1], [{"accounts": []}], [{"accounts": [1]}], [{"accounts": ["a", "a"]}], good * 2, [{"accounts": [str(n)]} for n in range(51)]):
         assert post(client, "/api/users/server-import", {"people": bad, "password": OWNER_PW}).status_code == 400, bad
     r = post(client, "/api/users/server-import", {"people": [{"accounts": ["plex:9999"], "username": "ghost"}], "password": OWNER_PW}).json["results"]
     assert not r[0]["ok"] and not auth.get_user("ghost")                                     # only who was in the list
     srvpeople._kept["owner"]["at"] = time.time() - srvpeople.KEEP - 1
     assert post(client, "/api/users/server-import", {"people": good, "password": OWNER_PW}).status_code == 409
+
+
+def test_no_password_to_import_but_still_for_delete_admins_and_roles(client, servers):
+    """0.9.7, the maintainer's choice: an import only makes normal users, whatever is sent; the three below keep the password."""
+    _people(client)
+    r = post(client, "/api/users/server-import", {"people": [{"accounts": ["plex:1001"], "username": "alex", "role": "admin"}], "role": "admin"}).json["results"]
+    assert r[0]["ok"] and auth.get_user("alex")["role"] == "user"
+    assert post(client, "/api/users/delete", {"username": "alex"}).status_code == 403
+    assert post(client, "/api/users/role", {"username": "alex", "role": "admin"}).status_code == 403
+    assert not post(client, "/api/users", {"username": "boss", "password": "Boss-pass-12!", "role": "admin"}).json["ok"]
+    assert auth.get_user("alex")["role"] == "user" and not auth.get_user("boss")
 
 
 def test_the_import_is_for_admins(client, servers):

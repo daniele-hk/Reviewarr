@@ -152,6 +152,11 @@ def _draft_of(who, ref):
     return dict(zip(("title", "body", "notes", "rating", "updated"), d)) if d else None
 
 
+def _start(*texts):
+    """The first words of a draft, on one line: its text, else its title, else the notes (0.9.7, Home › Continue writing)."""
+    return next((s for s in (" ".join((t or "")[:600].split())[:160] for t in texts) if s), "")
+
+
 def draft_rows(who):
     with db() as c:
         rows = c.execute("SELECT ref, item_key, label, level, title, body, notes, rating, updated FROM drafts WHERE owner = ? "
@@ -162,14 +167,14 @@ def draft_rows(who):
             continue   # 0.9.6: only a rating: nothing to go on writing, it is in To review › Rated
         i = find(key, ref)
         out.append({"ref": ref, "key": i["key"] if i else key, "label": i["label"] if i else label, "level": level,
-                    "title": title or "", "chars": len(text or ""), "has_notes": bool(notes), "rating": rating,
+                    "title": title or "", "chars": len(text or ""), "start": _start(text, title, notes), "has_notes": bool(notes), "rating": rating,
                     "updated": updated, "poster": img_url(i) if i else "", "of": ""})
     with db() as c:   # 0.9.6: a second review, or changes to an earlier one
         more = c.execute("SELECT d.ref, d.target, d.title, d.body, d.notes, d.rating, d.updated, r.plex_key, r.label, r.level FROM draft_more d "
                          "JOIN reviews r ON r.owner = d.owner AND r.ref = d.ref WHERE d.owner = ? AND (d.title != '' OR d.body != '' OR d.notes != '')", (who,)).fetchall()
     for ref, target, title, text, notes, rating, updated, key, label, level in more:
         i = find(key, ref)
-        out.append({"ref": ref, "key": i["key"] if i else key, "label": i["label"] if i else label, "level": level, "title": title, "chars": len(text),
+        out.append({"ref": ref, "key": i["key"] if i else key, "label": i["label"] if i else label, "level": level, "title": title, "chars": len(text), "start": _start(text, title, notes),
                     "has_notes": bool(notes), "rating": rating, "updated": updated, "poster": img_url(i) if i else "", "of": "again" if target == "again" else "older"})
     return sorted(out, key=lambda d: d["updated"] or "", reverse=True)
 
@@ -223,7 +228,7 @@ def api_home():
     today = date.today()
     coming = mark_followed(calendar_events(today, today + timedelta(days=13), user_regions(who)), who)
     return jsonify(queue=[dict(brief(i, rolled, tm, reviews), watched_at=best_watched_at(i, lp)) for i in q[:30]], queue_n=len(q), start="" if q else start_hint(who),
-                   drafts=draft_rows(who)[:8], recent=recent, coming=coming[:40], calendar_sources=calendar_sources(),
+                   drafts=draft_rows(who)[:30], recent=recent, coming=coming[:40], calendar_sources=calendar_sources(),
                    new=[brief(i, rolled, tm, reviews) for i in new_titles[:40]], reviews_n=sum(r["told"] for r in reviews.values()), scanned_at=lib["scanned_at"], library_n=len(lib["items"]),
                    month=month_summary(who, lp_user), recap=home_box(who))
 

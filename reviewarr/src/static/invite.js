@@ -4,7 +4,7 @@
      once, for 72 hours; the email of an invite never holds a password.
    - Settings › Users › Import from the servers › from Tracearr (admins): the people on the servers become users (role user) with an
      invite each, sent by email when Tracearr knows the address and the admin has an email channel; a user with the
-     same name is linked only when ticked. Confirmed with the admin's password.
+     same name is linked only when ticked.
    - Invite link next to a user: a new link (the old one stops working).
    Uses app.js / users.js helpers at call time (api, esc, modal, closeModal, confirmAuth, copy, toast, setUsers, $).
    ====================================================================== */
@@ -125,10 +125,9 @@ async function importTracearr() {
     });
     if (!picks.length) { $("ti-msg").textContent = "Tick at least one person"; return; }
     const mail = $("ti-mail").checked;
-    const c = await confirmAuth("Importing " + picks.length + " " + (picks.length === 1 ? "person" : "people") + " from Tracearr");
-    if (!c) return;
-    const res = await api("/api/users/tracearr-import", Object.assign({ people: picks, email: mail }, c));
-    if (!res.ok) { toast(res.msg, true); return; }
+    $("ti-go").disabled = true;   // one click, one import
+    const res = await api("/api/users/tracearr-import", { people: picks, email: mail });
+    if (!res.ok) { toast(res.msg, true); if ($("ti-go")) $("ti-go").disabled = false; return; }
     importResults(res.results || []);
   };
 }

@@ -42,6 +42,7 @@ def test_id_table_matches_seasons(client, monkeypatch, tmp_path):
 
 def test_tick_matches_scores_and_franchise(client, monkeypatch):
     calls = _fake_mal(monkeypatch, {52991: FRIEREN, 56885: S2})
+    monkeypatch.setattr(mal, "recheck_long_shows", lambda: 0)   # it downloads the ID table: a slow network used up the time of the tick
     monkeypatch.setattr(mal, "match_one", lambda i: (52991, "table"))
     mal.state.update(last=0, running=False)
     assert mal.tick() > 0

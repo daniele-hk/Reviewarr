@@ -26,6 +26,7 @@ def test_review_cycle_and_drafts(client):
     it = client.get("/api/item?key=101").json
     assert it["draft"]["body"] == "Some text" and it["draft"]["notes"] == "great"
     assert client.get("/api/home").json["drafts"][0]["label"].startswith("Dune")
+    assert client.get("/api/home").json["drafts"][0]["start"] == "Some text"   # 0.9.7: the first words, for the note in Home
     r = post(client, "/api/reviews", {"ref": ref, "key": "101", "title": '"Dune" is huge', "body": "x" * 900, "rating": 9}).json
     assert r["ok"] and r["review"]["rating"] == 9
     assert client.get("/api/item?key=101").json["draft"] is None   # saving removes the draft
