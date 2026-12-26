@@ -154,8 +154,8 @@ function lfMenu() {
   const row = (f, off) => lfAsk === f.id
     ? `<div class="lfmi ask"><span class="n">Delete “${esc(f.name)}”?</span><button type="button" class="qnlink bad" data-lz="${esc(f.id)}">Delete</button><button type="button" class="qnlink" data-lc="1">Cancel</button></div>`
     : `<div class="lfmi ${off ? "off" : ""} ${lfCtx.active === f.id ? "sel" : ""}"><button type="button" class="n" ${off ? "disabled" : `data-lp="${esc(f.id)}"`}>${esc(f.name)}</button>
-      <button type="button" class="ic" data-le="${esc(f.id)}" title="Edit">✎</button><button type="button" class="ic" data-lv="${esc(f.id)}" title="${off ? "Show it here" : "Hide it here"}">${off ? "◌" : "👁"}</button><button type="button" class="ic" data-ld="${esc(f.id)}" title="Delete">🗑</button></div>`;
-  const draft = LF_DRAFT[cat] ? `<div class="lfmi ${lfCtx.active === "draft" ? "sel" : ""}"><button type="button" class="n" data-lp="draft">Custom filter (not saved)</button><button type="button" class="ic" data-le="draft" title="Edit and save">✎</button></div>` : "";
+      <button type="button" class="ic" data-le="${esc(f.id)}" title="Edit">${ico("pen")}</button><button type="button" class="ic" data-lv="${esc(f.id)}" title="${off ? "Show it here" : "Hide it here"}">${off ? "◌" : ico("eye")}</button><button type="button" class="ic" data-ld="${esc(f.id)}" title="Delete">${ico("trash")}</button></div>`;
+  const draft = LF_DRAFT[cat] ? `<div class="lfmi ${lfCtx.active === "draft" ? "sel" : ""}"><button type="button" class="n" data-lp="draft">Custom filter (not saved)</button><button type="button" class="ic" data-le="draft" title="Edit and save">${ico("pen")}</button></div>` : "";
   m.innerHTML = (mine.length || draft ? '<div class="lfmh">Your filters</div>' : "") + draft + mine.map(f => row(f, false)).join("") +
     (hidden.length ? `<div class="lfmh">Hidden in ${esc(CAT_NAMES[cat] || "this section")}</div>` + hidden.map(f => row(f, true)).join("") : "") +
     (FILTERS.length || draft ? '<div class="lfsep"></div>' : "") + '<button type="button" class="lfmi lfadd" data-ln="1">+ New filter</button>';

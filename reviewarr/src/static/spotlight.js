@@ -96,7 +96,7 @@ function ysBoard(box, items) {
 async function viewNews() {
   const tab = pref("newsTab", "overview");
   page.innerHTML = `<h1 class="h1">Spotlight</h1>
-    <div class="bar"><div class="bigtabs" id="nwtab" role="tablist"><span role="tab" data-t="overview" class="${esc(tab === "overview" ? "on" : "")}">${ico("list")} Lists</span><span role="tab" data-t="headlines" class="${esc(tab === "headlines" ? "on" : "")}">📰 Headlines${tab === "headlines" ? ' <em id="nwcount"></em>' : ""}</span></div><span class="sp"></span><span id="nwtools"></span></div>
+    <div class="bar"><div class="bigtabs" id="nwtab" role="tablist"><span role="tab" data-t="overview" class="${esc(tab === "overview" ? "on" : "")}">${ico("list")} Lists</span><span role="tab" data-t="headlines" class="${esc(tab === "headlines" ? "on" : "")}">${ico("news")} Headlines${tab === "headlines" ? ' <em id="nwcount"></em>' : ""}</span></div><span class="sp"></span><span id="nwtools"></span></div>
     <div id="nwbody"></div>`;
   $("nwtab").onclick = e => { const t = e.target.closest("[data-t]"); if (t) { setPref("newsTab", t.dataset.t); viewNews(); } };
   if (tab === "headlines") return viewHeadlines();

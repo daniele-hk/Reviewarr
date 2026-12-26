@@ -24,7 +24,7 @@ const isoDay = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2,
 const parseDay = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
 
 let CSRF = "", ME = { user: null, role: null, required: false, mfa: false }, STATE = {}, VERSION = "";
-const APP_JS = "0.9.6";   // must match reviewarr/__init__.py VERSION (and the ?v= in index.html)
+const APP_JS = "0.9.7";   // must match reviewarr/__init__.py VERSION (and the ?v= in index.html)
 const isAdmin = () => ME.role === "admin";
 /* links built from server data: only http(s), app pages (#/...) and app paths (/...); anything else (javascript:, data:) becomes "#" */
 // http(s), an in-page hash or a path of this site; never "//host", "/\host" or control characters (tab, new line),
@@ -175,9 +175,10 @@ document.addEventListener("click", e => {
   const whole = Math.max(1, Math.floor(r.clientWidth / cardW));   // covers fully on screen
   // Home › To review and New (0.7.2): three covers at a time like Spotlight, never more than the screen shows
   const three = w.classList.contains("nwrow") || w.classList.contains("one");
-  const n = w.classList.contains("nwrow") ? 3 : three ? Math.min(3, whole) : w.classList.contains("strip") ? 2 : Math.max(1, Math.floor(r.clientWidth * .8 / cardW));
+  // Continue writing (0.9.7): every note on the screen changes; at the end only as many as are left
+  const n = w.classList.contains("sh-row") ? Math.max(1, Math.floor((r.clientWidth + 13) / cardW)) : w.classList.contains("notes") ? Math.max(1, Math.floor((r.clientWidth + 16) / cardW)) : w.classList.contains("nwrow") ? 3 : three ? Math.min(3, whole) : w.classList.contains("strip") ? 2 : Math.max(1, Math.floor(r.clientWidth * .8 / cardW));
   let dx = Number(a.dataset.d) * n * cardW;
-  if (w.classList.contains("one")) dx = Math.round((r.scrollLeft + dx) / cardW) * cardW - r.scrollLeft;   // land on a cover's edge (none cut in half after the end of the row)
+  if (w.classList.contains("one") || w.classList.contains("sh-row")) dx = Math.round((r.scrollLeft + dx) / cardW) * cardW - r.scrollLeft;   // land on a cover's edge (none cut in half after the end of the row)
   smoothScroll(r, dx, three ? 1100 : n > 1 ? 950 : 700);   // Spotlight and Home: three covers at a time, slowly
 });
 window.addEventListener("resize", debounce(() => syncArrows(), 200));
@@ -466,6 +467,7 @@ async function route(soft) {
   else if (v === "queue") { setNav("queue"); await viewQueue(); }
   else if (v === "new") { setNav("home"); await viewNew(); }   // 0.8.7 newtitles.js: only from Home, not in the menu
   else if (v === "reviews") { setNav("reviews"); await viewReviews(); }
+  else if (v === "review") { setNav(""); await viewShared(parts[1], restore == null ? parts[2] : ""); }   // 0.9.7 sharedreviews.js
   else if (v === "diary") { setNav("diary"); await viewDiary(parts[1]); }   // 0.9.0 diary.js
   else if (v === "recap") { setNav("diary"); await viewRecap(parts[1]); }   // 0.9.1 recap.js
   else if (v === "calendar") { setNav("calendar"); await viewCalendar(parts[1]); }
@@ -661,6 +663,12 @@ function wireUpList() {
   }, { passive: false });
   update(); setTimeout(update, 120);   // once now, once after pictures and fonts settle
 }
+/* 0.9.7 Home › Continue writing (v125 B): notes with a small cover and the first words; a click opens the draft where it was left */
+function draftCard(d) {
+  const kind = { again: "Draft of a new review", older: "Draft of an earlier review" }[d.of] || "Draft", name = String(d.label).replace(/ \(\d{4}\)$/, "");   // the year is in the tooltip
+  return `<a class="nt" href="${esc(d.key ? "#/title/" + encodeURIComponent(d.key) + (d.of ? "" : "/edit") : "#/ref/" + encodeURIComponent(d.ref))}" title="${esc(d.label + " · " + kind + " · " + (d.chars ? plural(d.chars, "character") : "notes only"))}">
+    ${poster(d.poster, name)}<div class="ntx"><b>${esc(name)}</b><q>${esc(d.start)}</q><div class="m">${esc((d.of ? kind + " · " : "") + ago(d.updated))}</div></div></a>`;
+}
 let homeDay = "";   // reset at every full load, so the page always opens on today
 async function viewHome(soft) {
   const j = await api("/api/home");
@@ -679,8 +687,8 @@ async function viewHome(soft) {
   h += j.queue.length ? rowHTML(j.queue.map(it => card(it, (LEVEL[it.level] || "") + (it.watched_at ? " · " + fmtDate(it.watched_at) : ""))).join(""), "one")
     : j.start && j.library_n ? startBox(j.start, "What you finish watching waits here for its review.")   // integmap.js (0.9.6): what is missing, and where to go
     : `<div class="empty">${esc(j.library_n ? "Everything you finished has a review. Nice." : "What you finish watching waits here for its review.")}</div>`;
+  if (j.drafts.length) h += `<div class="h2">Continue writing</div>` + rowHTML(j.drafts.map(draftCard).join(""), "one notes");
   if (j.new.length) h += `<div class="h2">New since the last scan<a class="more" href="#/new">See all →</a></div>` + rowHTML(j.new.map(it => card(it)).join(""), "one");
-  if (j.drafts.length) h += `<div class="h2">Continue writing</div><div class="panel list">${j.drafts.map(d => `<a class="it" href="${d.key ? "#/title/" + encodeURIComponent(d.key) + (d.of ? "" : "/edit") : "#/ref/" + encodeURIComponent(d.ref)}">${poster(d.poster, d.label)}<div class="tx"><b>${esc(d.label)}</b><small>${esc({ again: "Draft of a new review", older: "Draft of an earlier review" }[d.of] || "Draft")} · ${d.chars ? plural(d.chars, "character") : "notes only"} · edited ${esc(ago(d.updated))}</small></div><span class="btn btn-s">Continue</span></a>`).join("")}</div>`;
 
   const m = j.month, c = m.cur, p = m.prev;
   const prevName = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1).toLocaleDateString(undefined, { month: "long" });
@@ -799,6 +807,7 @@ function resetEditorFromSource() {
   E.title = src.title || ""; E.body = src.body || ""; E.notes = (T.draft && T.draft.notes) || "";
   E.push = T.push_default !== false; E.dirty = false;
   E.posted = ((T.review && T.review.posted) || []).slice();
+  shInto(E, T.draft, T.review);   // sharedreviews.js: who can read it
 }
 /* TITLE PAGE BUTTONS (Review on ▾, Plex ↗ ▾ / Jellyfin ↗ ▾, links, Trailer): see titlebuttons.js */
 function heroHTML(j) {
@@ -841,11 +850,12 @@ function renderTitle() {
   // floats on the right on wide screens: Cast and More like this stop at it while they are beside it and take the
   // whole width once they are below it (a long review pushes them down). On narrow screens it goes under the review.
   page.innerHTML = heroHTML(j) + `<div class="tgrid tgrid2"><div class="side2">${sideHTML(j)}</div><div class="tmain">
-      <div class="tabsline" id="ttabs">${hasJournal(j) ? `<span data-t="review">Review</span><span data-t="edit">${esc(j.review && j.review.told ? "Edit" : "Write")}${j.draft && !E.dirty ? " · draft" : ""}</span>` : ""}${hasKids ? `<span data-t="kids">${kidsName} (${j.children.length})</span>` : ""}</div>
-      <div id="tbody"></div>${j.dsc ? '<div id="dscwatch"></div>' : ""}</div>
+      <div class="tabsline" id="ttabs">${hasJournal(j) ? `<span data-t="review">Review</span><span data-t="edit">${esc(j.review && j.review.told ? "Edit" : "Write")}${j.draft && !E.dirty ? " · draft" : ""}</span>` : ""}${hasKids ? `<span data-t="kids">${kidsName} (${j.children.length})</span>` : ""}</div>${shFacesHTML()}
+      <div id="tbody"></div><div id="shbox">${shCardsHTML()}</div>${j.dsc ? '<div id="dscwatch"></div>' : ""}</div>
       ${castable ? '<div id="castbox" class="twide"></div>' : ""}${["movie", "show", "season"].includes(j.level) ? '<div id="simbox" class="twide"></div>' : ""}</div>`;
   $("ttabs").onclick = e => { const t = e.target.closest("[data-t]"); if (t && t.dataset.t === "edit") rvEditTab(); else if (t) { E.tab = t.dataset.t; renderTab(); } };
   wireSide();
+  shWireTitle();     // sharedreviews.js (0.9.7): the reviews of the others
   wireQuickNote();   // notes.js
   rvMaybeAsk();      // reviewon.js: back from a review site
   wireManual();      // manual.js
@@ -869,11 +879,11 @@ function twideFit() {
   const boxes = g ? [...g.querySelectorAll(".twide")] : [];
   boxes.forEach(b => b.classList.remove("tclr"));
   if (!side || innerWidth < 1101) return;
-  const bottom = side.rvRect().bottom;
+  const bottom = side.rvRect().bottom, free = bottom + (parseFloat(getComputedStyle(side).marginBottom) || 0);   // 0.9.7: its margin holds a row narrow too
   boxes.forEach(b => {
     const row = b.querySelector(".rowwrap"), top = b.rvRect().top;
     // 0.8.15: a row that would not fit beside the box (it goes on past its bottom) moves under it whole: no half-and-half
-    if (row && top < bottom && (row.rvRect().top >= bottom - 40 || row.rvRect().bottom > bottom + 8)) b.classList.add("tclr");
+    if (row && top < free && (row.rvRect().top >= bottom - 40 || row.rvRect().bottom > bottom + 8)) b.classList.add("tclr");
   });
 }
 function twideWatch() {
@@ -1275,7 +1285,7 @@ function closeModal() { const c = modalCancel; modalCancel = null; $("modal").hi
 async function masterKeyModal(fromSettings) {
   const s = await api("/api/security");
   if (s.ok === false) return;
-  modal(`<h3>🔐 Save your master key</h3>
+  modal(`<h3>${ico("key")} Save your master key</h3>
     <p class="note">Reviewarr encrypts the API keys you store in Settings (Plex, Tautulli, TMDB, Radarr, Sonarr, AI…) and the two-factor secrets of your users with a <b>master key</b>. It lives outside your data folder, so a copied backup or a stolen disk alone reveals nothing.</p>
     <div class="steps3"><div><i>1</i><span><b>Save it in your password manager.</b> It can be shown here <b>only once</b>.</span></div>
     <div><i>2</i><span><b>Keep it apart from your backups.</b> Full backups are locked with this key: with the key you can restore them on any server, without it nobody can open them.</span></div>
@@ -1351,7 +1361,7 @@ async function viewTheaters() {
     // fixed places: bell + state on the first line, IMDb + Trailer on the second (an empty place when missing)
     const ext = (m.imdb ? `<a class="btn btn-s thx" href="https://www.imdb.com/title/${esc(m.imdb)}/" target="_blank" rel="noopener noreferrer" title="Open on IMDb">IMDb ↗</a>` : '<span class="thx ghost"></span>') +
       (YT_ID.test(m.trailer || "") ? `<button type="button" class="btn btn-s thx" data-trailer="${esc(m.trailer)}" data-talt="${esc((m.trailer_alt || []).filter(x => YT_ID.test(x)).join(","))}" data-tt="${esc(m.title)}" data-timdb="${esc(m.imdb || "")}"
-        data-timg="${esc(m.poster ? "/api/tmdb-img?p=" + encodeURIComponent(m.poster) : "")}" title="Official trailer, original language">▶ Trailer</button>` : '<span class="thx ghost"></span>');
+        data-timg="${esc(m.poster ? "/api/tmdb-img?p=" + encodeURIComponent(m.poster) : "")}" title="Official trailer, original language">${ico("play")} Trailer</button>` : '<span class="thx ghost"></span>');
     const logo = SVC_ICONS.includes("radarr") ? `<img src="/static/icons/radarr.svg?v=${esc(VERSION)}" alt="">` : "";
     const state = m.key ? `<span class="tstate ok">✓ In library</span>` : m.in_radarr ? `<span class="tstate ok">${logo}✓ In Radarr</span>`
       : j.can_add ? `<button class="btn-s radd tstate" data-radd="${esc(m.tmdb)}" data-t="${esc(m.title)}">${logo}Add to Radarr</button>` : '<span class="tstate ghost"></span>';

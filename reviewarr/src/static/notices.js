@@ -5,7 +5,7 @@
 "use strict";
 /* the bell in the top bar */
 let noticeTimer = null;
-const NKIND = { episode: "New episode", cinema: "Cinema", digital: "Digital", review: "Review", season: "Season", seasonrev: "Season", digest: "Weekly", update: "Update", recap: "Your year" };
+const NKIND = { episode: "New episode", cinema: "Cinema", digital: "Digital", review: "Review", season: "Season", seasonrev: "Season", digest: "Weekly", update: "Update", recap: "Your year", comment: "Comment" };
 async function pollNotices() {
   clearTimeout(noticeTimer);
   if (!ME.user) return;
@@ -70,7 +70,12 @@ document.addEventListener("click", e => {
     return;
   }
   const it = e.target.closest(".nitem");
-  if (it) { bellRead(Number(it.dataset.n)); closeBell(); return; }
+  if (it) {
+    bellRead(Number(it.dataset.n)); closeBell();
+    const to = it.getAttribute("href");
+    if (to.startsWith("#/review/")) { delete scrollMem[to.slice(2)]; if (location.hash === to) { e.preventDefault(); go(to.slice(2)); } }   // on its comment every time, also from that very page
+    return;
+  }
   if (e.target.closest("#nread")) { bellRead(null); bellDraw(); return; }
   if (e.target.closest(".nfoot")) { closeBell(); return; }
   if (!e.target.closest("#npanel")) closeBell();

@@ -178,7 +178,8 @@ def test_a_failure_keeps_the_last_good_row(world, monkeypatch):
 def test_seasons():
     import datetime
     assert discover.season_of(datetime.date(2026, 11, 28)) == (("FALL", 2026), ("WINTER", 2027))
-    assert discover.season_of(datetime.date(2026, 12, 2)) == (("WINTER", 2027), ("SPRING", 2027))
+    assert discover.season_of(datetime.date(2026, 12, 31)) == (("FALL", 2026), ("WINTER", 2027))   # 0.9.7: Winter starts in January
+    assert discover.season_of(datetime.date(2027, 1, 1)) == (("WINTER", 2027), ("SPRING", 2027))
     assert discover.season_of(datetime.date(2027, 2, 2)) == (("WINTER", 2027), ("SPRING", 2027))
     assert discover.season_of(datetime.date(2027, 7, 1)) == (("SUMMER", 2027), ("FALL", 2027))
 

@@ -36,7 +36,7 @@ function npCard(s) {
 </div>
     <div class="npq">${dec[1] ? `<span class="npb ${esc(dec[0])}">${esc(dec[1])}</span>` : ""}</div>
     <div class="npbar"><i style="width:${esc(String(pct))}%"></i></div><small class="npql">${esc(npQual(s))}</small>
-    <div class="small muted npt">${esc(s.paused ? "⏸ paused at " + npClock(s.pos) : npClock(s.pos))}${esc(s.runtime ? " of " + npClock(s.runtime) : "")}${esc(ends ? " · ends at " + ends : "")}</div></div>`;
+    <div class="small muted npt">${s.paused ? ico("pause") + " paused at " : ""}${esc(npClock(s.pos))}${esc(s.runtime ? " of " + npClock(s.runtime) : "")}${esc(ends ? " · ends at " + ends : "")}</div></div>`;
 }
 const STATE_NP = { multi: false };
 async function nowBody() {

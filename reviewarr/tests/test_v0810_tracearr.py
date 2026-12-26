@@ -327,7 +327,7 @@ def test_people_never_link_by_name_alone_and_hide_removed(client, tr):
     assert "marco@example.com" not in json.dumps(load_settings())
 
 
-def test_import_needs_the_password_and_makes_users_with_invites(client, tr, monkeypatch):
+def test_import_makes_users_with_invites(client, tr, monkeypatch):
     _guest(client)
     tr["api"]["/users/" + ID1] = PEOPLE["data"][0]
     sent = []
@@ -335,11 +335,7 @@ def test_import_needs_the_password_and_makes_users_with_invites(client, tr, monk
                                                          "url": 'rvmail://{"host":"smtp.example.com","port":587,"sec":"starttls","user":"me","password":"pw","from":"me@example.com","to":"me@example.com"}'})
     monkeypatch.setattr(notify, "_send_email", lambda url, title, body, local_ok: sent.append((url, title, body)) or (True, "Sent"))
     body = {"people": [{"id": ID1, "username": "marco"}, {"id": ID2, "link_to": "guest"}], "email": True}
-    r = post(client, "/api/users/tracearr-import", dict(body, password="wrong"))
-    assert r.status_code == 403
-    with db() as c:
-        assert not c.execute("SELECT COUNT(*) FROM users WHERE username = 'marco'").fetchone()[0]
-    r = post(client, "/api/users/tracearr-import", dict(body, password=OWNER_PW)).json
+    r = post(client, "/api/users/tracearr-import", body).json   # 0.9.7: no password, the maintainer's choice
     assert r["ok"]
     new, linked = r["results"]
     assert new["ok"] and new["username"] == "marco" and new["link"].startswith("http://localhost/#/invite/") and new["mailed"]

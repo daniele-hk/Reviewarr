@@ -252,7 +252,7 @@ def _mdblist(t, p):
     st = "running" if mdblist.lock.locked() else "error" if err else "queued" if n else "resting"
     rated, nf = _cached("mdblist-counts", mdblist.counts)
     what = "%d titles with ratings · %d not on MDBList (asked again after a week)" % (rated, nf) + (" · %d due" % n if n else "")
-    return _row("mdblist", st, "200 titles every 20 s, new titles daily, older ones less often", what,
+    return _row("mdblist", st, "200 titles every 20 s, new titles every 6 hours, older ones less often", what,
                 last=mdblist.state.get("last_run"), nxt=wait if wait > t else None, error=err)
 
 

@@ -159,11 +159,11 @@ def _show_rows():
 
 # ---------------------------------------------------------------- AniList, Jikan
 def season_of(day=None):
-    """AniList's season of a day (Winter = December to February, December counting for the next year) and the next one."""
+    """The anime season of a day and the next one, as MyAnimeList and AniList list them: Winter starts in January, Spring in
+    April, Summer in July, Fall in October. It follows the calendar by itself."""
     d = day or datetime.date.today()
     names = ["WINTER", "SPRING", "SUMMER", "FALL"]
-    n = (d.month % 12) // 3
-    year = d.year + 1 if d.month == 12 else d.year
+    n, year = (d.month - 1) // 3, d.year
     nxt, nyear = (n + 1) % 4, year + (1 if n == 3 else 0)
     return (names[n], year), (names[nxt], nyear)
 
@@ -219,7 +219,7 @@ def _anime_rows():
             except Exception:  # noqa: BLE001
                 out[k] = []
         return out if any(out.values()) else None
-    return _cached("anime", fetch), (s, y), (ns, ny)
+    return _cached("anime:%s:%d" % (s, y), fetch), (s, y), (ns, ny)   # 0.9.7: a new season never shows the titles of the old one
 
 
 # ---------------------------------------------------------------- what each poster shows

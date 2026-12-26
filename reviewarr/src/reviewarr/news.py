@@ -14,7 +14,10 @@ from .db import db
 from .util import CACHE_DIR, now, read_json, safe_error, write_json
 
 STATE_PATH = os.path.join(CACHE_DIR, "news_state.json")
-_lists = {}
+RETRY = 300   # a source that failed is asked again after five minutes, not at every visit
+_lists = {}   # name -> (read at, value, seconds it is good for)
+_busy = set()
+_lists_lock = threading.Lock()
 _lock = threading.Lock()
 _tick = {"at": 0.0}
 _aw_lock = threading.Lock()
@@ -107,14 +110,38 @@ def rows(limit=200):   # 0.8.7: the board shows 14, "All N ›" the rest
 
 
 def _cached(name, fn, ttl=6 * 3600):
-    hit = _lists.get(name)
-    if hit and time.time() - hit[0] < ttl:
-        return hit[1]
+    """The list kept under name. An old one (or the last error) shows at once while it is read again behind it: only the very
+    first read waits."""
+    with _lists_lock:
+        hit = _lists.get(name)
+        if hit and time.time() - hit[0] < hit[2]:
+            return hit[1]
+        start = bool(hit) and name not in _busy
+        if start:
+            _busy.add(name)
+    if not hit:
+        return _read(name, fn, ttl, None)
+    if start:
+        threading.Thread(target=_again, args=(name, fn, ttl, hit[1]), daemon=True, name="spotlight").start()
+    return hit[1]
+
+
+def _again(name, fn, ttl, old):
     try:
-        val = fn()
+        _read(name, fn, ttl, old)
+    finally:
+        with _lists_lock:
+            _busy.discard(name)
+
+
+def _read(name, fn, ttl, old):
+    """Reads the list and keeps it. A failure keeps the last good list (or the error) for five minutes."""
+    try:
+        val, keep = fn(), ttl
     except Exception as e:  # noqa: BLE001
-        return {"items": [], "error": safe_error(e)}
-    _lists[name] = (time.time(), val)
+        val, keep = old if old and not old.get("error") else {"items": [], "error": safe_error(e)}, RETRY
+    with _lists_lock:
+        _lists[name] = (time.time(), val, keep)
     return val
 
 
@@ -206,19 +233,18 @@ def awards(which):
 
 
 def anime_season():
-    from . import mal
+    from . import discover, mal
     from .colls import mal_img
+    season, year = discover.season_of()[0]   # 0.9.7: the same season as Discover
 
     def load():
-        d = date.today()
-        season = ("winter", "spring", "summer", "fall")[(d.month - 1) // 3]
         if mal.source() == "api":
-            rows_ = mal._api("/anime/season/%d/%s" % (d.year, season), sort="anime_num_list_users", limit=24,
+            rows_ = mal._api("/anime/season/%d/%s" % (year, season.lower()), sort="anime_num_list_users", limit=24,
                              fields="id,title,alternative_titles,start_date,mean,num_scoring_users,media_type,status,num_episodes,main_picture").get("data") or []
             items = [mal._norm_api(dict(r["node"], related_anime=[])) for r in rows_]
         else:
             items = [mal._norm_jikan(dict(r, relations=[])) for r in (mal._jikan("/seasons/now", limit=24).get("data") or [])]
         return {"items": [{"mal": e["id"], "title": e.get("title_en") or e["title"], "kind": e["type"], "score": e["score"],
                            "episodes": e["episodes"], "poster": mal_img(e.get("picture")), "link": "https://myanimelist.net/anime/%s" % e["id"]}
-                          for e in items], "error": "", "season": "%s %d" % (season.title(), d.year)}
-    return _cached("anime", load)
+                          for e in items], "error": "", "season": "%s %d" % (season.title(), year)}
+    return _cached("anime:%s:%d" % (season, year), load)

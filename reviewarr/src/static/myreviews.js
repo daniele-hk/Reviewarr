@@ -9,20 +9,23 @@ async function viewReviews() {
   let all = j.reviews || [], sites = j.sites || [];
   const kinds = [["all", "All"], ["movie", "Movies"], ["show", "Shows"], ["season", "Seasons"], ["episode", "Episodes"], ["anime", "Anime"]];
   const match = (r, k) => k === "all" || (k === "anime" ? r.anime : r.level === k);
+  let people = !!j.people;   // sharedreviews.js: the admin's switch
   let q = "", selecting = false, sel = new Set(), vis = [];
+  let onlyCov = false;   // only the shared ones that still need the spoiler answer
   const allIn = () => vis.length > 0 && vis.every(r => sel.has(r.ref));
   const allLabel = () => allIn() ? "Deselect all" : "Select all " + vis.length;
   async function reload() {
     j = await api("/api/reviews");
-    all = j.reviews || []; sites = j.sites || [];
+    people = !!j.people; all = j.reviews || []; sites = j.sites || [];
     const have = new Set(all.map(r => r.ref));
     sel = new Set([...sel].filter(x => have.has(x)));
     render();
   }
   function render() {
     const kind = pref("rvKind", "all"), sort = pref("rvSort", "updated"), mode = pref("rvMode", "cards");
-    const notPosted = pref("rvNotPosted", false);
-    vis = all.filter(r => match(r, kind) && (!notPosted || !(r.posted || []).length)
+    const notPosted = pref("rvNotPosted", false), covered = all.filter(r => r.covered).length;
+    if (!covered || !people) onlyCov = false;
+    vis = all.filter(r => match(r, kind) && (!notPosted || !(r.posted || []).length) && (!onlyCov || r.covered)
       && (!q || (r.label + " " + (r.title || "") + " " + (r.body || "")).toLowerCase().includes(q.toLowerCase())));
     const key = sort === "name" ? r => (r.label || "").toLowerCase() : sort === "rating" ? r => (r.rating == null ? -1 : r.rating) : sort === "created" ? r => r.created || "" : r => r.updated || "";
     vis = vis.sort((a, b) => { const x = key(a), y = key(b); return sort === "name" ? (x < y ? -1 : x > y ? 1 : 0) : (x < y ? 1 : x > y ? -1 : 0); });
@@ -31,7 +34,9 @@ async function viewReviews() {
     const asItem = r => ({ key: r.key, ref: r.ref, label: r.label, title: r.label, poster: r.poster, backdrop: r.backdrop, reviewed: false, my_rating: r.rating, level: r.level });
     const showMarks = pref("rvPostedMarks", false);
     const nNot = all.filter(r => !(r.posted || []).length).length;
-    const marks = r => selecting || showMarks ? (postedMarks(r.posted, sites) || (selecting ? '<span class="dim small">not posted</span>' : "")) : "";
+    const eye = r => people && r.shared ? `<span class="sh-on" title="${esc(r.covered ? "Shared, but covered: say whether it contains spoilers" : "Shared with the people here")}">${ico("eye")}${r.covered ? " spoilers?" : ""}</span>` : "";
+    const marks = r => eye(r) + pmarks(r);
+    const pmarks = r => selecting || showMarks ? (postedMarks(r.posted, sites) || (selecting ? '<span class="dim small">not posted</span>' : "")) : "";
     // in Select every view carries the review's ref and a tick; clicks pick instead of opening
     const pick = (html, cls, r) => !selecting ? html : html.replace(`class="${cls}"`, () => `class="${cls}${sel.has(r.ref) ? " sel" : ""}" data-ref="${esc(r.ref)}"`)
       .replace(">", '><span class="rcchk" aria-hidden="true">✓</span>');
@@ -47,13 +52,13 @@ async function viewReviews() {
         <div class="ft">${marks(r)}${(r.tags || []).slice(0, 3).map(t => `<span class="pill">#${esc(t)}</span>`).join("")}<span style="margin-left:auto">${esc(fmtDate(r.created))}</span></div></div></a>`).join("")}</div>`;
     const phone = lpOn(), chip = ([k, l]) => `<button type="button" class="chip ${esc(kind === k ? "on" : "")}" data-k="${esc(k)}">${esc(l)}<b>${esc(all.filter(r => match(r, k)).length)}</b></button>`;
     const kindsOn = kinds.filter(([k]) => !["season", "episode"].includes(k) || kind === k || all.some(r => match(r, k)));   // 0.9.6: seasons and episodes only when there are some
-    const np = `<button type="button" class="chip ${esc(notPosted ? "on" : "")}" id="rnp" title="Reviews not marked as posted on any site">Not posted<b>${esc(nNot)}</b></button>`;
+    const np = `<button type="button" class="chip ${esc(notPosted ? "on" : "")}" id="rnp" title="Reviews not marked as posted on any site">Not posted<b>${esc(nNot)}</b></button>${covered && people ? `<button type="button" class="chip ${esc(onlyCov ? "on" : "")}" id="rcov" title="Shared reviews the others see covered, until you say whether they contain spoilers">Spoilers?<b>${esc(covered)}</b></button>` : ""}`;
     const search = `<input type="search" id="rq" placeholder="Search reviews…" value="${esc(q)}">`, views = viewSwitch("rmode", mode, ["cards", "list", "banner"], {});
     const sortSel = `<select id="rs" aria-label="Sort by">${[["updated", "Last edited"], ["created", "Date written"], ["name", "Title"], ["rating", "My rating"]].map(([k, l]) => `<option value="${esc(k)}" ${esc(sort === k ? "selected" : "")}>${esc((phone ? "" : "Sort: ") + l)}</option>`).join("")}</select>`;
     const expSel = `<select id="rx" aria-label="Export"><option value="">${esc(phone ? "Choose a file…" : "Export…")}</option><option value="md">Markdown (zip, for Obsidian)</option><option value="csv">CSV</option><option value="json">JSON</option></select>`;
     const selBtn = `<button type="button" class="${esc(selecting ? "btn-p" : "")}" id="rsel" title="Pick reviews and change them together">${esc(selecting ? "Done" : phone ? "Select reviews" : "Select")}</button>`;
     // 0.9.5, the phone: the search, four groups, and the panel of libphone.js for the rest
-    const top = ["all", "movie", "show", "anime"], tags = [[!top.includes(kind) && (kinds.find(x => x[0] === kind) || [])[1], "kind"], [notPosted && "Not posted anywhere", "np"]].filter(x => x[0]);
+    const top = ["all", "movie", "show", "anime"], tags = [[!top.includes(kind) && (kinds.find(x => x[0] === kind) || [])[1], "kind"], [notPosted && "Not posted anywhere", "np"], [onlyCov && "Spoilers?", "cov"]].filter(x => x[0]);
     const box = $("lpbox"), at = box ? box.scrollTop : 0;
     const sub = `<p class="sub">${esc(plural(all.length, "review"))}${avg ? " · average " + esc(avg) : ""}</p>`;
     const bar = !phone ? `<div class="lhead"><h1 class="h1">My reviews</h1><span class="sp"></span>${views}${selBtn}${selecting ? "" : expSel}</div>${sub}
@@ -65,17 +70,18 @@ async function viewReviews() {
           <div class="lpgo">${selecting ? "" : selBtn}<button type="button" class="btn-p" id="lpgo">Show ${esc(plural(vis.length, "review"))}</button></div>`)}`;
     page.innerHTML = `${bar}<div id="rbody" class="${selecting ? "selecting" : ""}">${body}</div>
       ${selecting ? `<div class="actbar"><b id="rselc">${sel.size} selected</b><button type="button" id="rall">${allLabel()}</button><span style="flex:1"></span>
-        <button type="button" data-b="posted">Posted on ▾</button><button type="button" data-b="tags">Tags ▾</button><button type="button" data-b="export">Export</button><button type="button" class="btn-d btn-r" data-b="delete">Delete</button></div>` : ""}`;
+        <button type="button" data-b="posted">Posted on ▾</button><button type="button" data-b="tags">Tags ▾</button>${people ? '<button type="button" data-b="who">Who reads ▾</button><button type="button" data-b="spoil">Spoilers ▾</button>' : ""}<button type="button" data-b="export">Export</button><button type="button" class="btn-d btn-r" data-b="delete">Delete</button></div>` : ""}`;
     const pickKind = e => { const c = e.target.closest("[data-k]"); if (c) { setPref("rvKind", c.dataset.k); render(); } };
     $("rk").onclick = pickKind;
     if (phone) {
       lpPanelWire(); $("lpbox").scrollTop = at;
       $("rktop").onclick = pickKind;
-      if ($("rtags")) $("rtags").onclick = e => { const c = e.target.closest("[data-off]"); if (c) { if (c.dataset.off === "np") setPref("rvNotPosted", false); else setPref("rvKind", "all"); render(); } };
-      $("lpreset").onclick = () => { setPref("rvKind", "all"); setPref("rvNotPosted", false); render(); };
+      if ($("rtags")) $("rtags").onclick = e => { const c = e.target.closest("[data-off]"); if (c) { if (c.dataset.off === "cov") onlyCov = false; else if (c.dataset.off === "np") setPref("rvNotPosted", false); else setPref("rvKind", "all"); render(); } };
+      $("lpreset").onclick = () => { onlyCov = false; setPref("rvKind", "all"); setPref("rvNotPosted", false); render(); };
     }
     lpRedraw("rbody", render);
     $("rnp").onclick = () => { setPref("rvNotPosted", !notPosted); render(); };
+    if ($("rcov")) $("rcov").onclick = () => { onlyCov = !onlyCov; render(); };
     const rq = $("rq"); rq.oninput = debounce(() => { q = rq.value; render(); const n = $("rq"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250);
     $("rs").onchange = e => { setPref("rvSort", e.target.value); render(); };
     if ($("rmode")) $("rmode").onclick = e => { const m = e.target.closest("[data-m]"); if (m) { setPref("rvMode", m.dataset.m); render(); } };
@@ -94,7 +100,7 @@ async function viewReviews() {
     page.querySelector(".actbar").onclick = e => {
       const b = e.target.closest("[data-b]"); if (!b) return;
       if (!sel.size) { toast("Select some reviews first", true); return; }
-      ({ posted: bulkPosted, tags: bulkTags, export: bulkExport, delete: bulkDelete })[b.dataset.b]();
+      ({ who: () => shBulkWho(sel.size, sendShare), spoil: () => shBulkSpoilers(sel.size, sendShare), posted: bulkPosted, tags: bulkTags, export: bulkExport, delete: bulkDelete })[b.dataset.b]();
     };
   }
   const chosen = () => all.filter(r => sel.has(r.ref));
@@ -107,6 +113,13 @@ async function viewReviews() {
     if (action === "delete") refreshQueueCount();   // app.js
     await reload();
     return true;
+  }
+  async function sendShare(action, args) {
+    const r = await api("/api/reviews/bulk", { refs: [...sel], action, ...args });
+    if (!r.ok) { toast(r.msg || "Could not change them", true); return; }
+    closeModal();
+    toast(plural(r.changed, "review") + (action === "spoilers" ? " marked" : args.shared ? " shared" : " private") + (r.skipped ? " · " + r.skipped + " without words left out" : ""));
+    await reload();
   }
   function bulkPosted() {
     const rs = chosen();

@@ -276,7 +276,7 @@ def targets(owner, admin):
         if r:
             out["silo"] = r
     for s in THUMBS:
-        if s in linked and medialinks.MB[s].configured():
+        if s in medialinks.thumb_servers(owner) and medialinks.MB[s].configured():
             out[s] = True
     return out
 
@@ -422,6 +422,9 @@ def write(owner, tg, server, item, rating):
 
 def why(server, e):
     code = getattr(e, "code", None)
+    from .jellyfin import NoThumbs
+    if isinstance(e, NoThumbs):
+        return str(e)
     if code in (401, 403):
         return "%s refused your link (link it again in Settings › My servers)" % NAMES[server]
     return safe_error(e, NAMES[server] + ": ")

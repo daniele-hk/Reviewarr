@@ -115,7 +115,7 @@ function writeTab() {
 const shown = () => [...((words && words.own) || []), ...WORDS.filter(w => !((words && words.off) || []).includes(w))];
 function wordsTab() {
   const l = shown();
-  if (!wedit) return l.map((w, i) => tx("w", i, w)).join("") + '<div class="full"><button type="button" class="tx dyed" data-wedit="1">✎ Edit words</button><small class="muted">Another style changes the look.</small></div>';
+  if (!wedit) return l.map((w, i) => tx("w", i, w)).join("") + '<div class="full"><button type="button" class="tx dyed" data-wedit="1">${ico("pen")} Edit words</button><small class="muted">Another style changes the look.</small></div>';
   return `<div class="full dyadd"><input type="text" id="dyNw" maxlength="${esc(words.len)}" placeholder="A word of yours" aria-label="A word of yours"><button type="button" class="btn-p" data-wadd>Add</button><button type="button" data-wedit="">Done</button></div>
     ${l.map((w, i) => `<span class="dyown dywrm">${tx("wx", i, w)}<button type="button" class="x" data-wrm="${esc(i)}" aria-label="${esc("Remove " + w)}">✕</button></span>`).join("")}
     ${words.off.length ? '<div class="full"><button type="button" class="tx" data-wback>Bring back the originals</button></div>' : ""}`;

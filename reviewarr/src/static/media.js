@@ -106,10 +106,11 @@ function linkSilo() {
     if (!r.ok) { fail(r.msg); return; }
     modal(`${head}${r.url ? `<p class="note">Press <b>Open Silo</b>: the page opens with the code already filled in. Sign in there as yourself if Silo asks, then approve.</p>`
       : `<p class="note">On the device where you watch Silo, open Silo in the browser at the address you use (the one your admin gave you) followed by <b>/activate</b>, for example <code>https://silo.example.com/activate</code>. Sign in as yourself if asked, type this code and approve:</p>`}
-      <div style="font-size:30px;font-weight:700;letter-spacing:4px;text-align:center;margin:14px 0">${esc(r.code)}</div>
+      <div class="lkcode"><b>${esc(r.code)}</b><button type="button" class="btn-g btn-s" id="lk-copy">Copy code</button></div>
       ${r.url ? `<p style="text-align:center"><a class="btn btn-p" href="${esc(safeHref(r.url))}" target="_blank" rel="noopener noreferrer">Open Silo ↗</a></p>` : ""}
       <div class="row" style="gap:14px;align-items:center;margin:14px 0"><div class="spin"></div><div><b>Waiting for Silo…</b><div class="small muted" id="sl-left"></div></div></div>
       <div class="row" style="margin-top:14px"><span style="flex:1"></span><button type="button" class="btn-g" id="sl-no">Cancel</button></div>`);
+    $("lk-copy").onclick = () => copy(r.code, "Code");
     $("sl-no").onclick = close;
     const every = Math.max(2, Number(r.interval) || 5) * 1000;
     const tick = async () => {
@@ -139,10 +140,11 @@ function linkJellyfin(server = "jellyfin") {
   api("/api/me/media/jellyfin/qc/start", {}).then(r => {
     if (!r.ok) { if (r.password) linkByPassword("jellyfin", r.msg); else fail(r.msg); return; }
     modal(`${head}<p class="note">In Jellyfin, where you are signed in as yourself, open your user menu › <b>Quick Connect</b> and type this code:</p>
-      <div style="font-size:30px;font-weight:700;letter-spacing:4px;text-align:center;margin:14px 0">${esc(r.code)}</div>
+      <div class="lkcode"><b>${esc(r.code)}</b><button type="button" class="btn-g btn-s" id="lk-copy">Copy code</button></div>
       ${r.url ? `<p style="text-align:center"><a class="btn btn-p" href="${esc(safeHref(r.url))}" target="_blank" rel="noopener noreferrer">Open Jellyfin ↗</a></p><p class="small muted" style="text-align:center">The code is already filled in: sign in if asked, then press Authorize.</p>` : ""}
       <div class="row" style="gap:14px;align-items:center;margin:14px 0"><div class="spin"></div><div><b>Waiting for Jellyfin…</b><div class="small muted" id="qc-left"></div></div></div>
       <div class="row" style="margin-top:14px;gap:8px"><button type="button" class="btn-g btn-s" id="qc-pw">Use username and password</button><span style="flex:1"></span><button type="button" class="btn-g" id="qc-no">Cancel</button></div>`);
+    $("lk-copy").onclick = () => copy(r.code, "Code");
     $("qc-no").onclick = close; $("qc-pw").onclick = other;
     // 0.8.13: one check at a time; back on this tab (after authorizing in Jellyfin's) it checks at once
     let busy = false, timer = 0;

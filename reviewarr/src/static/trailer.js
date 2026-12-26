@@ -161,7 +161,7 @@ function hoverPlayer(list, enabled) {
   // our own controls over the player: play / pause, the progress bar, full screen and the sound; hidden while the pointer rests
   const controls = (ban, f, muted) => {
     const c = document.createElement("div"); c.className = "dvctl";
-    c.innerHTML = `<button type="button" class="dvum ${muted ? "" : "on"}">${muted ? "🔇 Click to unmute" : "🔊 Sound on"}</button>
+    c.innerHTML = `<button type="button" class="dvum ${muted ? "" : "on"}">${dvSound(!muted)}</button>
       <div class="dvbot"><button type="button" class="dvpp" aria-label="Pause">❚❚</button>
         <div class="dvbar" role="slider" aria-label="Trailer position" tabindex="0" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
         <span class="dvtime">0:00</span><button type="button" class="dvfs" aria-label="Full screen">⛶</button></div>`;
@@ -170,7 +170,7 @@ function hoverPlayer(list, enabled) {
     const wake = () => { ban.classList.remove("idle"); clearTimeout(idle); idle = setTimeout(() => ban.classList.add("idle"), 2200); };
     ban.addEventListener("pointermove", wake);
     um.onclick = ev => { ev.stopPropagation(); const on = !um.classList.contains("on"); um.classList.toggle("on", on);
-      um.textContent = on ? "🔊 Sound on" : "🔇 Click to unmute"; ytCmd(f, on ? "unMute" : "mute"); wake(); };
+      um.innerHTML = dvSound(on); ytCmd(f, on ? "unMute" : "mute"); wake(); };
     pp.onclick = ev => { ev.stopPropagation(); ytCmd(f, ban.classList.contains("paused") ? "playVideo" : "pauseVideo"); wake(); };
     c.querySelector(".dvfs").onclick = ev => { ev.stopPropagation();
       if (document.fullscreenElement) document.exitFullscreen(); else if (ban.requestFullscreen) ban.requestFullscreen().catch(() => {}); };
@@ -242,4 +242,5 @@ function hoverPlayer(list, enabled) {
 /* ---------- a title's page: the Trailer button, with the other buttons (0.6.8: right after Plex; uses esc of app.js when called) ---------- */
 // the Trailer button of a title page (0.6.7: played in the app; 0.6.8: on every page, right after Plex)
 const trailerOf = l => { const m = /[?&]v=([\w-]{11})(?:&|$)/.exec(l.url || ""); return l.id === "trailer" && m ? m[1] : ""; };
-const trailerBtn = (l, j) => `<button type="button" class="btn" data-trailer="${esc(trailerOf(l))}" data-talt="${esc((l.alt || []).filter(x => YT_ID.test(x)).join(","))}" data-tt="${esc(j.title)}" data-timg="${esc(j.poster || "")}" data-timdb="${esc(j.imdb || "")}" title="${esc(l.hint || "Trailer")}">▶ Trailer</button>`;
+const trailerBtn = (l, j) => `<button type="button" class="btn" data-trailer="${esc(trailerOf(l))}" data-talt="${esc((l.alt || []).filter(x => YT_ID.test(x)).join(","))}" data-tt="${esc(j.title)}" data-timg="${esc(j.poster || "")}" data-timdb="${esc(j.imdb || "")}" title="${esc(l.hint || "Trailer")}">${ico("play")} Trailer</button>`;
+const dvSound = on => on ? ico("sound") + " Sound on" : ico("mute") + " Click to unmute";

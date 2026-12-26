@@ -66,7 +66,7 @@ def test_ids_only_real_ids():
 
 
 # ---------------------------------------------------------------- tiers
-@pytest.mark.parametrize("age,days", [(-10, 7), (3, 1), (90, 1), (91, 7), (365, 7), (366, 30), (1095, 30), (2000, 90)])
+@pytest.mark.parametrize("age,days", [(-10, 7), (0, .25), (3, .25), (14, .25), (15, 1), (90, 1), (91, 7), (365, 7), (366, 30), (1095, 30), (2000, 90)])
 def test_tiered_refresh(age, days):
     today = date(2026, 11, 25)
     item = {"released": (today - timedelta(days=age)).isoformat()}

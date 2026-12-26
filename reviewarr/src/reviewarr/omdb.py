@@ -214,6 +214,16 @@ def ask(item):
     return True
 
 
+def renew(item):
+    """0.9.7 Refresh on a title page: this title read now. True = read, False = no answer (or today's requests are over),
+    None = nothing to ask."""
+    imdb = (item or {}).get("imdb") or ""
+    if not key() or item.get("level") not in ("movie", "show") or not re.fullmatch(r"tt\d{5,12}", imdb):
+        return None
+    _ensure()
+    return refresh(only=imdb) == 1
+
+
 def todo(at=None):
     """IMDb ids due now: the pages from outside the library just opened, then the library's: never read first (newest
     release first), then the oldest copies."""
@@ -250,10 +260,11 @@ def left(at=None):
     return max(0, DAY_CAP - state["sent"])
 
 
-def refresh():
-    """One step: at most STEP titles. Returns how many were read."""
+def refresh(only=""):
+    """One step: at most STEP titles, or the one title asked for (it waits for a step already running). Returns how many
+    were read."""
     k = key()
-    if not k or not lock.acquire(blocking=False):
+    if not k or not (lock.acquire(timeout=15) if only else lock.acquire(blocking=False)):
         return 0
     done = 0
     try:
@@ -261,7 +272,7 @@ def refresh():
         at = datetime.now(timezone.utc)
         if time.time() < state["until"]:
             return 0
-        ids = todo(at)[:min(STEP, left(at))]
+        ids = ([only] if only else todo(at))[:min(STEP, left(at))]
         if not ids:
             return 0
         stamp, problem = at.isoformat(timespec="seconds"), []

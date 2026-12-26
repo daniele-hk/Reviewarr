@@ -55,7 +55,7 @@ function dayCard(e) {
       <h3>${esc(e.title)}${e.year ? `<small>${esc(e.year)}</small>` : ""}</h3>${sub}
       ${meta ? `<div class="dvmeta">${esc(meta)}</div>` : ""}
       ${e.overview && !epPlot ? `<p class="dvplot">${esc(e.overview)}</p>` : ""}
-      ${epPlot ? `<div class="dvspoil" tabindex="0" aria-label="Episode plot, may contain spoilers"><p>${esc(e.ep_overview)}</p><span class="dvlab"><i>👁 Episode plot · hover to read</i></span></div>` : ""}
+      ${epPlot ? `<div class="dvspoil" tabindex="0" aria-label="Episode plot, may contain spoilers"><p>${esc(e.ep_overview)}</p><span class="dvlab"><i>${ico("eye")} Episode plot · hover to read</i></span></div>` : ""}
       <div class="dvacts">${evFollow(e)}
         ${e.imdb ? `<a class="btn btn-s" href="https://www.imdb.com/title/${encodeURIComponent(e.imdb)}/" target="_blank" rel="noopener noreferrer">IMDb ↗</a>` : ""}
         ${e.key ? `<a class="btn btn-s" href="#/title/${encodeURIComponent(e.key)}">Open title</a>` : ""}</div>

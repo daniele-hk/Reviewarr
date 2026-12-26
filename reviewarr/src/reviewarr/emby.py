@@ -8,8 +8,9 @@ Emby and Jellyfin share their API (Jellyfin was born from Emby). What changes, f
 
 In the library an Emby item has the key "em" + its id (as Tracearr's plays, tracearr.keys_for). A title also on Plex
 or Jellyfin stays one title and gains the Emby id (field "em"). Users signed in to Emby only with Emby Connect need a
-local password on the server to link their account (Emby › Users › the user › Password). Not tested on a real Emby
-server: the guide and the Integrations tile say "Experimental"."""
+local password on the server to link their account (Emby › Users › the user › Password).
+0.9.7, tried on a real Emby 4.10.3: the year, the date of a play and the episode counts come only when asked (EMBY_MORE,
+user_items, _count), a premiere is the midnight of the server's clock (_date), and a Like is accepted and not kept (NoThumbs)."""
 import re
 import sys
 

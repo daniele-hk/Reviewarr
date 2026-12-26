@@ -7,7 +7,7 @@ import re
 from flask import Blueprint, Response, jsonify, request, send_file
 
 from .auth import admin_required, current_user, is_admin, outbound, owner
-from . import libfilters
+from . import libfilters, shared
 from .db import get_prefs, set_prefs
 from .logs import log
 from .util import DATA, json_body, mapping, text
@@ -76,6 +76,7 @@ def prefs_get():
                    look=dict(LOOK_DEFAULT, **(p.get("look") or {})),
                    avatar=_avatar_path(owner()) is not None, regions=p.get("regions") or {"cinema": "", "digital": ""},
                    formats=p.get("formats") or {"time": "auto", "date": "auto"},
+                   share_new=p.get("share_new"), share_ratings=p.get("share_ratings") is True, share_on=shared.on(),   # 0.9.7: who reads new reviews (None = never chosen: only me)
                    aud_src=libfilters.aud_sources(p.get("aud_src")), filters=p.get("filters") or [])
 
 
@@ -199,6 +200,15 @@ def avatar_get(name):
     """Your own photo; admins see everyone's (Settings › Users). Others get 404: no way to probe user names."""
     if name.lower() != owner().lower() and not is_admin():
         return Response(status=404)
+    return send_photo(name)
+
+
+def has_photo(name):
+    return _avatar_path(name) is not None
+
+
+def send_photo(name):
+    """The photo of a user; who may ask is decided by the caller (avatar_get, routes_shared.py)."""
     path = _avatar_path(name[:40])
     if not path:
         return Response(status=404)
@@ -214,10 +224,10 @@ def avatar_get(name):
 def media_get():
     """Your links (names, when read, a plain error), never a key or an address."""
     from . import ai, plex, silo
-    from .medialinks import links_of, plex_key_of, public, silo_rater
+    from .medialinks import plex_key_of, public, silo_rater, thumb_servers
     who = owner()
     p = ai.ai_prefs(who)
-    thumbs = sorted({lk["server"] for lk in links_of(who) if lk["server"] in ("jellyfin", "emby")})   # 0.8.13
+    thumbs = sorted(thumb_servers(who))   # 0.8.13
     return jsonify(ok=True, push=p["push_rating"], push_watched=p["push_watched"],   # 0.8.13: Plex, and Silo with a key of the profile's own
                    can_push=bool((plex.configured() and (plex_key_of(who) or is_admin())) or (silo.configured() and silo_rater(who)) or thumbs),
                    thumbs=thumbs, dislike_upto=p["dislike_upto"], like_from=p["like_from"], plextv=_plextv(who), **public(who))

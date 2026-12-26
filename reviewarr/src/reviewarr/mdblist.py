@@ -278,7 +278,7 @@ def anilist_scores(mal_ids):
 
 
 # --------------------------------------------------------------------------
-# what is due (0.9.1: every day for 90 days after the release, every week up to a year, every month up to 3 years, then
+# what is due (0.9.7: every 6 hours for two weeks after the release; 0.9.1: every day for 90 days, every week up to a year, every month up to 3 years, then
 # every 3 months). One request reads 200 titles, and the ones nearly due go with the ones due (AHEAD): even a library of
 # 50,000 titles stays far below the 1,000 requests a day of the free key
 # --------------------------------------------------------------------------
@@ -299,6 +299,8 @@ def interval(item, ongoing=False, today=None):
     age = ((today or date.today()) - rel).days if rel else 10 ** 5
     if age < 0:
         gap = timedelta(days=7)      # not out yet: few ratings move
+    elif age <= 14:   # the critics come in by the hour. A request reads 200 titles: a few more requests a day in all
+        gap = timedelta(hours=6)
     elif age <= 90:
         gap = timedelta(days=1)
     elif age <= 365:
@@ -369,6 +371,44 @@ def ask(item):
     return True
 
 
+def renew(item, show=None):
+    """0.9.7 Refresh on a title page: read now, before everything else that is due. An anime season has its own entry, an
+    episode its show's ratings and its own. True = read, False = no answer (or today's requests are over), None = nothing
+    to ask here."""
+    if not key():
+        return None
+    from . import mal
+    _ensure()
+    at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    want = {}
+    for i in (item, show):
+        ck, req = ident(i) if i and i.get("level") in ("movie", "show", "season") else (None, None)
+        if ck:
+            want[ck] = (req, int(mal.mal_of(i) or 0) if _is_anime(i) else 0, at)
+    if item.get("level") == "episode":
+        ck, tid, sn = _season_ref(item)
+        imdb = _show_imdb(item)
+        if imdb:
+            _queue(("epm", "epm:" + imdb, imdb, None))
+        if ck:
+            _queue(("tv", ck, tid, sn))
+    if not want:
+        return None
+    with _asked_lock:
+        if len(_asked) >= 50:
+            return False
+        _asked.update(want)
+    for _, m, _ in want.values():
+        if m and state["items"].get("al:%s" % m):
+            state["items"]["al:%s" % m]["f"] = ""   # AniList's score too
+    waiting = lambda: any((state["items"].get(ck) or {}).get("f", "") < at for ck in want)  # noqa: E731
+    end = time.time() + 25
+    while waiting() and time.time() < end and time.time() >= state["until"]:
+        if not refresh(batches=len(want)):
+            time.sleep(0.3)   # the background step is reading: this title goes in the next one
+    return not waiting()
+
+
 def _kick():
     """One refresh step now, in the background (not at the next 20 s step of the scheduler)."""
     threading.Thread(target=refresh, kwargs={"batches": 1}, daemon=True).start()
@@ -424,7 +464,7 @@ def _anime_todo(at):
         if mid and due(state["items"].get("al:%s" % mid), i, at):
             out.append(int(mid))
     with _asked_lock:   # 0.8.7: anime pages from outside the library
-        out += [m for m in (v[1] for v in _asked.values()) if m and not state["items"].get("al:%s" % m)]
+        out += [m for m in (v[1] for v in _asked.values()) if m and not (state["items"].get("al:%s" % m) or {}).get("f")]
     return sorted(set(out))
 
 

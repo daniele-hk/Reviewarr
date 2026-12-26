@@ -50,7 +50,7 @@ https://github.com/user-attachments/assets/46598ee2-7f2a-4c6c-99aa-307beb268349
 | 🔭 **Discover and Calendar** | What is trending, what is coming, what is in cinemas. Follow titles and people, and ask for new ones through Radarr and Sonarr. |
 | 🤖 **Writing assistant** | Optional. It prepares a prompt from your notes for any AI chat, or writes a draft with your own API key. |
 | 🔄 **Library sync** | Brings in ratings and reviews from IMDb, Letterboxd and Trakt exports, or from any CSV file of your own. |
-| 👥 **Several users** | Each with their own reviews, linked accounts and notifications. Invite links for friends and family. |
+| 👥 **Several users** | Each with their own reviews, linked accounts and notifications. Share the reviews you choose and comment on them. Invite links for friends and family. |
 | 🔒 **Security** | Two-factor sign-in, encrypted API keys, signed daily backups, a container without special rights. |
 
 Your reviews stay on your server. They leave it only when you send them somewhere yourself.

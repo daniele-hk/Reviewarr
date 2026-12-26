@@ -15,7 +15,7 @@ import urllib.parse
 from datetime import date, datetime, timedelta, timezone
 
 from . import ai, arr, diary, emby, images, jellyfin, plex, silo
-from . import notes as qnotes
+from . import notes as qnotes, shared
 from .library import is_plex, media_configured, personal, plex_eps_seen, plex_watched, plex_watched_at  # viewing data of the Plex account: admins only
 from .auth import admin_required, is_admin, outbound, owner, too_often
 from .logs import log
@@ -148,8 +148,13 @@ def _airing_shows(keys):
 
 def _draft_of(who, ref):
     with db() as c:
-        d = c.execute("SELECT title, body, notes, rating, updated FROM drafts WHERE owner = ? AND ref = ?", (who, ref)).fetchone()
-    return dict(zip(("title", "body", "notes", "rating", "updated"), d)) if d else None
+        d = c.execute("SELECT title, body, notes, rating, updated, shared, spoilers FROM drafts WHERE owner = ? AND ref = ?", (who, ref)).fetchone()
+    return dict(zip(("title", "body", "notes", "rating", "updated", "shared", "spoilers"), d)) if d else None
+
+
+def _start(*texts):
+    """The first words of a draft, on one line: its text, else its title, else the notes (0.9.7, Home › Continue writing)."""
+    return next((s for s in (" ".join((t or "")[:600].split())[:160] for t in texts) if s), "")
 
 
 def draft_rows(who):
@@ -162,14 +167,14 @@ def draft_rows(who):
             continue   # 0.9.6: only a rating: nothing to go on writing, it is in To review › Rated
         i = find(key, ref)
         out.append({"ref": ref, "key": i["key"] if i else key, "label": i["label"] if i else label, "level": level,
-                    "title": title or "", "chars": len(text or ""), "has_notes": bool(notes), "rating": rating,
+                    "title": title or "", "chars": len(text or ""), "start": _start(text, title, notes), "has_notes": bool(notes), "rating": rating,
                     "updated": updated, "poster": img_url(i) if i else "", "of": ""})
     with db() as c:   # 0.9.6: a second review, or changes to an earlier one
         more = c.execute("SELECT d.ref, d.target, d.title, d.body, d.notes, d.rating, d.updated, r.plex_key, r.label, r.level FROM draft_more d "
                          "JOIN reviews r ON r.owner = d.owner AND r.ref = d.ref WHERE d.owner = ? AND (d.title != '' OR d.body != '' OR d.notes != '')", (who,)).fetchall()
     for ref, target, title, text, notes, rating, updated, key, label, level in more:
         i = find(key, ref)
-        out.append({"ref": ref, "key": i["key"] if i else key, "label": i["label"] if i else label, "level": level, "title": title, "chars": len(text),
+        out.append({"ref": ref, "key": i["key"] if i else key, "label": i["label"] if i else label, "level": level, "title": title, "chars": len(text), "start": _start(text, title, notes),
                     "has_notes": bool(notes), "rating": rating, "updated": updated, "poster": img_url(i) if i else "", "of": "again" if target == "again" else "older"})
     return sorted(out, key=lambda d: d["updated"] or "", reverse=True)
 
@@ -223,7 +228,7 @@ def api_home():
     today = date.today()
     coming = mark_followed(calendar_events(today, today + timedelta(days=13), user_regions(who)), who)
     return jsonify(queue=[dict(brief(i, rolled, tm, reviews), watched_at=best_watched_at(i, lp)) for i in q[:30]], queue_n=len(q), start="" if q else start_hint(who),
-                   drafts=draft_rows(who)[:8], recent=recent, coming=coming[:40], calendar_sources=calendar_sources(),
+                   drafts=draft_rows(who)[:30], recent=recent, coming=coming[:40], calendar_sources=calendar_sources(),
                    new=[brief(i, rolled, tm, reviews) for i in new_titles[:40]], reviews_n=sum(r["told"] for r in reviews.values()), scanned_at=lib["scanned_at"], library_n=len(lib["items"]),
                    month=month_summary(who, lp_user), recap=home_box(who))
 
@@ -550,6 +555,8 @@ def _push_rating(me, item, rating):
             remember(me, server, item["jf" if server == "jellyfin" else "em"], None if likes is None else 1.0 if likes else 0.0)
             pushed = True
             msgs.append(("Like" if likes else "Dislike" if likes is False else "no thumb") + " set on " + nm)
+        except jellyfin.NoThumbs as e:
+            msgs.append(str(e))
         except Exception as e:  # noqa: BLE001
             msgs.append(safe_error(e, nm + " thumb not saved: "))
             log("app", "%s: %s" % (item["label"], msgs[-1]), "warn")
@@ -558,8 +565,8 @@ def _push_rating(me, item, rating):
 
 def _thumb_links(who, item):
     """0.8.13: the servers among Jellyfin and Emby where this user has a link and the title is."""
-    from .medialinks import links_of
-    have = {lk["server"] for lk in links_of(who)}
+    from .medialinks import thumb_servers
+    have = thumb_servers(who)
     return [s for s, f in (("jellyfin", "jf"), ("emby", "em")) if s in have and (item or {}).get(f)]
 
 
@@ -587,9 +594,14 @@ def api_item():
     from . import reviewstack
     common = dict(found=True, review=review, reviews=reviewstack.stack(who, review["ref"], review) if review else [], draft=draft,
                   more_drafts=reviewstack.drafts(who, review["ref"]) if review else {}, notes=qnotes.for_ref(who, item["ref"] if item else review["ref"]), can_push=bool(item and ((is_plex(item) and _push_key(who) is not None) or (_takes_rating("silo", item) and _silo_rater(who)) or _thumb_links(who, item))), push_default=p["push_rating"])
+    from .db import get_prefs
+    if shared.on():   # 0.9.7: what the others shared on this title, and who reads this user's new reviews
+        mine = get_prefs(who)
+        common["people"] = {"new": mine.get("share_new"), "ratings": mine.get("share_ratings") is True, "others": shared.others(who), "reviews": shared.of_title(item["ref"] if item else review["ref"], who)}
+        from . import comments
+        common["people"]["talk"] = comments.counts(r["sid"] for r in common["reviews"] if r["shared"])   # under the user's own
     if item is None:
         from . import reviewlinks
-        from .db import get_prefs
         common["posted_sites"] = reviewlinks.posted_sites(get_prefs(who))   # a review kept after the title left the library
         imdb = review["imdb"]
         links = [{"id": "imdb", "label": "IMDb", "url": "https://www.imdb.com/title/%s/" % imdb}] if imdb and review["level"] in ("movie", "show", "episode") else []
@@ -1013,6 +1025,20 @@ def api_person():
                    best_key=best["key"] if best else None, photo="/api/person-img?name=" + urllib.parse.quote(exact))
 
 
+@bp.post("/api/title/refresh")
+@outbound
+def title_refresh():
+    """0.9.7 ⋯ › Refresh ratings and info ({key}): the services are asked again for this title only."""
+    from . import titlerefresh
+    key = body().get("key")
+    item = find(key[:200]) if isinstance(key, str) else None
+    if not item:
+        return jsonify(ok=False, msg="Title not found"), 404
+    if too_often("title-refresh", 30, 3600):
+        return jsonify(ok=False, msg="Too many refreshes in the last hour: try again later"), 429
+    return jsonify(**titlerefresh.run(item))
+
+
 @bp.get("/api/children")
 def api_children():
     parent = lib["items"].get(str(request.args.get("key", "")))
@@ -1133,10 +1159,12 @@ def api_reviews():
     tm = tag_map(who)
     rows = [r for r in review_rows(who) if r["told"]]   # 0.9.6: a rating alone stays in To review
     from . import reviewstack
+    asked = shared.unanswered(who) if shared.on() else set()
     many = reviewstack.counts(who)   # 0.8.19: My reviews keeps one row per title, with how many reviews it has
     for r in rows:
         r["tags"] = tm.get(r["ref"], [])
         r["count"] = many.get(r["ref"], 1)
+        r["covered"] = r["ref"] in asked   # 0.9.7: shared, and no word yet about spoilers
         i = find(r["plex_key"], r["ref"])
         r["key"] = i["key"] if i else ""
         r["poster"] = img_url(i) if i else ""
@@ -1144,7 +1172,7 @@ def api_reviews():
         r["anime"] = bool(i and (i.get("anime") or (lib["items"].get(i.get("show_key") or "") or {}).get("anime")))
     from . import reviewlinks
     from .db import get_prefs
-    return jsonify(reviews=rows, sites=reviewlinks.posted_sites(get_prefs(who)))   # every site of the user, for Select › Posted on
+    return jsonify(reviews=rows, people=shared.on(), sites=reviewlinks.posted_sites(get_prefs(who)))   # every site of the user, for Select › Posted on
 
 
 @bp.post("/api/reviews")
@@ -1160,6 +1188,17 @@ def api_reviews_save():
         return jsonify(ok=False, msg=str(e) if "between" in str(e) else "Invalid rating"), 400
     if not title and not words and rating is None:   # a rating alone is enough
         return jsonify(ok=False, msg="Pick a rating or write a review first"), 400
+    from . import reviewstack
+    if reviewstack.twice(title, words):
+        return jsonify(ok=False, need="title", msg="The title and the review are the same: change one, or leave the title empty"), 400
+    try:   # 0.9.7: who can read it. Without words there is nothing to share, and nothing to ask about spoilers
+        share = shared.choice(b) if shared.on() else None
+    except ValueError:
+        return jsonify(ok=False, msg="Say who can read it"), 400
+    if share and not (title or words):
+        share = (False, share[1])
+    if share and share[0] and not share[1]:
+        return jsonify(ok=False, need="spoilers", msg="Say whether the review contains spoilers"), 400
     me = owner()
     old = get_review(ref, me)
     # 0.8.19 several reviews of one title: "again" writes a new one (the current one moves behind it), "older" edits an
@@ -1170,7 +1209,6 @@ def api_reviews_save():
         return jsonify(ok=False, msg="Invalid review"), 400
     if again and not title and not words:
         return jsonify(ok=False, msg="Write the new review first"), 400
-    from . import reviewstack
     same = reviewstack.same_text(me, ref, words, skip=None if again else (rid or 0))
     if same:
         return jsonify(ok=False, same=same, msg="You already wrote this review of this title (%s): a title never has the same review twice" % (same["created"] or "")[:10]), 409
@@ -1216,12 +1254,15 @@ def api_reviews_save():
             if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", w) or w == was[:10]:
                 created = was
             reviewstack.edit_older(c, me, ref, rid, title, words, rating, created, ts)
+            if share:
+                shared.mark(c, me, ref, rid, *share)
             reviewstack.drop_draft(c, me, ref, rid)
             reviewstack.settle(c, me, ref)
             c.commit()
             return jsonify(ok=True, review=get_review(ref, me), stack=reviewstack.stack(me, ref), more_drafts=reviewstack.drafts(me, ref), pushed=False, push_msg="")
         if again:
             reviewstack.push_down(c, me, ref)
+            shared.fresh(c, me, ref)
             reviewstack.drop_draft(c, me, ref, "again")
         c.execute(
             """INSERT INTO reviews (owner, ref, level, label, imdb, plex_key, title, body, rating, created, updated, genres, posted)
@@ -1230,6 +1271,8 @@ def api_reviews_save():
                  plex_key=excluded.plex_key, title=excluded.title, body=excluded.body,
                  rating=excluded.rating, created=excluded.created, updated=excluded.updated, genres=excluded.genres, posted=excluded.posted""",
             (me, ref, level, label, imdb, key, title, words, rating, created, ts, "|".join(genres), "|".join(posted)))
+        if share:
+            shared.mark(c, me, ref, 0, *share)
         c.execute("DELETE FROM drafts WHERE owner = ? AND ref = ?", (me, ref))
         reviewstack.settle(c, me, ref)
         c.commit()
@@ -1309,11 +1352,12 @@ def _tag_clean(t):
 @bp.post("/api/reviews/bulk")
 def api_reviews_bulk():
     """0.6.9 My reviews › Select: one change on many of the user's own reviews. Refs that are not the user's reviews
-    are ignored. action "posted" (add / remove sites, only where they fit the title), "tags" (add / remove), "delete"."""
+    are ignored. action "posted" (add / remove sites, only where they fit the title), "tags" (add / remove), "delete".
+    0.9.7: "share" (shared true / false, with the spoiler answer) and "spoilers" (the answer alone)."""
     b = body()
     me = owner()
     refs, action = b.get("refs"), b.get("action")
-    if not isinstance(refs, list) or not refs or action not in ("posted", "tags", "delete"):
+    if not isinstance(refs, list) or not refs or action not in ("posted", "tags", "delete", "share", "spoilers"):
         return jsonify(ok=False, msg="Choose some reviews and a change"), 400
     want = {str(x) for x in refs[:BULK_MAX]}
     rows = [r for r in review_rows(me) if r["ref"] in want]
@@ -1329,6 +1373,19 @@ def api_reviews_bulk():
             c.commit()
         log("app", "%s deleted %d reviews at once" % (me, len(rows)))
         return jsonify(ok=True, changed=len(rows), skipped=0)
+    if action in ("share", "spoilers"):
+        sh, sp = b.get("shared"), b.get("spoilers")
+        if not shared.on():
+            return jsonify(ok=False, msg="Sharing reviews is switched off on this Reviewarr"), 403
+        if action == "share" and not isinstance(sh, bool):
+            return jsonify(ok=False, msg="Say who can read them"), 400
+        if (action == "spoilers" or sh) and sp not in (shared.ANSWERS if action == "spoilers" else shared.ANSWERS + ("later",)):
+            return jsonify(ok=False, need="spoilers", msg="Say whether they contain spoilers"), 400
+        if action == "spoilers":
+            shared.answer(me, [r["ref"] for r in rows], sp)
+            return jsonify(ok=True, changed=len(rows), skipped=0)
+        n, left = shared.bulk(me, rows, sh, sp)
+        return jsonify(ok=True, changed=n, skipped=left)
     if action == "posted":
         from . import reviewlinks
         from .db import get_prefs
@@ -1393,19 +1450,20 @@ def api_drafts_save():
         return jsonify(ok=False, msg="Invalid review"), 400
     if target:   # 0.9.6: a second review, or an earlier one, is kept while it is written too
         w, at = text(b.get("written"), 10), now()
-        if not reviewstack.save_draft(who, ref, target, title, words, notes, rating, w if re.fullmatch(r"\d{4}-\d{2}-\d{2}", w) else "", at):
+        if not reviewstack.save_draft(who, ref, target, title, words, notes, rating, w if re.fullmatch(r"\d{4}-\d{2}-\d{2}", w) else "", at, shared.draft_choice(b)):
             return jsonify(ok=False, msg="Review not found"), 404
         return jsonify(ok=True, at=at)
     with db() as c:
         if not (title.strip() or words.strip() or notes.strip()) and rating is None:   # 0.9.6: a rating picked and not saved is kept too (To review › Rated)
             c.execute("DELETE FROM drafts WHERE owner = ? AND ref = ?", (who, ref))
         else:
-            c.execute("""INSERT INTO drafts (owner, ref, item_key, label, level, title, body, notes, rating, updated)
-                         VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(owner, ref) DO UPDATE SET item_key=excluded.item_key,
+            c.execute("""INSERT INTO drafts (owner, ref, item_key, label, level, title, body, notes, rating, updated, shared, spoilers)
+                         VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(owner, ref) DO UPDATE SET item_key=excluded.item_key,
                          label=excluded.label, level=excluded.level, title=excluded.title, body=excluded.body,
-                         notes=excluded.notes, rating=excluded.rating, updated=excluded.updated""",
+                         notes=excluded.notes, rating=excluded.rating, updated=excluded.updated,
+                         shared=excluded.shared, spoilers=excluded.spoilers""",
                       (who, ref, item["key"] if item else "", item["label"] if item else "", item["level"] if item else "",
-                       title, words, notes, rating, now()))
+                       title, words, notes, rating, now()) + shared.draft_choice(b))
         c.commit()
     return jsonify(ok=True, at=now())
 

@@ -292,6 +292,8 @@ def safe_error(e, prefix=""):
         msg = "the server refused the token or key (unauthorized)"
     elif code == 404 or "NotFound" in names:
         msg = "the server does not know this address (not found)"
+    elif code == 429:
+        msg = "the server asks to slow down (try again in a minute)"
     elif code:
         msg = "the server answered with an error (HTTP %d)" % int(code)
     else:

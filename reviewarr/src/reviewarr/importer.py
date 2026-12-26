@@ -406,7 +406,7 @@ def _rating(v, scale):
     if n is None or n <= 0:
         return None
     r = n * 2 if scale == 5 else n / 10 if scale == 100 else n
-    r = round(r * 2) / 2
+    r = int(r + .5)   # 0.9.7: whole numbers, as in the app (75 of 100 becomes 8)
     return r if 1 <= r <= 10 else None
 
 
@@ -735,7 +735,9 @@ def _write(owner, item, s, mine, use_file):
         c.execute("""INSERT INTO reviews (owner, ref, level, label, imdb, plex_key, title, body, rating, created, updated, genres, posted)
                      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
                      ON CONFLICT(owner, ref) DO UPDATE SET title=excluded.title, body=excluded.body, rating=excluded.rating,
-                       created=excluded.created, updated=excluded.updated""",
+                       created=excluded.created, updated=excluded.updated,
+                       shared=CASE WHEN excluded.body != COALESCE(reviews.body, '') OR excluded.title != COALESCE(reviews.title, '') THEN 0 ELSE shared END""",
+                  # 0.9.7: another text is private again until its author shares it
                   (owner, item["ref"], item["level"], item.get("label") or item.get("title") or "", item.get("imdb") or "",
                    item["key"], title, body, rating, created, ts, "|".join(genres_of(item)), ""))
         c.commit()

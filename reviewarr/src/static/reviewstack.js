@@ -102,6 +102,7 @@ function rvEditInto(e) {
   const d = rvDraft(t);
   if (d) { e.rating = d.rating; e.title = d.title || ""; e.body = d.body || ""; e.notes = d.notes || ""; if (x && d.written) e.written = d.written; }   // a new review is dated the day it is saved
   e.posted = []; e.dirty = false;
+  shInto(e, d, x);   // sharedreviews.js
   return true;
 }
 function rvEditorNote() {

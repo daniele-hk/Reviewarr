@@ -2,6 +2,29 @@
 
 Versions 0.x are beta. 1.0.0 will be the first stable release.
 
+## 0.9.7 · 2026-12-26 · Shared reviews, comments, people from the servers
+
+### New
+- **Share your reviews** with the other people of your Reviewarr, one by one or many at once. Everything stays private until you choose; your ratings have a switch of their own. Reviews with spoilers stay covered until you open them.
+- **Comments** under a shared review, with replies as a tree you can fold, spoilers covered, and a notice that opens on the comment.
+- **Import people from the servers** (*Settings › Users*): everybody on Plex, Jellyfin, Emby and Silo in one list. Choose who gets an account, confirm, and send each one their link.
+- **Refresh ratings and info**, under *⋯* on the page of a title, without waiting for the next update.
+
+### Better
+- **Ratings of new titles** are read every 6 hours in their first two weeks.
+- **Home**: *Continue writing* is a row of notes with the cover and your first words.
+- **Saving a review**: what is missing turns red and says why, and the bar with *Save review* is lighter.
+- **Importing a file**: ratings become whole numbers from 1 to 10, as everywhere in the app.
+
+### Fixed
+- **Emby**, now tried on a real server (4.10): years, play dates and episode counts are right. Run a scan after the update.
+- **Jellyfin**: two Reviewarrs on the same server no longer end each other's link. If yours had stopped, link it again once.
+- **Jellyfin and Emby**: an episode you mark as watched stays watched, also in a season marked unwatched.
+- **Shows never started** no longer look as if you had seen some of them, when they have special episodes.
+- **Spotlight** no longer waits for a source that does not answer.
+- **Anime seasons** change on the same day in *Discover* and *Spotlight*.
+- **Deleting a user** also deletes the plays imported for them from Tracearr or Tautulli.
+
 ## 0.9.6 · 2026-12-24 · Invites by link, a clearer Library, drafts that stay
 
 ### Better

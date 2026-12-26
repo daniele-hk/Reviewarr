@@ -273,3 +273,11 @@ def test_read_all_gives_the_whole_texts_of_my_own_conflict_only(client):
     assert post(client, "/api/import/full", {"options": j["options"], "id": "r999"}).status_code == 404
     g = _guest(client)
     assert post(g, "/api/import/full", {"options": j["options"], "id": cf["id"]}).status_code == 404
+
+
+def test_a_rating_of_a_file_becomes_a_whole_number():
+    """0.9.7: ratings are 1 to 10 without halves, as in the app."""
+    from reviewarr.importer import _rating
+    assert [_rating(v, 100) for v in ("75", "74", "100", "4")] == [8, 7, 10, None]
+    assert [_rating(v, 5) for v in ("4.5", "0.5", "3.25")] == [9, 1, 7]
+    assert [_rating(v, 10) for v in ("7.5", "7.4", "0", "11")] == [8, 7, None, None]

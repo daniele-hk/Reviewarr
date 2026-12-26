@@ -24,7 +24,7 @@ function folNext(f) {
   // click a step to be told (bell) or not about that release
   const steps = (f.steps || []).length ? `<span class="fsteps">${f.steps.map(s => `<button type="button" class="fst ${s.past ? "done" : s.date === f.next ? "next" : ""} ${s.on ? "" : "off"} ${s.date ? "" : "nod"}"
       data-fk="${esc(f.fkey)}" data-step="${esc(s.key)}" title="${s.on ? "You are told about this release: click to stop" : "Click to be told about this release"}">
-      <span>${s.past ? "✓ " : ""}${esc(s.what)}${s.on ? " 🔔" : ""}</span><small>${s.date ? esc(short(s.date)) : esc(s.note || "no date")}</small></button>`).join('<i>›</i>')}</span>` : "";
+      <span>${s.past ? "✓ " : ""}${esc(s.what)}${s.on ? " " + ico("bell") : ""}</span><small>${s.date ? esc(short(s.date)) : esc(s.note || "no date")}</small></button>`).join('<i>›</i>')}</span>` : "";
   if (!f.next) return `<span class="fnl"><span class="fnw muted">${esc(f.status || "No date yet")}</span></span>${steps}`;
   const n = Math.round((parseDay(f.next) - parseDay(FOL.today)) / 86400000);
   return `<span class="fnl"><span class="fnw" title="${esc(f.what)}">${esc(f.what)}</span><span class="fcd ${esc(n <= 7 ? "hot" : "")}">${esc(n === 0 ? "Today" : n === 1 ? "Tomorrow" : "in " + n + " days")}</span>
@@ -43,10 +43,10 @@ function renderFollowing() {
     const open = (inner, cls) => f.link ? `<a class="${cls}" href="${esc(safeHref(f.link))}"${f.link.startsWith("http") ? ' target="_blank" rel="noopener noreferrer"' : ""}>${inner}</a>` : `<span class="${cls}">${inner}</span>`;
     const sub = f.kind === "person" ? esc(f.status) : (f.anime ? "Anime" : f.kind === "movie" ? "Movie" : "Show") + (f.year ? " · " + esc(f.year) : "") + (f.status && f.next ? " · " + esc(f.status) : "");
     return `<div class="folr ${esc(f.kind === "person" ? "folpp" : "")} ${esc(f.muted_now ? "muted" : "")}">${open(poster(f.poster_url, f.title), "folp")}
-      <div class="folt">${open(`<b>${esc(f.title)}</b>`, "foln")}<small>${sub}${f.muted_now ? ` · <span class="mut">🔕 ${esc(muteTxt(f))}</span>` : ""}</small></div>
+      <div class="folt">${open(`<b>${esc(f.title)}</b>`, "foln")}<small>${sub}${f.muted_now ? ` · <span class="mut">${ico("belloff")} ${esc(muteTxt(f))}</span>` : ""}</small></div>
       <div class="folnext">${folNext(f)}</div>
       <div class="fola">${f.imdb ? `<a class="btn btn-s thx" href="https://www.imdb.com/title/${esc(f.imdb)}/" target="_blank" rel="noopener noreferrer">IMDb ↗</a>` : '<span class="thx ghost"></span>'}
-        <select class="fmute" data-fk="${esc(f.fkey)}" title="Silence this title without unfollowing it"><option value="">${f.muted_now ? "🔕 " + esc(muteTxt(f)) : "Mute…"}</option>${f.muted_now ? '<option value="0">Unmute</option>' : ""}<option value="1">Mute for a day</option><option value="7">Mute for a week</option><option value="30">Mute for a month</option><option value="-1">Mute always</option></select>
+        <select class="fmute" data-fk="${esc(f.fkey)}" title="Silence this title without unfollowing it"><option value="">${f.muted_now ? esc(muteTxt(f)) : "Mute…"}</option>${f.muted_now ? '<option value="0">Unmute</option>' : ""}<option value="1">Mute for a day</option><option value="7">Mute for a week</option><option value="30">Mute for a month</option><option value="-1">Mute always</option></select>
         ${followBtn({ kind: f.kind, tmdb: f.tmdb, imdb: f.imdb, key: f.key, title: f.title, on: true }, true).replace("fbell sm", "fbell sm md")}</div></div>`;
   };
   // timeline: what comes next, month by month (titles without a date at the end)
