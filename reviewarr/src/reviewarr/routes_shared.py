@@ -50,7 +50,23 @@ def comments_add(sid):
     if too_often("comment", 20, 600):
         return jsonify(ok=False, msg="Too many comments at once: wait a few minutes"), 429
     try:
-        comments.add(sid, owner(), json_body().get("text"))
+        b = json_body()
+        comments.add(sid, owner(), b.get("text"), b.get("spoiler", False))
+        return jsonify(ok=True, items=comments.listing(sid, owner(), is_admin()))
+    except comments.Refused as e:
+        return jsonify(ok=False, msg=str(e)), e.code
+
+
+@bp.post("/api/shared/<sid>/comments/<int:cid>")
+def comments_edit(sid, cid):
+    """The words and the spoiler mark of a comment ({text, spoiler}): only by who wrote it."""
+    if cid >= 2 ** 53:
+        return jsonify(ok=False, msg="Comment not found"), 404
+    if too_often("comment-edit", 30, 600):
+        return jsonify(ok=False, msg="Too many changes at once: wait a few minutes"), 429
+    b = json_body()
+    try:
+        comments.edit(sid, cid, owner(), b.get("text"), b.get("spoiler"))
         return jsonify(ok=True, items=comments.listing(sid, owner(), is_admin()))
     except comments.Refused as e:
         return jsonify(ok=False, msg=str(e)), e.code
@@ -58,7 +74,7 @@ def comments_add(sid):
 
 @bp.post("/api/shared/<sid>/comments/<int:cid>/delete")
 def comments_delete(sid, cid):
-    """By who wrote it, by the author of the review, or by an admin."""
+    """By who wrote it, or by an admin."""
     if cid >= 2 ** 53:
         return jsonify(ok=False, msg="Comment not found"), 404
     try:

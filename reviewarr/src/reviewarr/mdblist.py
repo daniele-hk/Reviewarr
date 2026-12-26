@@ -278,7 +278,7 @@ def anilist_scores(mal_ids):
 
 
 # --------------------------------------------------------------------------
-# what is due (0.9.1: every day for 90 days after the release, every week up to a year, every month up to 3 years, then
+# what is due (0.9.7: every 6 hours for two weeks after the release; 0.9.1: every day for 90 days, every week up to a year, every month up to 3 years, then
 # every 3 months). One request reads 200 titles, and the ones nearly due go with the ones due (AHEAD): even a library of
 # 50,000 titles stays far below the 1,000 requests a day of the free key
 # --------------------------------------------------------------------------
@@ -299,6 +299,8 @@ def interval(item, ongoing=False, today=None):
     age = ((today or date.today()) - rel).days if rel else 10 ** 5
     if age < 0:
         gap = timedelta(days=7)      # not out yet: few ratings move
+    elif age <= 14:   # the critics come in by the hour. A request reads 200 titles: a few more requests a day in all
+        gap = timedelta(hours=6)
     elif age <= 90:
         gap = timedelta(days=1)
     elif age <= 365:

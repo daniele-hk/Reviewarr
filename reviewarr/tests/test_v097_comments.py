@@ -30,6 +30,10 @@ def _read(c, sid):
     return c.get("/api/shared/%s/comments" % sid)
 
 
+def _edit(c, sid, cid, text="Changed", spoiler=False):
+    return post(c, "/api/shared/%s/comments/%s" % (sid, cid), {"text": text, "spoiler": spoiler})
+
+
 def _drop(c, sid, cid):
     return post(c, "/api/shared/%s/comments/%s/delete" % (sid, cid))
 
@@ -60,13 +64,16 @@ def test_strangers_and_wrong_requests(client, monkeypatch):
     cid = _say(g, sid).json["items"][0]["id"]
     out = client.application.test_client()
     out.csrf = out.get("/api/auth/status").json["csrf"]
-    assert _read(out, sid).status_code == 401 and _say(out, sid).status_code == 401 and _drop(out, sid, cid).status_code == 401
+    assert _read(out, sid).status_code == 401 and _say(out, sid).status_code == 401 and _drop(out, sid, cid).status_code == 401 and _edit(out, sid, cid).status_code == 401
     for bad in ("", "   \n ", None, 5, ["x"], {"a": 1}, "x" * 1001):
-        assert _say(g, sid, bad).status_code == 400
+        assert _say(g, sid, bad).status_code == 400 and _edit(g, sid, cid, bad).status_code == 400
+    for bad in (None, 1, "yes", []):
+        assert _edit(g, sid, cid, "x", bad).status_code == 400
+        assert post(g, "/api/shared/%s/comments" % sid, {"text": "x", "spoiler": bad}).status_code == 400
     for wrong in ("0" * 16, "nope", "' OR 1=1"):
-        assert _read(g, wrong).status_code == 404 and _say(g, wrong).status_code == 404 and _drop(g, wrong, cid).status_code == 404
+        assert _read(g, wrong).status_code == 404 and _say(g, wrong).status_code == 404 and _drop(g, wrong, cid).status_code == 404 and _edit(g, wrong, cid).status_code == 404
     for no in (999999, 2 ** 70):
-        assert _drop(g, sid, no).status_code == 404
+        assert _drop(g, sid, no).status_code == 404 and _edit(g, sid, no).status_code == 404
     monkeypatch.setattr(comments, "MAX_ON_REVIEW", 1)
     assert _say(g, sid).status_code == 400 and _all() == 1
 
@@ -75,6 +82,8 @@ def test_too_many_comments_at_once(client):
     sid = _shared(client)
     auth._uses.clear()
     assert [_say(client, sid, "n%d" % i).status_code for i in range(21)] == [200] * 20 + [429]
+    cid = _read(client, sid).json["items"][0]["id"]
+    assert [_edit(client, sid, cid, "e%d" % i).status_code for i in range(31)] == [200] * 30 + [429]
 
 
 def test_who_can_delete_a_comment(client):
@@ -82,12 +91,42 @@ def test_who_can_delete_a_comment(client):
     sid = _shared(g)                                    # the review of a user who is not an admin
     ids = [_say(c, sid, t).json["items"][-1]["id"] for c, t in ((h, "one"), (h, "two"), (h, "three"), (client, "four"))]
     assert _drop(h, sid, ids[3]).status_code == 403     # somebody else's
-    assert _drop(h, sid, ids[0]).json["ok"]             # their own
-    assert _drop(g, sid, ids[1]).json["ok"]             # under their own review
+    assert _drop(g, sid, ids[1]).status_code == 403     # not even under one's own review
+    assert not any(x["can_delete"] for x in _read(g, sid).json["items"])
+    assert _drop(h, sid, ids[0]).json["ok"] and _drop(h, sid, ids[1]).json["ok"]   # their own
     assert _drop(client, sid, ids[2]).json["ok"]        # an admin, any
     assert [x["body"] for x in _read(g, sid).json["items"]] == ["four"]
     other = _shared(client)
     assert _drop(client, other, ids[3]).status_code == 404 and _all() == 1   # a comment only at its own review
+
+
+def test_only_who_wrote_a_comment_changes_it(client):
+    g, h = _guest(client), _guest(client, "third")
+    sid = _shared(g)
+    cid = _say(h, sid, "One").json["items"][0]["id"]
+    assert _edit(g, sid, cid).status_code == 403 and _edit(client, sid, cid).status_code == 403   # the author of the review, an admin
+    x = _edit(h, sid, cid, "One", True).json["items"][0]
+    assert x["spoiler"] is True and x["edited"] == "" and x["body"] == "One"   # only the mark: not an edit
+    x = _edit(h, sid, cid, " Two\x00 ").json["items"][0]
+    assert x["body"] == "Two" and x["edited"] and x["spoiler"] is False
+    assert [i["mine"] for i in _read(h, sid).json["items"]] == [True] and [i["mine"] for i in _read(g, sid).json["items"]] == [False]
+    other = _shared(client)
+    assert _edit(h, other, cid).status_code == 404
+    _save(g, shared=False)
+    assert _edit(h, sid, cid).status_code == 404
+
+
+def test_a_notice_follows_the_comment(client):
+    g, sid = _guest(client), _shared(client)
+    post(g, "/api/shared/%s/comments" % sid, {"text": "He dies", "spoiler": True})
+    cid = _read(g, sid).json["items"][0]["id"]
+    assert _bell("owner")[0]["body"] == comments.COVERED      # never the words, not even to the author of the review
+    with db() as c:
+        assert "dies" not in c.execute("SELECT body FROM notices WHERE kind = 'comment'").fetchone()[0]
+    _edit(g, sid, cid, "Nice", False)
+    assert _bell("owner")[0]["body"] == "“Nice”" and len(_bell("owner")) == 1   # changed, not told twice
+    _edit(g, sid, cid, "Nice, he dies", True)
+    assert _bell("owner")[0]["body"] == comments.COVERED
 
 
 def test_a_review_that_is_private_again_hides_its_comments(client):
@@ -189,3 +228,14 @@ def test_the_table_comes_with_the_update(client):
         c.commit()
     init_db()
     assert _all() == 0
+    with db() as c:   # the first comments had no edit and no spoiler mark
+        c.execute("DROP TABLE review_comments")
+        c.execute("CREATE TABLE review_comments (id INTEGER PRIMARY KEY AUTOINCREMENT, sid TEXT NOT NULL, owner TEXT NOT NULL COLLATE NOCASE, body TEXT NOT NULL, at TEXT NOT NULL)")
+        c.commit()
+    sid = _shared(client)
+    with db() as c:
+        c.execute("INSERT INTO review_comments (sid, owner, body, at) VALUES (?, 'owner', 'Old', '2026-12-26T10:00:00+00:00')", (sid,))
+        c.commit()
+    init_db()
+    x = _read(client, sid).json["items"][0]
+    assert x["body"] == "Old" and x["spoiler"] is False and x["edited"] == ""

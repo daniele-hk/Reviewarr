@@ -727,7 +727,7 @@ def notices(who, limit=40):
     for n, r in zip(out, rows):
         if n["kind"] == "comment" and n["body"]:   # 0.9.7: only while the comment can still be read
             from .comments import notice_text
-            n["body"] = notice_text(who, n["link"], r[7], n["body"])
+            n["body"] = notice_text(who, n["link"], r[7])
     return out, unread
 
 
@@ -762,7 +762,7 @@ def deliver(who, at=None):
     for nid, title, body, pending, kind, link, dkey in rows:
         if kind == "comment" and body:   # 0.9.7: it may have waited for the end of the quiet hours
             from .comments import notice_text
-            body = notice_text(who, link, dkey, body)
+            body = notice_text(who, link, dkey)
         try:
             ids = json.loads(pending or "[]")
         except ValueError:

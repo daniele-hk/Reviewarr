@@ -3223,8 +3223,10 @@ body.obopen{overflow:hidden}
 .sh-cm{margin-top:auto;color:var(--mute);font-size:12px}a.sh-card:hover .sh-cm{color:var(--text)}
 /* 0.9.7 the comments on the page of a review (comments.js) */
 .cm-box{margin-top:30px}.cm{display:flex;gap:12px;padding:14px 0;border-top:1px solid var(--line)}.cm-in{flex:1;min-width:0}.cm p{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
-.cm-by{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px}.cm-by small{color:var(--mute);font-size:12px}.cm-del{margin-left:auto;font-size:12px}
+.cm-by{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px}.cm-by small{color:var(--mute);font-size:12px}.cm-acts{margin-left:auto;display:flex;gap:14px}.cm-acts .linkbtn{font-size:12px}
 .cm-au{font-size:11px;color:var(--ink);background:var(--accbg);border-radius:99px;padding:1px 8px}
-.cm-new textarea{width:100%;resize:none;min-height:62px}.cm-go{margin-top:8px;gap:12px;justify-content:flex-end}.cm-go .msg{flex:1;margin:0;color:var(--bad)}
+.cm-cov{color:var(--dim);font-style:italic}.cm-cov .linkbtn{font-style:normal;margin-left:6px}
+.cm-sp{display:inline-flex;align-items:center;gap:8px;color:var(--mute);font-size:13px;cursor:pointer}.cm-sp input{width:auto;margin:0;padding:0;accent-color:var(--acc)}
+.cm-in textarea{width:100%;resize:none;min-height:62px}.cm-go{margin-top:8px;gap:12px;justify-content:flex-end}.cm-go .msg{flex:1;text-align:right;margin:0;color:var(--bad)}
 @media (max-width:1100px){.sh-card{flex-basis:calc((100% - 12px)/2)}.sh-row:is(.three,.many) .sh-card{flex-basis:calc((100% - 24px)/2.5)}}
 @media (max-width:820px){.sh-faces{position:static;margin:-6px 0 12px}.sh-card,.sh-row:is(.three,.many) .sh-card{flex-basis:84%}.sh-head .poster{width:78px}}

@@ -1,5 +1,5 @@
 """0.9.7 ⋯ › Refresh ratings and info on the page of a title: the services that rate it and TMDB are asked now, for this
-title only, instead of at its next turn (once a day for a new one, mdblist.interval). Every user can, so each title waits
+title only, instead of at its next turn (every 6 hours for a new one, then less often: mdblist.interval). Every user can, so each title waits
 ten minutes between two refreshes, whoever asks, and the daily limits of the services hold as always. What the media
 servers know (posters, plots, their own ratings) comes from the library scan, not from here."""
 import threading
