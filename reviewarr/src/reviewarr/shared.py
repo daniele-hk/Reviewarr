@@ -5,9 +5,12 @@ or an earlier one (`review_older`), and it travels with its text when the two sw
   shared    1 = the signed-in users of this Reviewarr can read it
   spoilers  "yes" / "no", as the author answered; "" = not answered yet: the others see it covered
   sid       a random id, given the first time it is shared: the address of its page, which tells nothing about its author
-Only words are shared, never a rating alone, a draft, a note or a tag. The admin can switch the whole thing off
+Never a draft, a note or a tag. The ratings have one switch for all of them (prefs "share_ratings", off at first): on, the
+others see the rating of every title, also where the review is private, never its text. A shared review always carries its
+own rating, whatever the switch says. The admin can switch the whole thing off
 (settings "people"): the marks stay, nobody reads anybody.
 """
+import json
 import re
 import secrets
 
@@ -129,8 +132,41 @@ def _rows(cond, args, limit):
         return [dict(zip(_COLS, r)) for r in c.execute(q, args * 2)]
 
 
+def _rates(prefs):
+    try:
+        return json.loads(prefs or "{}").get("share_ratings") is True
+    except (ValueError, AttributeError):
+        return False
+
+
+def _ratings(ref, me, but):
+    """The ratings of who shares them, newest first; not of who has a shared review of the title already (but)."""
+    with db() as c:
+        rows = c.execute("SELECT u.username, r.rating, r.created, p.data FROM reviews r JOIN users u ON u.username = r.owner "
+                         "JOIN prefs p ON p.owner = r.owner WHERE r.ref = ? AND r.owner != ? AND r.rating IS NOT NULL ORDER BY r.created DESC", (ref, me)).fetchall()
+    return [(n, v, at) for n, v, at, p in rows if n.lower() not in but and _rates(p)][:MAX_ON_PAGE]
+
+
+def others(me):
+    """Whether anybody else has an account here: alone, nobody is asked who can read a review."""
+    with db() as c:
+        return c.execute("SELECT 1 FROM users WHERE username != ?", (me,)).fetchone() is not None
+
+
+def seen(name):
+    """Whether this user shows anything to the others: only then their photo can be asked for."""
+    if not on():
+        return False
+    if _rows("r.owner = ?", (name,), 1):
+        return True
+    with db() as c:
+        r = c.execute("SELECT p.data FROM users u JOIN prefs p ON p.owner = u.username WHERE u.username = ? AND EXISTS "
+                      "(SELECT 1 FROM reviews r WHERE r.owner = u.username AND r.rating IS NOT NULL)", (name,)).fetchone()
+    return bool(r) and _rates(r[0])
+
+
 def of_title(ref, me):
-    """What the others shared on a title, newest first: the cards of its page. A review that has spoilers, or has no
+    """What the others shared on a title: the cards of its page, the reviews first, then who only gave a rating. A review that has spoilers, or has no
     answer yet, never sends its text here."""
     if not ref or not on():
         return []
@@ -141,6 +177,8 @@ def of_title(ref, me):
         out.append({"sid": r["sid"], "name": r["name"], "photo": has_photo(r["name"]), "rating": r["rating"], "created": r["created"],
                     "title": r["title"] or "", "spoilers": r["spoilers"],
                     "start": (text[:START] + ("…" if len(text) > START or len(r["body"]) > START * 2 else "")) if r["spoilers"] == "no" else ""})
+    for name, rating, at in _ratings(ref, me, {x["name"].lower() for x in out}):
+        out.append({"sid": "", "name": name, "photo": has_photo(name), "rating": rating, "created": at, "title": "", "spoilers": "", "start": ""})
     return out
 
 

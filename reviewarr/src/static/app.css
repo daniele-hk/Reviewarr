@@ -3201,8 +3201,10 @@ body.obopen{overflow:hidden}
 .sh-faces .sh-av{width:26px;height:26px;font-size:12px;box-shadow:0 0 0 2px var(--bg);margin-left:-7px}.sh-faces .sh-av:first-child{margin-left:0}.sh-faces>span{margin-left:9px}.sh-faces b{color:var(--text)}
 #shbox{scroll-margin:80px}
 .sh-row .hrow{gap:12px;align-items:stretch}.sh-card{flex:0 0 calc((100% - 24px)/3);min-width:0;display:flex;flex-direction:column;gap:8px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--text)}.sh-card:hover{border-color:var(--acc)}
-/* more than three: three and a piece of the next, with the arrows always in sight; where three do not fit: two and a half */
-.sh-row.many .sh-card{flex-basis:calc((100% - 36px)/3.3)}.sh-row .arr{top:0;bottom:8px;border-radius:0 12px 12px 0}.sh-row .arr:not(:disabled){opacity:1}
+/* more than three: three and a piece of the next, with the arrows of every row; where three do not fit: two and a half */
+.sh-row.many .sh-card{flex-basis:calc((100% - 36px)/3.3)}.sh-row .arr{top:0;bottom:8px;border-radius:0 12px 12px 0}
+.sh-card{min-height:166px}.sh-only{margin:auto}.sh-only small{font-size:14px;color:var(--mute);font-weight:500}.sh-ro{text-align:center;color:var(--dim)}div.sh-card:hover{border-color:var(--line)}
+.sh-av.sh-plus{background:var(--panel2);color:var(--text);font-size:11px!important}#e-spo{color:var(--dim)}
 .sh-click{cursor:pointer}.rev .body{scroll-margin:90px}
 .sh-top{display:flex;align-items:center;gap:10px}.sh-top>span{flex:1;min-width:0}.sh-top b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sh-top small,.sh-by .row small{display:block;color:var(--mute);font-size:12px;font-weight:400}
 .sh-top .rb3{position:static;flex:none;height:25px;min-width:32px;font-size:14px;font-style:normal;border-radius:7px;box-shadow:none}

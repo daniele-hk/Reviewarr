@@ -76,7 +76,7 @@ def prefs_get():
                    look=dict(LOOK_DEFAULT, **(p.get("look") or {})),
                    avatar=_avatar_path(owner()) is not None, regions=p.get("regions") or {"cinema": "", "digital": ""},
                    formats=p.get("formats") or {"time": "auto", "date": "auto"},
-                   share_new=p.get("share_new"), share_on=shared.on(),   # 0.9.7: who reads new reviews (None = never chosen: only me)
+                   share_new=p.get("share_new"), share_ratings=p.get("share_ratings") is True, share_on=shared.on(),   # 0.9.7: who reads new reviews (None = never chosen: only me)
                    aud_src=libfilters.aud_sources(p.get("aud_src")), filters=p.get("filters") or [])
 
 

@@ -196,6 +196,39 @@ def test_who_reads_new_reviews_is_each_users_own(client):
     assert _cards(g) == []                                           # a program that says nothing shares nothing
 
 
+def test_ratings_have_one_switch_for_all(client):
+    g = _guest(client)
+    post(client, "/api/reviews", {"ref": _ref("102"), "key": "102", "rating": 7})
+    _save(client, "Only for me.", title="Private title")
+    assert _cards(g) == [] and _cards(g, "102") == []                # private at first
+    assert post(client, "/api/me/share-ratings", {"on": 1}).status_code == 400
+    assert post(client, "/api/me/share-ratings", {"on": True}).json["ok"]
+    assert [(c["name"], c["rating"], c["sid"]) for c in _cards(g, "102")] == [("owner", 7, "")]
+    page = g.get("/api/item?key=101").get_data(as_text=True)         # a private review: the rating, never its words
+    assert _cards(g)[0]["rating"] == 8 and "Only for me" not in page and "Private title" not in page
+    assert _cards(client, "102") == [] and g.get("/api/me/prefs").json["share_ratings"] is False
+    _save(client, "For all.", shared=True, spoilers="no")
+    assert [(c["start"], c["rating"]) for c in _cards(g)] == [("For all.", 8)]   # one card each: the review has the rating
+    post(client, "/api/me/share-ratings", {"on": False})
+    assert _cards(g, "102") == [] and len(_cards(g)) == 1            # the review shared on purpose stays, with its rating
+    post(client, "/api/me/share-ratings", {"on": True})
+    update_section("people", reviews=False)
+    assert "people" not in g.get("/api/item?key=102").json
+
+
+def test_a_draft_rating_is_not_shared(client):
+    g = _guest(client)
+    post(client, "/api/me/share-ratings", {"on": True})
+    post(client, "/api/drafts", {"ref": _ref(), "key": "101", "title": "", "body": "", "rating": 3})
+    assert _cards(g) == []
+
+
+def test_alone_nothing_is_asked(client):
+    assert client.get("/api/item?key=101").json["people"]["others"] is False
+    _guest(client)
+    assert client.get("/api/item?key=101").json["people"]["others"] is True
+
+
 def test_photos_only_through_a_shared_review(client):
     import base64
     png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
@@ -207,11 +240,15 @@ def test_photos_only_through_a_shared_review(client):
         f.write(png)
     try:
         g = _guest(client)
-        sid = _save(client, shared=True, spoilers="no").json["review"]["sid"]
-        assert _cards(g)[0]["photo"] is True and g.get("/api/shared/%s/photo" % sid).status_code == 200
+        _save(client, shared=True, spoilers="no")
+        assert _cards(g)[0]["photo"] is True and g.get("/api/shared/photo/owner").status_code == 200
         assert g.get("/api/avatar/owner").status_code == 404
         _save(client, shared=False)
-        assert g.get("/api/shared/%s/photo" % sid).status_code == 404
+        assert g.get("/api/shared/photo/owner").status_code == 404
+        post(client, "/api/me/share-ratings", {"on": True})          # or through the ratings they share
+        assert g.get("/api/shared/photo/owner").status_code == 200 and g.get("/api/shared/photo/nobody").status_code == 404
+        update_section("people", reviews=False)
+        assert g.get("/api/shared/photo/owner").status_code == 404
     finally:
         os.remove(path)
 
@@ -221,9 +258,9 @@ def test_strangers_and_wrong_addresses(client):
     assert client.get("/api/shared/nope").status_code == 404 and client.get("/api/shared/" + "0" * 16).status_code == 404
     import app as a
     out = a.app.test_client()
-    for path in ("/api/shared/" + sid, "/api/shared/%s/photo" % sid):
+    for path in ("/api/shared/" + sid, "/api/shared/photo/owner"):
         assert out.get(path).status_code == 401
-    for path in ("/api/me/share-new", "/api/settings/people", "/api/reviews/bulk"):
+    for path in ("/api/me/share-new", "/api/me/share-ratings", "/api/settings/people", "/api/reviews/bulk"):
         assert out.post(path, json={}).status_code in (401, 403)
 
 

@@ -596,7 +596,8 @@ def api_item():
                   more_drafts=reviewstack.drafts(who, review["ref"]) if review else {}, notes=qnotes.for_ref(who, item["ref"] if item else review["ref"]), can_push=bool(item and ((is_plex(item) and _push_key(who) is not None) or (_takes_rating("silo", item) and _silo_rater(who)) or _thumb_links(who, item))), push_default=p["push_rating"])
     from .db import get_prefs
     if shared.on():   # 0.9.7: what the others shared on this title, and who reads this user's new reviews
-        common["people"] = {"new": get_prefs(who).get("share_new"), "reviews": shared.of_title(item["ref"] if item else review["ref"], who)}
+        mine = get_prefs(who)
+        common["people"] = {"new": mine.get("share_new"), "ratings": mine.get("share_ratings") is True, "others": shared.others(who), "reviews": shared.of_title(item["ref"] if item else review["ref"], who)}
     if item is None:
         from . import reviewlinks
         common["posted_sites"] = reviewlinks.posted_sites(get_prefs(who))   # a review kept after the title left the library

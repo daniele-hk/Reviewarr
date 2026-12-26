@@ -29,12 +29,11 @@ def shared_get(sid):
                    **{k: r[k] for k in ("sid", "name", "level", "title", "body", "rating", "created", "updated", "spoilers")})
 
 
-@bp.get("/api/shared/<sid>/photo")
-def shared_photo(sid):
-    """The author's photo, only through a review they shared: /api/avatar/<name> still tells nothing about the others."""
+@bp.get("/api/shared/photo/<name>")
+def shared_photo(name):
+    """The photo of who shares a review or their ratings: the same 404 for everybody else, user or not."""
     from .routes_me import send_photo
-    r = shared.one(sid)
-    return send_photo(r["name"]) if r else Response(status=404)
+    return send_photo(name) if len(name) <= 40 and shared.seen(name) else Response(status=404)
 
 
 @bp.post("/api/me/share-new")
@@ -47,6 +46,18 @@ def share_new():
     p["share_new"] = v
     set_prefs(owner(), p)
     return jsonify(ok=True, share_new=v)
+
+
+@bp.post("/api/me/share-ratings")
+def share_ratings():
+    """All of this user's ratings, given and to come, seen by the others or by nobody. The reviews keep their own choice."""
+    v = json_body().get("on")
+    if not isinstance(v, bool):
+        return jsonify(ok=False, msg="Say on or off"), 400
+    p = get_prefs(owner())
+    p["share_ratings"] = v
+    set_prefs(owner(), p)
+    return jsonify(ok=True, share_ratings=v)
 
 
 @bp.post("/api/settings/people")

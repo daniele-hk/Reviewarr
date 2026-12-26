@@ -8,7 +8,7 @@
 const shOn = () => !!(T && T.people);
 const shList = () => (shOn() && T.people.reviews) || [];
 const shHue = n => [...String(n || "")].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);   // the same colour for the same person
-const shFace = (r, cls = "") => `<i class="sh-av ${esc(cls)}" style="--h:${esc(shHue(r.name))}">${r.photo ? `<img src="/api/shared/${esc(r.sid)}/photo" alt="">` : esc((r.name || "?").slice(0, 1))}</i>`;
+const shFace = (r, cls = "") => `<i class="sh-av ${esc(cls)}" style="--h:${esc(shHue(r.name))}">${r.photo ? `<img src="/api/shared/photo/${esc(encodeURIComponent(r.name))}" alt="">` : esc((r.name || "?").slice(0, 1))}</i>`;
 const shScore = r => r.rating == null ? "" : `<i class="rb3 me ${esc(mrc(r.rating))}">${esc(fmtN(r.rating))}</i>`;
 
 /* ---------- the title page ---------- */
@@ -16,14 +16,18 @@ function shFacesHTML() {
   const seen = new Set(), who = shList().filter(r => !seen.has(r.name) && seen.add(r.name));   // the newest review of each
   if (!who.length) return "";
   const rated = who.filter(r => r.rating != null), avg = rated.length ? rated.reduce((s, r) => s + r.rating, 0) / rated.length : null;
-  return `<button type="button" class="sh-faces" id="shfaces" title="${esc("Go to their reviews")}">${who.slice(0, 4).map(r => shFace(r)).join("")}<span><b>${esc(who.length === 1 ? who[0].name : plural(who.length, "person", "people"))}</b> ${esc(who.length === 1 ? "reviewed it" : "here reviewed it")}${avg == null ? "" : " · <b>" + esc(avg.toFixed(1).replace(/\.0$/, "")) + "</b>"}</span></button>`;
+  return `<button type="button" class="sh-faces" id="shfaces" title="${esc(who.map(r => r.name).slice(0, 12).join(", ") + (who.length > 12 ? " and " + (who.length - 12) + " more" : ""))}">${who.slice(0, 3).map(r => shFace(r)).join("")}${who.length > 3 ? `<i class="sh-av sh-plus">+${esc(who.length - 3)}</i>` : ""}<span>${
+    who.length === 1 ? `<b>${esc(who[0].name)}</b>${avg == null ? " reviewed it" : ` · <b>${esc(fmtN(avg))}</b>`}` : avg == null ? esc(who.length + " reviews") : `<b>${esc(avg.toFixed(1).replace(/\.0$/, ""))}</b> average`}</span></button>`;
 }
 function shCardsHTML() {
   const l = shList();
   if (!l.length) return "";
-  const card = r => `<a class="sh-card" href="#/review/${esc(r.sid)}"><span class="sh-top">${shFace(r)}<span><b>${esc(r.name)}</b><small>${esc(fmtDate(r.created))}</small></span>${shScore(r)}</span>
+  // who only gave a rating: the same card, the rating large in the middle (A of mockup v128); there is no page to open
+  const rated = r => `<div class="sh-card"><span class="sh-top">${shFace(r)}<span><b>${esc(r.name)}</b><small>${esc(fmtDate(r.created))}</small></span></span>
+      <span class="sh-only big ${esc(mrc(r.rating))}">${esc(fmtN(r.rating))}<small> /10</small></span><small class="sh-ro">Rating only</small></div>`;
+  const card = r => !r.sid ? rated(r) : `<a class="sh-card" href="#/review/${esc(r.sid)}"><span class="sh-top">${shFace(r)}<span><b>${esc(r.name)}</b><small>${esc(fmtDate(r.created))}</small></span>${shScore(r)}</span>
       ${r.title ? `<b class="sh-ti">${esc(r.title)}</b>` : ""}${r.spoilers === "no" ? `<p>${esc(r.start)}</p>` : `<p class="sh-cov">${ico("eye")} ${esc(r.spoilers === "yes" ? "Contains spoilers. Open it to read." : "May contain spoilers. Open it to read.")}</p>`}</a>`;
-  return `<div class="h2" style="margin-top:34px">Reviews from other users <span class="pill">${esc(l.length)}</span></div>${rowHTML(l.map(card).join(""), "sh-row" + (l.length > 3 ? " many" : l.length > 2 ? " three" : ""))}`;
+  return `<div class="h2" style="margin-top:34px">${esc(l.some(r => r.sid) ? "Reviews" : "Ratings")} from other users <span class="pill">${esc(l.length)}</span></div>${rowHTML(l.map(card).join(""), "sh-row" + (l.length > 3 ? " many" : l.length > 2 ? " three" : ""))}`;
 }
 function shWireTitle() {
   if ($("shfaces")) $("shfaces").onclick = () => $("shbox").scrollIntoView({ behavior: "smooth", block: "center" });
@@ -71,14 +75,15 @@ function shInto(e, draft, rv) {
 const shArgs = () => shOn() ? { shared: !!E.share, spoilers: E.spoil || "" } : {};
 const shSeg = (id, opts, on, label) => `<span class="seg" id="${esc(id)}" role="group" aria-label="${esc(label)}">${opts.map(([v, l, i]) => `<span data-v="${esc(v)}" class="${esc(v === on ? "on" : "")}">${i ? ico(i) + " " : ""}${esc(l)}</span>`).join("")}</span>`;
 function shRowHTML() {
-  if (!shOn()) return "";
+  if (!shOn() || !(T.people.others || E.share)) return "";   // nobody else here: nothing to ask
   return `<div class="sh-who" id="shwho"><label class="fl">Who can read it</label><div class="row" style="gap:10px 22px">${shSeg("e-share", [["me", "Only me", "lock"], ["all", "People here", "eye"]], E.share ? "all" : "me", "Who can read it")}
-    <span class="sh-spq" id="e-spq" ${esc(E.share ? "" : "hidden")}><span>Contains spoilers?</span>${shSeg("e-spoil", [["yes", "Yes"], ["no", "No"]], E.spoil, "Contains spoilers?")}</span></div></div>`;
+    <span class="sh-spq" id="e-spq"><span>Contains spoilers?<small id="e-spo" ${esc(E.share ? "hidden" : "")}> optional</small></span>${shSeg("e-spoil", [["yes", "Yes"], ["no", "No"]], E.spoil, "Contains spoilers?")}</span></div>
+    ${T.people.ratings ? `<div class="small muted" id="e-shr" style="margin-top:8px" ${esc(E.share ? "hidden" : "")}>The others still see your rating, not the text. <a class="score" href="#/settings/reviews">Change</a></div>` : ""}</div>`;
 }
 function shRowWire(touch) {
   if (!$("shwho")) return;
   const pick = (box, fn) => { $(box).onclick = e => { const o = e.target.closest("[data-v]"); if (!o) return; fn(o.dataset.v); $(box).querySelectorAll("[data-v]").forEach(x => { x.classList.toggle("on", x === o); }); touch(); }; };
-  pick("e-share", v => { E.share = v === "all"; $("e-spq").hidden = !E.share; edClear("e-spq"); });
+  pick("e-share", v => { E.share = v === "all"; $("e-spo").hidden = E.share; if ($("e-shr")) $("e-shr").hidden = E.share; edClear("e-spq"); });
   pick("e-spoil", v => { E.spoil = v; edClear("e-spq"); });
 }
 /* Save stays lit: pressed too early it says everything that is missing and marks it in red, instead of being grey for a
@@ -138,8 +143,16 @@ async function shSetting(box) {
   const p = await api("/api/me/prefs?device=" + encodeURIComponent(DEVICE));
   if (!box.isConnected || !p || !p.share_on) return;
   box.hidden = false;
-  box.innerHTML = `<h3>Who can read your reviews</h3>
-    ${srow("New reviews", ["Where the choice starts when you write.", "People here are the users of this Reviewarr, signed in. You can choose again for every review. The ones you already wrote do not change: My reviews › Select › Who reads."], shSeg("sh-new", [["me", "Only me", "lock"], ["all", "People here", "eye"]], p.share_new === true ? "all" : "me", "New reviews"))}`;
+  box.innerHTML = `<h3>Who sees your reviews and ratings</h3>
+    ${srow("New reviews", ["Where the choice starts when you write.", "People here are the users of this Reviewarr, signed in. You can choose again for every review. The ones you already wrote do not change: My reviews › Select › Who reads."], shSeg("sh-new", [["me", "Only me", "lock"], ["all", "People here", "eye"]], p.share_new === true ? "all" : "me", "New reviews"))}
+    ${srow("All your ratings", ["One choice for every rating, given and to come.", "People here: the others see your rating of every title, also where the review is only yours; its text stays private. Only me: they see a rating only with a review you share."], shSeg("sh-rat", [["me", "Only me", "lock"], ["all", "People here", "eye"]], p.share_ratings ? "all" : "me", "All your ratings"))}`;
+  $("sh-rat").onclick = async e => {
+    const o = e.target.closest("[data-v]"); if (!o || o.classList.contains("on")) return;
+    const on = o.dataset.v === "all", r = await api("/api/me/share-ratings", { on });
+    if (!r.ok) { toast(r.msg || "Could not save", true); return; }
+    $("sh-rat").querySelectorAll("[data-v]").forEach(x => x.classList.toggle("on", x === o));
+    toast(on ? "The people here see all your ratings" : "Your ratings are private");
+  };
   $("sh-new").onclick = async e => {
     const o = e.target.closest("[data-v]"); if (!o || o.classList.contains("on")) return;
     const on = o.dataset.v === "all", r = await api("/api/me/share-new", { on });
@@ -152,12 +165,12 @@ async function shAdmin(box) {
   const p = await api("/api/me/prefs?device=" + encodeURIComponent(DEVICE));
   if (!box || !box.isConnected || !p) return;
   let on = !!p.share_on;
-  box.innerHTML = `<h3>Reviews between users</h3>${srow("Users can share reviews", ["Every review is private until its author shares it.", "Off: nobody sees the others' reviews, not even the ones already shared. Turn it on again and they come back as they were."], prefSwitch("sh-adm", on))}`;
+  box.innerHTML = `<h3>Reviews and ratings between users</h3>${srow("Users can share them", ["Everything is private until its author shares it.", "Off: nobody sees the others' reviews and ratings, not even the ones already shared. Turn it on again and they come back as they were."], prefSwitch("sh-adm", on))}`;
   const flip = async () => {
     const r = await api("/api/settings/people", { reviews: !on });
     if (!r.ok) { toast(r.msg || "Could not save", true); return; }
     on = r.reviews; $("sh-adm").classList.toggle("on", on); $("sh-adm").setAttribute("aria-checked", String(on));
-    toast(on ? "Users can share reviews" : "Reviews are no longer shared");
+    toast(on ? "Users can share reviews and ratings" : "Reviews and ratings are no longer shared");
   };
   $("sh-adm").onclick = flip;
   $("sh-adm").onkeydown = e => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); flip(); } };
