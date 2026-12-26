@@ -176,9 +176,9 @@ document.addEventListener("click", e => {
   // Home › To review and New (0.7.2): three covers at a time like Spotlight, never more than the screen shows
   const three = w.classList.contains("nwrow") || w.classList.contains("one");
   // Continue writing (0.9.7): every note on the screen changes; at the end only as many as are left
-  const n = w.classList.contains("notes") ? Math.max(1, Math.floor((r.clientWidth + 16) / cardW)) : w.classList.contains("nwrow") ? 3 : three ? Math.min(3, whole) : w.classList.contains("strip") ? 2 : Math.max(1, Math.floor(r.clientWidth * .8 / cardW));
+  const n = w.classList.contains("sh-row") ? Math.max(1, Math.floor((r.clientWidth + 13) / cardW)) : w.classList.contains("notes") ? Math.max(1, Math.floor((r.clientWidth + 16) / cardW)) : w.classList.contains("nwrow") ? 3 : three ? Math.min(3, whole) : w.classList.contains("strip") ? 2 : Math.max(1, Math.floor(r.clientWidth * .8 / cardW));
   let dx = Number(a.dataset.d) * n * cardW;
-  if (w.classList.contains("one")) dx = Math.round((r.scrollLeft + dx) / cardW) * cardW - r.scrollLeft;   // land on a cover's edge (none cut in half after the end of the row)
+  if (w.classList.contains("one") || w.classList.contains("sh-row")) dx = Math.round((r.scrollLeft + dx) / cardW) * cardW - r.scrollLeft;   // land on a cover's edge (none cut in half after the end of the row)
   smoothScroll(r, dx, three ? 1100 : n > 1 ? 950 : 700);   // Spotlight and Home: three covers at a time, slowly
 });
 window.addEventListener("resize", debounce(() => syncArrows(), 200));
@@ -879,11 +879,11 @@ function twideFit() {
   const boxes = g ? [...g.querySelectorAll(".twide")] : [];
   boxes.forEach(b => b.classList.remove("tclr"));
   if (!side || innerWidth < 1101) return;
-  const bottom = side.rvRect().bottom;
+  const bottom = side.rvRect().bottom, free = bottom + (parseFloat(getComputedStyle(side).marginBottom) || 0);   // 0.9.7: its margin holds a row narrow too
   boxes.forEach(b => {
     const row = b.querySelector(".rowwrap"), top = b.rvRect().top;
     // 0.8.15: a row that would not fit beside the box (it goes on past its bottom) moves under it whole: no half-and-half
-    if (row && top < bottom && (row.rvRect().top >= bottom - 40 || row.rvRect().bottom > bottom + 8)) b.classList.add("tclr");
+    if (row && top < free && (row.rvRect().top >= bottom - 40 || row.rvRect().bottom > bottom + 8)) b.classList.add("tclr");
   });
 }
 function twideWatch() {

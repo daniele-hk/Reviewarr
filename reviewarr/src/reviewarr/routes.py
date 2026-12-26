@@ -1171,6 +1171,9 @@ def api_reviews_save():
         return jsonify(ok=False, msg=str(e) if "between" in str(e) else "Invalid rating"), 400
     if not title and not words and rating is None:   # a rating alone is enough
         return jsonify(ok=False, msg="Pick a rating or write a review first"), 400
+    from . import reviewstack
+    if reviewstack.twice(title, words):
+        return jsonify(ok=False, need="title", msg="The title and the review are the same: change one, or leave the title empty"), 400
     try:   # 0.9.7: who can read it. Without words there is nothing to share, and nothing to ask about spoilers
         share = shared.choice(b) if shared.on() else None
     except ValueError:
@@ -1189,7 +1192,6 @@ def api_reviews_save():
         return jsonify(ok=False, msg="Invalid review"), 400
     if again and not title and not words:
         return jsonify(ok=False, msg="Write the new review first"), 400
-    from . import reviewstack
     same = reviewstack.same_text(me, ref, words, skip=None if again else (rid or 0))
     if same:
         return jsonify(ok=False, same=same, msg="You already wrote this review of this title (%s): a title never has the same review twice" % (same["created"] or "")[:10]), 409

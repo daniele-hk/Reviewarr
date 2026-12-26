@@ -23,7 +23,7 @@ function shCardsHTML() {
   if (!l.length) return "";
   const card = r => `<a class="sh-card" href="#/review/${esc(r.sid)}"><span class="sh-top">${shFace(r)}<span><b>${esc(r.name)}</b><small>${esc(fmtDate(r.created))}</small></span>${shScore(r)}</span>
       ${r.title ? `<b class="sh-ti">${esc(r.title)}</b>` : ""}${r.spoilers === "no" ? `<p>${esc(r.start)}</p>` : `<p class="sh-cov">${ico("eye")} ${esc(r.spoilers === "yes" ? "Contains spoilers. Open it to read." : "May contain spoilers. Open it to read.")}</p>`}</a>`;
-  return `<div class="h2" style="margin-top:34px">Reviews from other users <span class="pill">${esc(l.length)}</span></div>${rowHTML(l.map(card).join(""), "sh-row")}`;
+  return `<div class="h2" style="margin-top:34px">Reviews from other users <span class="pill">${esc(l.length)}</span></div>${rowHTML(l.map(card).join(""), "sh-row" + (l.length > 3 ? " many" : l.length > 2 ? " three" : ""))}`;
 }
 function shWireTitle() {
   if ($("shfaces")) $("shfaces").onclick = () => $("shbox").scrollIntoView({ behavior: "smooth", block: "center" });
@@ -39,7 +39,12 @@ function shCut(box) {
   if (b.scrollHeight <= b.clientHeight * 1.3) { b.classList.remove("sh-cut"); return; }
   b.insertAdjacentHTML("afterend", '<button type="button" class="linkbtn sh-more" id="shmore"></button>');
   const show = () => { b.classList.toggle("sh-cut", shWhole !== T); $("shmore").textContent = shWhole === T ? "Show less" : "Read it all"; $("shmore").setAttribute("aria-expanded", String(shWhole === T)); };
-  $("shmore").onclick = () => { shWhole = shWhole === T ? null : T; show(); if (shWhole !== T) b.scrollIntoView({ block: "nearest" }); };
+  const flip = () => { shWhole = shWhole === T ? null : T; show(); if (shWhole !== T) b.scrollIntoView({ block: "nearest" }); };
+  $("shmore").onclick = flip;
+  if (matchMedia("(hover:hover) and (pointer:fine)").matches) {   // with a mouse the text itself opens and closes; a finger would do it by accident
+    b.classList.add("sh-click"); b.title = "Click to open or close";
+    b.onclick = () => { if (!String(getSelection())) flip(); };   // selecting some words is not a click
+  }
   show();
 }
 /* on your review: that it is shared, and the question still open about spoilers */
@@ -78,22 +83,24 @@ function shRowWire(touch) {
 }
 /* Save stays lit: pressed too early it says everything that is missing and marks it in red, instead of being grey for a
    reason nobody tells. Gives the names of what is missing */
+const edPlain = s => s.toLowerCase().replace(/\s+/g, " ").replace(/[\s.!?…]+$/, "").trim();   // as reviewstack.twice() on the server
 function edMissing() {
   const words = E.title.trim() || E.body.trim(), out = [];
-  if (!words && E.target && E.target.mode === "again") out.push(["e-body", "what you think this time"]);   // a second review is made of words
-  else if (!words && E.rating == null) out.push(["rate", "a rating"], ["e-body", "some words"]);
-  if (words && shOn() && E.share && !E.spoil) out.push(["e-spq", "whether it contains spoilers"]);
+  if (!words && E.target && E.target.mode === "again") out.push(["e-body", "Write what you think this time."]);   // a second review is made of words
+  else if (!words && E.rating == null) out.push(["rate", "Nothing to save yet: pick a rating or write something."], ["e-body", ""]);
+  if (E.body.trim() && E.title.trim() && edPlain(E.title) === edPlain(E.body)) out.push(["e-title", "The title and the review are the same: change one, or leave the title empty."]);
+  if (words && shOn() && E.share && !E.spoil) out.push(["e-spq", "Say whether it contains spoilers."]);
   return out;
 }
 function edClear(id) { if ($(id)) $(id).classList.remove("ed-miss"); if (!document.querySelector(".ed-miss") && $("e-msg")) $("e-msg").textContent = ""; }
 /* something was written or picked: the marks of an empty review go */
-function edDone() { if ((E.rating != null && !(E.target && E.target.mode === "again")) || E.title.trim() || E.body.trim()) { edClear("rate"); edClear("e-body"); } }
+function edDone() { edClear("e-title"); if ((E.rating != null && !(E.target && E.target.mode === "again")) || E.title.trim() || E.body.trim()) { edClear("rate"); edClear("e-body"); } }
 function edCheck() {
   document.querySelectorAll(".ed-miss").forEach(x => x.classList.remove("ed-miss"));
   const m = edMissing();
   if (!m.length) return true;
   m.forEach(([id]) => { if ($(id)) $(id).classList.add("ed-miss"); });
-  $("e-msg").textContent = m[0][0] === "rate" ? "Nothing to save yet: pick a rating or write something." : "Before saving, say " + m[0][1] + ".";
+  $("e-msg").textContent = m.map(x => x[1]).filter(Boolean).join(" ");
   $(m[0][0]).scrollIntoView({ behavior: "smooth", block: "center" });
   return false;
 }

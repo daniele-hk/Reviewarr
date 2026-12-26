@@ -37,6 +37,12 @@ def norm(s):
     return " ".join(str(s or "").split()).casefold()
 
 
+def twice(title, body):
+    """0.9.7: the title only says the review again (spaces, capitals and the last full stop do not count)."""
+    a, b = norm(title).rstrip(" .!?…"), norm(body).rstrip(" .!?…")
+    return bool(a) and a == b
+
+
 def older(owner, ref, c=None):
     """The earlier reviews of a title, newest first: [{id, title, body, rating, created, updated}]."""
     def run(cx):

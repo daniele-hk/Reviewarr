@@ -20,6 +20,7 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 
 ### Fixed
 - **Spotlight** no longer waits at every visit for a source that does not answer: it shows the last list and asks again in the background.
+- **More like this** and the cast take the whole width as soon as the column beside them ends.
 - **Anime seasons** change on the same day in *Discover* and *Spotlight*: Winter starts in January, Spring in April, Summer in July, Fall in October.
 - **Emby**, tried for the first time on a real server (4.10): titles now have their year, watched titles their date, and episodes are counted also with a scan without episodes. Run a scan after the update. This Emby keeps no *Like* or *Dislike*, and Reviewarr now says so.
 - **A show never started** with special episodes no longer looks as if you had seen some.

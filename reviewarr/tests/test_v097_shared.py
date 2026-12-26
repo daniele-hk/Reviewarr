@@ -79,6 +79,13 @@ def test_every_way_a_save_can_go(client, title, body, rating, shared_, spoilers,
     assert (get_review(_ref(), "owner") is not None) == (status == 200)
 
 
+@pytest.mark.parametrize("title,body,ok", [
+    ("Great film", "Great film", False), ("Great  FILM", "great film.", False), ("Great film", "Great film, twice.", True), ("", "Great film", True), ("Great film", "", True)])
+def test_the_title_never_says_the_review_again(client, title, body, ok):
+    r = _save(client, body, title=title)
+    assert r.json["ok"] is ok and (ok or (r.status_code == 400 and r.json["need"] == "title"))
+
+
 def test_a_draft_is_never_published(client):
     g = _guest(client)
     post(client, "/api/drafts", {"ref": _ref(), "key": "101", "title": "T", "body": "Not yet.", "rating": 8, "shared": True, "spoilers": "no"})
