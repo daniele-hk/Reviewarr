@@ -167,6 +167,8 @@ def init_db(path=None):
                 pass
         from .issues import DDL as ISSUES_DDL   # 0.8.8: issue reports
         c.execute(ISSUES_DDL)
+        from .comments import add_table as comments_table   # 0.9.7: comments under shared reviews
+        comments_table(c)
         from .care import DDL_ADDED, DDL_HISTORY, DDL_PLAN   # 0.8.9: Library care
         c.execute(DDL_ADDED)
         c.execute(DDL_PLAN)

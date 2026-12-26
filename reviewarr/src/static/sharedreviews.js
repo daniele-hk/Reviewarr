@@ -26,7 +26,7 @@ function shCardsHTML() {
   const rated = r => `<div class="sh-card"><span class="sh-top">${shFace(r)}<span><b>${esc(r.name)}</b><small>${esc(fmtDate(r.created))}</small></span></span>
       <span class="sh-only big ${esc(mrc(r.rating))}">${esc(fmtN(r.rating))}<small> /10</small></span><small class="sh-ro">Rating only</small></div>`;
   const card = r => !r.sid ? rated(r) : `<a class="sh-card" href="#/review/${esc(r.sid)}"><span class="sh-top">${shFace(r)}<span><b>${esc(r.name)}</b><small>${esc(fmtDate(r.created))}</small></span>${shScore(r)}</span>
-      ${r.title ? `<b class="sh-ti">${esc(r.title)}</b>` : ""}${r.spoilers === "no" ? `<p>${esc(r.start)}</p>` : `<p class="sh-cov">${ico("eye")} ${esc(r.spoilers === "yes" ? "Contains spoilers. Open it to read." : "May contain spoilers. Open it to read.")}</p>`}</a>`;
+      ${r.title ? `<b class="sh-ti">${esc(r.title)}</b>` : ""}${r.spoilers === "no" ? `<p>${esc(r.start)}</p>` : `<p class="sh-cov">${ico("eye")} ${esc(r.spoilers === "yes" ? "Contains spoilers. Open it to read." : "May contain spoilers. Open it to read.")}</p>`}<small class="sh-cm">${cmCount(r.comments)}</small></a>`;
   return `<div class="h2" style="margin-top:34px">${esc(l.some(r => r.sid) ? "Reviews" : "Ratings")} from other users <span class="pill">${esc(l.length)}</span></div>${rowHTML(l.map(card).join(""), "sh-row" + (l.length > 3 ? " many" : l.length > 2 ? " three" : ""))}`;
 }
 function shWireTitle() {
@@ -47,12 +47,16 @@ function shCut(box) {
   $("shmore").onclick = flip;
   if (matchMedia("(hover:hover) and (pointer:fine)").matches) {   // with a mouse the text itself opens and closes; a finger would do it by accident
     b.classList.add("sh-click"); b.title = "Click to open or close";
-    b.onclick = () => { if (!String(getSelection())) flip(); };   // selecting some words is not a click
+    // only a plain click: not the one that ends or takes away a selection, nor a double click, which selects a word
+    let had = false, wait = 0;
+    const picked = () => !!String(getSelection());
+    b.onmousedown = () => { had = picked(); };
+    b.onclick = e => { clearTimeout(wait); if (!had && e.detail < 2 && !picked()) wait = setTimeout(() => { if (b.isConnected && !picked()) flip(); }, 280); };
   }
   show();
 }
 /* on your review: that it is shared, and the question still open about spoilers */
-const shMark = rv => shOn() && rv.shared && rv.sid ? `<a class="sh-on" href="#/review/${esc(rv.sid)}" title="${esc("People here can read it: see it as they do")}">${ico("eye")} Shared here</a>` : "";
+const shMark = rv => shOn() && rv.shared && rv.sid ? `<a class="sh-on" href="#/review/${esc(rv.sid)}" title="${esc("People here can read it: see it as they do")}">${ico("eye")} Shared here${esc((T.people.talk || {})[rv.sid] ? " · " + plural(T.people.talk[rv.sid], "comment") : "")}</a>` : "";
 const shAskHTML = rv => shOn() && rv.shared && !rv.spoilers ? `<div class="sh-ask" id="shask"><span>The others see this review covered, because it may contain spoilers. Does it?</span><button type="button" class="btn-s" data-sp="yes">Yes</button><button type="button" class="btn-s" data-sp="no">No</button></div>` : "";
 function shAskWire() {
   if (!$("shask")) return;
@@ -134,8 +138,9 @@ async function viewShared(sid) {
       ${r.rating == null ? "" : `<div class="big ${esc(mrc(r.rating))}">${esc(fmtN(r.rating))}<small> /10</small></div>`}</div></div>
     ${r.mine ? `<p class="small muted">${esc(r.spoilers === "no" ? "This is how the others read it." : "The others see the text covered until they choose to read it.")}</p>` : ""}
     <div class="rev">${r.title ? `<h3>${esc(r.title)}</h3>` : ""}${covered ? `<div class="sh-veil" id="shveil"><p>${ico("eye")} ${esc(r.spoilers === "yes" ? r.name + " says this review contains spoilers." : r.name + " has not said yet whether this review contains spoilers.")}</p><button type="button" class="btn-p" id="shshow">Read it anyway</button></div>` : ""}
-      <div class="body" id="shbody" ${esc(covered ? "hidden" : "")}>${r.body ? esc(r.body) : '<span class="dim">(no text)</span>'}</div></div></div>`;
-  if ($("shshow")) $("shshow").onclick = () => { $("shveil").remove(); $("shbody").hidden = false; };
+      <div class="body" id="shbody" ${esc(covered ? "hidden" : "")}>${r.body ? esc(r.body) : '<span class="dim">(no text)</span>'}</div></div>${cmBoxHTML()}</div>`;
+  if (!covered) cmStart(r.sid);   // comments.js; they may tell the story too: covered with the text
+  if ($("shshow")) $("shshow").onclick = () => { $("shveil").remove(); $("shbody").hidden = false; cmStart(r.sid); };
 }
 
 /* ---------- Settings › Reviews, and the admin's switch in Settings › Users ---------- */

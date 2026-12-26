@@ -222,6 +222,16 @@ def get(mal_id, refresh=False):
     return d
 
 
+def renew(item):
+    """0.9.7 Refresh on a title page: the anime's entry read now. True = read, False = no answer, None = nothing to ask."""
+    mid = mal_of(item) if enabled() and item.get("level") != "episode" else None
+    if not mid:
+        return None
+    t = time.time()
+    get(mid, refresh=True)
+    return ((_load().get(str(int(mid))) or {}).get("at") or 0) >= t
+
+
 # --------------------------------------------------------------------------
 # The public ID table (refreshed weekly)
 # --------------------------------------------------------------------------

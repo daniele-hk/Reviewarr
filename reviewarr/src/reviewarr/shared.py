@@ -157,7 +157,8 @@ def seen(name):
     """Whether this user shows anything to the others: only then their photo can be asked for."""
     if not on():
         return False
-    if _rows("r.owner = ?", (name,), 1):
+    from . import comments
+    if _rows("r.owner = ?", (name,), 1) or comments.wrote(name):
         return True
     with db() as c:
         r = c.execute("SELECT p.data FROM users u JOIN prefs p ON p.owner = u.username WHERE u.username = ? AND EXISTS "
@@ -170,12 +171,14 @@ def of_title(ref, me):
     answer yet, never sends its text here."""
     if not ref or not on():
         return []
+    from . import comments
     from .routes_me import has_photo
-    out = []
-    for r in _rows("r.ref = ? AND r.owner != ?", (ref, me), MAX_ON_PAGE):
+    out, rows = [], _rows("r.ref = ? AND r.owner != ?", (ref, me), MAX_ON_PAGE)
+    talk = comments.counts(r["sid"] for r in rows)
+    for r in rows:
         text = " ".join((r["body"] or "")[:START * 2].split())
         out.append({"sid": r["sid"], "name": r["name"], "photo": has_photo(r["name"]), "rating": r["rating"], "created": r["created"],
-                    "title": r["title"] or "", "spoilers": r["spoilers"],
+                    "title": r["title"] or "", "spoilers": r["spoilers"], "comments": talk.get(r["sid"], 0),
                     "start": (text[:START] + ("…" if len(text) > START or len(r["body"]) > START * 2 else "")) if r["spoilers"] == "no" else ""})
     for name, rating, at in _ratings(ref, me, {x["name"].lower() for x in out}):
         out.append({"sid": "", "name": name, "photo": has_photo(name), "rating": rating, "created": at, "title": "", "spoilers": "", "start": ""})

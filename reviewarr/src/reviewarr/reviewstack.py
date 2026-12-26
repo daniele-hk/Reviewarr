@@ -181,6 +181,7 @@ def created_of(c, owner, ref, rid):
 def delete(owner, ref, rid=0):
     """Deletes one review: an earlier one (rid), or the current one (rid 0), whose place the newest earlier one takes.
     Returns how many reviews of the title are left, or None when that review is not the user's."""
+    from . import comments
     with db() as c:
         if rid:
             if not c.execute("DELETE FROM review_older WHERE id = ? AND owner = ? AND ref = ?", (int(rid), owner, ref)).rowcount:
@@ -198,6 +199,7 @@ def delete(owner, ref, rid=0):
             else:
                 _draft_to_front(c, owner, ref, "again")   # no review left: what was a second one is the first
                 c.execute("DELETE FROM reviews WHERE owner = ? AND ref = ?", (owner, ref))
+        comments.sweep(c)
         left = c.execute("SELECT (SELECT COUNT(*) FROM reviews WHERE owner = ? AND ref = ?) + "
                          "(SELECT COUNT(*) FROM review_older WHERE owner = ? AND ref = ?)", (owner, ref, owner, ref)).fetchone()[0]
         c.commit()
@@ -208,6 +210,8 @@ def drop_titles(c, owner, refs):
     """Every earlier review of these titles (My reviews › Select › Delete removes the whole title)."""
     c.executemany("DELETE FROM review_older WHERE owner = ? AND ref = ?", [(owner, r) for r in refs])
     c.executemany("DELETE FROM draft_more WHERE owner = ? AND ref = ?", [(owner, r) for r in refs])
+    from . import comments
+    comments.sweep(c)
 
 
 def add_older(c, owner, ref, title, body, rating, created, updated):

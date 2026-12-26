@@ -1,4 +1,5 @@
 /* ======================================================================
+   ⋯ on the page of a library title (issueButton): Refresh ratings and info (0.9.7, ratings.js) and the reports.
    0.8.8 ISSUE REPORTS (Discovery part 3): ⋯ › "Report a problem" on the page of a library title (users with
    "Report issues"; admins always) opens a small window: what is wrong (video, audio, subtitles, missing episodes,
    other) and a few words. Discover › Requests › Issues: your reports; admins and users who manage requests see the
@@ -9,9 +10,9 @@ const IS_WHAT = [["video", "Video"], ["audio", "Audio"], ["subtitles", "Subtitle
 let isScope = null;   // managers start on Open, the others on their own
 
 function issueButton(j) {
-  if (!j || j.dsc || j.manual || !STATE.may_issue) return "";
-  return '<span class="rsplit nymore"><button type="button" class="btn caret" aria-haspopup="menu" aria-label="More" title="More">⋯</button><span class="rmenu" role="menu" hidden>' +
-    '<button type="button" class="nyit" role="menuitem" id="isbtn" title="Tell the admins something is wrong with this title">' + ico("flag") + " Report a problem</button></span></span>";
+  if (!j || j.dsc || j.manual || !j.in_library) return "";
+  return '<span class="rsplit nymore"><button type="button" class="btn caret" aria-haspopup="menu" aria-label="More" title="More">⋯</button><span class="rmenu" role="menu" hidden>' + refreshItem() +
+    (STATE.may_issue ? '<button type="button" class="nyit" role="menuitem" id="isbtn" title="Tell the admins something is wrong with this title">' + ico("flag") + " Report a problem</button>" : "") + "</span></span>";
 }
 
 function wireIssue() {

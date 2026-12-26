@@ -130,6 +130,26 @@ async function ratingsRetry(key, n) {
   $("rbox").innerHTML = ratingsInner(j);
 }
 
+/* 0.9.7 ⋯ › Refresh ratings and info: MDBList, OMDb, MyAnimeList and TMDB asked now for this title (titlerefresh.py). Only the
+   side box is drawn again: what is being written on the page stays as it is */
+const refreshItem = () => '<button type="button" class="nyit" role="menuitem" data-trefresh>' + ico("sync") + " Refresh ratings and info<small>Only this title, now</small></button>";
+let refreshing = "";
+document.addEventListener("click", async e => {
+  if (!e.target.closest("[data-trefresh]") || !T || refreshing) return;
+  const key = refreshing = T.key;
+  toast("Asking again for this title…");
+  const r = await api("/api/title/refresh", { key });
+  refreshing = "";
+  toast(r.msg || (r.ok ? "Refreshed" : "Could not refresh it"), !r.ok);
+  if (!r.ok || r.fresh || !T || T.key !== key) return;
+  const j = await api("/api/item?key=" + encodeURIComponent(key));
+  if (!j || !j.found || !T || T.key !== key || !$("rbox")) return;
+  ["ratings", "ratings_b", "mal", "aud", "rlinks"].forEach(k => { T[k] = j[k]; });
+  $("rbox").innerHTML = ratingsInner(T);
+  if (T.ratings && T.ratings.pending) setTimeout(() => ratingsRetry(key, 1), 4000);
+  loadExtra(key);   // details.js
+});
+
 /* 0.8.7: pages from Discover have no IMDb / MAL buttons: when the box shows no IMDb (or MAL) icon, a small link instead */
 function ratingsMissingLinks(j, all, shown) {
   if (!j.external) return "";

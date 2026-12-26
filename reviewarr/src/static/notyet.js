@@ -20,7 +20,7 @@ function dscChipHTML(j) {
 function nyMenuHTML(d) {
   const hide = `<button type="button" class="nyit" role="menuitem" id="dsc-hide">${esc(d.hidden ? "✓ Not interested" : "Not interested")}<small>${esc(d.hidden ? "Hidden from Discover for you: click to show it again" : "Hidden from Discover, only for you")}</small></button>`;
   const block = d.can_block ? `<button type="button" class="nyit" role="menuitem" id="dsc-block">${d.blocked ? "✓ On the blocklist" : ico("ban") + " Blocklist"}<small>${esc(d.blocked ? "Hidden for every user: click to remove it" : "Hidden from Discover for every user")}</small></button>` : "";
-  return hide + block;
+  return refreshItem() + hide + block;   // ratings.js
 }
 
 function dscButtonsHTML(j) {
@@ -86,7 +86,7 @@ function wireNotYet(j) {
   if (watch) watch.onclick = e => { e.stopPropagation(); nyWatchOpen(watch, v => nyAdopt(j, v, "")); };
   const menu = $("ny-menu"); if (!menu) return;
   menu.onclick = async e => {
-    const b = e.target.closest(".nyit"); if (!b) return;
+    const b = e.target.closest(".nyit"); if (!b || b.hasAttribute("data-trefresh")) return;
     const block = b.id === "dsc-block";
     const r = await api(block ? "/api/discover/block" : "/api/discover/hide", { key: j.key, on: block ? !d.blocked : !d.hidden });
     if (!r.ok) { toast(r.msg || "Not saved", true); return; }

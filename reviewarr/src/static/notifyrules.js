@@ -13,6 +13,7 @@ const NOTIFY_GROUPS = [
   { id: "you", name: "You and your reviews", rows: [
     ["review", "Review reminder", "When a movie or show you finished has no review yet.", "days after finishing"],
     ["season", "Season finished", "When you watch the last episode of a season."],
+    ["comments", "Comments", "Somebody comments on a review you share, or on one where you commented too."],
     ["recap", "Your year in review", "Once a year, on 24 December, when the story of your year is ready."],
     ["digest", "Weekly digest", "Every Monday at 9:00: what comes out this week and what is waiting for a review."]] },
   { id: "library", name: "Requests and the library", rows: [

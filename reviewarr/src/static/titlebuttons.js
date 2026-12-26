@@ -59,6 +59,7 @@ document.addEventListener("click", e => {
     m.style.top = (r.bottom + 6) + "px"; m.style.left = r.left + "px";
     if (c.parentElement.classList.contains("ssplit")) m.style.width = r.width + "px";   // the server menu: as wide as the button
     m.hidden = !m.hidden;
+    if (!m.hidden) m.style.left = Math.max(8, Math.min(r.left, zW() - m.offsetWidth - 16)) + "px";   // 0.9.7: never past the right edge
   }
   document.querySelectorAll(".rsplit .caret").forEach(b => b.setAttribute("aria-expanded", String(!!b.nextElementSibling && !b.nextElementSibling.hidden)));   // 0.8.7: the open one stays lit
 });

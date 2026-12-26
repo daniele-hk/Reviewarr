@@ -833,6 +833,37 @@ def tmdb_refresh(limit=25, force=False):
     return done
 
 
+def renew(item, season=None):
+    """0.9.7 Refresh on a title page: what TMDB said about this title counts as old, so the page asks again (and keeps the old
+    answer if TMDB is down); the state of a show is read now. True = done, False = no answer, None = nothing to ask."""
+    if not key() or item.get("level") not in ("movie", "show"):
+        return None
+    movie, imdb = item["level"] == "movie", item.get("imdb") or ""
+    tid = str(item.get("tmdb") or (tmdb_cache["shows"].get(imdb) or {}).get("tmdb_id") or "")
+    if not tid.isdigit():
+        return None
+    if not movie and imdb and not item.get("external"):
+        try:
+            e = tmdb_lookup(imdb)
+        except Exception:  # noqa: BLE001
+            return False
+        with tmdb_lock:
+            e["ends"] = dict((tmdb_cache["shows"].get(imdb) or {}).get("ends") or {}, **(e.get("ends") or {}))
+            tmdb_cache["shows"][imdb] = e
+            write_json(TMDB_PATH, tmdb_cache)
+    names = ["rel:%s", "movie:%s", "mvcast:%s", "cty:movie:%s"] if movie else ["tvinfo3:%s", "tvcast:%s", "cty:tv:%s", "next:%s"]
+    if not movie and isinstance(season, int):
+        names.append("tvseason:%%s:%d" % season)
+    old = _time.time() - 60 * 86400   # past every age pages accept, still there as the last known answer
+    with _meta_lock:
+        d = _meta_load()
+        for k in (n % tid for n in names):
+            if k in d:
+                d[k] = json.dumps(dict(json.loads(d[k]), at=old))
+                _dirty["since"] = _dirty["since"] or _time.time()
+    return True
+
+
 def tmdb_air(i):
     e = tmdb_cache["shows"].get(i.get("imdb")) if i["level"] == "show" and i.get("imdb") else None
     if not e or not e.get("status"):

@@ -598,6 +598,8 @@ def api_item():
     if shared.on():   # 0.9.7: what the others shared on this title, and who reads this user's new reviews
         mine = get_prefs(who)
         common["people"] = {"new": mine.get("share_new"), "ratings": mine.get("share_ratings") is True, "others": shared.others(who), "reviews": shared.of_title(item["ref"] if item else review["ref"], who)}
+        from . import comments
+        common["people"]["talk"] = comments.counts(r["sid"] for r in common["reviews"] if r["shared"])   # under the user's own
     if item is None:
         from . import reviewlinks
         common["posted_sites"] = reviewlinks.posted_sites(get_prefs(who))   # a review kept after the title left the library
@@ -1021,6 +1023,20 @@ def api_person():
                    watched=sum(1 for t in titles if t["status"] == "watched"), reviewed=sum(1 for t in titles if t.get("reviewed")),
                    avg=round(sum(scored) / len(scored), 1) if scored else None, best=best["title"] if best else None,
                    best_key=best["key"] if best else None, photo="/api/person-img?name=" + urllib.parse.quote(exact))
+
+
+@bp.post("/api/title/refresh")
+@outbound
+def title_refresh():
+    """0.9.7 ⋯ › Refresh ratings and info ({key}): the services are asked again for this title only."""
+    from . import titlerefresh
+    key = body().get("key")
+    item = find(key[:200]) if isinstance(key, str) else None
+    if not item:
+        return jsonify(ok=False, msg="Title not found"), 404
+    if too_often("title-refresh", 30, 3600):
+        return jsonify(ok=False, msg="Too many refreshes in the last hour: try again later"), 429
+    return jsonify(**titlerefresh.run(item))
 
 
 @bp.get("/api/children")

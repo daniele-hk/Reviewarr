@@ -3,8 +3,8 @@ two switches (each user's own for new reviews, the admin's for everybody). Shari
 of My reviews › Select (routes.py)."""
 from flask import Blueprint, Response, jsonify
 
-from . import shared
-from .auth import admin_required, owner
+from . import comments, shared
+from .auth import admin_required, is_admin, owner, too_often
 from .db import get_prefs, set_prefs
 from .logs import log
 from .settings import update_section
@@ -34,6 +34,40 @@ def shared_photo(name):
     """The photo of who shares a review or their ratings: the same 404 for everybody else, user or not."""
     from .routes_me import send_photo
     return send_photo(name) if len(name) <= 40 and shared.seen(name) else Response(status=404)
+
+
+@bp.get("/api/shared/<sid>/comments")
+def comments_get(sid):
+    """The comments under a shared review: for who can read the review."""
+    try:
+        return jsonify(ok=True, items=comments.listing(sid, owner(), is_admin()))
+    except comments.Refused as e:
+        return jsonify(ok=False, msg=str(e)), e.code
+
+
+@bp.post("/api/shared/<sid>/comments")
+def comments_add(sid):
+    if too_often("comment", 20, 600):
+        return jsonify(ok=False, msg="Too many comments at once: wait a few minutes"), 429
+    try:
+        comments.add(sid, owner(), json_body().get("text"))
+        return jsonify(ok=True, items=comments.listing(sid, owner(), is_admin()))
+    except comments.Refused as e:
+        return jsonify(ok=False, msg=str(e)), e.code
+
+
+@bp.post("/api/shared/<sid>/comments/<int:cid>/delete")
+def comments_delete(sid, cid):
+    """By who wrote it, by the author of the review, or by an admin."""
+    if cid >= 2 ** 53:
+        return jsonify(ok=False, msg="Comment not found"), 404
+    try:
+        who = comments.remove(sid, cid, owner(), is_admin())
+        if who.lower() != owner().lower():
+            log("app", "%s deleted a comment of %s" % (owner(), who))
+        return jsonify(ok=True, items=comments.listing(sid, owner(), is_admin()))
+    except comments.Refused as e:
+        return jsonify(ok=False, msg=str(e)), e.code
 
 
 @bp.post("/api/me/share-new")

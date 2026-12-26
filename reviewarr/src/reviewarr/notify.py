@@ -16,7 +16,7 @@ from .util import DATA, local_now, now, redact, register_secret
 KINDS = ("discord", "telegram", "ntfy", "email", "apprise")
 RULES = ("episodes", "cinema", "digital", "digest", "review", "season", "recap", "headlines",
          # 0.8.10: what used to ring only the bell reaches the channels too; the admin_* rows are for admins
-         "requests", "leaving", "reports", "admin_requests", "admin_care", "admin_issues", "admin_tracearr", "admin_ai", "admin_update")
+         "requests", "leaving", "reports", "comments", "admin_requests", "admin_care", "admin_issues", "admin_tracearr", "admin_ai", "admin_update")
 ADMIN_RULES = ("admin_requests", "admin_care", "admin_issues", "admin_tracearr", "admin_ai", "admin_update")
 DEFAULT_RULES = {
     "episodes": {"on": True, "app": True, "channels": ["*"]},
@@ -30,6 +30,7 @@ DEFAULT_RULES = {
     "requests": {"on": True, "app": True, "channels": ["*"]},
     "leaving": {"on": True, "app": True, "channels": ["*"]},
     "reports": {"on": True, "app": True, "channels": ["*"]},
+    "comments": {"on": True, "app": True, "channels": ["*"]},   # 0.9.7: under the reviews people share
     "admin_requests": {"on": True, "app": True, "channels": ["*"]},
     "admin_care": {"on": True, "app": True, "channels": ["*"]},
     "admin_issues": {"on": True, "app": True, "channels": ["*"]},
@@ -694,7 +695,8 @@ def add_notice(who, kind, title, body, link, dkey, chans, app=True):
 EVENT_RULES = (("care-soon:", "leaving"), ("care-gone:", "leaving"), ("care-", "admin_care"), ("req-new:", "admin_requests"),
                ("list-sus:", "requests"), ("list-on:", "requests"), ("list-", "admin_requests"), ("req-", "requests"),
                ("issue-fix:", "reports"), ("issue-", "admin_issues"), ("tralert:", "admin_tracearr"), ("trnew:", "admin_tracearr"),
-               ("ai-host:", "admin_ai"), ("update:", "admin_update"), ("recap:", "recap"))
+               ("ai-host:", "admin_ai"), ("update:", "admin_update"), ("recap:", "recap"),
+               ("comment:", "comments"))
 
 
 def event(who, kind, title, body, link, dkey, rule=None):
@@ -718,10 +720,15 @@ def notices(who, limit=40):
     ones, newest first; limit 0 = only the count."""
     with db() as c:
         rows = [] if not limit else c.execute(
-            "SELECT id, at, kind, title, body, link, read FROM notices WHERE owner = ? AND app = 1 AND read = 0 ORDER BY id DESC LIMIT 100", (who,)).fetchall() + c.execute(
-            "SELECT id, at, kind, title, body, link, read FROM notices WHERE owner = ? AND app = 1 AND read != 0 ORDER BY id DESC LIMIT ?", (who, limit)).fetchall()
+            "SELECT id, at, kind, title, body, link, read, dkey FROM notices WHERE owner = ? AND app = 1 AND read = 0 ORDER BY id DESC LIMIT 100", (who,)).fetchall() + c.execute(
+            "SELECT id, at, kind, title, body, link, read, dkey FROM notices WHERE owner = ? AND app = 1 AND read != 0 ORDER BY id DESC LIMIT ?", (who, limit)).fetchall()
         unread = c.execute("SELECT COUNT(*) FROM notices WHERE owner = ? AND app = 1 AND read = 0", (who,)).fetchone()[0]
-    return [dict(zip(("id", "at", "kind", "title", "body", "link", "read"), r)) for r in rows], unread
+    out = [dict(zip(("id", "at", "kind", "title", "body", "link", "read"), r)) for r in rows]
+    for n, r in zip(out, rows):
+        if n["kind"] == "comment" and n["body"]:   # 0.9.7: only while the comment can still be read
+            from .comments import notice_text
+            n["body"] = notice_text(who, n["link"], r[7], n["body"])
+    return out, unread
 
 
 def mark_read(who, nid=None):
@@ -744,7 +751,7 @@ def deliver(who, at=None):
     if in_quiet(rules(who)["quiet"], at):
         return 0
     with db() as c:
-        rows = c.execute("SELECT id, title, body, pending FROM notices WHERE owner = ? AND sent_at = '' AND pending != '[]' ORDER BY id LIMIT 20",
+        rows = c.execute("SELECT id, title, body, pending, kind, link, dkey FROM notices WHERE owner = ? AND sent_at = '' AND pending != '[]' ORDER BY id LIMIT 20",
                          (who,)).fetchall()
     if not rows:
         return 0
@@ -752,7 +759,10 @@ def deliver(who, at=None):
     from .auth import get_user
     adm = (get_user(who) or {}).get("role") == "admin"
     sent = 0
-    for nid, title, body, pending in rows:
+    for nid, title, body, pending, kind, link, dkey in rows:
+        if kind == "comment" and body:   # 0.9.7: it may have waited for the end of the quiet hours
+            from .comments import notice_text
+            body = notice_text(who, link, dkey, body)
         try:
             ids = json.loads(pending or "[]")
         except ValueError:

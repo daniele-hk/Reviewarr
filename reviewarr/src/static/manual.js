@@ -119,7 +119,7 @@ function manualBtns(j) {
   const mark = !one ? "" : j.manual.watched_at
     ? '<button type="button" class="btn on" id="maunw" title="Takes the day away from your Diary and Stats"><span class="tk">✓</span><span class="sep"> · </span>Mark unwatched</button>'
     : '<button type="button" class="btn" id="mawatch" aria-haspopup="dialog" aria-expanded="false" title="Watched at the cinema or anywhere else">Mark watched</button>';
-  const more = j.manual.top ? '<span class="rsplit nymore"><button type="button" class="btn caret" aria-haspopup="menu" aria-label="More">⋯</button><span class="rmenu" role="menu" id="mamenu" hidden><button type="button" class="nyit" role="menuitem" id="maremove">Remove from my library<small>Your reviews stay in My reviews</small></button></span></span>' : "";
+  const more = j.manual.top ? '<span class="rsplit nymore"><button type="button" class="btn caret" aria-haspopup="menu" aria-label="More">⋯</button><span class="rmenu" role="menu" id="mamenu" hidden>' + refreshItem() + '<button type="button" class="nyit" role="menuitem" id="maremove">Remove from my library<small>Your reviews stay in My reviews</small></button></span></span>' : "";
   return mark + more;
 }
 function wireManual() {

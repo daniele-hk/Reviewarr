@@ -5,7 +5,7 @@
 "use strict";
 /* the bell in the top bar */
 let noticeTimer = null;
-const NKIND = { episode: "New episode", cinema: "Cinema", digital: "Digital", review: "Review", season: "Season", seasonrev: "Season", digest: "Weekly", update: "Update", recap: "Your year" };
+const NKIND = { episode: "New episode", cinema: "Cinema", digital: "Digital", review: "Review", season: "Season", seasonrev: "Season", digest: "Weekly", update: "Update", recap: "Your year", comment: "Comment" };
 async function pollNotices() {
   clearTimeout(noticeTimer);
   if (!ME.user) return;

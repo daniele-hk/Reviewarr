@@ -1071,7 +1071,7 @@ def users_address():
 
 USER_TABLES = ("reviews", "review_older", "drafts", "draft_more", "tags", "seen", "prefs", "channels", "follows", "notices", "media_links", "media_watched", "ai_hosts", "ai_usage", "notes",
                "manual_titles", "manual_watch", "manual_kept", "manual_moved", "discover_hidden", "user_discover", "sync_files", "sync_skips", "media_ratings",
-               "local_marks", "diary_pages", "diary_stickers")   # fixed names
+               "local_marks", "diary_pages", "diary_stickers", "review_comments")   # fixed names
 
 
 @bp.post("/api/users/delete")
@@ -1106,6 +1106,8 @@ def users_delete():
         c.execute("DELETE FROM history_accounts WHERE username = ? COLLATE NOCASE", (target["username"],))   # 0.9.7: a new user with the same name never gets their plays
         for table in USER_TABLES:
             c.execute("DELETE FROM %s WHERE owner = ?" % table, (target["username"],))  # nosec B608 (fixed table names)
+        from .comments import sweep
+        sweep(c)   # 0.9.7: what the others wrote under their reviews
         c.commit()
     end_sessions(target["username"])
     from .routes_me import _remove_avatar

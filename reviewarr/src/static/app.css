@@ -3205,7 +3205,7 @@ body.obopen{overflow:hidden}
 .sh-row.many .sh-card{flex-basis:calc((100% - 36px)/3.3)}.sh-row .arr{top:0;bottom:8px;border-radius:0 12px 12px 0}
 .sh-card{min-height:166px}.sh-only{margin:auto}.sh-only small{font-size:14px;color:var(--mute);font-weight:500}.sh-ro{text-align:center;color:var(--dim)}div.sh-card:hover{border-color:var(--line)}
 .sh-av.sh-plus{background:var(--panel2);color:var(--text);font-size:11px!important}#e-spo{color:var(--dim)}
-.sh-click{cursor:pointer}.rev .body{scroll-margin:90px}
+.sh-click{cursor:default}.rev .body{scroll-margin:90px}
 .sh-top{display:flex;align-items:center;gap:10px}.sh-top>span{flex:1;min-width:0}.sh-top b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sh-top small,.sh-by .row small{display:block;color:var(--mute);font-size:12px;font-weight:400}
 .sh-top .rb3{position:static;flex:none;height:25px;min-width:32px;font-size:14px;font-style:normal;border-radius:7px;box-shadow:none}
 .sh-ti{font-family:var(--serif);font-size:16px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -3220,5 +3220,11 @@ body.obopen{overflow:hidden}
 .sh-page{max-width:860px;margin:0 auto}.sh-head{display:flex;gap:20px;margin:14px 0 18px}.sh-head .poster{width:110px}.sh-by{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:12px}
 .sh-page .big small{font-size:15px;color:var(--mute);font-weight:500}
 .sh-veil{padding:34px 20px;border:1px solid var(--line);border-radius:12px;background:var(--panel);text-align:center;color:var(--mute)}.sh-veil p{margin:0 0 14px}
+.sh-cm{margin-top:auto;color:var(--mute);font-size:12px}a.sh-card:hover .sh-cm{color:var(--text)}
+/* 0.9.7 the comments on the page of a review (comments.js) */
+.cm-box{margin-top:30px}.cm{display:flex;gap:12px;padding:14px 0;border-top:1px solid var(--line)}.cm-in{flex:1;min-width:0}.cm p{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+.cm-by{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px}.cm-by small{color:var(--mute);font-size:12px}.cm-del{margin-left:auto;font-size:12px}
+.cm-au{font-size:11px;color:var(--ink);background:var(--accbg);border-radius:99px;padding:1px 8px}
+.cm-new textarea{width:100%;resize:none;min-height:62px}.cm-go{margin-top:8px;gap:12px;justify-content:flex-end}.cm-go .msg{flex:1;margin:0;color:var(--bad)}
 @media (max-width:1100px){.sh-card{flex-basis:calc((100% - 12px)/2)}.sh-row:is(.three,.many) .sh-card{flex-basis:calc((100% - 24px)/2.5)}}
 @media (max-width:820px){.sh-faces{position:static;margin:-6px 0 12px}.sh-card,.sh-row:is(.three,.many) .sh-card{flex-basis:84%}.sh-head .poster{width:78px}}
