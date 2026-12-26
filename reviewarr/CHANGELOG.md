@@ -2,34 +2,28 @@
 
 Versions 0.x are beta. 1.0.0 will be the first stable release.
 
-## 0.9.7 · Not released yet
+## 0.9.7 · 2026-12-26 · Shared reviews, comments, people from the servers
 
 ### New
-- **Import people from the servers** (*Settings › Users*): everybody on Plex, Jellyfin, Emby and Silo in one list. Choose who gets an account, settle the names that are not certain, confirm, and send each one their link. Nobody is joined or created without your word.
-- **Reviews you can share** with the other people of your Reviewarr. Every review stays private unless you choose *People here*, one by one or many at once in *My reviews › Select*. On a title you see who reviewed it, their ratings and their reviews under yours. Your ratings have a switch of their own, for all of them. Reviews with spoilers stay covered until you choose to read them.
-- **Comments** under a shared review, on its own page. The author and who commented before get a notice that opens on the comment, and which can be switched off in *Settings › Notifications*. You can change or delete your own comments and mark one as a spoiler, so the others see it covered; an admin can delete any. Answers go under the comment they answer, as a tree you can fold.
-- **Refresh ratings and info**, under *⋯* on the page of a title: asks MDBList, OMDb, MyAnimeList and TMDB again for that title at once, without waiting for its turn.
+- **Share your reviews** with the other people of your Reviewarr, one by one or many at once. Everything stays private until you choose; your ratings have a switch of their own. Reviews with spoilers stay covered until you open them.
+- **Comments** under a shared review, with replies as a tree you can fold, spoilers covered, and a notice that opens on the comment.
+- **Import people from the servers** (*Settings › Users*): everybody on Plex, Jellyfin, Emby and Silo in one list. Choose who gets an account, confirm, and send each one their link.
+- **Refresh ratings and info**, under *⋯* on the page of a title, without waiting for the next update.
 
 ### Better
-- **Ratings of new titles** are read again every 6 hours in the first two weeks, instead of once a day. The free MDBList key is still more than enough.
-- **Saving a review**: if something is missing, it turns red and says what. When you share, *Spoilers?* is on the same bar as *Save review*, always in sight; the bar itself is lighter, with icons for *Cancel* and *Delete*.
-- **Library list**: the dot sits halfway between the audience's rating and yours.
-- **Home**: *Continue writing* is a row of notes with a small cover and your first words, in place of the long bars; arrows turn the page. It comes right after *To review*.
-- **What is selected** looks the same on every page: a light tint of your colour. The full colour is only for the main button.
-- **Icons**: the last emoji on buttons are now drawn like the rest of the app.
-- **Diary on the phone**: two rows of controls instead of three, the rest under *⋯*.
+- **Ratings of new titles** are read every 6 hours in their first two weeks.
+- **Home**: *Continue writing* is a row of notes with the cover and your first words.
+- **Saving a review**: what is missing turns red and says why, and the bar with *Save review* is lighter.
 - **Importing a file**: ratings become whole numbers from 1 to 10, as everywhere in the app.
-- **Link Silo** and **Link Jellyfin**: the code has a *Copy code* button.
 
 ### Fixed
-- **Spotlight** no longer waits at every visit for a source that does not answer: it shows the last list and asks again in the background.
-- **More like this** and the cast take the whole width as soon as the column beside them ends.
-- **Anime seasons** change on the same day in *Discover* and *Spotlight*: Winter starts in January, Spring in April, Summer in July, Fall in October.
-- **Emby**, tried for the first time on a real server (4.10): titles now have their year, watched titles their date, and episodes are counted also with a scan without episodes. Run a scan after the update. This Emby keeps no *Like* or *Dislike*, and Reviewarr now says so.
-- **A show never started** with special episodes no longer looks as if you had seen some.
-- **Mark watched** on an episode of a season marked unwatched: it stays watched (Jellyfin and Emby).
-- **Two Reviewarrs on the same Jellyfin** no longer end each other's link: link Jellyfin again once if yours had stopped.
-- **Deleting a user** also deletes the plays that were imported for them from Tracearr or Tautulli: a new user with the same name starts empty.
+- **Emby**, now tried on a real server (4.10): years, play dates and episode counts are right. Run a scan after the update.
+- **Jellyfin**: two Reviewarrs on the same server no longer end each other's link. If yours had stopped, link it again once.
+- **Jellyfin and Emby**: an episode you mark as watched stays watched, also in a season marked unwatched.
+- **Shows never started** no longer look as if you had seen some of them, when they have special episodes.
+- **Spotlight** no longer waits for a source that does not answer.
+- **Anime seasons** change on the same day in *Discover* and *Spotlight*.
+- **Deleting a user** also deletes the plays imported for them from Tracearr or Tautulli.
 
 ## 0.9.6 · 2026-12-24 · Invites by link, a clearer Library, drafts that stay
 
