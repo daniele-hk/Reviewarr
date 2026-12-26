@@ -48,10 +48,14 @@ function shCut(box) {
   if (matchMedia("(hover:hover) and (pointer:fine)").matches) {   // with a mouse the text itself opens and closes; a finger would do it by accident
     b.classList.add("sh-click"); b.title = "Click to open or close";
     // only a plain click: not the one that ends or takes away a selection, nor a double click, which selects a word
-    let had = false, wait = 0;
+    let had = false, wait = 0, at = 0;
     const picked = () => !!String(getSelection());
     b.onmousedown = () => { had = picked(); };
-    b.onclick = e => { clearTimeout(wait); if (!had && e.detail < 2 && !picked()) wait = setTimeout(() => { if (b.isConnected && !picked()) flip(); }, 280); };
+    b.onclick = e => {
+      clearTimeout(wait);
+      if (e.detail === 2 && Date.now() - at < 600) { at = 0; flip(); return; }   // a slow double click: the first one had flipped it already, back as it was
+      if (!had && e.detail < 2 && !picked()) wait = setTimeout(() => { if (b.isConnected && !picked()) { at = Date.now(); flip(); } }, 160);
+    };
   }
   show();
 }
