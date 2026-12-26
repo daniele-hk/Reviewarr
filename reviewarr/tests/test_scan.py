@@ -45,6 +45,8 @@ def fake_plex(monkeypatch, calls=None):
     s["integrations"].update(plex_url="http://192.168.1.5:32400")
     settings.save_settings(s)
     secretbox.set_secret("plex_token", "SECRETTOKEN123")
+    from reviewarr.util import forget_origins
+    forget_origins()   # as Settings does when an address is saved: not the ones read by another test a moment ago
 
     def answer(req, timeout, **kw):
         u = urllib.parse.urlsplit(req.full_url)
