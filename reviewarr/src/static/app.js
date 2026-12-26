@@ -467,7 +467,7 @@ async function route(soft) {
   else if (v === "queue") { setNav("queue"); await viewQueue(); }
   else if (v === "new") { setNav("home"); await viewNew(); }   // 0.8.7 newtitles.js: only from Home, not in the menu
   else if (v === "reviews") { setNav("reviews"); await viewReviews(); }
-  else if (v === "review") { setNav(""); await viewShared(parts[1]); }   // 0.9.7 sharedreviews.js
+  else if (v === "review") { setNav(""); await viewShared(parts[1], restore == null ? parts[2] : ""); }   // 0.9.7 sharedreviews.js
   else if (v === "diary") { setNav("diary"); await viewDiary(parts[1]); }   // 0.9.0 diary.js
   else if (v === "recap") { setNav("diary"); await viewRecap(parts[1]); }   // 0.9.1 recap.js
   else if (v === "calendar") { setNav("calendar"); await viewCalendar(parts[1]); }

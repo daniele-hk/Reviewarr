@@ -166,20 +166,20 @@ def _excerpt(text, spoiler):
 def _tell(r, me, cid, short, before, to=""):
     """One notice each: who is answered (to), the author of the review, who commented before."""
     from .notify import event
-    author = r["name"]
+    author, link = r["name"], "%s%s/%d" % (LINK, r["sid"], cid)   # the page opens on the comment
     if author.lower() != me.lower():
-        event(author, "comment", ("%s replied to you under your review of %s" if to.lower() == author.lower() else "%s commented on your review of %s") % (me, r["label"]), short, LINK + r["sid"], "comment:%d" % cid)
+        event(author, "comment", ("%s replied to you under your review of %s" if to.lower() == author.lower() else "%s commented on your review of %s") % (me, r["label"]), short, link, "comment:%d" % cid)
     whose = "their review" if author.lower() == me.lower() else "%s's review" % author
     for n in before:
         if n.lower() not in (me.lower(), author.lower()):   # who has not opened a covered review never reads about it here
-            event(n, "comment", "%s %s %s of %s" % (me, "replied to you under" if n.lower() == to.lower() else "also commented on", whose, r["label"]), short if r["spoilers"] == "no" else "", LINK + r["sid"], "comment:%d" % cid)
+            event(n, "comment", "%s %s %s of %s" % (me, "replied to you under" if n.lower() == to.lower() else "also commented on", whose, r["label"]), short if r["spoilers"] == "no" else "", link, "comment:%d" % cid)
 
 
 def notice_text(who, link, dkey):
     """The words a notice may show now, as the comment is today: none when the comment is gone, the review private again or, for who did not write
     it, covered."""
     m = re.fullmatch(r"comment:(\d+)", dkey or "")
-    r = shared.one((link or "")[len(LINK):]) if m else None
+    r = shared.one((link or "")[len(LINK):].split("/")[0]) if m else None
     if not r or (r["spoilers"] != "no" and r["name"].lower() != who.lower()):
         return ""
     with db() as c:

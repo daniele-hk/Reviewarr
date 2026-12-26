@@ -137,7 +137,7 @@ async function shFirst(rv) {
 }
 
 /* ---------- a review on its own page ---------- */
-async function viewShared(sid) {
+async function viewShared(sid, cid) {   // cid: the comment a notice is about
   const r = await api("/api/shared/" + encodeURIComponent(sid || ""));
   if (!r.ok) { page.innerHTML = `<div class="empty">This review is not shared any more. <a class="score" href="#/home">Back home</a></div>`; return; }
   const covered = r.spoilers !== "no" && !r.mine, to = r.key ? "#/title/" + encodeURIComponent(r.key) : "";
@@ -148,8 +148,8 @@ async function viewShared(sid) {
     ${r.mine ? `<p class="small muted">${esc(r.spoilers === "no" ? "This is how the others read it." : "The others see the text covered until they choose to read it.")}</p>` : ""}
     <div class="rev">${r.title ? `<h3>${esc(r.title)}</h3>` : ""}${covered ? `<div class="sh-veil" id="shveil"><p>${ico("eye")} ${esc(r.spoilers === "yes" ? r.name + " says this review contains spoilers." : r.name + " has not said yet whether this review contains spoilers.")}</p><button type="button" class="btn-p" id="shshow">Read it anyway</button></div>` : ""}
       <div class="body" id="shbody" ${esc(covered ? "hidden" : "")}>${r.body ? esc(r.body) : '<span class="dim">(no text)</span>'}</div></div>${cmBoxHTML()}</div>`;
-  if (!covered) cmStart(r.sid);   // comments.js; they may tell the story too: covered with the text
-  if ($("shshow")) $("shshow").onclick = () => { $("shveil").remove(); $("shbody").hidden = false; cmStart(r.sid); };
+  if (!covered) cmStart(r.sid, cid);   // comments.js; they may tell the story too: covered with the text
+  if ($("shshow")) $("shshow").onclick = () => { $("shveil").remove(); $("shbody").hidden = false; cmStart(r.sid, cid); };
 }
 
 /* ---------- Settings › Reviews, and the admin's switch in Settings › Users ---------- */

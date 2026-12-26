@@ -222,7 +222,7 @@ def test_the_author_and_who_commented_are_told(client):
     g, h, sid = _guest(client), _guest(client, "third"), _shared(client)
     _say(g, sid, "The sound, yes.")
     n = _bell("owner")
-    assert len(n) == 1 and n[0]["title"].startswith("guest commented on your review of ") and n[0]["body"] == "“The sound, yes.”" and n[0]["link"] == "#/review/" + sid
+    assert len(n) == 1 and n[0]["title"].startswith("guest commented on your review of ") and n[0]["body"] == "“The sound, yes.”" and n[0]["link"] == "#/review/%s/%d" % (sid, _read(client, sid).json["items"][0]["id"])   # on the comment
     assert _bell("guest") == []                          # never about your own words
     _say(h, sid, "Me too")
     assert "third also commented on owner's review of" in _bell("guest")[0]["title"] and len(_bell("owner")) == 2 and _bell("third") == []

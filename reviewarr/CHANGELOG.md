@@ -7,7 +7,7 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 ### New
 - **Import people from the servers** (*Settings › Users*): everybody on Plex, Jellyfin, Emby and Silo in one list. Choose who gets an account, settle the names that are not certain, confirm, and send each one their link. Nobody is joined or created without your word.
 - **Reviews you can share** with the other people of your Reviewarr. Every review stays private unless you choose *People here*, one by one or many at once in *My reviews › Select*. On a title you see who reviewed it, their ratings and their reviews under yours. Your ratings have a switch of their own, for all of them. Reviews with spoilers stay covered until you choose to read them.
-- **Comments** under a shared review, on its own page. The author and who commented before get a notice, which can be switched off in *Settings › Notifications*. You can change or delete your own comments and mark one as a spoiler, so the others see it covered; an admin can delete any. Answers go under the comment they answer, as a tree you can fold.
+- **Comments** under a shared review, on its own page. The author and who commented before get a notice that opens on the comment, and which can be switched off in *Settings › Notifications*. You can change or delete your own comments and mark one as a spoiler, so the others see it covered; an admin can delete any. Answers go under the comment they answer, as a tree you can fold.
 - **Refresh ratings and info**, under *⋯* on the page of a title: asks MDBList, OMDb, MyAnimeList and TMDB again for that title at once, without waiting for its turn.
 
 ### Better
