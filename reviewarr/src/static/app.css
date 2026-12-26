@@ -3214,8 +3214,14 @@ body.obopen{overflow:hidden}
 .sh-on{display:inline-flex;align-items:center;gap:5px;margin-left:8px;font-size:12px;font-weight:500;color:var(--ink)}
 .sh-ask{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-bottom:14px;padding:10px 14px;border-radius:10px;background:var(--accbg);font-size:13px}.sh-ask>span{flex:1 1 260px}
 .sh-spq{display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px 10px;border-radius:10px}.sh-spq[hidden]{display:none}
-.savebar .sh-spq{margin-left:auto;flex-wrap:nowrap}.savebar:has(.sh-spq)>.sp{display:none}:is(.savebar,.edbar) .sh-spq>span:first-child{line-height:1.25;font-size:14px}:is(.savebar,.edbar) #e-spo{display:block}:is(.savebar,.edbar) #e-spo[hidden]{display:none}
+.savebar .sh-spq{margin-left:auto;flex-wrap:nowrap}:is(.savebar,.edbar) .sh-spq>span:first-child{line-height:1.25;font-size:14px}:is(.savebar,.edbar) #e-spo{display:block}:is(.savebar,.edbar) #e-spo[hidden]{display:none}
 .edbar .sh-spq{flex:1 0 100%;justify-content:space-between}
+/* 0.9.7 the bar of Save (B of mockup v129): the day is words, Yes / No a small pill, Cancel and Delete icons */
+:is(.edpc,.edph) .wdate{margin-left:6px}:is(.edpc,.edph) .dpbtn{background:none;border-color:transparent;padding:6px 8px;color:var(--mute);font-size:14px}:is(.edpc,.edph) .dpbtn:hover{color:var(--text)}:is(.edpc,.edph) .dpbtn .ic{color:inherit}
+.sh-spq>span:first-child{color:var(--mute);font-size:14px}#e-spoil{border-radius:99px;padding:2px;background:none}#e-spoil span{padding:2px 12px;border-radius:99px;font-size:13px}#e-spoil .on{box-shadow:none}
+.edicons{display:inline-flex;gap:2px}.savebar .edicons:not(:empty){padding-left:12px;border-left:1px solid var(--line)}.savebar .sh-spq+.edicons:empty{display:none}.savebar>.wdate+.edicons{margin-left:auto}
+.edicons .edico{width:34px;height:34px;padding:0;justify-content:center;border-color:transparent;background:none;color:var(--mute)}.edico:hover{color:var(--text)}.edico.del:hover{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,transparent)}
+.sh-spq.ed-miss{outline:0!important}.sh-spq.ed-miss :is(#e-spoil,#e-spoil span){border-color:var(--bad);color:var(--bad)}
 .ed-miss{outline:2px solid var(--bad)!important;outline-offset:4px;border-radius:10px}.sh-spq.ed-miss>span:first-child{color:var(--bad);font-weight:600}
 :is(#e-msg,#sh-bmsg){color:var(--bad)}
 .sh-opt{display:flex;gap:12px;align-items:flex-start;padding:9px 4px;cursor:pointer}.sh-opt input{margin:3px 0 0;padding:0;flex:none;width:auto;accent-color:var(--acc)}.sh-opt small{display:block;color:var(--mute)}
@@ -3224,11 +3230,21 @@ body.obopen{overflow:hidden}
 .sh-veil{padding:34px 20px;border:1px solid var(--line);border-radius:12px;background:var(--panel);text-align:center;color:var(--mute)}.sh-veil p{margin:0 0 14px}
 .sh-cm{margin-top:auto;color:var(--mute);font-size:12px}a.sh-card:hover .sh-cm{color:var(--text)}
 /* 0.9.7 the comments on the page of a review (comments.js) */
-.cm-box{margin-top:30px}.cm{display:flex;gap:12px;padding:14px 0;border-top:1px solid var(--line)}.cm-in{flex:1;min-width:0}.cm p{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
-.cm-by{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px}.cm-by small{color:var(--mute);font-size:12px}.cm-acts{margin-left:auto;display:flex;gap:14px}.cm-acts .linkbtn{font-size:12px}
-.cm-au{font-size:11px;color:var(--ink);background:var(--accbg);border-radius:99px;padding:1px 8px}
-.cm-cov{color:var(--dim);font-style:italic}.cm-cov .linkbtn{font-style:normal;margin-left:6px}
-.cm-sp{display:inline-flex;align-items:center;gap:8px;color:var(--mute);font-size:13px;cursor:pointer}.cm-sp input{width:auto;margin:0;padding:0;accent-color:var(--acc)}
-.cm-in textarea{width:100%;resize:none;min-height:62px}.cm-go{margin-top:8px;gap:12px;justify-content:flex-end}.cm-go .msg{flex:1;text-align:right;margin:0;color:var(--bad)}
+.cm-box{margin-top:30px}.cm-box>.h2{display:flex;align-items:center;gap:10px}.cm-all{margin-left:auto;font-size:13px;color:var(--mute)}
+.cm-new{display:flex;gap:12px;align-items:flex-start;margin-bottom:26px}.cm-new .sh-av{margin-top:6px}.cm-form{flex:1;min-width:0}
+.cm-tx{position:relative;border:1px solid var(--line);border-radius:12px;background:var(--panel)}.cm-tx:focus-within{border-color:color-mix(in srgb,var(--acc) 60%,var(--line))}.cm-form.sp .cm-tx{border-color:color-mix(in srgb,var(--acc) 45%,transparent)}.cm-form.miss .cm-tx{border-color:var(--bad)}
+.cm-tx textarea{display:block;width:100%;min-height:42px;resize:none;border:0;background:none;outline:0;box-shadow:none;padding:10px 14px;line-height:1.5}
+/* open: the pill has its own corner, the words never run under it; under the box, Comment */
+.cm-form.on .cm-tx textarea{min-height:66px;padding-right:112px}.cm-form:not(.on) :is(.cm-pill,.cm-go){display:none}
+.cm-tx .cm-pill{position:absolute;right:8px;top:8px;height:auto;gap:6px;padding:3px 10px;border:1px solid transparent;border-radius:99px;background:none;color:var(--mute);font-size:13px}.cm-tx .cm-pill:hover{color:var(--text)}.cm-form.sp .cm-pill{background:var(--accbg);color:var(--ink);font-weight:600;border-color:color-mix(in srgb,var(--acc) 50%,transparent)}
+.cm-go{display:flex;align-items:center;gap:12px;margin-top:8px}.cm-go .msg{flex:1;text-align:right;margin:0;color:var(--bad)}.cm-go .btn-p{padding:7px 16px;font-size:14px}.cm-say{color:var(--ink)}.cm-form:not(.sp) .cm-say{display:none}.cm-x{color:var(--mute);font-size:14px}
+/* the tree: a face with its line, which folds what is under it */
+.cm{display:flex;gap:10px;margin-top:20px}.cm .cm{margin-top:14px}.cm-rail{display:flex;flex-direction:column;align-items:center;flex:none;width:32px}.cm .cm .cm-rail{width:26px}.cm .cm .sh-av{width:26px;height:26px;font-size:12px}
+.cm-rail .cm-line{flex:1;width:19px;min-height:0;height:auto;margin-top:5px;padding:0;border:0;border-radius:0;background:linear-gradient(var(--line),var(--line)) center/2px 100% no-repeat}.cm-rail .cm-line:hover{background:linear-gradient(var(--acc),var(--acc)) center/2px 100% no-repeat}.cm.shut>.cm-rail .cm-line{display:none}
+.cm-none{background:var(--panel2)}.cm-in{flex:1;min-width:0}.cm-in p{margin:3px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+.cm-by{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px}.cm-by small{color:var(--mute);font-size:12px}.cm-by .cm-fold{margin-left:auto;padding:0 4px;color:var(--mute);font-size:16px;line-height:1}.cm.shut>.cm-in>.cm-by{padding-top:6px}.cm.shut>.cm-in>.cm-by>.cm-fold{margin-left:0;color:var(--ink);font-size:13px}
+.cm-acts{display:flex;gap:16px;margin-top:4px}.cm-acts .linkbtn{font-size:12px;color:var(--mute)}.cm-acts .linkbtn:hover{color:var(--text)}.cm-in .cm-form{margin-top:10px}
+.cm-au{font-size:11px;color:var(--ink);background:var(--accbg);border-radius:99px;padding:1px 8px}.cm-cov{color:var(--dim);font-style:italic}.cm-cov .linkbtn{font-style:normal;margin-left:6px}
+@media (max-width:820px){.cm{gap:8px}.cm-rail{width:28px}.cm-rail .sh-av{width:28px;height:28px}.cm .cm .cm-rail{width:20px}.cm .cm .sh-av{width:20px;height:20px;font-size:11px}.cm-acts .linkbtn{padding:4px 0}}
 @media (max-width:1100px){.sh-card{flex-basis:calc((100% - 12px)/2)}.sh-row:is(.three,.many) .sh-card{flex-basis:calc((100% - 24px)/2.5)}}
 @media (max-width:820px){.sh-faces{position:static;margin:-6px 0 12px}.sh-card,.sh-row:is(.three,.many) .sh-card{flex-basis:84%}.sh-head .poster{width:78px}}

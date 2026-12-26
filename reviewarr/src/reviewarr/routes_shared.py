@@ -47,11 +47,12 @@ def comments_get(sid):
 
 @bp.post("/api/shared/<sid>/comments")
 def comments_add(sid):
+    """A comment, or the answer to one of the same review ({text, spoiler, parent})."""
     if too_often("comment", 20, 600):
         return jsonify(ok=False, msg="Too many comments at once: wait a few minutes"), 429
     try:
         b = json_body()
-        comments.add(sid, owner(), b.get("text"), b.get("spoiler", False))
+        comments.add(sid, owner(), b.get("text"), b.get("spoiler", False), b.get("parent", 0))
         return jsonify(ok=True, items=comments.listing(sid, owner(), is_admin()))
     except comments.Refused as e:
         return jsonify(ok=False, msg=str(e)), e.code

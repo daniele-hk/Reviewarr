@@ -117,11 +117,12 @@ function renderEditor() {
   const text = `<label class="fl">Review</label><textarea id="e-body" rows="10">${esc(E.body)}</textarea>`;
   const saved = `<span class="saved" id="e-saved">${rvDraft() ? "● Draft saved " + esc(ago(rvDraft().updated)) : "Changes are saved as a draft while you type"}</span>`;
   const count = `<span id="e-count">${counterHTML()}</span>`, save = '<button class="btn-p" id="e-save">Save review</button>', msg = '<div class="msg" id="e-msg" style="margin-top:8px"></div>';
-  const rest = `<span class="wdate" title="When you wrote it: keep the original date of a review you are bringing over from IMDb or Plex">Written on
+  // 0.9.7 (B of mockup v129): only Save is a button; the day is words, Cancel and Delete are icons
+  const drop = rvDraft() ? "Discard draft" : "Cancel", del = T.review && T.review.told ? "Delete review" : "Remove rating";
+  const rest = `<span class="wdate" title="Written on: keep the original date of a review you are bringing over from IMDb or Plex">
         <span class="dpick" id="e-dp"><input type="hidden" id="e-date" value="${esc(E.written || (T.review && T.review.told && T.review.created ? T.review.created.slice(0, 10) : isoDay(new Date())))}">
         <button type="button" class="dpbtn" id="e-dpb"></button></span></span>
-      ${T.review || T.draft ? '<button class="btn-g" id="e-cancel">' + (rvDraft() ? "Discard draft" : "Cancel") + "</button>" : ""}
-      <span class="sp" style="flex:1"></span>${T.review && !(E.target && E.target.mode === "again") ? '<button class="btn-g btn-d btn-r" id="e-del">' + esc(T.review.told ? "Delete review" : "Remove rating") + "</button>" : ""}`;
+      <span class="edicons">${T.review || T.draft ? `<button type="button" class="edico" id="e-cancel" title="${esc(drop)}" aria-label="${esc(drop)}">✕</button>` : ""}${T.review && !(E.target && E.target.mode === "again") ? `<button type="button" class="edico del" id="e-del" title="${esc(del)}" aria-label="${esc(del)}">${ico("trash")}</button>` : ""}</span>`;
   box.innerHTML = phone ? `<div class="edph">${top}${title}${text}<div class="cnt">${count}</div>
     <div class="qnwrap">${qnEditorHTML()}</div>${push}${postedRow()}${shRowHTML()}
     <div class="row" style="margin-top:18px">${rest}</div>

@@ -85,7 +85,7 @@ const shSeg = (id, opts, on, label) => `<span class="seg" id="${esc(id)}" role="
 function shRowHTML() {
   if (!shOn() || !(T.people.others || E.share)) return "";   // nobody else here: nothing to ask
   return `<div class="sh-who" id="shwho"><label class="fl">Who can read it</label><div class="row" style="gap:10px 22px">${shSeg("e-share", [["me", "Only me", "lock"], ["all", "People here", "eye"]], E.share ? "all" : "me", "Who can read it")}
-    <span class="sh-spq" id="e-spq"><span>Contains spoilers?<small id="e-spo" ${esc(E.share ? "hidden" : "")}> optional</small></span>${shSeg("e-spoil", [["yes", "Yes"], ["no", "No"]], E.spoil, "Contains spoilers?")}</span></div>
+    <span class="sh-spq" id="e-spq" title="Does it contain spoilers?"><span>Spoilers?<small id="e-spo" ${esc(E.share ? "hidden" : "")}> optional</small></span>${shSeg("e-spoil", [["yes", "Yes"], ["no", "No"]], E.spoil, "Contains spoilers?")}</span></div>
     ${T.people.ratings ? `<div class="small muted" id="e-shr" style="margin-top:8px" ${esc(E.share ? "hidden" : "")}>The others still see your rating, not the text. <a class="score" href="#/settings/reviews">Change</a></div>` : ""}</div>`;
 }
 function shRowWire(touch) {
@@ -94,7 +94,7 @@ function shRowWire(touch) {
   /* the question is on the bar of Save, always in sight, at its right end; on the phone, where the bar is small, only when
      the review is shared (then Save needs the answer), else it stays beside Who can read it */
   const q = $("e-spq"), row = q.parentElement, pc = document.querySelector(".savebar"), ph = document.querySelector(".edbar");
-  const place = () => { if (pc) pc.append(q); else if (ph && E.share) ph.querySelector(".msg").after(q); else row.append(q); };
+  const place = () => { if (pc) pc.insertBefore(q, pc.querySelector(".edicons")); else if (ph && E.share) ph.querySelector(".msg").after(q); else row.append(q); };
   place();
   pick("e-share", v => { E.share = v === "all"; place(); $("e-spo").hidden = E.share; if ($("e-shr")) $("e-shr").hidden = E.share; edClear("e-spq"); });
   pick("e-spoil", v => { E.spoil = v; edClear("e-spq"); });

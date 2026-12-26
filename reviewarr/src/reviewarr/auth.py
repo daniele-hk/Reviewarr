@@ -1104,9 +1104,10 @@ def users_delete():
         from .history import ACC_DDL
         c.execute(ACC_DDL)
         c.execute("DELETE FROM history_accounts WHERE username = ? COLLATE NOCASE", (target["username"],))   # 0.9.7: a new user with the same name never gets their plays
+        from .comments import leave, sweep
+        leave(c, target["username"])
         for table in USER_TABLES:
             c.execute("DELETE FROM %s WHERE owner = ?" % table, (target["username"],))  # nosec B608 (fixed table names)
-        from .comments import sweep
         sweep(c)   # 0.9.7: what the others wrote under their reviews
         c.commit()
     end_sessions(target["username"])

@@ -129,6 +129,70 @@ def test_a_notice_follows_the_comment(client):
     assert _bell("owner")[0]["body"] == comments.COVERED
 
 
+def _reply(c, sid, parent, text="An answer"):
+    return post(c, "/api/shared/%s/comments" % sid, {"text": text, "parent": parent})
+
+
+def test_an_answer_belongs_to_a_comment_of_the_same_review(client):
+    g, sid = _guest(client), _shared(client)
+    a = _say(g, sid, "One").json["items"][0]["id"]
+    b = _reply(client, sid, a).json["items"][1]
+    assert b["parent"] == a and _read(g, sid).json["items"][0]["parent"] == 0
+    other = _shared(g)
+    far = _say(g, other, "Elsewhere").json["items"][0]["id"]
+    for bad in (far, 999999):
+        assert _reply(client, sid, bad).status_code == 404
+    for bad in (-1, 2 ** 70, "1", True, None, [a]):
+        assert _reply(client, sid, bad).status_code == 400
+    assert len(_read(g, sid).json["items"]) == 2
+
+
+def test_a_deleted_comment_leaves_its_answers_in_place(client):
+    g, sid = _guest(client), _shared(client)
+    a = _say(g, sid, "SECRET").json["items"][0]["id"]
+    b = _reply(client, sid, a, "Two").json["items"][1]["id"]
+    c = _reply(g, sid, b, "Three").json["items"][2]["id"]
+    left = _drop(g, sid, a)
+    assert left.json["items"][0] == {"id": a, "parent": 0, "gone": True} and b"SECRET" not in left.data
+    with db() as x:
+        assert x.execute("SELECT owner, body FROM review_comments WHERE id = ?", (a,)).fetchone() == ("", "")
+    assert _cards(g)[0]["comments"] == 2                        # an empty place is not a comment
+    for who in (g, client):                                       # nothing more can be done with it
+        assert _drop(who, sid, a).status_code == 404 and _edit(who, sid, a).status_code == 404 and _reply(who, sid, a).status_code == 404
+    _drop(client, sid, b)
+    assert [i.get("gone", False) for i in _read(g, sid).json["items"]] == [True, True, False]
+    assert _drop(g, sid, c).json["items"] == [] and _all() == 0   # the last answer takes the empty places with it
+
+
+def test_a_deleted_user_leaves_the_answers_of_the_others(client):
+    from conftest import OWNER_PW
+    g, sid = _guest(client), _shared(client)
+    a = _say(g, sid, "By guest").json["items"][0]["id"]
+    _reply(client, sid, a, "Mine")
+    _say(g, sid, "Alone")
+    assert post(client, "/api/users/delete", {"username": "guest", "password": OWNER_PW}).json["ok"]
+    items = _read(client, sid).json["items"]
+    assert [i.get("gone", False) for i in items] == [True, False] and items[1]["body"] == "Mine"
+    with db() as c:
+        assert c.execute("SELECT COUNT(*) FROM review_comments WHERE owner = 'guest' OR body LIKE '%guest%'").fetchone()[0] == 0
+
+
+def test_who_is_answered_is_told_so(client):
+    g, h, sid = _guest(client), _guest(client, "third"), _shared(client)
+    a = _say(g, sid, "One").json["items"][0]["id"]
+    b = _say(h, sid, "Two").json["items"][1]["id"]
+    _reply(h, sid, a, "To guest")
+    assert _bell("guest")[0]["title"].startswith("third replied to you under owner's review of ") and _bell("guest")[0]["body"] == "“To guest”"
+    mine = _reply(client, sid, b, "To third").json["items"][-1]["id"]
+    assert _bell("third")[0]["title"].startswith("owner replied to you under their review of ")
+    assert "also commented" in _bell("guest")[0]["title"]
+    n = len(_bell("owner"))
+    _reply(g, sid, mine, "To the author")
+    assert _bell("owner")[0]["title"].startswith("guest replied to you under your review of ") and len(_bell("owner")) == n + 1   # one notice, not two
+    _reply(g, sid, a, "To myself")
+    assert not any(x["title"].startswith("guest") for x in _bell("guest"))
+
+
 def test_a_review_that_is_private_again_hides_its_comments(client):
     g, sid = _guest(client), _shared(client)
     _say(g, sid)
@@ -238,4 +302,4 @@ def test_the_table_comes_with_the_update(client):
         c.commit()
     init_db()
     x = _read(client, sid).json["items"][0]
-    assert x["body"] == "Old" and x["spoiler"] is False and x["edited"] == ""
+    assert x["body"] == "Old" and x["spoiler"] is False and x["edited"] == "" and x["parent"] == 0
