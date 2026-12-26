@@ -57,6 +57,37 @@ def test_the_spoiler_answer_is_asked_only_for_words_that_are_shared(client):
         assert _save(client, **bad).status_code == 400
 
 
+@pytest.mark.parametrize("title,body,rating,shared_,spoilers,status,public", [
+    ("", "", None, False, "", 400, 0),        # nothing at all
+    ("", "", None, True, "no", 400, 0),
+    ("   ", " \n ", None, True, "no", 400, 0),  # spaces are nothing
+    ("", "", 8, False, "", 200, 0),           # a rating alone, whatever the choice says: saved, never shared
+    ("", "", 8, True, "", 200, 0),
+    ("", "", 8, True, "no", 200, 0),
+    ("", "Words.", None, False, "", 200, 0),  # words, only for me: nothing to answer
+    ("T", "", None, False, "", 200, 0),
+    ("", "Words.", 8, True, "", 400, 0),      # shared words, no answer: refused, with or without a title or a rating
+    ("T", "", 8, True, "", 400, 0),
+    ("T", "Words.", None, True, "", 400, 0),
+    ("", "Words.", None, True, "no", 200, 1),  # answered: saved, without a title or a rating too
+    ("T", "", None, True, "yes", 200, 1),
+    ("T", "Words.", 8, True, "yes", 200, 1)])
+def test_every_way_a_save_can_go(client, title, body, rating, shared_, spoilers, status, public):
+    g = _guest(client)
+    r = post(client, "/api/reviews", {"ref": _ref(), "key": "101", "title": title, "body": body, "rating": rating, "shared": shared_, "spoilers": spoilers})
+    assert r.status_code == status and len(_cards(g)) == public
+    assert (get_review(_ref(), "owner") is not None) == (status == 200)
+
+
+def test_a_draft_is_never_published(client):
+    g = _guest(client)
+    post(client, "/api/drafts", {"ref": _ref(), "key": "101", "title": "T", "body": "Not yet.", "rating": 8, "shared": True, "spoilers": "no"})
+    assert _cards(g) == []
+    _save(client, "Saved.", shared=True, spoilers="no")
+    post(client, "/api/drafts", {"ref": _ref(), "key": "101", "title": "T", "body": "Not yet.", "rating": 8, "shared": True, "spoilers": "no"})
+    assert [x["start"] for x in _cards(g)] == ["Saved."]
+
+
 def test_an_edit_that_says_nothing_leaves_the_choice_as_it_was(client):
     _save(client, shared=True, spoilers="yes")
     r = _save(client, "Other words.").json["review"]

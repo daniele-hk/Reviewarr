@@ -242,7 +242,7 @@ async function useDraft(title, body) {
   return true;
 }
 async function saveReview(ev, noRating) {
-  if (!edCheck()) return;   // sharedreviews.js: what is missing, in red
+  if (!edCheck() || !await edEmptied()) return;   // sharedreviews.js: what is missing, in red; a review left without words
   // a review without a rating: ask once (can be turned off in Settings › Reviews › Writing)
   if (E.rating == null && !noRating && (E.title.trim() || E.body.trim()) && pref("remindRating", true)) {
     modal(`<h3>No rating yet</h3><p class="small muted">You wrote the review but did not pick a rating. Add one?</p>

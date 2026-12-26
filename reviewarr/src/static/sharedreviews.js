@@ -23,7 +23,7 @@ function shCardsHTML() {
   if (!l.length) return "";
   const card = r => `<a class="sh-card" href="#/review/${esc(r.sid)}"><span class="sh-top">${shFace(r)}<span><b>${esc(r.name)}</b><small>${esc(fmtDate(r.created))}</small></span>${shScore(r)}</span>
       ${r.title ? `<b class="sh-ti">${esc(r.title)}</b>` : ""}${r.spoilers === "no" ? `<p>${esc(r.start)}</p>` : `<p class="sh-cov">${ico("eye")} ${esc(r.spoilers === "yes" ? "Contains spoilers. Open it to read." : "May contain spoilers. Open it to read.")}</p>`}</a>`;
-  return `<div class="h2" style="margin-top:34px">On this server <span class="pill">${esc(l.length)}</span></div>${rowHTML(l.map(card).join(""), "sh-row")}`;
+  return `<div class="h2" style="margin-top:34px">Reviews from other users <span class="pill">${esc(l.length)}</span></div>${rowHTML(l.map(card).join(""), "sh-row")}`;
 }
 function shWireTitle() {
   if ($("shfaces")) $("shfaces").onclick = () => $("shbox").scrollIntoView({ behavior: "smooth", block: "center" });
@@ -80,13 +80,14 @@ function shRowWire(touch) {
    reason nobody tells. Gives the names of what is missing */
 function edMissing() {
   const words = E.title.trim() || E.body.trim(), out = [];
-  if (!words && E.rating == null) out.push(["rate", "a rating"], ["e-body", "some words"]);
+  if (!words && E.target && E.target.mode === "again") out.push(["e-body", "what you think this time"]);   // a second review is made of words
+  else if (!words && E.rating == null) out.push(["rate", "a rating"], ["e-body", "some words"]);
   if (words && shOn() && E.share && !E.spoil) out.push(["e-spq", "whether it contains spoilers"]);
   return out;
 }
 function edClear(id) { if ($(id)) $(id).classList.remove("ed-miss"); if (!document.querySelector(".ed-miss") && $("e-msg")) $("e-msg").textContent = ""; }
 /* something was written or picked: the marks of an empty review go */
-function edDone() { if (E.rating != null || E.title.trim() || E.body.trim()) { edClear("rate"); edClear("e-body"); } }
+function edDone() { if ((E.rating != null && !(E.target && E.target.mode === "again")) || E.title.trim() || E.body.trim()) { edClear("rate"); edClear("e-body"); } }
 function edCheck() {
   document.querySelectorAll(".ed-miss").forEach(x => x.classList.remove("ed-miss"));
   const m = edMissing();
@@ -95,6 +96,11 @@ function edCheck() {
   $("e-msg").textContent = m[0][0] === "rate" ? "Nothing to save yet: pick a rating or write something." : "Before saving, say " + m[0][1] + ".";
   $(m[0][0]).scrollIntoView({ behavior: "smooth", block: "center" });
   return false;
+}
+/* every word of a saved review was taken out: Save would keep the rating alone, so it asks */
+async function edEmptied() {
+  const x = !E.target ? T.review : E.target.mode === "older" ? rvList().find(r => r.id === E.target.id) : null;
+  return !x || !(x.title || x.body) || !!(E.title.trim() || E.body.trim()) || await ask("The review has no words any more. Save only the rating? The text you had written is erased.", "Erase the text", true);
 }
 /* the first time a review is shared: the next ones too? The answer is the setting in Settings › Reviews */
 async function shFirst(rv) {
