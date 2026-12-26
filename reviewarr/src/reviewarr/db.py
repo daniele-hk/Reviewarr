@@ -7,6 +7,8 @@ from .util import DATA, DB_PATH
 
 REVIEW_COLS = ["ref", "level", "label", "imdb", "plex_key", "title", "body", "rating", "created", "updated", "genres", "posted"]
 
+SHARE_COLS = ["shared", "spoilers", "sid"]   # 0.9.7 shared.py: read with a review, never exported
+
 REVIEWS_DDL = """CREATE TABLE IF NOT EXISTS reviews (
                    owner TEXT NOT NULL DEFAULT '' COLLATE NOCASE, ref TEXT NOT NULL, level TEXT, label TEXT, imdb TEXT,
                    plex_key TEXT, title TEXT, body TEXT, rating REAL, created TEXT, updated TEXT, genres TEXT DEFAULT '',
@@ -81,6 +83,8 @@ def init_db(path=None):
         c.execute("""CREATE TABLE IF NOT EXISTS drafts (
                        owner TEXT NOT NULL COLLATE NOCASE, ref TEXT NOT NULL, item_key TEXT, label TEXT, level TEXT,
                        title TEXT, body TEXT, notes TEXT, rating REAL, updated TEXT, PRIMARY KEY (owner, ref))""")
+        from .shared import add_columns   # 0.9.7: reviews shared with the other users
+        add_columns(c)
         c.execute("""CREATE TABLE IF NOT EXISTS prefs (owner TEXT PRIMARY KEY COLLATE NOCASE, data TEXT NOT NULL)""")
         c.execute("""CREATE TABLE IF NOT EXISTS secrets (name TEXT PRIMARY KEY, value TEXT NOT NULL, updated TEXT)""")
         # 0.6.0: sessions live on the server (the cookie only carries a random id; signing out really ends it)
@@ -202,8 +206,8 @@ def review_rows(owner=None, ref=None):
         conds.append("ref = ?"); args.append(ref)
     with db() as c:
         cur = c.execute("SELECT %s FROM reviews %s ORDER BY updated DESC" %  # nosec B608
-                        (",".join(REVIEW_COLS), ("WHERE " + " AND ".join(conds)) if conds else ""), args)
-        rows = [dict(zip(REVIEW_COLS, r)) for r in cur.fetchall()]
+                        (",".join(REVIEW_COLS + SHARE_COLS), ("WHERE " + " AND ".join(conds)) if conds else ""), args)
+        rows = [dict(zip(REVIEW_COLS + SHARE_COLS, r)) for r in cur.fetchall()]
         behind = set()   # titles whose words are in an earlier review: asked only when some row has none
         if owner is not None and not all(has_words(d) for d in rows):
             behind = {r[0] for r in c.execute("SELECT ref FROM review_older WHERE owner = ? AND (title != '' OR body != '')", (owner,))}

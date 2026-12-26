@@ -154,10 +154,10 @@ async function setReviews() {
   sbox().innerHTML = `<div class="panel"><h3>Writing</h3>
       ${srow("Ask for a rating", ["Asks once when you save without a rating.", "When you save a review with no rating, Reviewarr asks once for one (Save without rating skips it). Off: it saves without asking."], prefSwitch("w-remind", pref("remindRating", true)))}
       ${srow("Posted on marks", ["Where you posted, as marks in My reviews.", "The small marks of the sites where you posted each review, on the cards, list and banners of My reviews. Off: they still show on the review itself and while you use Select."], prefSwitch("w-pmarks", pref("rvPostedMarks", false)))}</div>
-    <div class="panel" id="srvrating" hidden></div><div class="panel" id="rbbox"></div><div id="aipart"></div>`;
+    <div class="panel" id="shset" hidden></div><div class="panel" id="srvrating" hidden></div><div class="panel" id="rbbox"></div><div id="aipart"></div>`;
   wirePref("w-remind", "remindRating", true, "Rating reminder on", "Rating reminder off");
   wirePref("w-pmarks", "rvPostedMarks", false, "My reviews shows the Posted on marks", "Posted on marks hidden in My reviews");
-  await Promise.all([renderReviewButtons(), setAssistant(), setServerRating()]);
+  await Promise.all([shSetting($("shset")), renderReviewButtons(), setAssistant(), setServerRating()]);
 }
 
 /* 0.8.13 + 0.8.14: what your actions change on the servers. Two switches (each user's own):

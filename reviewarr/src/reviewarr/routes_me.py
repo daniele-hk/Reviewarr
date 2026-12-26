@@ -7,7 +7,7 @@ import re
 from flask import Blueprint, Response, jsonify, request, send_file
 
 from .auth import admin_required, current_user, is_admin, outbound, owner
-from . import libfilters
+from . import libfilters, shared
 from .db import get_prefs, set_prefs
 from .logs import log
 from .util import DATA, json_body, mapping, text
@@ -76,6 +76,7 @@ def prefs_get():
                    look=dict(LOOK_DEFAULT, **(p.get("look") or {})),
                    avatar=_avatar_path(owner()) is not None, regions=p.get("regions") or {"cinema": "", "digital": ""},
                    formats=p.get("formats") or {"time": "auto", "date": "auto"},
+                   share_new=p.get("share_new"), share_on=shared.on(),   # 0.9.7: who reads new reviews (None = never chosen: only me)
                    aud_src=libfilters.aud_sources(p.get("aud_src")), filters=p.get("filters") or [])
 
 
@@ -199,6 +200,15 @@ def avatar_get(name):
     """Your own photo; admins see everyone's (Settings › Users). Others get 404: no way to probe user names."""
     if name.lower() != owner().lower() and not is_admin():
         return Response(status=404)
+    return send_photo(name)
+
+
+def has_photo(name):
+    return _avatar_path(name) is not None
+
+
+def send_photo(name):
+    """The photo of a user; who may ask is decided by the caller (avatar_get, routes_shared.py)."""
     path = _avatar_path(name[:40])
     if not path:
         return Response(status=404)

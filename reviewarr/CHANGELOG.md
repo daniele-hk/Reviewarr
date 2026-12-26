@@ -6,8 +6,11 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 
 ### New
 - **Import people from the servers** (*Settings › Users*): everybody on Plex, Jellyfin, Emby and Silo in one list. Choose who gets an account, settle the names that are not certain, confirm, and send each one their link. Nobody is joined or created without your word.
+- **Reviews you can share** with the other people of your Reviewarr. Every review stays private unless you choose *People here*, one by one or many at once in *My reviews › Select*. On a title you see who reviewed it, their ratings and their reviews under yours. Reviews with spoilers stay covered until you choose to read them.
 
 ### Better
+- **Saving a review**: if something is missing, it turns red and says what.
+- **Library list**: the dot sits halfway between the audience's rating and yours.
 - **Home**: *Continue writing* is a row of notes with a small cover and your first words, in place of the long bars; arrows turn the page. It comes right after *To review*.
 - **What is selected** looks the same on every page: a light tint of your colour. The full colour is only for the main button.
 - **Icons**: the last emoji on buttons are now drawn like the rest of the app.

@@ -21,7 +21,15 @@ DRAFTS_DDL = """CREATE TABLE IF NOT EXISTS draft_more (
            owner TEXT NOT NULL COLLATE NOCASE, ref TEXT NOT NULL, target TEXT NOT NULL, title TEXT NOT NULL DEFAULT '',
            body TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', rating REAL, written TEXT NOT NULL DEFAULT '',
            updated TEXT NOT NULL DEFAULT '', PRIMARY KEY (owner, ref, target))"""
-COLS = ("id", "title", "body", "rating", "created", "updated")
+COLS = ("id", "title", "body", "rating", "created", "updated", "shared", "spoilers", "sid")
+# what moves when two reviews swap places: the words and, since 0.9.7, who can read them (shared.py)
+MOVES = "title, body, rating, created, updated, shared, spoilers, sid"
+SET = ", ".join("%s = ?" % x for x in MOVES.split(", "))
+
+
+def _row(r):
+    """A row of MOVES with no NULL but the rating."""
+    return (r[0] or "", r[1] or "", r[2], r[3] or "", r[4] or "", int(r[5] or 0), r[6] or "", r[7] or "")
 
 
 def norm(s):
@@ -33,7 +41,7 @@ def older(owner, ref, c=None):
     """The earlier reviews of a title, newest first: [{id, title, body, rating, created, updated}]."""
     def run(cx):
         return [dict(zip(COLS, r)) for r in cx.execute(
-            "SELECT id, title, body, rating, created, updated FROM review_older WHERE owner = ? AND ref = ? ORDER BY created DESC, id DESC",
+            "SELECT id, " + MOVES + " FROM review_older WHERE owner = ? AND ref = ? ORDER BY created DESC, id DESC",  # nosec B608
             (owner, ref))]
     if c is not None:
         return run(c)
@@ -52,7 +60,7 @@ def stack(owner, ref, current=None):
     from .db import get_review
     cur = current if current is not None else get_review(ref, owner)
     out = [] if not cur else [{"id": 0, "title": cur["title"] or "", "body": cur["body"] or "", "rating": cur["rating"],
-                               "created": cur["created"] or "", "updated": cur["updated"] or ""}]
+                               "created": cur["created"] or "", "updated": cur["updated"] or "", "shared": cur["shared"], "spoilers": cur["spoilers"], "sid": cur["sid"]}]
     return out + older(owner, ref)
 
 
@@ -82,8 +90,8 @@ def target_of(b):
 def drafts(owner, ref):
     """{target: draft} of a title, only for reviews that are there."""
     with db() as c:
-        rows = c.execute("SELECT target, title, body, notes, rating, written, updated FROM draft_more WHERE owner = ? AND ref = ?", (owner, ref)).fetchall()
-        return {r[0]: dict(zip(("title", "body", "notes", "rating", "written", "updated"), r[1:])) for r in rows if _there(c, owner, ref, r[0])}
+        rows = c.execute("SELECT target, title, body, notes, rating, written, updated, shared, spoilers FROM draft_more WHERE owner = ? AND ref = ?", (owner, ref)).fetchall()
+        return {r[0]: dict(zip(("title", "body", "notes", "rating", "written", "updated", "shared", "spoilers"), r[1:])) for r in rows if _there(c, owner, ref, r[0])}
 
 
 def _there(c, owner, ref, target):
@@ -92,7 +100,7 @@ def _there(c, owner, ref, target):
     return created_of(c, owner, ref, target) is not None
 
 
-def save_draft(owner, ref, target, title, body, notes, rating, written, at):
+def save_draft(owner, ref, target, title, body, notes, rating, written, at, share=(None, "")):
     """Keeps the draft (nothing in it: gone). False when that review is not the user's."""
     with db() as c:
         if not _there(c, owner, ref, target):
@@ -100,8 +108,8 @@ def save_draft(owner, ref, target, title, body, notes, rating, written, at):
         if not (title.strip() or body.strip() or notes.strip()) and rating is None:
             drop_draft(c, owner, ref, target)
         else:
-            c.execute("INSERT OR REPLACE INTO draft_more (owner, ref, target, title, body, notes, rating, written, updated) VALUES (?,?,?,?,?,?,?,?,?)",
-                      (owner, ref, target, title, body, notes, rating, written, at))
+            c.execute("INSERT OR REPLACE INTO draft_more (owner, ref, target, title, body, notes, rating, written, updated, shared, spoilers) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                      (owner, ref, target, title, body, notes, rating, written, at) + tuple(share))
         c.commit()
     return True
 
@@ -112,46 +120,43 @@ def drop_draft(c, owner, ref, target):
 
 def _draft_to_front(c, owner, ref, target):
     """The review this draft belongs to is the one in front now (or there is none left): so is its draft."""
-    r = c.execute("SELECT title, body, notes, rating, updated FROM draft_more WHERE owner = ? AND ref = ? AND target = ?", (owner, ref, str(target))).fetchone()
+    r = c.execute("SELECT title, body, notes, rating, updated, shared, spoilers FROM draft_more WHERE owner = ? AND ref = ? AND target = ?", (owner, ref, str(target))).fetchone()
     if not r:
         return
     was = c.execute("SELECT plex_key, label, level FROM reviews WHERE owner = ? AND ref = ?", (owner, ref)).fetchone() or ("", "", "")
-    c.execute("INSERT OR REPLACE INTO drafts (owner, ref, item_key, label, level, title, body, notes, rating, updated) VALUES (?,?,?,?,?,?,?,?,?,?)",
+    c.execute("INSERT OR REPLACE INTO drafts (owner, ref, item_key, label, level, title, body, notes, rating, updated, shared, spoilers) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
               (owner, ref, *was, *r))
     drop_draft(c, owner, ref, target)
 
 
 def _draft_down(c, owner, ref, rid):
     """The review in front is the earlier one `rid` now: the draft of its changes goes with it."""
-    if c.execute("INSERT OR IGNORE INTO draft_more (owner, ref, target, title, body, notes, rating, updated) SELECT owner, ref, ?, COALESCE(title, ''), "
-                 "COALESCE(body, ''), COALESCE(notes, ''), rating, COALESCE(updated, '') FROM drafts WHERE owner = ? AND ref = ? AND (title != '' OR body != '')",
+    if c.execute("INSERT OR IGNORE INTO draft_more (owner, ref, target, title, body, notes, rating, updated, shared, spoilers) SELECT owner, ref, ?, COALESCE(title, ''), "
+                 "COALESCE(body, ''), COALESCE(notes, ''), rating, COALESCE(updated, ''), shared, spoilers FROM drafts WHERE owner = ? AND ref = ? AND (title != '' OR body != '')",
                  (str(rid), owner, ref)).rowcount:
         c.execute("DELETE FROM drafts WHERE owner = ? AND ref = ?", (owner, ref))
 
 
 def push_down(c, owner, ref):
     """The current review becomes an earlier one (before a new one is written in its place), with the draft of its changes."""
-    row = c.execute("SELECT title, body, rating, created, updated FROM reviews WHERE owner = ? AND ref = ?", (owner, ref)).fetchone()
+    row = c.execute("SELECT " + MOVES + " FROM reviews WHERE owner = ? AND ref = ?", (owner, ref)).fetchone()  # nosec B608 (fixed names, here and below)
     if row:
-        rid = c.execute("INSERT INTO review_older (owner, ref, title, body, rating, created, updated) VALUES (?,?,?,?,?,?,?)",
-                        (owner, ref, row[0] or "", row[1] or "", row[2], row[3] or "", row[4] or "")).lastrowid
+        rid = c.execute("INSERT INTO review_older (owner, ref, " + MOVES + ") VALUES (?,?,?,?,?,?,?,?,?,?)", (owner, ref) + _row(row)).lastrowid  # nosec B608
         _draft_down(c, owner, ref, rid)
     return bool(row)
 
 
 def settle(c, owner, ref):
     """The newest review (by date) is the one in `reviews`: swap the contents when an earlier one is newer."""
-    cur = c.execute("SELECT title, body, rating, created, updated FROM reviews WHERE owner = ? AND ref = ?", (owner, ref)).fetchone()
+    cur = c.execute("SELECT " + MOVES + " FROM reviews WHERE owner = ? AND ref = ?", (owner, ref)).fetchone()  # nosec B608
     if not cur:
         return
-    top = c.execute("SELECT id, title, body, rating, created, updated FROM review_older WHERE owner = ? AND ref = ? "
+    top = c.execute("SELECT id, " + MOVES + " FROM review_older WHERE owner = ? AND ref = ? "  # nosec B608
                     "ORDER BY created DESC, id DESC LIMIT 1", (owner, ref)).fetchone()
     if not top or (top[4] or "") <= (cur[3] or ""):
         return
-    c.execute("UPDATE reviews SET title = ?, body = ?, rating = ?, created = ?, updated = ? WHERE owner = ? AND ref = ?",
-              (top[1], top[2], top[3], top[4], top[5], owner, ref))
-    c.execute("UPDATE review_older SET title = ?, body = ?, rating = ?, created = ?, updated = ? WHERE id = ? AND owner = ?",
-              (cur[0] or "", cur[1] or "", cur[2], cur[3] or "", cur[4] or "", top[0], owner))
+    c.execute("UPDATE reviews SET " + SET + " WHERE owner = ? AND ref = ?", _row(top[1:]) + (owner, ref))  # nosec B608
+    c.execute("UPDATE review_older SET " + SET + " WHERE id = ? AND owner = ?", _row(cur) + (top[0], owner))  # nosec B608
     _draft_down(c, owner, ref, top[0])
 
 
@@ -178,11 +183,10 @@ def delete(owner, ref, rid=0):
         else:
             if not c.execute("SELECT 1 FROM reviews WHERE owner = ? AND ref = ?", (owner, ref)).fetchone():
                 return None
-            top = c.execute("SELECT id, title, body, rating, created, updated FROM review_older WHERE owner = ? AND ref = ? "
+            top = c.execute("SELECT id, " + MOVES + " FROM review_older WHERE owner = ? AND ref = ? "  # nosec B608
                             "ORDER BY created DESC, id DESC LIMIT 1", (owner, ref)).fetchone()
             if top:
-                c.execute("UPDATE reviews SET title = ?, body = ?, rating = ?, created = ?, updated = ? WHERE owner = ? AND ref = ?",
-                          (top[1], top[2], top[3], top[4], top[5], owner, ref))
+                c.execute("UPDATE reviews SET " + SET + " WHERE owner = ? AND ref = ?", _row(top[1:]) + (owner, ref))  # nosec B608
                 c.execute("DELETE FROM review_older WHERE id = ?", (top[0],))
                 _draft_to_front(c, owner, ref, top[0])
             else:

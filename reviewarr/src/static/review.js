@@ -21,14 +21,16 @@ function renderRead() {
     $("goedit").onclick = () => { E.tab = "edit"; renderTab(); };
     return;
   }
-  box.innerHTML = rvWrap(`<div class="rev">
-    <div class="head">${rv.rating != null ? `<div class="big ${esc(mrc(rv.rating))}">${fmtN(rv.rating)}<small> /10</small></div>` : ""}<div><div class="rvh"><b>${esc(LEVEL[T.level] || "")} review</b>${postedMarks(rv.posted, T.posted_sites)}</div>
+  box.innerHTML = rvWrap(`<div class="rev">${shAskHTML(rv)}
+    <div class="head">${rv.rating != null ? `<div class="big ${esc(mrc(rv.rating))}">${fmtN(rv.rating)}<small> /10</small></div>` : ""}<div><div class="rvh"><b>${esc(LEVEL[T.level] || "")} review</b>${postedMarks(rv.posted, T.posted_sites)}${shMark(rv)}</div>
       <div class="saved">Written ${esc(fmtDate(rv.created))}${rv.updated && rv.updated !== rv.created ? " · edited " + esc(fmtDate(rv.updated)) : ""} · ${plural(Array.from(rv.body || "").length, "character")}${esc(rvCountText())}</div></div></div>
     <h3>${rv.title ? esc(rv.title) : '<span class="dim">(no title)</span>'}</h3>
     <div class="body">${rv.body ? esc(rv.body) : '<span class="dim">(no text)</span>'}</div>
     <div class="tools"><button class="btn-g" id="r-again" title="${esc("Write a new review of this title: this one stays")}">${esc((T.more_drafts || {}).again ? "Continue your new review · draft" : "＋ Review it again")}</button><span style="flex:1"></span>
       <button id="c-t">Copy title</button><button id="c-b">Copy review</button><button id="c-a">Copy both</button></div></div>`);
   rvWire(box);
+  shCut(box);      // sharedreviews.js: ten lines when others wrote about it too
+  shAskWire();
   $("r-again").onclick = () => rvEdit(true);
   $("c-t").onclick = () => copy(rv.title || "", "Title");
   $("c-b").onclick = () => copy(rv.body || "", "Review");
@@ -54,7 +56,7 @@ let draftSent = null;   // the draft on its way to the server: Save waits for it
 async function saveDraft() {
   if (!E || !E.dirty || !T || E.saving) return;
   // 0.9.6: a second review and an earlier one have a draft of their own (reviewstack.js). What is sent is what is kept: meanwhile the page may show another one
-  const e = E, t = T, target = E.target, d = { title: E.title, body: E.body, notes: E.notes, rating: E.rating };
+  const e = E, t = T, target = E.target, d = { title: E.title, body: E.body, notes: E.notes, rating: E.rating, ...shArgs() };
   if (target) d.written = E.written || "";
   const r = await (draftSent = api("/api/drafts", { ref: t.ref, key: t.key, ...d, ...rvSaveArgs() }));
   if (!r.ok || E !== e || e.target !== target) { if (r.ok) rvKeepDraft(t, target, { ...d, updated: r.at }); return; }
@@ -121,25 +123,26 @@ function renderEditor() {
       ${T.review || T.draft ? '<button class="btn-g" id="e-cancel">' + (rvDraft() ? "Discard draft" : "Cancel") + "</button>" : ""}
       <span style="flex:1"></span>${T.review && !(E.target && E.target.mode === "again") ? '<button class="btn-g btn-d btn-r" id="e-del">' + esc(T.review.told ? "Delete review" : "Remove rating") + "</button>" : ""}`;
   box.innerHTML = phone ? `<div class="edph">${top}${title}${text}<div class="cnt">${count}</div>
-    <div class="qnwrap">${qnEditorHTML()}</div>${push}${postedRow()}
+    <div class="qnwrap">${qnEditorHTML()}</div>${push}${postedRow()}${shRowHTML()}
     <div class="row" style="margin-top:18px">${rest}</div>
     <div class="edbar">${msg}${ai ? '<button type="button" id="lpopen" aria-haspopup="dialog" title="Draft with AI">' + ico("spark") + ' AI</button>' : ""}${saved}${save}</div>
     ${ai ? lpPanel(ai, "Draft with AI", false) : ""}</div>`
     : `<div class="edpc">${top}${title}${text}<div class="cnt">${saved}${count}</div>
     <div class="qnwrap">${qnEditorHTML()}</div>
     ${ai ? `<details class="aiz" id="aiz"><summary>${ico("spark")} Draft with AI <small>from your impressions and notes</small></summary><div class="aifold">${ai}</div></details>` : ""}
-    ${push}${postedRow()}
+    ${push}${postedRow()}${shRowHTML()}
     <div class="savebar">${msg}${save}${rest}</div></div>`;
   if ($("aiz")) $("aiz").firstElementChild.onclick = e => { e.preventDefault(); aiFold(!$("aiz").open); };   // always closed when the page opens
   if ($("lpsheet")) lpPanelWire();
   lpRedraw("e-body", renderTab);
   const touch = () => { E.dirty = true; saveDraftSoon(); };
-  $("rate").onclick = e => { const s = e.target.closest("[data-v]"); if (!s) return; const v = Number(s.dataset.v); E.rating = E.rating === v ? null : v; document.querySelectorAll("#rate span").forEach(x => x.classList.toggle("on", Number(x.dataset.v) === E.rating)); touch(); pushRatingSoon(); };
+  shRowWire(touch);
+  $("rate").onclick = e => { const s = e.target.closest("[data-v]"); if (!s) return; const v = Number(s.dataset.v); E.rating = E.rating === v ? null : v; document.querySelectorAll("#rate span").forEach(x => x.classList.toggle("on", Number(x.dataset.v) === E.rating)); edDone(); touch(); pushRatingSoon(); };
   // 0.8.14: the switch lives in Settings › Reviews (Also set my rating on the servers); a rating goes out as soon as it is picked
   siloRateHint(touch);   // 0.8.13: "Your Silo rating: N · Use it" while the review has no rating
   wirePosted();
-  $("e-title").oninput = e => { E.title = e.target.value; touch(); };
-  $("e-body").oninput = e => { E.body = e.target.value; $("e-count").innerHTML = counterHTML(); touch(); };
+  $("e-title").oninput = e => { E.title = e.target.value; edDone(); touch(); };
+  $("e-body").oninput = e => { E.body = e.target.value; $("e-count").innerHTML = counterHTML(); edDone(); touch(); };
   if ($("e-notes")) $("e-notes").oninput = e => { E.notes = e.target.value; touch(); };
   $("e-save").onclick = saveReview;
   datePicker($("e-dp"), isoDay(new Date()), v => { E.written = v; });
@@ -239,6 +242,7 @@ async function useDraft(title, body) {
   return true;
 }
 async function saveReview(ev, noRating) {
+  if (!edCheck()) return;   // sharedreviews.js: what is missing, in red
   // a review without a rating: ask once (can be turned off in Settings › Reviews › Writing)
   if (E.rating == null && !noRating && (E.title.trim() || E.body.trim()) && pref("remindRating", true)) {
     modal(`<h3>No rating yet</h3><p class="small muted">You wrote the review but did not pick a rating. Add one?</p>
@@ -252,7 +256,7 @@ async function saveReview(ev, noRating) {
     return;
   }
   const data = { ref: T.ref, key: T.key, title: E.title, body: E.body, rating: E.rating, push_rating: !!(T.can_push && E.push),
-    written: ($("e-date") || {}).value || "", ...rvSaveArgs() };
+    written: ($("e-date") || {}).value || "", ...shArgs(), ...rvSaveArgs() };
   if ((T.posted_sites || []).length) data.posted = E.posted || [];
   const e = E;
   if (e.saving) return;   // a second click while it is being saved
@@ -268,6 +272,7 @@ async function saveReview(ev, noRating) {
   E.dirty = E.saving = false;
   toast((r.review && !r.review.told ? "Rating saved" : "Review saved") + (r.push_msg ? " · " + r.push_msg : ""), r.push_msg && !r.pushed);
   E.tab = "review"; leaveHook = null; renderTitle();
+  if (data.shared) shFirst(rvList().find(x => x.shared));
 }
 
 /* ---------- Posted on ---------- */

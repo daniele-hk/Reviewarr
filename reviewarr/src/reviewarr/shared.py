@@ -1,0 +1,151 @@
+"""0.9.7 reviews shared with the people of this Reviewarr.
+
+Every review is private until its author shares it. Sharing is a mark on the review itself, the one in front (`reviews`)
+or an earlier one (`review_older`), and it travels with its text when the two swap places (reviewstack.py):
+  shared    1 = the signed-in users of this Reviewarr can read it
+  spoilers  "yes" / "no", as the author answered; "" = not answered yet: the others see it covered
+  sid       a random id, given the first time it is shared: the address of its page, which tells nothing about its author
+Only words are shared, never a rating alone, a draft, a note or a tag. The admin can switch the whole thing off
+(settings "people"): the marks stay, nobody reads anybody.
+"""
+import re
+import secrets
+
+from .db import db
+from .settings import load_settings
+
+SID = re.compile(r"[0-9a-f]{16}")
+ANSWERS = ("yes", "no")
+MAX_ON_PAGE = 60
+START = 260   # how much of a review its card shows
+TABLES = ("reviews", "review_older")
+_WORDS = "(COALESCE(r.title, '') != '' OR COALESCE(r.body, '') != '')"
+
+
+def add_columns(c):
+    """Every review of an older version starts private and unanswered."""
+    for table in TABLES:
+        have = [r[1] for r in c.execute("PRAGMA table_info(%s)" % table)]
+        for name, ddl in (("shared", "INTEGER NOT NULL DEFAULT 0"), ("spoilers", "TEXT NOT NULL DEFAULT ''"), ("sid", "TEXT NOT NULL DEFAULT ''")):
+            if name not in have:
+                c.execute("ALTER TABLE %s ADD COLUMN %s %s" % (table, name, ddl))
+        c.execute("CREATE INDEX IF NOT EXISTS %s_shared ON %s (ref) WHERE shared = 1" % (table, table))
+    for table in ("drafts", "draft_more"):   # what was chosen while writing is kept with the draft (NULL = nothing chosen)
+        have = [r[1] for r in c.execute("PRAGMA table_info(%s)" % table)]
+        for name, ddl in (("shared", "INTEGER"), ("spoilers", "TEXT NOT NULL DEFAULT ''")):
+            if name not in have:
+                c.execute("ALTER TABLE %s ADD COLUMN %s %s" % (table, name, ddl))
+
+
+def on():
+    """The admin's switch (Settings › Users)."""
+    return load_settings()["people"].get("reviews") is not False
+
+
+def choice(b):
+    """(shared, spoilers) as sent by the editor, None when nothing was sent. Raises ValueError on anything unknown."""
+    if "shared" not in b:
+        return None
+    sh, sp = b.get("shared"), b.get("spoilers") or ""
+    if not isinstance(sh, bool) or sp not in ("",) + ANSWERS:
+        raise ValueError("shared")
+    return sh, sp
+
+
+def draft_choice(b):
+    """The same for a draft, where nothing is refused: (None, "") when it makes no sense."""
+    try:
+        ch = choice(b)
+    except (ValueError, TypeError):
+        ch = None
+    return (None, "") if ch is None else (int(ch[0]), ch[1])
+
+
+def mark(c, owner, ref, rid, sh, sp):
+    """The author's choice on one review: the one in front (rid 0) or an earlier one."""
+    vals = (int(sh), sp, int(sh), secrets.token_hex(8), owner, ref)
+    if rid:
+        c.execute("UPDATE review_older SET shared = ?, spoilers = ?, sid = CASE WHEN ? = 1 AND sid = '' THEN ? ELSE sid END "
+                  "WHERE owner = ? AND ref = ? AND id = ?", vals + (int(rid),))
+    else:
+        c.execute("UPDATE reviews SET shared = ?, spoilers = ?, sid = CASE WHEN ? = 1 AND sid = '' THEN ? ELSE sid END "
+                  "WHERE owner = ? AND ref = ?", vals)
+
+
+def fresh(c, owner, ref):
+    """The row in front is about to hold a new review: it starts private, with no answer and no address."""
+    c.execute("UPDATE reviews SET shared = 0, spoilers = '', sid = '' WHERE owner = ? AND ref = ?", (owner, ref))
+
+
+def bulk(owner, rows, sh, sp):
+    """My reviews › Select. Share: the review in front of each title, when it has words. Only me: every review of the
+    title. sp: "yes" / "no", or "later" (the answers already given stay). Returns (changed, skipped)."""
+    n = skipped = 0
+    with db() as c:
+        for r in rows:
+            if not sh:
+                for t in TABLES:
+                    c.execute("UPDATE %s SET shared = 0 WHERE owner = ? AND ref = ?" % t, (owner, r["ref"]))  # nosec B608
+            elif not ((r["title"] or "") + (r["body"] or "")).strip():
+                skipped += 1
+                continue
+            else:
+                mark(c, owner, r["ref"], 0, True, r["spoilers"] if sp == "later" else sp)
+            n += 1
+        c.commit()
+    return n, skipped
+
+
+def answer(owner, refs, sp):
+    """The spoiler answer for every review of these titles, shared or not."""
+    with db() as c:
+        for t in TABLES:
+            c.executemany("UPDATE %s SET spoilers = ? WHERE owner = ? AND ref = ?" % t, [(sp, owner, r) for r in refs])  # nosec B608
+        c.commit()
+
+
+def unanswered(owner):
+    """The user's titles with a shared review the others see covered, for want of an answer."""
+    with db() as c:
+        return {r[0] for t in TABLES for r in c.execute(
+            "SELECT r.ref FROM %s r WHERE r.owner = ? AND r.shared = 1 AND r.spoilers = '' AND %s" % (t, _WORDS), (owner,))}  # nosec B608
+
+
+# the author must still be a user (their name as they write it); a rating alone is not a review
+_SELECT = """
+    SELECT u.username, r.ref, r.created, r.label, r.level, r.plex_key, r.title, r.body, r.rating, r.updated, r.spoilers, r.sid
+      FROM reviews r JOIN users u ON u.username = r.owner
+     WHERE r.shared = 1 AND (COALESCE(r.title, '') != '' OR COALESCE(r.body, '') != '') AND {cond}
+    UNION ALL
+    SELECT u.username, r.ref, r.created, f.label, f.level, f.plex_key, r.title, r.body, r.rating, r.updated, r.spoilers, r.sid
+      FROM review_older r JOIN users u ON u.username = r.owner JOIN reviews f ON f.owner = r.owner AND f.ref = r.ref
+     WHERE r.shared = 1 AND (r.title != '' OR r.body != '') AND {cond}"""
+_COLS = ("name", "ref", "created", "label", "level", "plex_key", "title", "body", "rating", "updated", "spoilers", "sid")
+
+
+def _rows(cond, args, limit):
+    q = "SELECT * FROM (%s) ORDER BY 3 DESC LIMIT %d" % (_SELECT.format(cond=cond), limit)  # nosec B608 (fixed text, values as parameters)
+    with db() as c:
+        return [dict(zip(_COLS, r)) for r in c.execute(q, args * 2)]
+
+
+def of_title(ref, me):
+    """What the others shared on a title, newest first: the cards of its page. A review that has spoilers, or has no
+    answer yet, never sends its text here."""
+    if not ref or not on():
+        return []
+    from .routes_me import has_photo
+    out = []
+    for r in _rows("r.ref = ? AND r.owner != ?", (ref, me), MAX_ON_PAGE):
+        text = " ".join((r["body"] or "")[:START * 2].split())
+        out.append({"sid": r["sid"], "name": r["name"], "photo": has_photo(r["name"]), "rating": r["rating"], "created": r["created"],
+                    "title": r["title"] or "", "spoilers": r["spoilers"],
+                    "start": (text[:START] + ("…" if len(text) > START or len(r["body"]) > START * 2 else "")) if r["spoilers"] == "no" else ""})
+    return out
+
+
+def one(sid):
+    """A shared review by its address, whoever wrote it; None when it is not shared (any more)."""
+    if not isinstance(sid, str) or not SID.fullmatch(sid) or not on():
+        return None
+    return next(iter(_rows("r.sid = ?", (sid,), 1)), None)

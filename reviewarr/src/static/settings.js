@@ -71,6 +71,7 @@ async function drawSettings(tab) {
 /* About this page (0.9.0): what each part is for, in a few words; the details stay in the guide */
 const SET_ABOUT = {
   reviews: [["Writing", "Small habits of the editor: a reminder when you save without a rating, and the marks of the sites where you already posted a review."],
+    ["Who can read your reviews", "Only you, unless you share them with the users of this Reviewarr. You choose for each review; this is only where the choice starts."],
     ["Ratings and watched marks", "A rating given here, or Mark watched on a title page, can also be written on your media server."],
     ["Review buttons", "Which sites a title page offers for posting, and the first choice for movies, shows and anime."],
     ["Review assistant", "How drafts are written: your instructions, the length and the language, and the AI that writes them. You always read and edit a draft before it is saved."]],

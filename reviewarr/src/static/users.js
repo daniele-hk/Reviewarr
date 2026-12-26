@@ -62,6 +62,7 @@ async function setUsers() {
     ${tr.length ? '<p class="small muted" style="margin-top:10px">Viewing history (Stats, Replay, last watched, Library care) comes from Tracearr. Link each account to its Tracearr person (their accounts on every server): everyone sees only their own history. A user who linked their Plex account is linked on their own.</p>' : ""}
     ${tt.length ? '<p class="small muted" style="margin-top:10px">Viewing history (Stats, Replay, last watched) comes from Tautulli. Link each account to its Plex user: everyone sees only their own history, admins can look at the others in Stats.</p>' : ""}
     <div class="panel" id="haccbox" style="margin-top:20px"></div>
+    <div class="panel" id="shadm" style="margin-top:20px"></div>
     ${aiHostsPanel(ah.hosts || [])}
     </div><div class="panel"><h3>Invite links</h3>
       <p class="note">Write these once: every invite then gives you a link for each, and you send the one that fits.</p>
@@ -70,6 +71,7 @@ async function setUsers() {
       ${srow("", "", '<button class="btn-p" id="u-addrsave">Save</button>')}<div class="msg" id="u-addrmsg"></div>
       <h4 style="margin-top:18px">Someone is locked out?</h4>
       <p class="note">Forgotten password: <b>Temporary password</b> next to their name; they choose a new one at the next sign-in. Lost phone: they can sign in with a recovery code, or you press <b>Reset 2FA</b>. If no admin can sign in, see <a class="score" href="#/help/lost-2fa">Help › Locked out</a>.</p></div></div>`;
+  shAdmin($("shadm"));   // sharedreviews.js (0.9.7)
   histAccountsFill();   // history.js (0.8.13): each user's viewing history accounts
   if ($("u-import")) $("u-import").onclick = () => !media ? importTracearr() : importServers(u.users.map(x => x.username), trk);   // srvimport.js (0.9.7)
   $("u-invite").onclick = () => inviteSomeone();   // invite.js (0.9.6)

@@ -20,6 +20,7 @@ DEFAULTS = {
     "share": {"address": "", "home": ""},   # 0.9.6: where people open Reviewarr from outside and at home, for the invite links (auth.invite_links); "" = the address in use
     # 0.8.13 the viewing history Reviewarr records itself (playlog.py): on at first; where the servers' own history was read up to
     "history": {"record": True, "plex_after": 0, "silo_after": "", "silo_rev": 0},
+    "people": {"reviews": True},   # 0.9.7: users can share reviews with each other (shared.py); every review starts private
     "updates": {"check": True},   # 0.9.0: asks GitHub once a day whether a newer version is out (updates.py)
     "logs": {"verbose": False},   # 0.8.13: detailed event log (every refused outgoing request, with its reason)
     "discover_rows": {"order": {}, "hidden": [], "custom": []},   # 0.8.17: the admin's Discover rows, for everyone (dscrows.py)

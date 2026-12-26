@@ -54,7 +54,7 @@ function trailMoved(key) {
   location.replace("#/title/" + encodeURIComponent(key));
 }
 function trailLeave(v, fromMenu) {
-  if (fromMenu || !["person", "collection"].includes(v)) trail = [];
+  if (fromMenu || !["person", "collection", "review"].includes(v)) trail = [];
 }
 function trailFrom(j) {
   if (trailPending && trailPending.hash === current) {

@@ -467,6 +467,7 @@ async function route(soft) {
   else if (v === "queue") { setNav("queue"); await viewQueue(); }
   else if (v === "new") { setNav("home"); await viewNew(); }   // 0.8.7 newtitles.js: only from Home, not in the menu
   else if (v === "reviews") { setNav("reviews"); await viewReviews(); }
+  else if (v === "review") { setNav(""); await viewShared(parts[1]); }   // 0.9.7 sharedreviews.js
   else if (v === "diary") { setNav("diary"); await viewDiary(parts[1]); }   // 0.9.0 diary.js
   else if (v === "recap") { setNav("diary"); await viewRecap(parts[1]); }   // 0.9.1 recap.js
   else if (v === "calendar") { setNav("calendar"); await viewCalendar(parts[1]); }
@@ -806,6 +807,7 @@ function resetEditorFromSource() {
   E.title = src.title || ""; E.body = src.body || ""; E.notes = (T.draft && T.draft.notes) || "";
   E.push = T.push_default !== false; E.dirty = false;
   E.posted = ((T.review && T.review.posted) || []).slice();
+  shInto(E, T.draft, T.review);   // sharedreviews.js: who can read it
 }
 /* TITLE PAGE BUTTONS (Review on ▾, Plex ↗ ▾ / Jellyfin ↗ ▾, links, Trailer): see titlebuttons.js */
 function heroHTML(j) {
@@ -848,11 +850,12 @@ function renderTitle() {
   // floats on the right on wide screens: Cast and More like this stop at it while they are beside it and take the
   // whole width once they are below it (a long review pushes them down). On narrow screens it goes under the review.
   page.innerHTML = heroHTML(j) + `<div class="tgrid tgrid2"><div class="side2">${sideHTML(j)}</div><div class="tmain">
-      <div class="tabsline" id="ttabs">${hasJournal(j) ? `<span data-t="review">Review</span><span data-t="edit">${esc(j.review && j.review.told ? "Edit" : "Write")}${j.draft && !E.dirty ? " · draft" : ""}</span>` : ""}${hasKids ? `<span data-t="kids">${kidsName} (${j.children.length})</span>` : ""}</div>
-      <div id="tbody"></div>${j.dsc ? '<div id="dscwatch"></div>' : ""}</div>
+      <div class="tabsline" id="ttabs">${hasJournal(j) ? `<span data-t="review">Review</span><span data-t="edit">${esc(j.review && j.review.told ? "Edit" : "Write")}${j.draft && !E.dirty ? " · draft" : ""}</span>` : ""}${hasKids ? `<span data-t="kids">${kidsName} (${j.children.length})</span>` : ""}</div>${shFacesHTML()}
+      <div id="tbody"></div><div id="shbox">${shCardsHTML()}</div>${j.dsc ? '<div id="dscwatch"></div>' : ""}</div>
       ${castable ? '<div id="castbox" class="twide"></div>' : ""}${["movie", "show", "season"].includes(j.level) ? '<div id="simbox" class="twide"></div>' : ""}</div>`;
   $("ttabs").onclick = e => { const t = e.target.closest("[data-t]"); if (t && t.dataset.t === "edit") rvEditTab(); else if (t) { E.tab = t.dataset.t; renderTab(); } };
   wireSide();
+  shWireTitle();     // sharedreviews.js (0.9.7): the reviews of the others
   wireQuickNote();   // notes.js
   rvMaybeAsk();      // reviewon.js: back from a review site
   wireManual();      // manual.js
