@@ -12,7 +12,7 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 
 ### Better
 - **Ratings of new titles** are read again every 6 hours in the first two weeks, instead of once a day. The free MDBList key is still more than enough.
-- **Saving a review**: if something is missing, it turns red and says what.
+- **Saving a review**: if something is missing, it turns red and says what. When you share, *Contains spoilers?* is on the same bar as *Save review*, always in sight.
 - **Library list**: the dot sits halfway between the audience's rating and yours.
 - **Home**: *Continue writing* is a row of notes with a small cover and your first words, in place of the long bars; arrows turn the page. It comes right after *To review*.
 - **What is selected** looks the same on every page: a light tint of your colour. The full colour is only for the main button.

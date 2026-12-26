@@ -87,7 +87,12 @@ function shRowHTML() {
 function shRowWire(touch) {
   if (!$("shwho")) return;
   const pick = (box, fn) => { $(box).onclick = e => { const o = e.target.closest("[data-v]"); if (!o) return; fn(o.dataset.v); $(box).querySelectorAll("[data-v]").forEach(x => { x.classList.toggle("on", x === o); }); touch(); }; };
-  pick("e-share", v => { E.share = v === "all"; $("e-spo").hidden = E.share; if ($("e-shr")) $("e-shr").hidden = E.share; edClear("e-spq"); });
+  /* the question is on the bar of Save, always in sight, at its right end; on the phone, where the bar is small, only when
+     the review is shared (then Save needs the answer), else it stays beside Who can read it */
+  const q = $("e-spq"), row = q.parentElement, pc = document.querySelector(".savebar"), ph = document.querySelector(".edbar");
+  const place = () => { if (pc) pc.append(q); else if (ph && E.share) ph.querySelector(".msg").after(q); else row.append(q); };
+  place();
+  pick("e-share", v => { E.share = v === "all"; place(); $("e-spo").hidden = E.share; if ($("e-shr")) $("e-shr").hidden = E.share; edClear("e-spq"); });
   pick("e-spoil", v => { E.spoil = v; edClear("e-spq"); });
 }
 /* Save stays lit: pressed too early it says everything that is missing and marks it in red, instead of being grey for a
@@ -110,7 +115,7 @@ function edCheck() {
   if (!m.length) return true;
   m.forEach(([id]) => { if ($(id)) $(id).classList.add("ed-miss"); });
   $("e-msg").textContent = m.map(x => x[1]).filter(Boolean).join(" ");
-  $(m[0][0]).scrollIntoView({ behavior: "smooth", block: "center" });
+  if (!$(m[0][0]).closest(".savebar,.edbar")) $(m[0][0]).scrollIntoView({ behavior: "smooth", block: "center" });
   return false;
 }
 /* every word of a saved review was taken out: Save would keep the rating alone, so it asks */

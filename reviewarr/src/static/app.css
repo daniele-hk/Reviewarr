@@ -3214,6 +3214,8 @@ body.obopen{overflow:hidden}
 .sh-on{display:inline-flex;align-items:center;gap:5px;margin-left:8px;font-size:12px;font-weight:500;color:var(--ink)}
 .sh-ask{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-bottom:14px;padding:10px 14px;border-radius:10px;background:var(--accbg);font-size:13px}.sh-ask>span{flex:1 1 260px}
 .sh-spq{display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px 10px;border-radius:10px}.sh-spq[hidden]{display:none}
+.savebar .sh-spq{margin-left:auto;flex-wrap:nowrap}.savebar:has(.sh-spq)>.sp{display:none}:is(.savebar,.edbar) .sh-spq>span:first-child{line-height:1.25;font-size:14px}:is(.savebar,.edbar) #e-spo{display:block}:is(.savebar,.edbar) #e-spo[hidden]{display:none}
+.edbar .sh-spq{flex:1 0 100%;justify-content:space-between}
 .ed-miss{outline:2px solid var(--bad)!important;outline-offset:4px;border-radius:10px}.sh-spq.ed-miss>span:first-child{color:var(--bad);font-weight:600}
 :is(#e-msg,#sh-bmsg){color:var(--bad)}
 .sh-opt{display:flex;gap:12px;align-items:flex-start;padding:9px 4px;cursor:pointer}.sh-opt input{margin:3px 0 0;padding:0;flex:none;width:auto;accent-color:var(--acc)}.sh-opt small{display:block;color:var(--mute)}

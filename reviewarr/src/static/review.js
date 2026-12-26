@@ -121,7 +121,7 @@ function renderEditor() {
         <span class="dpick" id="e-dp"><input type="hidden" id="e-date" value="${esc(E.written || (T.review && T.review.told && T.review.created ? T.review.created.slice(0, 10) : isoDay(new Date())))}">
         <button type="button" class="dpbtn" id="e-dpb"></button></span></span>
       ${T.review || T.draft ? '<button class="btn-g" id="e-cancel">' + (rvDraft() ? "Discard draft" : "Cancel") + "</button>" : ""}
-      <span style="flex:1"></span>${T.review && !(E.target && E.target.mode === "again") ? '<button class="btn-g btn-d btn-r" id="e-del">' + esc(T.review.told ? "Delete review" : "Remove rating") + "</button>" : ""}`;
+      <span class="sp" style="flex:1"></span>${T.review && !(E.target && E.target.mode === "again") ? '<button class="btn-g btn-d btn-r" id="e-del">' + esc(T.review.told ? "Delete review" : "Remove rating") + "</button>" : ""}`;
   box.innerHTML = phone ? `<div class="edph">${top}${title}${text}<div class="cnt">${count}</div>
     <div class="qnwrap">${qnEditorHTML()}</div>${push}${postedRow()}${shRowHTML()}
     <div class="row" style="margin-top:18px">${rest}</div>
