@@ -34,7 +34,7 @@ async function loadWatch(j) {
   const cinWord = w.cinema_state === "now" ? (streams ? "Still in cinemas" : "In cinemas now") : "In cinemas";
   const cinWhere = w.cinema && w.cinema !== w.region && typeof dscRegion === "function" ? " in " + dscRegion(w.cinema) : "";
   const cinPre = w.cinema_state === "now" ? "since " : "from ";
-  const cin = w.cinema_day ? `<span class="dhprov dhcin"><span class="dhtk">🎟</span><span><small>${esc(cinWord + cinWhere)}</small>${esc(cinPre)}${esc(fmtDate(w.cinema_day + "T12:00:00"))}</span></span>` : "";
+  const cin = w.cinema_day ? `<span class="dhprov dhcin"><span class="dhtk">${ico("ticket")}</span><span><small>${esc(cinWord + cinWhere)}</small>${esc(cinPre)}${esc(fmtDate(w.cinema_day + "T12:00:00"))}</span></span>` : "";
   if (!w.region) { box.innerHTML = head + (cin ? `<div class="dhwatch">${cin}</div>` : "") + `<div class="small muted">Choose your country in <a class="score" href="#/settings/look">Settings › Profile &amp; look</a> to see where it streams.</div>`; return; }
   if (!streams) { box.innerHTML = head + (cin ? `<div class="dhwatch">${cin}</div><div class="small muted">Not on streaming, rent or buy in ${esc(where)} yet.</div>` : `<div class="small muted">Not in cinemas and not on streaming, rent or buy in ${esc(where)} yet.</div>`); return; }
   box.innerHTML = head + `<div class="dhwatch">` + cin + w.groups.map(g => g.items.map(p =>
@@ -60,7 +60,7 @@ function dhList(box, which) {
     rows.innerHTML = r.items.length ? r.items.map(x => `<div class="dhrow"><a href="#/title/${esc(encodeURIComponent(x.key))}">${esc(x.title)}</a>
         <span class="small muted">${esc([x.year, DH_KIND_NAMES[x.kind]].filter(Boolean).join(" · "))}</span><span class="sp"></span>
         <button type="button" class="btn-g" data-kind="${esc(x.kind)}" data-id="${esc(x.id)}">${esc(isBlock ? "Remove" : "Show again")}</button></div>`).join("")
-      : `<div class="empty small">${esc(st.q || st.kind ? "Nothing matches." : isBlock ? "The blocklist is empty. Add a title with ⛔ Blocklist on its page." : "Nothing hidden. Not interested on a title's page hides it from Discover.")}</div>`;
+      : `<div class="empty small">${esc(st.q || st.kind ? "Nothing matches." : isBlock ? "The blocklist is empty. Add a title with Blocklist on its page." : "Nothing hidden. Not interested on a title's page hides it from Discover.")}</div>`;
     pg.innerHTML = r.total > 20 ? `<button type="button" class="btn-g" data-p="${esc(r.page - 1)}" ${esc(r.page > 1 ? "" : "disabled")}>‹</button>
         <span class="small muted">${esc((r.page - 1) * 20 + 1)}–${esc(Math.min(r.page * 20, r.total))} of ${esc(r.total)}</span>
         <button type="button" class="btn-g" data-p="${esc(r.page + 1)}" ${esc(r.page < r.pages ? "" : "disabled")}>›</button>` : "";
@@ -85,7 +85,7 @@ function dhList(box, which) {
 /* the two lists open in a window from Discover and from its full lists (0.8.7: the Blocklist left Settings) */
 const DH_POPUPS = {
   hidden: ["Not interested", "Hidden from Discover only for you. Show again puts the title back in the rows."],
-  blocklist: ["⛔ Blocklist", "Titles hidden from Discover for every user (admins). Add one with ⛔ Blocklist on its page; Remove brings it back."],
+  blocklist: ["Blocklist", "Titles hidden from Discover for every user (admins). Add one with Blocklist on its page; Remove brings it back."],
 };
 function dhPopup(which) {
   const [title, note] = DH_POPUPS[which];
@@ -107,7 +107,7 @@ const dhBlocklist = () => dhPopup("blocklist");
    the others, kept up to date by setReqWaiting in requests.js); j null (the Request center) = no counts */
 function dhButtons(j, idPrefix) {   // 0.8.15: the Media hub has its own place in the menu: no button for it here
   return `<button type="button" class="btn-g" id="${esc(idPrefix)}-ni">Not interested${esc(j ? " · " + (j.hidden_n || 0) : "")}</button>` +
-    (isAdmin() ? `<button type="button" class="btn-g" id="${esc(idPrefix)}-bl">⛔ Blocklist${esc(j ? " · " + (j.blocked_n || 0) : "")}</button>` : "");
+    (isAdmin() ? `<button type="button" class="btn-g" id="${esc(idPrefix)}-bl">${ico("ban")} Blocklist${esc(j ? " · " + (j.blocked_n || 0) : "")}</button>` : "");
 }
 function dhWireButtons(idPrefix) {
   if ($(idPrefix + "-ni")) $(idPrefix + "-ni").onclick = dhNotInterested;

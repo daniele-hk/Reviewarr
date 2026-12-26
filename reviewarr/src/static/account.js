@@ -93,7 +93,7 @@ function lookCards(mode) {
 function lookRowsHTML() {
   const own = /^#/.test(ACCENT) ? ACCENT : (ACCENTS[ACCENT] || ACCENTS.amber);
   return `${srow("Mode", ["System follows each device.", "System: light or dark like the device you are using (it changes with it). Dark and Light stay the same everywhere."],
-      `<div class="seg" id="lk-mode">${[["system", "▣ System"], ["dark", "☾ Dark"], ["light", "☀ Light"]].map(([k, l]) => `<span data-m="${esc(k)}" class="${esc(LOOK.mode === k ? "on" : "")}">${esc(l)}</span>`).join("")}</div>`)}
+      `<div class="seg" id="lk-mode">${[["system", "System", "screen"], ["dark", "Dark", "moon"], ["light", "Light", "sun"]].map(([k, l, i]) => `<span data-m="${esc(k)}" class="${esc(LOOK.mode === k ? "on" : "")}">${ico(i)} ${esc(l)}</span>`).join("")}</div>`)}
     ${srow("Dark theme", "Used when the app is dark.", lookCards("dark"), "lkdark")}
     ${srow("Light theme", "Used when the app is light.", lookCards("light"), "lklight")}
     ${srow("Accent colour", ["Buttons, links and highlights.", "Buttons, links and highlights. The text on it turns dark or white by itself; on light themes links use a deeper shade of it so they stay readable."],

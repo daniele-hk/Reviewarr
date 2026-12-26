@@ -203,7 +203,7 @@ function impList(box, st, cfg) {
 function impRT(st, x) {   // the review title cell: the title (or "No title, write one"), "edited", the pencil; or the field
   if (!x.review || x.status === "missing") return "";
   if (st.editing === x.id) return `<div class="imprt"><input type="text" data-rti="${esc(x.id)}" value="${esc(x.rtitle)}" maxlength="300" placeholder="${esc("Write a title, or leave it empty")}"></div>`;
-  return `<div class="imprt"><button type="button" class="t ${esc(x.rtitle ? "" : "none")}" data-rte="${esc(x.id)}">${esc(x.rtitle ? "“" + x.rtitle + "”" : "No title, write one")}</button><span class="mine ${esc(x.id in st.edits ? "" : "hide")}">${esc("edited")}</span><button type="button" class="pen" data-rte="${esc(x.id)}" title="${esc("Change the review's title")}" aria-label="${esc("Change the review's title")}">✎</button></div>`;
+  return `<div class="imprt"><button type="button" class="t ${esc(x.rtitle ? "" : "none")}" data-rte="${esc(x.id)}">${esc(x.rtitle ? "“" + x.rtitle + "”" : "No title, write one")}</button><span class="mine ${esc(x.id in st.edits ? "" : "hide")}">${esc("edited")}</span><button type="button" class="pen" data-rte="${esc(x.id)}" title="${esc("Change the review's title")}" aria-label="${esc("Change the review's title")}">${ico("pen")}</button></div>`;
 }
 
 function impWireTitles(box, st, cfg, v) {

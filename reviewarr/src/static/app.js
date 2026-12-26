@@ -1282,7 +1282,7 @@ function closeModal() { const c = modalCancel; modalCancel = null; $("modal").hi
 async function masterKeyModal(fromSettings) {
   const s = await api("/api/security");
   if (s.ok === false) return;
-  modal(`<h3>🔐 Save your master key</h3>
+  modal(`<h3>${ico("key")} Save your master key</h3>
     <p class="note">Reviewarr encrypts the API keys you store in Settings (Plex, Tautulli, TMDB, Radarr, Sonarr, AI…) and the two-factor secrets of your users with a <b>master key</b>. It lives outside your data folder, so a copied backup or a stolen disk alone reveals nothing.</p>
     <div class="steps3"><div><i>1</i><span><b>Save it in your password manager.</b> It can be shown here <b>only once</b>.</span></div>
     <div><i>2</i><span><b>Keep it apart from your backups.</b> Full backups are locked with this key: with the key you can restore them on any server, without it nobody can open them.</span></div>
@@ -1358,7 +1358,7 @@ async function viewTheaters() {
     // fixed places: bell + state on the first line, IMDb + Trailer on the second (an empty place when missing)
     const ext = (m.imdb ? `<a class="btn btn-s thx" href="https://www.imdb.com/title/${esc(m.imdb)}/" target="_blank" rel="noopener noreferrer" title="Open on IMDb">IMDb ↗</a>` : '<span class="thx ghost"></span>') +
       (YT_ID.test(m.trailer || "") ? `<button type="button" class="btn btn-s thx" data-trailer="${esc(m.trailer)}" data-talt="${esc((m.trailer_alt || []).filter(x => YT_ID.test(x)).join(","))}" data-tt="${esc(m.title)}" data-timdb="${esc(m.imdb || "")}"
-        data-timg="${esc(m.poster ? "/api/tmdb-img?p=" + encodeURIComponent(m.poster) : "")}" title="Official trailer, original language">▶ Trailer</button>` : '<span class="thx ghost"></span>');
+        data-timg="${esc(m.poster ? "/api/tmdb-img?p=" + encodeURIComponent(m.poster) : "")}" title="Official trailer, original language">${ico("play")} Trailer</button>` : '<span class="thx ghost"></span>');
     const logo = SVC_ICONS.includes("radarr") ? `<img src="/static/icons/radarr.svg?v=${esc(VERSION)}" alt="">` : "";
     const state = m.key ? `<span class="tstate ok">✓ In library</span>` : m.in_radarr ? `<span class="tstate ok">${logo}✓ In Radarr</span>`
       : j.can_add ? `<button class="btn-s radd tstate" data-radd="${esc(m.tmdb)}" data-t="${esc(m.title)}">${logo}Add to Radarr</button>` : '<span class="tstate ghost"></span>';

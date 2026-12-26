@@ -25,7 +25,7 @@ function dscPiles(r) { return rowHTML(r.items.map(dscPileCard).join(""), "dsc ds
 function dscPeople(r) { return rowHTML(r.items.map(dscPersonCard).join(""), "cw dscppl"); }
 /* the badge on the bar (admins): unlocks / locks the page */
 function dscEditBadge() {
-  return isAdmin() ? `<button type="button" class="btn-g btn-s dscedit ${esc(dscEditing ? "on" : "")}" id="dscedit" title="${esc(dscEditing ? "Save the rows and lock the page" : "Order, hide and add rows, for everyone")}">${dscEditing ? "✓ Done" : "✎ Edit rows"}</button>` : "";
+  return isAdmin() ? `<button type="button" class="btn-g btn-s dscedit ${esc(dscEditing ? "on" : "")}" id="dscedit" title="${esc(dscEditing ? "Save the rows and lock the page" : "Order, hide and add rows, for everyone")}">${dscEditing ? "✓ Done" : ico("pen") + " Edit rows"}</button>` : "";
 }
 /* the page while editing: one line per row */
 function dscEditHTML(j) {

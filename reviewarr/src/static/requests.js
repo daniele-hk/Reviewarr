@@ -81,7 +81,7 @@ function wireReq(j) {
     if (rqPopEl) return rqPopClose();
     const rows = [];
     if (r.mine) rows.push('<button type="button" class="rqmi bad" data-a="cancel">Cancel request<small>Only while it waits</small></button>');
-    else rows.push(`<button type="button" class="rqmi" data-a="vote">${esc(r.voted ? "✓ Me too" : "🙋 Me too")}<small>${esc(r.voted ? "Click to take it back" : "A notice when it arrives; it moves the request up")}</small></button>`);
+    else rows.push(`<button type="button" class="rqmi" data-a="vote">${r.voted ? "✓" : ico("thumb")} Me too<small>${esc(r.voted ? "Click to take it back" : "A notice when it arrives; it moves the request up")}</small></button>`);
     if (r.manage) rows.push('<button type="button" class="rqmi" data-a="open">Open in Requests<small>Approve or decline it</small></button>');
     const el = rqPop(b, rows.join(""));
     el.onclick = async e => {
@@ -150,7 +150,7 @@ let udData = null;
 function udChips(p, admin) {
   if (admin) return '<span class="udchip ok">Everything</span>';
   const c = [];
-  if (p.paused) c.push('<span class="udchip bad">⏸ Paused</span>');
+  if (p.paused) c.push('<span class="udchip bad">' + ico("pause") + ' Paused</span>');
   if (p.request) c.push('<span class="udchip vio">Request</span>');
   if (p.auto_movie && p.auto_show) c.push('<span class="udchip ok">Auto</span>');
   else if (p.auto_movie) c.push('<span class="udchip ok">Auto: movies</span>');
@@ -197,7 +197,7 @@ function udEdit(name) {
       <div id="ud-perms">${UD_PERMS.map(([k, l, h, ind]) => `<label class="udp ${esc(ind ? "ind" : "")}"><input type="checkbox" data-p="${esc(k)}" ${esc(p[k] ? "checked" : "")}><span><b>${esc(l)}</b>${h ? `<small>${esc(h)}</small>` : ""}</span></label>`).join("")}</div>
       ${def ? "" : `<h4>Requests paused</h4><div class="row" style="gap:8px">${u.paused
         ? `<span class="small" style="color:var(--bad)">${esc("Paused" + (u.paused_until && u.paused_until !== "forever" ? " until " + fmtDate(u.paused_until) : ""))}</span><button type="button" class="btn-g btn-s" id="ud-resume">Resume</button>`
-        : '<select id="ud-days"><option value="forever">Until I lift it</option><option value="7">7 days</option><option value="30">30 days</option></select><button type="button" class="btn-g btn-s btn-d" id="ud-pause">⏸ Pause requests</button>'}</div>`}
+        : '<select id="ud-days"><option value="forever">Until I lift it</option><option value="7">7 days</option><option value="30">30 days</option></select><button type="button" class="btn-g btn-s btn-d" id="ud-pause">' + ico("pause") + ' Pause requests</button>'}</div>`}
     </div><div><h4 style="margin-top:0">Quality</h4><p class="small muted" style="margin-top:0">Read from Radarr / Sonarr.</p>
       <div class="small">Movies · Radarr</div>${sel("movie", q.movie)}<div class="small" style="margin-top:10px">Shows · Sonarr</div>${sel("show", q.show)}
       <div class="small" style="margin-top:10px">Anime · Sonarr</div>${sel("anime", q.anime)}
@@ -230,7 +230,7 @@ function udListsHTML(lists) {
     <div class="small ${esc(l.suspended || l.error ? "" : "muted")}" ${l.suspended || l.error ? 'style="color:var(--bad)"' : ""}>${esc(l.suspended ? "Suspended " + ago(l.suspended) + (l.reason ? " · “" + l.reason + "”" : "")
       : l.error ? l.error : !l.ready ? "Not looked at yet" : plural(l.count, "title") + " · last look " + ago(l.last_run) + (l.last_new ? " · " + plural(l.last_new, "request") + " at the last look" : ""))}</div>
     ${l.reply ? `<div class="small">${esc("Reply " + ago(l.reply_at) + ": “" + l.reply + "”")}</div>` : ""}</div>
-    ${l.suspended ? '<button type="button" class="btn-g btn-s" data-lon="1">Resume</button>' : '<button type="button" class="btn-g btn-s btn-d" data-lsus="1" data-rqpop="1">⏸ Suspend</button>'}</div>`).join("");
+    ${l.suspended ? '<button type="button" class="btn-g btn-s" data-lon="1">Resume</button>' : '<button type="button" class="btn-g btn-s btn-d" data-lsus="1" data-rqpop="1">' + ico("pause") + ' Suspend</button>'}</div>`).join("");
 }
 function udWireLists(u) {
   const set = async (id, on, reason) => {

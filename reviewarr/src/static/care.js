@@ -53,8 +53,8 @@ const careDay = s => s ? fmtDate(s + "T12:00:00") : "";
 function careLocked(j) { return !!j.setup && !j.unlocked; }
 function careLockBar(j) {
   if (!j.setup) return '<div class="carelock"><span class="chip">First setup</span><span class="small muted">Nothing is set yet: the first Save asks for your password.</span></div>';
-  if (j.unlocked) return '<div class="carelock"><span class="chip on">🔓 Editing · locks again in ' + esc(Math.max(1, Math.round(j.unlocked / 60))) + ' min</span><span class="sp"></span><button type="button" class="btn btn-s" id="care-lockbtn">Lock</button></div>';
-  return '<div class="carelock"><span class="chip">🔒 Locked</span><span class="small muted">To change anything here:</span><button type="button" class="btn btn-s btn-p" id="care-edit">Edit…</button></div>';
+  if (j.unlocked) return '<div class="carelock"><span class="chip on">' + ico("unlock") + ' Editing · locks again in ' + esc(Math.max(1, Math.round(j.unlocked / 60))) + ' min</span><span class="sp"></span><button type="button" class="btn btn-s" id="care-lockbtn">Lock</button></div>';
+  return '<div class="carelock"><span class="chip">' + ico("lock") + ' Locked</span><span class="small muted">To change anything here:</span><button type="button" class="btn btn-s btn-p" id="care-edit">Edit…</button></div>';
 }
 function careBanner(j, flow) {   // flow: the page says by itself that the daily run is in Preview
   let h = "";
@@ -111,7 +111,7 @@ function carePeople(t) {
 function carePlanText(t) {
   const p = t.plan || {};
   if (p.due) return '<span class="cplan del">✕ ' + esc(p.held === "guard" ? "Held (big batch)" : p.held === "ask" ? "Waiting for you" : "Leaves " + careDay(p.due)) + "</span>" + (p.why ? '<span class="chip">' + esc(p.why) + "</span>" : "") + (p.postponed_by ? '<span class="chip">postponed by ' + esc(p.postponed_by) + "</span>" : "");
-  if (t.protected.length) return '<span class="cplan keep">🛡 Protected</span>' + t.protected.map(x => '<span class="chip ok">' + esc(x) + "</span>").join("");
+  if (t.protected.length) return '<span class="cplan keep">' + ico("shield") + ' Protected</span>' + t.protected.map(x => '<span class="chip ok">' + esc(x) + "</span>").join("");
   if (t.no_data) return '<span class="cplan keep">Rules skip it</span><span class="chip">no watch data</span>';
   if (p.mode === "after") return '<span class="cplan watch">◷ ' + esc(p.days) + " days after it arrived</span>";
   if (p.mode === "watched") return '<span class="cplan watch">◷ Once watched by who asked</span>';

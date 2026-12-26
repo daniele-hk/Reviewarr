@@ -16,7 +16,7 @@ function hlMeta(h, tint) {
   return `<span class="hbm"><span class="hsrc ${esc(tint(h.source))}">${esc(h.source)}</span><span class="dim">${esc(ago(h.at))}</span>${h.lang !== "en" ? `<span class="hlg">${esc(h.lang.toUpperCase())}</span>` : ""}</span>`;
 }
 function hlAbout(h) {
-  return (h.about || []).length ? `<span class="hla">${h.about.map(a => `<span class="hlt ${esc(a.followed ? "fol" : "")}">${a.followed ? "🔔 " : ""}${esc(a.name)}</span>`).join("")}</span>` : "";
+  return (h.about || []).length ? `<span class="hla">${h.about.map(a => `<span class="hlt ${esc(a.followed ? "fol" : "")}">${a.followed ? ico("bell") + " " : ""}${esc(a.name)}</span>`).join("")}</span>` : "";
 }
 /* one story; kind: lead, band (words over the picture), pic (picture above the words), row (a line of a list) */
 function hlStory(h, kind, tint) {

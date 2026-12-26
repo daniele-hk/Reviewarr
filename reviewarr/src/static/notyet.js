@@ -19,7 +19,7 @@ function dscChipHTML(j) {
 
 function nyMenuHTML(d) {
   const hide = `<button type="button" class="nyit" role="menuitem" id="dsc-hide">${esc(d.hidden ? "✓ Not interested" : "Not interested")}<small>${esc(d.hidden ? "Hidden from Discover for you: click to show it again" : "Hidden from Discover, only for you")}</small></button>`;
-  const block = d.can_block ? `<button type="button" class="nyit" role="menuitem" id="dsc-block">${esc(d.blocked ? "✓ On the blocklist" : "⛔ Blocklist")}<small>${esc(d.blocked ? "Hidden for every user: click to remove it" : "Hidden from Discover for every user")}</small></button>` : "";
+  const block = d.can_block ? `<button type="button" class="nyit" role="menuitem" id="dsc-block">${d.blocked ? "✓ On the blocklist" : ico("ban") + " Blocklist"}<small>${esc(d.blocked ? "Hidden for every user: click to remove it" : "Hidden from Discover for every user")}</small></button>` : "";
   return hide + block;
 }
 

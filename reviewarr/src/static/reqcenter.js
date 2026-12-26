@@ -107,7 +107,7 @@ function rcCard(x, scope, manage) {
   const link = x.item_key ? `<a href="#/title/${esc(encodeURIComponent(x.item_key))}"><b>${esc(x.title)}</b></a>` : `<b>${esc(x.title)}</b>`;
   const meta = [x.what, x.year, "asked " + ago(x.at), x.source ? "from list “" + x.source + "”" : "", x.owner && !x.mine && scope !== "pending" ? "by " + x.owner : ""].filter(Boolean).join(" · ");
   const st = x.state === "dl" ? rqChip("dl", "Downloading") : rqChip(x.state);
-  const votes = x.votes ? `<span class="rcvote">${esc("🙋 +" + x.votes + " me too")}</span>` : "";
+  const votes = x.votes ? `<span class="rcvote">${ico("thumb")} ${esc("+" + x.votes + " me too")}</span>` : "";
   let mid, act = "";
   if (scope === "pending" && manage) {
     mid = `<div class="row rcwho"><span class="rcav">${esc((x.owner || "?").slice(0, 1).toUpperCase())}</span>${esc(x.owner || "")}${votes}</div>` +
@@ -121,7 +121,7 @@ function rcCard(x, scope, manage) {
     } else if (scope === "all" && manage && x.state === "declined") act = '<button type="button" class="btn-g btn-s rqok">Approve anyway</button>';
     else if (x.mine && x.state === "pending") act = '<button type="button" class="btn-g btn-s btn-d rqcancel">Cancel</button>';
     else if (x.mine && RC_BAD.includes(x.state)) act = '<button type="button" class="btn-g btn-s rqhide">Hide</button>';
-    else if (!x.mine && RC_WAY.includes(x.state)) act = `<button type="button" class="btn-g btn-s rqvote">${esc(x.voted ? "✓ Me too" : "🙋 Me too")}</button>`;
+    else if (!x.mine && RC_WAY.includes(x.state)) act = `<button type="button" class="btn-g btn-s rqvote">${x.voted ? "✓" : ico("thumb")} Me too</button>`;
     else if (x.state === "available" && x.item_key) act = `<a class="btn-g btn-s" href="#/title/${esc(encodeURIComponent(x.item_key))}">Open</a>`;
   }
   return `<div class="rcard" data-id="${esc(x.id)}">${x.poster ? `<img class="rcart" src="${esc(x.poster)}" alt="" aria-hidden="true" loading="lazy">` : ""}
@@ -218,7 +218,7 @@ function rcListCard(l, j) {
     : `<span><b>${esc(l.count)}</b>${esc(l.provider === "silo" ? "titles your library does not have" : "titles on the list")}</span><span><b>${esc(l.last_new || 0)}</b>${esc(l.direct ? "added at the last look" : "requested at the last look")}</span><span>${esc("last look " + ago(l.last_run))}</span>`;
   const err = l.reauth && !l.suspended ? `<div class="rcmode sus"><b>${esc("plex.tv no longer accepts the key")}</b>. ${esc("Nothing is requested until you allow it again.")}</div>`
     : l.error && !l.suspended ? `<div class="small" style="color:var(--bad);margin-top:6px">${esc(l.error)}</div>` : "";
-  const sus = l.suspended ? `<div class="rcmode sus">⏸ <b>${esc("Suspended by " + (l.suspended_by || "an admin"))}</b>${esc(l.reason ? " · “" + l.reason + "”" : "")}. ${esc("No requests from it until an admin resumes it. You can still edit or remove it.")}` +
+  const sus = l.suspended ? `<div class="rcmode sus">${ico("pause")} <b>${esc("Suspended by " + (l.suspended_by || "an admin"))}</b>${esc(l.reason ? " · “" + l.reason + "”" : "")}. ${esc("No requests from it until an admin resumes it. You can still edit or remove it.")}` +
     (l.reply ? `<div class="small muted" style="margin-top:4px">${esc("You replied " + ago(l.reply_at) + ": “" + l.reply + "”")}</div>` : "") + "</div>" : "";
   // 0.8.19: an empty Silo list looked broken: what it can hold, and why a watchlist that came from Plex is not there
   const hint = l.provider === "silo" && l.ready && !l.count && !l.error && !l.suspended
@@ -382,7 +382,7 @@ async function rqUser(name) {
   const total = j.items.reduce((a, x) => a + (x.size || 0), 0);
   const pause = isAdmin() && !j.admin ? (j.paused
     ? `<span class="small" style="color:var(--bad)">${esc("Requests paused" + (j.paused_until && j.paused_until !== "forever" ? " until " + fmtDate(j.paused_until) : ""))}</span><button type="button" class="btn-g btn-s" id="rqu-resume">Resume requests</button>`
-    : '<select id="rqu-days"><option value="forever">Until I lift it</option><option value="7">7 days</option><option value="30">30 days</option></select><button type="button" class="btn-g btn-s btn-d" id="rqu-pause">⏸ Pause requests</button>') : "";
+    : '<select id="rqu-days"><option value="forever">Until I lift it</option><option value="7">7 days</option><option value="30">30 days</option></select><button type="button" class="btn-g btn-s btn-d" id="rqu-pause">' + ico("pause") + ' Pause requests</button>') : "";
   modal(`<h3 style="margin-top:0">${esc(j.user)} · ${esc(plural(j.items.length, "request"))} · ${esc(rqSize(total))}</h3>
     <div class="panel rqlist" style="max-height:calc(60vh / var(--zf));overflow:auto"><table class="utab"><tbody><tr><th>Title</th><th>Asked</th><th>State</th><th>On disk</th></tr>${j.items.map(x =>
       `<tr><td>${x.item_key ? `<a href="#/title/${esc(encodeURIComponent(x.item_key))}"><b>${esc(x.title)}</b></a>` : `<b>${esc(x.title)}</b>`}<div class="small muted">${esc(x.what)}</div></td><td class="small">${esc(ago(x.at))}</td><td>${rqChip(x.state)}</td><td class="small">${esc(rqSize(x.size))}</td></tr>`).join("")}</tbody></table></div>

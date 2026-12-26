@@ -45,20 +45,29 @@ DY.view = async (arg, still = () => true) => {
   const want = /^\d{4}-\d{2}-\d{2}$/.test(arg) ? idx.findLastIndex(d => d[0] <= arg) : -1;
   at = want >= 0 ? want : idx.length - 1;
   const seg = (id, now, opts) => `<span class="dyseg" id="${esc(id)}">${opts.map(o => `<button type="button" data-v="${esc(o[0])}" class="${esc(String(o[0]) === String(now) ? "on" : "")}" title="${esc(o[2])}">${esc(o[1])}</button>`).join("")}</span>`;
-  page.innerHTML = `<div class="dybar"><h1 class="h1">Diary</h1>${seg("dyPaper", DY.paper(), [["light", "Pastel", "Pastel paper"], ["night", "Dark", "Dark paper"]])}
-    <span class="hide-m">${seg("dyPages", pref("diaryPages", 2), [[2, "Two pages", "Two pages side by side"], [1, "One", "One page at a time"]])}</span>
+  const paper = seg("dyPaper", DY.paper(), [["light", "Pastel", "Pastel paper"], ["night", "Dark", "Dark paper"]]), phone = lpOn();
+  const go = '<button type="button" id="dyToday" title="Back to the page of today">Today</button><button type="button" id="dyAll">All pages</button>';
+  const years = (Array.isArray(j.recaps) ? j.recaps : []).map(y => `<a class="btn" href="#/recap/${esc(y)}">${esc(y)}</a>`).join("");
+  // 0.9.7: on the phone two rows, the rest in the panel of ⋯ (libphone.js)
+  page.innerHTML = (phone ? `<div class="dybar dyph"><h1 class="h1">Diary</h1><button type="button" id="dyArr" class="btn-p">Arrange</button><button type="button" id="lpopen" aria-haspopup="dialog" aria-label="More" title="More">⋯</button>
+    <div class="dynav"><button type="button" id="dyPrev" aria-label="Earlier pages">‹</button><span class="dywhen" id="dyWhen"></span><button type="button" id="dyNext" aria-label="Later pages">›</button></div></div>
+    ${lpPanel(lpLine("Paper", paper) + lpLine("Go to", `<div class="lpbtns">${go}</div>`) + (years ? lpLine("Year in review", `<div class="lpbtns">${years}</div>`) : "") + '<div class="lpgo"><button type="button" class="btn-p" id="lpgo">Done</button></div>', "Diary", false)}`
+    : `<div class="dybar"><h1 class="h1">Diary</h1>${paper}
+    ${seg("dyPages", pref("diaryPages", 2), [[2, "Two pages", "Two pages side by side"], [1, "One", "One page at a time"]])}
     <button type="button" id="dyPrev" aria-label="Earlier pages">‹ Earlier</button><span class="dywhen" id="dyWhen"></span><button type="button" id="dyNext" aria-label="Later pages">Later ›</button>
-    <button type="button" id="dyToday" title="Back to the page of today">Today</button>
-    <button type="button" id="dyAll">All pages</button>${recapButton(j.recaps)}<button type="button" id="dyArr" class="btn-p">Arrange</button></div>
+    ${go}${recapButton(j.recaps)}<button type="button" id="dyArr" class="btn-p">Arrange</button></div>`) + `
     <div class="dywork"><div class="dystage"><div class="dybook"></div></div><div class="dytray" hidden></div></div><div class="dymonth" hidden></div>
     ${idx.every(d => d[1]) ? `<div class="note" style="text-align:center;margin-top:18px">What you watch and review from now on fills these pages. To see your own plays, link your account in <a class="s-link" href="#/settings/media">Settings</a>.</div>` : ""}`;
   $q("#dyPaper").onclick = e => { const v = e.target.dataset.v; if (v) { setPref("diaryPaper", v); lit("#dyPaper", v); redraw(); } };
-  $q("#dyPages").onclick = e => { const v = e.target.dataset.v; if (v) { setPref("diaryPages", +v); lit("#dyPages", v); redraw(); } };
+  if (phone) lpPanelWire();
+  lpRedraw("dyArr", async () => { DY.saveNow(); await DY.view(month || keyOf(at), open); });   // the phone turned: the other bar, the same page
+  if (!phone) $q("#dyPages").onclick = e => { const v = e.target.dataset.v; if (v) { setPref("diaryPages", +v); lit("#dyPages", v); redraw(); } };
   $q("#dyPrev").onclick = () => month ? turnMonth(-1) : flip(-1);
   $q("#dyNext").onclick = () => month ? turnMonth(1) : flip(1);
-  $q("#dyToday").onclick = () => { if (month) { month = null; at = idx.length - 1; redraw(); } else if (first() + step() < idx.length) flip(1, last()); };
-  $q("#dyAll").onclick = () => { DY.arr = false; DY.unselect(); month = month ? null : keyOf(at).slice(0, 7); redraw(); };
+  $q("#dyToday").onclick = () => { if (LP.open) lpClose(); if (month) { month = null; at = idx.length - 1; redraw(); } else if (first() + step() < idx.length) flip(1, last()); };
+  $q("#dyAll").onclick = () => { if (LP.open) lpClose(); DY.arr = false; DY.unselect(); month = month ? null : keyOf(at).slice(0, 7); redraw(); };
   $q("#dyArr").onclick = async () => {
+    if (month) return $q("#dyAll").click();   // on the phone it is the way back to the book
     const b = book(), was = b.rvRect();
     DY.arr = !DY.arr; DY.unselect();
     await redraw();
@@ -75,7 +84,7 @@ async function redraw() {
   if (!open()) return;
   DY.zoom.off();
   $q(".dystage").hidden = !!month; $q(".dymonth").hidden = !month; $q("#dyAll").textContent = month ? "Back to the book" : "All pages";
-  $q("#dyArr").textContent = DY.arr ? "Done" : "Arrange"; $q("#dyArr").hidden = !!month;
+  $q("#dyArr").textContent = month ? "Back to the book" : DY.arr ? "Done" : "Arrange"; $q("#dyArr").hidden = !!month && !$q(".dyph");
   if (month) { $q(".dytray").hidden = true; await drawMonth(); return; }
   await DY.need([first() - 1, ...here()]);
   if (!open() || month) return;

@@ -41,7 +41,7 @@ function notifyRulesHTML(rules, chans, days, tail) {
     return `${g.rows.length} notices · ${n === g.rows.length ? "all" : n} on`; };
   const groups = NOTIFY_GROUPS.filter(g => !g.admin || isAdmin()).map(g => `<div class="nfold ${esc(notifyOpen.has(g.id) ? "open" : "")}" data-nf="${esc(g.id)}">
     <button type="button" class="nfh" data-nft="${esc(g.id)}"><span class="nfc">▸</span><b>${esc(g.name)}</b><span class="small muted">${esc(summary(g))}</span></button>
-    <div class="nfb"><table class="ntab"><thead><tr><th></th><th class="nfill"></th><th class="nch" data-ntip="Under the bell at the top"><i>🔔</i><small>In app</small></th>${on.map(c => `<th class="nch" data-ntip="${esc(c.name + (c.hint ? " · " + c.hint : ""))}">${notifyChanIcon(c)}<small>${esc(c.name)}</small></th>`).join("")}<th class="nfill"></th></tr></thead><tbody>${g.rows.map(row).join("")}</tbody></table></div></div>`).join("");
+    <div class="nfb"><table class="ntab"><thead><tr><th></th><th class="nfill"></th><th class="nch" data-ntip="Under the bell at the top"><i>${ico("bell")}</i><small>In app</small></th>${on.map(c => `<th class="nch" data-ntip="${esc(c.name + (c.hint ? " · " + c.hint : ""))}">${notifyChanIcon(c)}<small>${esc(c.name)}</small></th>`).join("")}<th class="nfill"></th></tr></thead><tbody>${g.rows.map(row).join("")}</tbody></table></div></div>`).join("");
   const last = `<div class="nfold ${esc(notifyOpen.has("quiet") ? "open" : "")}" data-nf="quiet"><button type="button" class="nfh" data-nft="quiet"><span class="nfc">▸</span><b>Quiet hours and following</b><span class="small muted">${esc(rules.quiet.on ? "quiet " + rules.quiet.from + " – " + rules.quiet.to : "no quiet hours")}</span></button><div class="nfb">${tail}</div></div>`;
   const all = NOTIFY_GROUPS.filter(g => !g.admin || isAdmin()).every(g => notifyOpen.has(g.id)) && notifyOpen.has("quiet");
   return `<div class="row" style="margin:-4px 0 6px"><span class="sp"></span><a href="#" class="score small" id="nf-all">${all ? "Collapse all" : "Expand all"}</a></div><div class="nfwrap" style="--nlab:${esc(notifyLabelWidth())}px">${groups}${last}</div>`;
@@ -58,7 +58,7 @@ function notifyLabelWidth() {
 function notifyChanIcon(c) {   // the channel's own icon, else its platform's logo, else a bell
   if (c.icon) return `<img src="/api/notify/channels/${esc(c.id)}/icon" alt="">`;
   if (c.kind === "email") return MAIL_SVG;
-  return SVC_ICONS.includes(c.kind) ? `<img src="/static/icons/${esc(c.kind)}.svg?v=${esc(VERSION)}" alt="">` : "<i>🔔</i>";
+  return SVC_ICONS.includes(c.kind) ? `<img src="/static/icons/${esc(c.kind)}.svg?v=${esc(VERSION)}" alt="">` : "<i>" + ico("bell") + "</i>";
 }
 function wireNotifyRules() {
   document.querySelectorAll("[data-ntip]").forEach(el => { el.onmouseenter = () => showTip(el, esc(el.dataset.ntip)); el.onmouseleave = hideTip; });

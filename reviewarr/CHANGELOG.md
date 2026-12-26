@@ -9,6 +9,10 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 
 ### Better
 - **Home**: *Continue writing* is a row of notes with a small cover and your first words, in place of the long bars; arrows turn the page. It comes right after *To review*.
+- **What is selected** looks the same on every page: a light tint of your colour. The full colour is only for the main button.
+- **Icons**: the last emoji on buttons are now drawn like the rest of the app.
+- **Diary on the phone**: two rows of controls instead of three, the rest under *⋯*.
+- **Importing a file**: ratings become whole numbers from 1 to 10, as everywhere in the app.
 - **Link Silo** and **Link Jellyfin**: the code has a *Copy code* button.
 
 ### Fixed

@@ -15,7 +15,7 @@ function lsPick(html, i) {
 const LS_MENUS = {
   watched: () => [["watched-on", "✓ Mark watched"], ["watched-off", "○ Mark unwatched"]],
   watchlist: () => [["watchlist-on", "＋ Add to the watchlist"], ["watchlist-off", "− Take off the watchlist"]],
-  more: () => [["follow-on", "🔔 Follow"], ["follow-off", "Stop following"], ["export", "Export the list (CSV)"]]
+  more: () => [["follow-on", "Follow"], ["follow-off", "Stop following"], ["export", "Export the list (CSV)"]]
     .concat(ME.role === "admin" ? [null, ["spare", "Keep from Library care"]].concat(LS.cat === "anime" ? [["kind-off", "Move to Movies / Shows"]] : [["kind-on", "Move to Anime"]]) : [])
 };
 function lsBar(vis) {

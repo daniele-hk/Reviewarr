@@ -123,11 +123,11 @@ function renderEditor() {
   box.innerHTML = phone ? `<div class="edph">${top}${title}${text}<div class="cnt">${count}</div>
     <div class="qnwrap">${qnEditorHTML()}</div>${push}${postedRow()}
     <div class="row" style="margin-top:18px">${rest}</div>
-    <div class="edbar">${msg}${ai ? '<button type="button" id="lpopen" aria-haspopup="dialog" title="Draft with AI">✨ AI</button>' : ""}${saved}${save}</div>
-    ${ai ? lpPanel(ai, "✨ Draft with AI", false) : ""}</div>`
+    <div class="edbar">${msg}${ai ? '<button type="button" id="lpopen" aria-haspopup="dialog" title="Draft with AI">' + ico("spark") + ' AI</button>' : ""}${saved}${save}</div>
+    ${ai ? lpPanel(ai, "Draft with AI", false) : ""}</div>`
     : `<div class="edpc">${top}${title}${text}<div class="cnt">${saved}${count}</div>
     <div class="qnwrap">${qnEditorHTML()}</div>
-    ${ai ? `<details class="aiz" id="aiz"><summary>✨ Draft with AI <small>from your impressions and notes</small></summary><div class="aifold">${ai}</div></details>` : ""}
+    ${ai ? `<details class="aiz" id="aiz"><summary>${ico("spark")} Draft with AI <small>from your impressions and notes</small></summary><div class="aifold">${ai}</div></details>` : ""}
     ${push}${postedRow()}
     <div class="savebar">${msg}${save}${rest}</div></div>`;
   if ($("aiz")) $("aiz").firstElementChild.onclick = e => { e.preventDefault(); aiFold(!$("aiz").open); };   // always closed when the page opens
