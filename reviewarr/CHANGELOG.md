@@ -8,10 +8,12 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Import people from the servers** (*Settings › Users*): everybody on Plex, Jellyfin, Emby and Silo in one list. Choose who gets an account, settle the names that are not certain, confirm, and send each one their link. Nobody is joined or created without your word.
 
 ### Better
-- **Home**: *Continue writing* is a row of notes with a small cover and your first words, in place of the long bars; arrows turn the page.
+- **Home**: *Continue writing* is a row of notes with a small cover and your first words, in place of the long bars; arrows turn the page. It comes right after *To review*.
 - **Link Silo** and **Link Jellyfin**: the code has a *Copy code* button.
 
 ### Fixed
+- **Spotlight** no longer waits at every visit for a source that does not answer: it shows the last list and asks again in the background.
+- **Anime seasons** change on the same day in *Discover* and *Spotlight*: Winter starts in January, Spring in April, Summer in July, Fall in October.
 - **Emby**, tried for the first time on a real server (4.10): titles now have their year, watched titles their date, and episodes are counted also with a scan without episodes. Run a scan after the update. This Emby keeps no *Like* or *Dislike*, and Reviewarr now says so.
 - **A show never started** with special episodes no longer looks as if you had seen some.
 - **Mark watched** on an episode of a season marked unwatched: it stays watched (Jellyfin and Emby).

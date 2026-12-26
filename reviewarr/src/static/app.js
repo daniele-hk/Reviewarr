@@ -686,8 +686,8 @@ async function viewHome(soft) {
   h += j.queue.length ? rowHTML(j.queue.map(it => card(it, (LEVEL[it.level] || "") + (it.watched_at ? " · " + fmtDate(it.watched_at) : ""))).join(""), "one")
     : j.start && j.library_n ? startBox(j.start, "What you finish watching waits here for its review.")   // integmap.js (0.9.6): what is missing, and where to go
     : `<div class="empty">${esc(j.library_n ? "Everything you finished has a review. Nice." : "What you finish watching waits here for its review.")}</div>`;
-  if (j.new.length) h += `<div class="h2">New since the last scan<a class="more" href="#/new">See all →</a></div>` + rowHTML(j.new.map(it => card(it)).join(""), "one");
   if (j.drafts.length) h += `<div class="h2">Continue writing</div>` + rowHTML(j.drafts.map(draftCard).join(""), "one notes");
+  if (j.new.length) h += `<div class="h2">New since the last scan<a class="more" href="#/new">See all →</a></div>` + rowHTML(j.new.map(it => card(it)).join(""), "one");
 
   const m = j.month, c = m.cur, p = m.prev;
   const prevName = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1).toLocaleDateString(undefined, { month: "long" });
