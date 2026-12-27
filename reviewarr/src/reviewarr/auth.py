@@ -233,7 +233,7 @@ def known_device(user):
 
 
 def _device_of_session(username):
-    """An open session in a browser without its device cookie: it gets one again. 0.9.7.1: a session has one known device
+    """An open session in a browser without its device cookie: it gets one again. 0.9.8: a session has one known device
     at a time and the new one takes over the failures of the one before. Each brought new tries at the password, so
     whoever had copied a session could go on guessing for ever."""
     tok, sid, u = secrets.token_urlsafe(32), _sid_hash(session["sid"]), username.lower()
@@ -299,7 +299,7 @@ def _keys(user):
     dev = known_device(u) if u else None
     if dev:
         return [(("d", dev, u), PAIR_MAX, PAIR_WINDOW)], dev
-    if u and owner().lower() == u:   # 0.9.7.1: confirmations from an open session, without the device cookie: counted for that session
+    if u and owner().lower() == u:   # 0.9.8: confirmations from an open session, without the device cookie: counted for that session
         return [(("s", _sid_hash(session["sid"]), u), PAIR_MAX, PAIR_WINDOW)], None
     if u.startswith(("jellyfin-link:", "emby-link:")):   # audit 0.8.0: wrong Jellyfin (0.8.11: Emby) passwords never slow down the Reviewarr sign-in
         return [(("a-link", ip), ADDR_MAX, ADDR_WINDOW), (("p", ip, u), PAIR_MAX, PAIR_WINDOW), (("u", u), ACC_MAX, ACC_WINDOW)], None

@@ -74,7 +74,7 @@ def _key_to_new_address(vals, secrets, saving=False):
     from .netguard import origin
     if saving and "plex_url" in vals and load_settings()["plexserver"]["other"]:   # another server answers there: saving confirms it
         return True
-    linked = linked_servers() if saving else set()   # 0.9.7.1: the users' own keys go there too, whatever is typed for the server's
+    linked = linked_servers() if saving else set()   # 0.9.8: the users' own keys go there too, whatever is typed for the server's
     for u, k in URL_KEY.items():
         new, old = vals.get(u), integ(u)
         if not new or (origin(new) == origin(old) and not (str(old).lower().startswith("https:") and new.lower().startswith("http:"))):

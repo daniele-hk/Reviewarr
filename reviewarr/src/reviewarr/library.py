@@ -540,7 +540,7 @@ def section_of(i):
 
 
 def _maybe_watched(i):
-    """In a library saved before 0.9.7.1: was this title new because it had just been watched? (It arrived well before.)"""
+    """In a library saved before 0.9.8: was this title new because it had just been watched? (It arrived well before.)"""
     try:
         return bool(i.get("watched")) and datetime.fromisoformat(i["new_at"]) - datetime.fromisoformat(i["added"]) > timedelta(days=3)
     except (KeyError, TypeError, ValueError):
@@ -552,7 +552,7 @@ def new_keys(who):
         seen = dict(c.execute("SELECT key, at FROM seen WHERE owner = ?", (who,)))
     with viewing_as(who):   # what the server account has just watched is new only to who sees that account's marks
         mine = server_account()
-    old = not mine and not lib.get("split")   # a library saved before 0.9.7.1: new_at was also "just watched"
+    old = not mine and not lib.get("split")   # a library saved before 0.9.8: new_at was also "just watched"
     own = {k for k, i in lib["items"].items() if not (old and _maybe_watched(i)) and seen.get(k, "") < max(i.get("new_at") or "", (i.get("new_seen") or "") if mine else "")}
     rolled = set(own)
     for k in own:
@@ -885,7 +885,7 @@ def diff_libs(old, new):
 
 def mark_new(old, new, stamp, split=True):
     """new_at: the title arrived. new_seen: the server account has just watched it. split=False: the old library was
-    saved before 0.9.7.1, when both were new_at: a watched title counts as just watched."""
+    saved before 0.9.8, when both were new_at: a watched title counts as just watched."""
     if not old:
         return
     old_levels = {i["level"] for i in old.values()}

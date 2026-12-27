@@ -100,7 +100,7 @@ def master_ok():
         return False
 
 
-BOUND = "v2:n:"   # 0.9.7.1: a value that opens only under the name it was stored with (the plain "v2:" opened in any row)
+BOUND = "v2:n:"   # 0.9.8: a value that opens only under the name it was stored with (the plain "v2:" opened in any row)
 
 
 def for_secret(name):
@@ -139,7 +139,7 @@ def decrypt(token, key=None, name=""):
 
 
 def upgrade_v1(conn=None):
-    """Ties the values written before 0.9.7.1 to their row (and moves those before 0.6.0 to the HKDF sub-key). Returns
+    """Ties the values written before 0.9.8 to their row (and moves those before 0.6.0 to the HKDF sub-key). Returns
     how many. conn: another database (a backup about to be restored)."""
     if not master_ok():
         return 0
@@ -166,7 +166,7 @@ def _upgrade(c):
 
 
 def drop_loose(conn):
-    """A database made since 0.9.7.1 holds only values tied to their row. One that has them and also loose ones was
+    """A database made since 0.9.8 holds only values tied to their row. One that has them and also loose ones was
     changed by hand: the loose ones are emptied (a restored key could otherwise be somebody else's, moved there).
     2FA stays on, as when it cannot be read. Returns how many."""
     rows = [r for r in _stored_rows(conn) if r[3][1]]
@@ -231,7 +231,7 @@ def clear_cache():
 
 
 def _move_key(val, old_key, new_key, name):
-    """A loose value (before 0.9.7.1) stays loose: upgrade_v1 ties it afterwards."""
+    """A loose value (before 0.9.8) stays loose: upgrade_v1 ties it afterwards."""
     return encrypt(decrypt(val, old_key, name), new_key, name if val.startswith(BOUND) else "")
 
 

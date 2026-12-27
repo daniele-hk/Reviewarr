@@ -1,4 +1,4 @@
-"""0.9.7.1, security: accounts, sessions, invites, account links, keys and the logs."""
+"""0.9.8, security: accounts, sessions, invites, account links, keys and the logs."""
 import json
 import os
 import threading

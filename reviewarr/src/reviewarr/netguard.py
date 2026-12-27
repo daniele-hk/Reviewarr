@@ -157,7 +157,7 @@ def _site(url):
 
 
 class Deadline:
-    """0.9.7.1: a time limit on a whole exchange with another server, whatever it sends meanwhile (the timeout of a
+    """0.9.8: a time limit on a whole exchange with another server, whatever it sends meanwhile (the timeout of a
     connection is per read: one byte every few seconds went on for ever). When it is over every connection added is cut,
     the encrypted ones too."""
 

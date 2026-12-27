@@ -88,7 +88,7 @@ def forget(username):
 
 
 def forget_by(admin):
-    """0.9.7.1: drops the unused invites this admin made, when they lose the role: a link to somebody else's account, kept
+    """0.9.8: drops the unused invites this admin made, when they lose the role: a link to somebody else's account, kept
     aside, would still have opened it. Returns how many."""
     with db() as c:
         _ensure(c)

@@ -44,7 +44,7 @@ def test_both_addresses_go_in_the_links(client):
     both = {"address": "https://RV.example.com/", "home": "http://192.168.1.20:8099"}
     assert client.get("/api/users").json["address"] == "" and client.get("/api/users").json["home_address"] == ""   # never localhost
     assert post(client, "/api/users/address", dict(both, home="tower")).status_code == 400
-    assert post(client, "/api/users/address", both).json["reauth"] is True                     # 0.9.7.1: the password again
+    assert post(client, "/api/users/address", both).json["reauth"] is True                     # 0.9.8: the password again
     j = post(client, "/api/users/address", dict(both, password=OWNER_PW)).json
     assert "same" not in j and post(client, "/api/users/address", both).json["same"] is True   # nothing changed: nothing written
     assert (j["address"], j["home"]) == ("https://rv.example.com", "http://192.168.1.20:8099")

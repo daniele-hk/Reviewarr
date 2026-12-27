@@ -1,4 +1,4 @@
-"""0.9.7.1, security: what is deleted is what was shown or decided, and never on missing or old data."""
+"""0.9.8, security: what is deleted is what was shown or decided, and never on missing or old data."""
 import json
 import threading
 from datetime import date, datetime, timedelta, timezone

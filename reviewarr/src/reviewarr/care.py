@@ -494,7 +494,7 @@ class Facts:
         with db() as c:
             self.linked = sorted({r[0] for r in c.execute("SELECT owner FROM media_links").fetchall()}, key=str.lower)
             links = c.execute("SELECT owner, read_at, read_error FROM media_links").fetchall()
-        # 0.9.7.1: whose data can say "never watched": every link of theirs read in the last two days, without an error
+        # 0.9.8: whose data can say "never watched": every link of theirs read in the last two days, without an error
         limit = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat(timespec="seconds")
         self.stale = {o.lower() for o, at, err in links if err or str(at or "") < limit}
         self.overlays = {}

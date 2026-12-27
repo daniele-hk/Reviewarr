@@ -1,4 +1,4 @@
-"""0.9.7.1 Slow clients: no thread is given to a request that has not arrived yet.
+"""0.9.8 Slow clients: no thread is given to a request that has not arrived yet.
 
 gunicorn runs 12 threads and by itself lets a connection hold one from its first byte, for as long as it likes: a dozen
 connections that send one byte and then nothing stopped Reviewarr for everybody, without signing in. Here (used by

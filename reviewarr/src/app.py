@@ -168,7 +168,7 @@ def _guard():
 
 
 def _body_in():
-    """0.9.7.1: the whole body is read here, then who asks is looked up again. A request left half sent used to be
+    """0.9.8: the whole body is read here, then who asks is looked up again. A request left half sent used to be
     carried out with the rights its sender had when it started, even after losing them."""
     size = request.content_length
     if not size and "chunked" not in (request.headers.get("Transfer-Encoding") or "").lower():

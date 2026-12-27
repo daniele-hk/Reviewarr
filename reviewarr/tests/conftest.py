@@ -64,7 +64,7 @@ def _fresh():
         for t in ("sync_files", "sync_skips", "media_ratings", "local_marks", "manual_moved", "diary_pages", "diary_stickers"):
             c.execute("DELETE FROM %s" % t)
         c.commit()
-    # 0.9.7.1: "no account yet" is a new installation only when nothing of an earlier test is left: backups, viewing history
+    # 0.9.8: "no account yet" is a new installation only when nothing of an earlier test is left: backups, viewing history
     shutil.rmtree(os.path.join(TMP, "backups"), ignore_errors=True)
     from reviewarr import tautulli
     with tautulli.hdb() as h:

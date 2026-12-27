@@ -1,4 +1,4 @@
-"""0.9.7.1, security: slow and oversized requests, slow answers, files made to take all the time, backups."""
+"""0.9.8, security: slow and oversized requests, slow answers, files made to take all the time, backups."""
 import base64
 import http.server
 import io
@@ -317,5 +317,5 @@ def test_a_failed_restore_leaves_the_database_alone(client, monkeypatch):
 
 # ---------------------------------------------------------------- versions with four numbers
 def test_a_security_release_is_newer():
-    assert updates.VER.fullmatch("0.9.7.1") and updates.VER.fullmatch("0.9.7") and not updates.VER.fullmatch("0.9.7.1.2")
-    assert updates._ver("0.9.7.1") > updates._ver("0.9.7") and updates._ver("0.9.8") > updates._ver("0.9.7.1")
+    assert updates.VER.fullmatch("0.9.8.1") and updates.VER.fullmatch("0.9.8") and not updates.VER.fullmatch("0.9.8.1.2")
+    assert updates._ver("0.9.8.1") > updates._ver("0.9.8") > updates._ver("0.9.7") and updates._ver("0.9.9") > updates._ver("0.9.8.1")

@@ -1,4 +1,4 @@
-"""0.9.7.1 The gunicorn worker of Reviewarr: the threaded one, where a slow connection never holds a thread (intake.py).
+"""0.9.8 The gunicorn worker of Reviewarr: the threaded one, where a slow connection never holds a thread (intake.py).
 The Dockerfile starts it with "-k reviewarr.gworker.Worker"."""
 import socket
 

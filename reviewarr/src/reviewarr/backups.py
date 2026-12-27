@@ -132,7 +132,7 @@ def _make_backup(tag):
     while os.path.exists(os.path.join(folder, name)):
         n += 1
         name = "reviews-%s-%s.db" % (stamp, (tag or "auto") + "x" * (n - 1))
-    # 0.9.7.1: made and signed in the data folder, then moved: in the backup folder (which others may write to) the file
+    # 0.9.8: made and signed in the data folder, then moved: in the backup folder (which others may write to) the file
     # could be swapped before it was signed, and a copy that failed stayed there as an empty backup
     with tempfile.TemporaryDirectory(dir=DATA, prefix=".backup-") as tmp:
         made = os.path.join(tmp, name)
@@ -267,7 +267,7 @@ def _mac(path, key):
 
 
 def _mac2(path, key, name, at):
-    """0.9.7.1: the signature covers the name and the time as well, so an old backup under a newer name is noticed."""
+    """0.9.8: the signature covers the name and the time as well, so an old backup under a newer name is noticed."""
     return hmac.new(key, ("v2\n%s\n%s\n%s" % (name, at, _mac(path, key))).encode(), hashlib.sha256).hexdigest()
 
 
@@ -291,7 +291,7 @@ def _signed(path, sig_path, name=None):
 
 
 def _signature(path, sig_path, name=None):
-    """(signed, when it was made; "" for a signature from before 0.9.7.1, which does not say it)."""
+    """(signed, when it was made; "" for a signature from before 0.9.8, which does not say it)."""
     try:
         st = os.lstat(sig_path)
         if not stat.S_ISREG(st.st_mode) or st.st_size > 200:   # a link is never a signature
@@ -317,7 +317,7 @@ def _check_db(path):
         if probe.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
             raise sqlite3.DatabaseError("integrity check failed")
         # Reviewarr makes only tables and indexes: a file with anything else was made to run its own SQL later (audit
-        # 0.7.0). SQLite reads the type in any case and runs the text whatever the type says: both are checked (0.9.7.1)
+        # 0.7.0). SQLite reads the type in any case and runs the text whatever the type says: both are checked (0.9.8)
         for kind, sql in probe.execute("SELECT type, sql FROM sqlite_master"):
             if kind not in _OBJECTS or not (_OBJECTS[kind].match(sql) if isinstance(sql, str) else sql is None and kind == "index"):
                 raise sqlite3.DatabaseError("unexpected objects in the database")
