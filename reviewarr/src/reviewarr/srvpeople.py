@@ -214,10 +214,11 @@ def _create(admin, groups):
 
 def _new_user(name):
     from werkzeug.security import generate_password_hash
-    from . import onboard
+    from . import leavers, onboard
     with db() as c:   # a password nobody knows: only the invite opens the account; always a normal user
         c.execute("INSERT INTO users (username, pw, created, role) VALUES (?,?,?,'user')", (name, generate_password_hash(secrets.token_urlsafe(32)), now()))
         c.commit()
+    leavers.start_clean(name)
     onboard.mark_new(name)
 
 

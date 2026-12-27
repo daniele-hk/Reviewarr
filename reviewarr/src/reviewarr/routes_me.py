@@ -422,11 +422,11 @@ def media_read():
 @bp.post("/api/me/media/unlink")
 def media_unlink():
     from .medialinks import unlink
-    server = _server_arg(json_body())
-    if not server or not unlink(owner(), server):
+    server, notes = _server_arg(json_body()), []
+    if not server or not unlink(owner(), server, notes):
         return jsonify(ok=False, msg="Not linked"), 400
     log("security", "%s account unlinked by its user" % server.capitalize())
-    return jsonify(ok=True)
+    return jsonify(ok=True, note=" ".join(notes))
 
 
 @bp.post("/api/users/media/unlink")
@@ -442,10 +442,11 @@ def users_media_unlink():
     problem = reauth_problem(b, "unlink a media server account")
     if problem:
         return jsonify(ok=False, msg=problem, reauth=True), 403
-    if not unlink(target["username"], server):
+    notes = []
+    if not unlink(target["username"], server, notes):
         return jsonify(ok=False, msg="Not linked"), 400
     log("security", "%s account of %s unlinked by an admin" % (server.capitalize(), target["username"]), "warn")
-    return jsonify(ok=True)
+    return jsonify(ok=True, note=" ".join(notes))
 
 
 @bp.post("/api/me/media/plex/start")

@@ -30,6 +30,10 @@ def _secret(owner, provider):
     return "aikey:%s:%s" % (provider, (owner or "").lower())
 
 
+def secret_names(owner):
+    return [_secret(owner, p) for p in PROVIDERS]
+
+
 def _conf(owner):
     raw = get_prefs(owner).get("ai_keys")
     return raw if isinstance(raw, dict) else {}

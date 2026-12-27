@@ -108,12 +108,12 @@ async function setUsers() {
       const srv = SERVER_NAMES[ul.dataset.srv] || ul.dataset.srv;
       if (!await ask("Unlink your " + srv + " account? Your watched marks from it disappear from Reviewarr (your reviews stay).", "Unlink", true)) return;
       const r = await api("/api/me/media/unlink", { server: ul.dataset.srv });
-      toast(r.ok ? srv + " unlinked" : r.msg, !r.ok); setUsers();
+      toast(r.ok ? srv + " unlinked" + (r.note ? ". " + r.note : "") : r.msg, !r.ok || !!r.note); setUsers();
     } else if (ul) {   // someone else's link: your password first (an admin acting on another account)
       const who = ul.dataset.unl, srv = SERVER_NAMES[ul.dataset.srv] || ul.dataset.srv, c = await confirmAuth("Unlinking the " + srv + " account of " + who);
       if (!c) return;
       const r = await api("/api/users/media/unlink", Object.assign({ username: who, server: ul.dataset.srv }, c));
-      toast(r.ok ? srv + " account of " + who + " unlinked" : r.msg, !r.ok); setUsers();
+      toast(r.ok ? srv + " account of " + who + " unlinked" + (r.note ? ". " + r.note : "") : r.msg, !r.ok || !!r.note); setUsers();
     } else if (iv) {
       newInviteLink(iv.dataset.inv);
     } else if (tp) {
@@ -130,7 +130,7 @@ async function setUsers() {
       const c = await confirmAuth("Deleting " + d.dataset.del);
       if (!c) return;
       const r = await api("/api/users/delete", Object.assign({ username: d.dataset.del }, c));
-      toast(r.ok ? "User deleted" : r.msg, !r.ok); await refreshAuth(); if (!ME.user) showLogin(); else setUsers();
+      toast(r.ok ? "User deleted" + (r.note ? ". " + r.note : "") : r.msg, !r.ok || !!r.note); await refreshAuth(); if (!ME.user) showLogin(); else setUsers();
     } else if (m) {
       const c = await confirmAuth("Turning off two-factor authentication for " + m.dataset.mfa);
       if (!c) return;

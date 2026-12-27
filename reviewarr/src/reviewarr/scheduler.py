@@ -52,8 +52,9 @@ def daily_cleanup():
         c.execute("DELETE FROM draft_more WHERE updated < ?", (limit,))
         c.commit()
     images.clean_cache(load_settings()["images"]["keep_days"])
-    from . import notify
+    from . import leavers, notify
     notify.cleanup()
+    leavers.tick()
 
 
 def _ratings():
@@ -99,9 +100,10 @@ def _loop():
         from .reqs import tick as requests_tick   # 0.8.7: approved requests followed in Radarr / Sonarr
         from .reqlists import tick as lists_tick   # 0.8.7: requests from lists, once a day each
         from .care import tick as care_tick   # 0.8.9: Library care, once a day at the admin's hour
+        from .medialinks import expire_silo
         for job in (scheduler_tick, backups.backup_tick, lambda: paused("tmdb") or tmdb_refresh(25), _ratings, tautulli_tick, tracearr_tick, daily_cleanup,
                     flush_meta, lambda: paused("notify") or notify_tick(),
-                    collections_tick, lambda: paused("tmdb") or keywords_tick(), news_tick, warm_tick, requests_tick, lists_tick, care_tick, tidy_memory):
+                    collections_tick, lambda: paused("tmdb") or keywords_tick(), news_tick, warm_tick, requests_tick, lists_tick, care_tick, expire_silo, tidy_memory):
             try:
                 job()
             except Exception:  # noqa: BLE001

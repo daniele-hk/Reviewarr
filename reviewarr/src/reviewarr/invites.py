@@ -214,7 +214,8 @@ def import_people(admin, picks, email, base_url):
             c.execute("INSERT INTO users (username, pw, created, role, tracearr_user) VALUES (?,?,?,?,?)",
                       (name, generate_password_hash(secrets.token_urlsafe(32)), now(), "user", pid))
             c.commit()
-        from . import onboard
+        from . import leavers, onboard
+        leavers.start_clean(name)
         onboard.mark_new(name)   # 0.8.18: the light setup at the first sign-in
         linked.add(pid)
         token = create(name, admin)

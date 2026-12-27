@@ -264,7 +264,7 @@ async function saveReview(ev, noRating) {
   e.saving = true;   // no draft of a review that is being saved
   let r = {};
   try { try { await draftSent; } catch (x) { /* the draft failed: the review is saved all the same */ } r = await api("/api/reviews", data); } finally { if (!r.ok) e.saving = false; }
-  if (!r.ok) { if (r.same) rvSame(r, $("e-msg")); else $("e-msg").textContent = r.msg || "Could not save"; return; }
+  if (!r.ok) { if (r.same) rvSame(r, $("e-msg")); else if (r.need === "share") shTakenBack(r.msg); else $("e-msg").textContent = r.msg || "Could not save"; return; }
   await impKeep(true);   // notes.js
   const wasDraft = !E.target || E.target.mode === "again";   // the server drops the draft unless an earlier review was edited (after a new one, the draft of the one before went with it)
   rvAfter(r, data.body.trim());   // reviewstack.js

@@ -24,6 +24,9 @@ MAX_ON_REVIEW = 500    # a ceiling against a script, not a quota
 EXCERPT = 200          # how much of a comment a notice shows
 LINK = "#/review/"
 COVERED = "Contains spoilers: open it to read."
+# 0.9.8: a notice (n) about a comment is there only while the comment is and its review is shared
+READABLE = ("EXISTS (SELECT 1 FROM review_comments k WHERE k.owner != '' AND k.id = CAST(substr(n.dkey, 9) AS INTEGER) AND "
+            "(k.sid IN (SELECT sid FROM reviews WHERE shared = 1) OR k.sid IN (SELECT sid FROM review_older WHERE shared = 1)))")
 
 
 class Refused(Exception):
@@ -45,9 +48,23 @@ def add_table(c):
 
 
 def sweep(c):
-    """After reviews were deleted: the comments of the ones that are gone go too."""
+    """After reviews were deleted: the comments of the ones that are gone go too, and the notices about them."""
     c.execute("DELETE FROM review_comments WHERE sid NOT IN (SELECT sid FROM reviews UNION SELECT sid FROM review_older)")
     _prune(c)
+    c.execute("DELETE FROM notices WHERE kind = 'comment' AND CAST(substr(dkey, 9) AS INTEGER) NOT IN (SELECT id FROM review_comments WHERE owner != '')")
+
+
+def told():
+    """The condition the notices (n) shown or counted must meet: see READABLE."""
+    return "(n.kind != 'comment' OR %s)" % READABLE if shared.on() else "n.kind != 'comment'"
+
+
+def readable(dkey):
+    """Whether the comment of this notice can still be read by the others."""
+    if not shared.on():
+        return False
+    with db() as c:
+        return c.execute("SELECT 1 FROM (SELECT ? AS dkey) n WHERE " + READABLE, (dkey or "",)).fetchone() is not None  # nosec B608 (fixed text)
 
 
 def _prune(c):
@@ -95,7 +112,8 @@ def _review(sid):
 
 
 def listing(sid, me, admin):
-    """The comments of a shared review, the first written first; the page puts each under the one it answers ("parent")."""
+    """The comments of a shared review, the first written first; the page puts each under the one it answers ("parent").
+    0.9.8: the words of a spoiler are sent only to who wrote it; the others ask for them when they uncover it (words())."""
     from .routes_me import has_photo
     r = _review(sid)
     with db() as c:
@@ -103,8 +121,18 @@ def listing(sid, me, admin):
     author, me, photo = r["name"].lower(), me.lower(), {}
     for n in {r[1] for r in rows if r[1]}:
         photo[n] = has_photo(n)
-    return [{"id": i, "parent": up, "gone": True} if not n else {"id": i, "parent": up, "name": n, "photo": photo[n], "body": b, "at": at, "edited": ed, "spoiler": bool(sp), "author": n.lower() == author,
+    return [{"id": i, "parent": up, "gone": True} if not n else {"id": i, "parent": up, "name": n, "photo": photo[n], "body": b if not sp or n.lower() == me else None, "at": at, "edited": ed, "spoiler": bool(sp), "author": n.lower() == author,
              "mine": n.lower() == me, "can_delete": bool(admin or n.lower() == me)} for i, n, b, at, ed, sp, up in rows]
+
+
+def words(sid, cid):
+    """The words of one comment, for who uncovers it."""
+    _review(sid)
+    with db() as c:
+        k = c.execute("SELECT body FROM review_comments WHERE id = ? AND sid = ? AND owner != ''", (cid, sid)).fetchone()
+    if not k:
+        raise Refused("Comment not found", 404)
+    return k[0]
 
 
 def _checked(text, spoiler):

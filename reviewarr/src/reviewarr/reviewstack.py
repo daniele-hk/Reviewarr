@@ -173,6 +173,22 @@ def edit_older(c, owner, ref, rid, title, body, rating, created, updated):
     return n == 1
 
 
+def has_words(c, owner, ref, rid):
+    r = c.execute("SELECT title, body FROM review_older WHERE id = ? AND owner = ? AND ref = ?", (int(rid), owner, ref)).fetchone()
+    return bool(r and ((r[0] or "") + (r[1] or "")).strip())
+
+
+def seen_as(owner, ref, rid, seen):
+    """0.9.8: whether the review a page showed (seen: its last change) is still the one it names. Two reviews of a title may
+    have swapped places, or a new one may be in front, since the page was opened. Nothing sent: not checked."""
+    if not isinstance(seen, str):
+        return True
+    with db() as c:
+        r = c.execute("SELECT updated FROM review_older WHERE owner = ? AND ref = ? AND id = ?", (owner, ref, int(rid))).fetchone() if rid else \
+            c.execute("SELECT updated FROM reviews WHERE owner = ? AND ref = ?", (owner, ref)).fetchone()
+    return not r or (r[0] or "") == seen
+
+
 def created_of(c, owner, ref, rid):
     r = c.execute("SELECT created FROM review_older WHERE id = ? AND owner = ? AND ref = ?", (int(rid), owner, ref)).fetchone()
     return r[0] if r else None

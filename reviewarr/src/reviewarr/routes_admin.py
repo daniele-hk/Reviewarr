@@ -652,8 +652,9 @@ def backups_import():
         wait = throttled(owner())
         if wait:
             return jsonify(ok=False, msg=wait), 429
+    left = []
     try:
-        saved = backups.import_full(f.read(), request.form.get("master_key") or "", request.form.get("passphrase") or "", preview=preview)
+        saved = backups.import_full(f.read(), request.form.get("master_key") or "", request.form.get("passphrase") or "", preview=preview, left=left)
     except ValueError as e:   # our own plain messages (wrong key, not a backup, incomplete)
         # only the app's own ValueError texts are shown; a library's (bad padding, broken JSON...) stays in the log
         msg = str(e) if type(e) is ValueError else "Restore failed: the backup cannot be read (the log has the details)"
@@ -670,9 +671,9 @@ def backups_import():
         return jsonify(ok=False, msg="Restore failed: the backup cannot be read (the log has the details)"), 400
     if preview:
         return jsonify(ok=True, preview=saved)
-    log("security", "Full backup restored (previous state saved as %s)" % saved, "warn")
+    log("security", "Full backup restored (previous state saved as %s)%s" % (saved, ". Not taken from it, to be set by hand: " + ", ".join(left) if left else ""), "warn")
     backups.record("import", True, f.filename or "")
-    return jsonify(ok=True, saved_as=saved)
+    return jsonify(ok=True, saved_as=saved, left=left)
 
 
 # --------------------------------------------------------------------------

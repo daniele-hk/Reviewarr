@@ -75,9 +75,28 @@ def mark(c, owner, ref, rid, sh, sp):
                   "WHERE owner = ? AND ref = ?", vals)
 
 
-def fresh(c, owner, ref):
-    """The row in front is about to hold a new review: it starts private, with no answer and no address."""
-    c.execute("UPDATE reviews SET shared = 0, spoilers = '', sid = '' WHERE owner = ? AND ref = ?", (owner, ref))
+def fresh(c, owner, ref, rid=0):
+    """This row (0 = the one in front) is about to hold another review: it starts private, with no answer and no address."""
+    if rid:
+        c.execute("UPDATE review_older SET shared = 0, spoilers = '', sid = '' WHERE owner = ? AND ref = ? AND id = ?", (owner, ref, int(rid)))
+    else:
+        c.execute("UPDATE reviews SET shared = 0, spoilers = '', sid = '' WHERE owner = ? AND ref = ?", (owner, ref))
+
+
+def taken_back(b, share, was):
+    """0.9.8: a page opened while the review was shared (was_shared) still says "People here", but its author has made the
+    review private since, from another page: that old choice does not count. was: the saved row's `shared`, None = no row."""
+    return bool(share and share[0] and b.get("was_shared") is True and was is not None and not was)
+
+
+def shared_now(owner, ref, target=""):
+    """The saved mark of the review a page is about (reviewstack.target_of); None when there is none yet."""
+    with db() as c:
+        if target == "again":
+            return None
+        r = c.execute("SELECT shared FROM review_older WHERE owner = ? AND ref = ? AND id = ?", (owner, ref, int(target))).fetchone() if target else \
+            c.execute("SELECT shared FROM reviews WHERE owner = ? AND ref = ?", (owner, ref)).fetchone()
+    return int(r[0] or 0) if r else None
 
 
 def bulk(owner, rows, sh, sp):
@@ -89,6 +108,8 @@ def bulk(owner, rows, sh, sp):
             if not sh:
                 for t in TABLES:
                     c.execute("UPDATE %s SET shared = 0 WHERE owner = ? AND ref = ?" % t, (owner, r["ref"]))  # nosec B608
+                for t in ("drafts", "draft_more"):   # 0.9.8: nor does a draft bring the old choice back
+                    c.execute("UPDATE %s SET shared = 0 WHERE owner = ? AND ref = ? AND shared = 1" % t, (owner, r["ref"]))  # nosec B608
             elif not ((r["title"] or "") + (r["body"] or "")).strip():
                 skipped += 1
                 continue
@@ -169,7 +190,7 @@ def seen(name):
 
 def of_title(ref, me):
     """What the others shared on a title: the cards of its page, the reviews first, then who only gave a rating. A review that has spoilers, or has no
-    answer yet, never sends its text here."""
+    answer yet, never sends its words here, title included."""
     if not ref or not on():
         return []
     from . import comments
@@ -179,7 +200,7 @@ def of_title(ref, me):
     for r in rows:
         text = " ".join((r["body"] or "")[:START * 2].split())
         out.append({"sid": r["sid"], "name": r["name"], "photo": has_photo(r["name"]), "rating": r["rating"], "created": r["created"],
-                    "title": r["title"] or "", "spoilers": r["spoilers"], "comments": talk.get(r["sid"], 0),
+                    "title": (r["title"] or "") if r["spoilers"] == "no" else "", "spoilers": r["spoilers"], "comments": talk.get(r["sid"], 0),
                     "start": (text[:START] + ("…" if len(text) > START or len(r["body"]) > START * 2 else "")) if r["spoilers"] == "no" else ""})
     for name, rating, at in _ratings(ref, me, {x["name"].lower() for x in out}):
         out.append({"sid": "", "name": name, "photo": has_photo(name), "rating": rating, "created": at, "title": "", "spoilers": "", "start": ""})

@@ -747,10 +747,16 @@ def _write(owner, item, s, mine, use_file):
                      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
                      ON CONFLICT(owner, ref) DO UPDATE SET title=excluded.title, body=excluded.body, rating=excluded.rating,
                        created=excluded.created, updated=excluded.updated,
-                       shared=CASE WHEN excluded.body != COALESCE(reviews.body, '') OR excluded.title != COALESCE(reviews.title, '') THEN 0 ELSE shared END""",
-                  # 0.9.7: another text is private again until its author shares it
+                       shared=CASE WHEN excluded.body != COALESCE(reviews.body, '') OR excluded.title != COALESCE(reviews.title, '') THEN 0 ELSE shared END,
+                       spoilers=CASE WHEN excluded.body != COALESCE(reviews.body, '') OR excluded.title != COALESCE(reviews.title, '') THEN '' ELSE spoilers END,
+                       sid=CASE WHEN excluded.body != COALESCE(reviews.body, '') OR excluded.title != COALESCE(reviews.title, '') THEN '' ELSE sid END""",
+                  # 0.9.7: another text is private again until its author shares it; 0.9.8: with an address of its own, and
+                  # neither the comments nor the spoiler answer of the text it replaces
                   (owner, item["ref"], item["level"], item.get("label") or item.get("title") or "", item.get("imdb") or "",
                    item["key"], title, body, rating, created, ts, "|".join(genres_of(item)), ""))
+        if mine and mine.get("sid"):
+            from .comments import sweep
+            sweep(c)
         c.commit()
     return "updated" if mine else "new"
 
@@ -801,6 +807,16 @@ def forget_user(owner):
     if j:
         j["cancel"] = True
     drop(owner)
+
+
+def stop_all():
+    """A backup was restored: the imports of the accounts of before end, and their files go."""
+    with _lock:
+        jobs = list(_jobs.values())
+        _jobs.clear()
+        _pending.clear()
+    for j in jobs:
+        j["cancel"] = True
 
 
 def _run(owner, job, recs, opts, policy, choices):

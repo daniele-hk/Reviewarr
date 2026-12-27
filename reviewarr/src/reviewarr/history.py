@@ -118,17 +118,34 @@ def _rid(src, row_id):
     return BIT | int(hashlib.sha256(("import:%s:%s" % (src, row_id)).encode()).hexdigest()[:15], 16)
 
 
+def persons():
+    """0.9.8: fn(history id) -> the Reviewarr user it belongs to (lower case), '' when nobody knows."""
+    try:
+        own = {k: v.lower() for k, v in owners().items()}
+    except Exception:  # noqa: BLE001  without the links nobody is known
+        own = {}
+    return lambda uid: own.get(uid or "") or (uid[3:] if (uid or "").startswith("rv:") else "")
+
+
+def tell_apart(c):
+    """For the queries that find the same play in two sources: rv_two(a, b) is 1 when the two ids are of two different
+    people. Somebody nobody knows may be anybody: 0, as before."""
+    who = persons()
+    c.create_function("rv_two", 2, lambda a, b: int(bool(who(a) and who(b) and who(a) != who(b))))
+
+
 SELF = ("SELECT 1 FROM plays b WHERE b.source = 'builtin' AND b.imported = '' AND b.rating_key = p.rating_key "
-        "AND b.rating_key != '' AND b.started BETWEEN p.started - 900 AND p.started + 900")
+        "AND b.rating_key != '' AND b.started BETWEEN p.started - 900 AND p.started + 900 AND NOT rv_two(b.user_id, ?)")   # ?: whose copy it would be
 
 
 def _pending(src, mapping):
     """How many plays of the people in mapping are not imported yet (and not recorded by Reviewarr itself)."""
     n = 0
     with closing(hdb()) as c:
+        tell_apart(c)
         for pid in mapping:
             for (rid,) in c.execute("SELECT row_id FROM plays p WHERE source = ? AND user_id = ? AND NOT EXISTS (" + SELF + ")",  # nosec B608 (fixed)
-                                    (src, pid)):
+                                    (src, pid, mapping[pid])):
                 n += not c.execute("SELECT 1 FROM plays WHERE row_id = ?", (_rid(src, rid),)).fetchone()
     return n
 
@@ -155,9 +172,10 @@ def run_import(mapping, by):
     imported = skipped = 0
     cols = ",".join(COPY)
     with _lock, closing(hdb()) as c:
+        tell_apart(c)
         for pid, user in pairs.items():
             got = c.execute("SELECT row_id, EXISTS(" + SELF + "), " + cols + " FROM plays p WHERE source = ? AND user_id = ?",  # nosec B608 (fixed names)
-                            (src, pid)).fetchall()
+                            ("rv:" + user.lower(), src, pid)).fetchall()
             for r in got:
                 if r[1]:
                     skipped += 1

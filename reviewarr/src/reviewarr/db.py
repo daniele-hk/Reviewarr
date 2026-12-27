@@ -165,6 +165,8 @@ def init_db(path=None):
                 c.execute("ALTER TABLE requests ADD COLUMN %s TEXT NOT NULL DEFAULT ''" % col)  # nosec B608 (fixed names)
             except Exception:  # noqa: BLE001  already there
                 pass
+        from .leavers import DDL as LEAVERS_DDL   # 0.9.8: deleted accounts still being cleaned
+        c.execute(LEAVERS_DDL)
         from .issues import DDL as ISSUES_DDL   # 0.8.8: issue reports
         c.execute(ISSUES_DDL)
         from .comments import add_table as comments_table   # 0.9.7: comments under shared reviews

@@ -250,8 +250,9 @@ def test_a_notice_says_only_what_can_still_be_read(client, monkeypatch):
     assert _bell("guest")[0]["body"] == "" and _bell("owner")[0]["body"] == "“Two”"   # covered: the author still reads it
     _say(h, sid, "He dies")
     assert _bell("guest")[0]["body"] == ""
+    assert _bell("guest")[0]["title"]                      # covered, not gone: the review can still be opened
     _save(client, shared=False)
-    assert _bell("owner")[0]["body"] == ""
+    assert _bell("owner") == [] and _bell("guest") == [] and notify.notices("guest", 0)[1] == 0   # 0.9.8: not even the names
     # the channels too: it may have waited for the end of the quiet hours
     sent = []
     monkeypatch.setattr(notify, "send", lambda url, title, body, local_ok=True: sent.append(body) or (True, "Sent"))
@@ -261,7 +262,9 @@ def test_a_notice_says_only_what_can_still_be_read(client, monkeypatch):
         c.execute("UPDATE notices SET pending = '[1]', sent_at = '' WHERE owner = 'owner' AND kind = 'comment'")
         c.commit()
     notify.deliver("owner")
-    assert sent and set(sent) == {""}
+    assert sent == []                                      # 0.9.8: nothing leaves, title included
+    with db() as c:
+        assert c.execute("SELECT COUNT(*) FROM notices WHERE owner = 'owner' AND kind = 'comment' AND sent_at = ''").fetchone()[0] == 0   # and it is not tried again
 
 
 def test_a_deleted_user_leaves_no_comments(client):
@@ -272,7 +275,7 @@ def test_a_deleted_user_leaves_no_comments(client):
     _say(client, mine)
     assert _all() == 2 and "review_comments" in auth.USER_TABLES
     assert post(client, "/api/users/delete", {"username": "guest", "password": OWNER_PW}).json["ok"]
-    assert _all() == 0 and _bell("owner")[0]["body"] == ""
+    assert _all() == 0 and _bell("owner") == []            # 0.9.8: nor a notice with their name
 
 
 def test_the_photo_of_who_comments(client, monkeypatch):

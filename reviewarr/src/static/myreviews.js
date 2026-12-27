@@ -104,21 +104,23 @@ async function viewReviews() {
     };
   }
   const chosen = () => all.filter(r => sel.has(r.ref));
+  const seen = () => Object.fromEntries(chosen().map(r => [r.ref, r.updated || ""]));   // 0.9.8: one changed since is left as it is
+  const late = r => r.stale ? " · " + plural(r.stale, "review") + " changed after this page was opened, left as they were" : "";
   async function send(action, add, remove) {
-    const r = await api("/api/reviews/bulk", { refs: [...sel], action, add, remove });
+    const r = await api("/api/reviews/bulk", { refs: [...sel], action, add, remove, seen: seen() });
     if (!r.ok) { toast(r.msg || "Could not change them", true); return false; }
     closeModal();
     const why = action === "posted" ? " where a site does not fit the title (left out there)" : " would go over 20 tags (left as they were)";
-    toast((action === "delete" ? plural(r.changed, "review") + " deleted" : plural(r.changed, "review") + " changed") + (r.skipped ? " · " + plural(r.skipped, "review") + why : ""), !!r.skipped && action === "tags");
+    toast((action === "delete" ? plural(r.changed, "review") + " deleted" : plural(r.changed, "review") + " changed") + (r.skipped ? " · " + plural(r.skipped, "review") + why : "") + late(r), !!r.stale || !!r.skipped && action === "tags");
     if (action === "delete") refreshQueueCount();   // app.js
     await reload();
     return true;
   }
   async function sendShare(action, args) {
-    const r = await api("/api/reviews/bulk", { refs: [...sel], action, ...args });
+    const r = await api("/api/reviews/bulk", { refs: [...sel], action, ...args, seen: seen() });
     if (!r.ok) { toast(r.msg || "Could not change them", true); return; }
     closeModal();
-    toast(plural(r.changed, "review") + (action === "spoilers" ? " marked" : args.shared ? " shared" : " private") + (r.skipped ? " · " + r.skipped + " without words left out" : ""));
+    toast(plural(r.changed, "review") + (action === "spoilers" ? " marked" : args.shared ? " shared" : " private") + (r.skipped ? " · " + r.skipped + " without words left out" : "") + late(r), !!r.stale);
     await reload();
   }
   function bulkPosted() {

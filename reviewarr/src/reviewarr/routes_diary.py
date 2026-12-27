@@ -97,8 +97,9 @@ def diary_sticker_delete():
 @bp.get("/api/diary/sticker/<sid>")
 def diary_sticker(sid):
     row = diary.get_sticker(owner(), sid) if diary.STICKER_ID.fullmatch(sid) else None
-    if not row:
+    kind = _kind(bytes(row[1])) if row and isinstance(row[1], bytes) else None   # 0.9.8: told by its bytes, never by what the row says (a restored backup)
+    if not kind:
         return Response(status=404)
-    resp = Response(row[1], mimetype=row[0])
+    resp = Response(row[1], mimetype=kind[1])
     resp.headers["Cache-Control"] = "private, max-age=2592000"
     return resp

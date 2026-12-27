@@ -342,12 +342,24 @@ def ready(path):
         c.commit()
 
 
+def _not_back(live, conn):
+    """0.9.8: what was withdrawn since the backup stays withdrawn: a review made private, and an AI server on the home
+    network whose approval an admin took back (an admin decides again). live: the database in use; conn: the copy."""
+    conn.executemany("UPDATE reviews SET shared = 0 WHERE sid = ?", mine := [(r[0],) for r in live.execute(
+        "SELECT sid FROM reviews WHERE shared = 0 AND sid != '' UNION SELECT sid FROM review_older WHERE shared = 0 AND sid != ''")])
+    conn.executemany("UPDATE review_older SET shared = 0 WHERE sid = ?", mine)
+    ok = {(o.lower(), h, p) for o, h, p in live.execute("SELECT owner, host, port FROM ai_hosts WHERE state = 'allowed'")}
+    for o, h, p in conn.execute("SELECT owner, host, port FROM ai_hosts WHERE state = 'allowed'").fetchall():
+        if (o.lower(), h, p) not in ok:
+            conn.execute("UPDATE ai_hosts SET state = 'waiting', decided = '', decided_by = '' WHERE owner = ? AND host = ? AND port = ?", (o, h, p))
+
+
 def summary(path, key=None):
     """What a database file holds, for the admin to check before it replaces the current one: its accounts (the admins
     first), the admins this installation does not have, those whose password or 2FA is not today's, and the number of
     reviews. Names only, never passwords. The file must be ready() first: what is shown is what the restore brings."""
     from .auth import get_user, users_list
-    out = {"users": [], "users_total": 0, "admins": 0, "new_admins": [], "changed_admins": [], "reviews": 0}
+    out = {"users": [], "users_total": 0, "admins": 0, "new_admins": [], "changed_admins": [], "back": [], "reviews": 0}
     with closing(sqlite3.connect(path)) as c:
         rows = c.execute("SELECT username, role FROM users ORDER BY role = 'admin' DESC, username LIMIT 50").fetchall()
         out["users"] = [{"username": str(u)[:64], "role": "admin" if r == "admin" else "user"} for u, r in rows]
@@ -355,12 +367,15 @@ def summary(path, key=None):
         out["admins"] = c.execute("SELECT COUNT(*) FROM users WHERE role = 'admin'").fetchone()[0]
         out["reviews"] = c.execute("SELECT COUNT(*) FROM reviews").fetchone()[0]
         rows = c.execute("SELECT username, pw, mfa_enabled, mfa_secret FROM users WHERE role = 'admin' LIMIT 200").fetchall()
+        names = [str(r[0])[:64] for r in c.execute("SELECT username FROM users WHERE role != 'admin' ORDER BY username LIMIT 2000")]
     admins_there = [str(r[0])[:64] for r in rows]
     for name, pw, on, secret in rows:
         me = get_user(name)
         if me and (me["pw"] != pw or bool(me["mfa_enabled"]) != bool(on) or (on and _plain(name, secret, key) != _plain(name, me["mfa_secret"]))):
             out["changed_admins"].append(str(name)[:64])
     out["changed_admins"] = out["changed_admins"][:20]
+    here = {u["username"].lower() for u in users_list()}
+    out["back"] = [n for n in names if n.lower() not in here][:50]   # 0.9.8: accounts deleted since (or of another installation)
     admins_here = {u["username"].lower() for u in users_list() if u.get("role") == "admin"}
     out["new_admins"] = [u for u in admins_there if u.lower() not in admins_here][:20]
     return out
@@ -424,6 +439,8 @@ def _restore_db_from(path, old_key=None):
         if old_key is not None:
             secretbox.reencrypt_db(conn, old_key, secretbox.master_key())
         secretbox.upgrade_v1(conn)
+        with closing(sqlite3.connect(DB_PATH)) as live:
+            _not_back(live, conn)
         if mine:
             conn.execute("INSERT INTO sessions VALUES (%s)" % ",".join("?" * len(mine)), mine)  # nosec B608 (placeholders only)
         conn.commit()
@@ -439,6 +456,8 @@ def _restore_db_from(path, old_key=None):
         from .logs import log
         log("app", "Restored database: old library keys not moved (%s)" % type(e).__name__, "warn")
     secretbox.clear_cache()
+    from .leavers import after_restore
+    after_restore()
     return saved
 
 
@@ -523,9 +542,68 @@ def _integration_changes(data):
     return out[:20]
 
 
-def import_full(blob, master_text="", passphrase="", preview=False):
+# 0.9.8 the other settings of a full backup. What limits people comes back, and never loosens what is set here now; what
+# depends on the server, or deletes files, is not taken: the window and the answer name it, to be set again by hand
+NOT_TAKEN = (("care", "Library care", ("rules", "hour", "ask_first", "guard", "guard_pct", "preview_only")), ("filedelete", "Delete from title pages", ("on",)),
+             ("share", "Addresses for invite links", ("address", "home")), ("watch", "Source of the viewing history", ("source",)),
+             ("discover_rows", "Discover rows", ("order", "hidden", "custom")),
+             ("radarr_add", "Radarr: who adds, quality and folder", ("who", "profile", "root")), ("sonarr_add", "Sonarr: who adds, quality and folder", ("who", "profile", "root")),
+             ("requests", "Quality of anime requests", ("anime_profile", "anime_root")))
+LIMITS = (("people", "Users can share reviews and ratings", ("reviews",)), ("security", "Sign out after inactivity", ("idle_days",)),
+          ("requests", "What new users may request", ("defaults",)), ("ai_api", "Shared AI keys and their monthly limit", ("share", "month_limit")),
+          ("history", "Recording of the viewing history", ("record",)), ("updates", "Check for new versions", ("check",)))
+
+
+def _section(data, name):
+    return data.get(name) if isinstance(data.get(name), dict) else {}
+
+
+def _less(a, b):
+    """The stricter of two limits where 0 means none."""
+    return min(a, b) if a and b else a or b
+
+
+def _take_settings(cur, data):
+    """Puts the settings of a full backup into cur (a copy of the ones in use). Returns the names of what stays different."""
+    from .reqs import DEFAULT_PERMS, PERMS
+    from .routes_security import IDLE_CHOICES
+    for section in ("integrations", "schedule", "backup", "images"):
+        cur[section].update({k: v for k, v in _section(data, section).items() if k in cur[section] and _fits(section, k, v)})
+    for section, names in (("tautulli", ("user_id", "scan_on_new")), ("tracearr", ("user_id", "scan_on_new", "alerts_notify", "new_notify"))):
+        cur[section].update({k: v for k, v in _section(data, section).items() if k in names and _fits(section, k, v)})
+    if _section(data, "logs").get("verbose") is True:
+        cur["logs"]["verbose"] = True
+    for section, key in (("people", "reviews"), ("ai_api", "share"), ("history", "record"), ("updates", "check")):   # switched off there or here: off
+        if _section(data, section).get(key) is False:
+            cur[section][key] = False
+    days, limit = _section(data, "security").get("idle_days"), _section(data, "ai_api").get("month_limit")
+    if _fits("security", "idle_days", days) and days in IDLE_CHOICES:
+        cur["security"]["idle_days"] = _less(cur["security"].get("idle_days") or 0, days)
+    if _fits("ai_api", "month_limit", limit):
+        cur["ai_api"]["month_limit"] = _less(cur["ai_api"].get("month_limit") or 0, limit)
+    then = _section(_section(data, "requests"), "defaults")
+    if then:
+        have = dict(DEFAULT_PERMS, **{k: v for k, v in (cur["requests"].get("defaults") or {}).items() if k in PERMS})
+        # "released_only" is a limit when it is on, the others when they are off
+        cur["requests"]["defaults"] = {k: (bool(have[k]) or then.get(k) is True) if k == "released_only" else bool(have[k]) and then.get(k) is not False for k in PERMS}
+    for name, v in _section(data, "paused").items():
+        if name in cur["paused"] and isinstance(v, dict) and all(isinstance(v.get(k), str) and len(v[k]) <= 80 for k in ("at", "by")):
+            cur["paused"][name] = {"at": v["at"], "by": v["by"]}
+    left = []
+    for section, label, names in NOT_TAKEN + LIMITS:
+        then, have = _section(data, section), cur.get(section) or {}
+        if section == "requests" and names == ("defaults",) and isinstance(then.get("defaults"), dict):
+            then = {"defaults": dict(DEFAULT_PERMS, **{k: v for k, v in then["defaults"].items() if k in PERMS})}
+            have = {"defaults": dict(DEFAULT_PERMS, **(have.get("defaults") or {}))}
+        if any(k in then and then[k] != have.get(k) for k in names):
+            left.append(label)
+    return left
+
+
+def import_full(blob, master_text="", passphrase="", preview=False, left=None):
     """Restore a full backup. master_text: the master key of the installation that made it, when it is not this one.
-    passphrase: only for files made by 0.2.0. preview: only open it and return what it holds (changes nothing)."""
+    passphrase: only for files made by 0.2.0. preview: only open it and return what it holds (changes nothing). left: a
+    list that gets the settings of the backup that were not taken."""
     if blob.startswith(MAGIC2):
         nonce, ct = blob[len(MAGIC2):len(MAGIC2) + 12], blob[len(MAGIC2) + 12:]
         keys = [secretbox.master_key()]
@@ -569,18 +647,16 @@ def import_full(blob, master_text="", passphrase="", preview=False):
                 made = None
             return dict(summary(path, old_key), other_key=old_key != secretbox.master_key(),
                         integrations=_integration_changes(data if isinstance(data, dict) else {}),
+                        left=_take_settings(load_settings(), data if isinstance(data, dict) else {}),
                         made=str(made)[:40] if made else None)
         saved = _restore_db_from(path, old_key=old_key)
         if "settings.json" in names:
             try:
                 data = json.loads(z.read("settings.json"))
                 cur = load_settings()
-                for section in ("integrations", "schedule", "backup", "images"):
-                    if isinstance(data.get(section), dict):
-                        cur[section].update({k: v for k, v in data[section].items() if k in cur[section] and _fits(section, k, v)})
-                if isinstance(data.get("tautulli"), dict):
-                    cur["tautulli"].update({k: data["tautulli"][k] for k in ("user_id", "scan_on_new")
-                                            if k in data["tautulli"] and _fits("tautulli", k, data["tautulli"][k])})
+                names = _take_settings(cur, data if isinstance(data, dict) else {})
+                if left is not None:
+                    left += names
                 save_settings(cur)
             except ValueError:
                 pass

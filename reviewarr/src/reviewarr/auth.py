@@ -1106,7 +1106,9 @@ def users_create():
         if first:
             adopt_orphans(c, name)
         c.commit()
-    from . import onboard
+    from . import leavers, onboard
+    if not first:
+        leavers.start_clean(name)
     onboard.mark_new(name)   # 0.8.18: the first sign-in opens the setup
     if first:
         _setup_done()
@@ -1164,6 +1166,8 @@ def users_delete():
         return jsonify(ok=False, msg="You cannot delete the last user"), 400
     if target["role"] == "admin" and admin_count() <= 1:
         return jsonify(ok=False, msg="You cannot delete the last admin"), 400
+    from . import leavers, medialinks
+    keys = medialinks.keys_of(target["username"])   # to close them on their servers, once the account is gone
     with db() as c:
         # one statement checks and deletes (audit 0.8.0): two deletions at once can never leave no admin or no user
         gone = c.execute("""DELETE FROM users WHERE username = ? AND (SELECT COUNT(*) FROM users) > 1
@@ -1183,27 +1187,13 @@ def users_delete():
         for table in USER_TABLES:
             c.execute("DELETE FROM %s WHERE owner = ?" % table, (target["username"],))  # nosec B608 (fixed table names)
         sweep(c)   # 0.9.7: what the others wrote under their reviews
+        leavers.drop_rows(c, target["username"])   # 0.9.8: all in one step, keys and requests too
         c.commit()
     end_sessions(target["username"])
-    from . import care, dsclist, feeds, importer
-    importer.forget_user(target["username"])   # an import still running stops writing
-    care.forget_user(target["username"])
-    dsclist.forget(target["username"])
-    feeds._match_cache.clear()
-    from .routes_me import _remove_avatar
-    _remove_avatar(target["username"])
-    from .medialinks import forget_keys
-    forget_keys(target["username"])   # the media server keys of that account (secrets), revoked on Jellyfin
-    from .ratesync import forget as forget_sync
-    forget_sync(target["username"])   # 0.8.14: their own Ratings sync file
-    from .aikeys import forget
-    forget(target["username"])   # 0.7.4: their own AI keys
-    from .reqs import forget_user
-    forget_user(target["username"])   # 0.8.7: their requests and Me too votes
-    from .history import forget_user as forget_plays
-    forget_plays(target["username"])   # 0.9.7: the plays imported for them
+    leavers.finish(target["username"])   # files, plays, an import still running, what is in memory
+    notes = [medialinks.revoke(target["username"], s, k) for s, k in keys.items()]
     log("security", "User %s deleted with all their data" % target["username"], "warn")
-    return jsonify(ok=True)
+    return jsonify(ok=True, note=" ".join(n for n in notes if n))
 
 
 @bp.post("/api/users/role")

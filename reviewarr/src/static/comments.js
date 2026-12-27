@@ -17,9 +17,21 @@ const cmForm = (kind, text, spoiler) => `<div class="cm-form${esc(kind === "new"
   <div class="cm-go"><small class="cm-say">The others see it covered</small><span class="msg"></span><small class="muted"></small>${
   kind === "new" ? "" : '<button type="button" class="linkbtn cm-x" data-cx>Cancel</button>'}<button type="button" class="btn-p" data-cgo>${esc(CM_SAY[kind][1])}</button></div></div>`;
 /* a spoiler: covered for the others, open for who wrote it, until a click on it or on its badge turns it over */
-const cmHid = c => c.spoiler && !c.mine !== CM.flip.has(c.id);
+/* 0.9.8: the server sends the words of the others' spoilers only when one is uncovered (cmWords); kept as long as they are the same */
+const cmKey = c => c.id + "|" + c.edited;
+const cmSaid = c => c.body == null ? CM.words.get(cmKey(c)) : c.body;
+const cmHid = c => c.spoiler && (cmSaid(c) == null || !c.mine !== CM.flip.has(c.id));
 const cmText = c => !c.spoiler ? `<p>${esc(c.body)}</p>` : cmHid(c) ? `<p class="cm-cov cm-sp" data-cshow="${esc(c.id)}" title="Click to read it">${ico("eye")} Contains spoilers</p>`
-  : `<p class="cm-sp" data-cshow="${esc(c.id)}" title="Click to cover it again">${esc(c.body)}</p>`;
+  : `<p class="cm-sp" data-cshow="${esc(c.id)}" title="Click to cover it again">${esc(cmSaid(c))}</p>`;
+async function cmWords(id) {   // false: they could not be read
+  const page0 = CM, c = CM.items.find(x => x.id === id);
+  if (!c || !c.spoiler || cmSaid(c) != null) return true;
+  const r = await api(CM.url + "/" + encodeURIComponent(id) + "/words");
+  if (CM !== page0) return false;
+  if (!r.ok) { toast(r.msg || "Could not read it", true); return false; }
+  CM.flip.delete(id); CM.words.set(cmKey(c), r.body);   // the click that follows turns it over
+  return true;
+}
 
 /* the tree: every comment with the ones that answer it; an answer to something that is not there stands on its own */
 function cmTree(items) {
@@ -114,7 +126,7 @@ async function cmStart(sid, cid) {
   const url = "/api/shared/" + encodeURIComponent(sid) + "/comments", r = await api(url);
   if (!box.isConnected) return;
   if (!r.ok) { box.innerHTML = `<p class="small muted">${esc(r.msg || "The comments could not be loaded.")}</p>`; return; }
-  CM = { url, items: r.items, form: {}, flip: new Set(), shut: new Set() };
+  CM = { url, items: r.items, form: {}, flip: new Set(), shut: new Set(), words: new Map() };
   const me = HAS_AVATAR ? `<i class="sh-av"><img src="/api/avatar/${esc(encodeURIComponent(ME.user))}" alt=""></i>` : shFace({ name: ME.user });
   box.innerHTML = `<div class="h2">Comments <span class="pill" id="cmn"></span><button type="button" class="linkbtn cm-all" id="cmall"></button></div><div class="cm-new" id="cmnew">${me}${cmForm("new", "", false)}</div><div id="cmlist"></div>`;
   cmDraw();
@@ -149,6 +161,7 @@ async function cmStart(sid, cid) {
     }
     if (d.cshow) {
       const turn = () => { if (!CM.flip.delete(id)) CM.flip.add(id); cmDraw(); };
+      if (!await cmWords(id) || !box.isConnected) return;
       if (b.tagName === "BUTTON") { turn(); const n = $("cmlist").querySelector(`button[data-cshow="${CSS.escape(String(id))}"]`); if (n) n.focus({ preventScroll: true }); }
       else if (b.classList.contains("cm-cov")) turn();
       else if (!had && e.detail < 2 && !String(getSelection())) wait = setTimeout(() => { if (b.isConnected && !String(getSelection())) turn(); }, 160);

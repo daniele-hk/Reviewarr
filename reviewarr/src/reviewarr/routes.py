@@ -1209,6 +1209,8 @@ def api_reviews_save():
         return jsonify(ok=False, msg="Invalid review"), 400
     if again and not title and not words:
         return jsonify(ok=False, msg="Write the new review first"), 400
+    if shared.taken_back(b, share, shared.shared_now(me, ref, "again" if again else str(rid or ""))):
+        return jsonify(ok=False, need="share", msg="You made this review private from another page. Choose again who can read it, then save."), 409
     same = reviewstack.same_text(me, ref, words, skip=None if again else (rid or 0))
     if same:
         return jsonify(ok=False, same=same, msg="You already wrote this review of this title (%s): a title never has the same review twice" % (same["created"] or "")[:10]), 409
@@ -1246,6 +1248,7 @@ def api_reviews_save():
         if again or rid or not old or old["created"][:10] != w:
             # 0.8.19: a new review dated today takes the time of the save (in front of one written earlier today)
             created = ts if ((again or first or not old) and wd == date.today()) else w + "T12:00:00+00:00"
+    from . import comments
     with db() as c:
         if rid:   # an earlier review: only its own words, rating and date change
             was = reviewstack.created_of(c, me, ref, rid)
@@ -1253,6 +1256,9 @@ def api_reviews_save():
                 return jsonify(ok=False, msg="Review not found"), 404
             if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", w) or w == was[:10]:
                 created = was
+            if (title or words) and not reviewstack.has_words(c, me, ref, rid):   # 0.9.8: its words were erased: another review is written there
+                shared.fresh(c, me, ref, rid)
+                comments.sweep(c)
             reviewstack.edit_older(c, me, ref, rid, title, words, rating, created, ts)
             if share:
                 shared.mark(c, me, ref, rid, *share)
@@ -1264,6 +1270,9 @@ def api_reviews_save():
             reviewstack.push_down(c, me, ref)
             shared.fresh(c, me, ref)
             reviewstack.drop_draft(c, me, ref, "again")
+        elif first:   # 0.9.8: the address, the comments and the spoiler answer were those of words that are gone
+            shared.fresh(c, me, ref)
+            comments.sweep(c)
         c.execute(
             """INSERT INTO reviews (owner, ref, level, label, imdb, plex_key, title, body, rating, created, updated, genres, posted)
                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
@@ -1298,6 +1307,9 @@ def api_rating_push():
     return jsonify(ok=True, pushed=pushed, push_msg=" · ".join(msgs))
 
 
+CHANGED_SINCE = "This review changed after the page was opened. Reload the page, then try again."
+
+
 @bp.post("/api/reviews/delete")
 def api_reviews_delete():
     """0.8.19: one review of the title (older: an earlier one's id; none: the one in front, whose place the newest
@@ -1307,6 +1319,8 @@ def api_reviews_delete():
     if isinstance(rid, bool) or not isinstance(rid, int) or not 0 <= rid < 2 ** 53:
         return jsonify(ok=False, msg="Invalid review"), 400
     from . import dsclist, reviewstack
+    if not reviewstack.seen_as(owner(), ref, rid, b.get("seen")):
+        return jsonify(ok=False, msg=CHANGED_SINCE), 409
     left = reviewstack.delete(owner(), ref, rid)
     dsclist.forget(owner())   # 0.8.7: a rating less for For you
     if left is None and rid:
@@ -1365,6 +1379,11 @@ def api_reviews_bulk():
     if not isinstance(add, list) or not isinstance(rem, list):
         return jsonify(ok=False, msg="Invalid change"), 400
     changed, skipped = 0, 0
+    seen, stale = b.get("seen"), 0
+    if isinstance(seen, dict) and (action in ("delete", "spoilers") or (action == "share" and b.get("shared") is True)):
+        # 0.9.8: only the reviews the page showed: one written or changed since is left as it is ("Only me" always works)
+        same = [r for r in rows if not isinstance(seen.get(r["ref"]), str) or seen[r["ref"]] == (r["updated"] or "")]
+        rows, stale = same, len(rows) - len(same)
     if action == "delete":
         with db() as c:
             c.executemany("DELETE FROM reviews WHERE owner = ? AND ref = ?", [(me, r["ref"]) for r in rows])
@@ -1372,7 +1391,7 @@ def api_reviews_bulk():
             reviewstack.drop_titles(c, me, [r["ref"] for r in rows])   # 0.8.19: a title goes with all its reviews
             c.commit()
         log("app", "%s deleted %d reviews at once" % (me, len(rows)))
-        return jsonify(ok=True, changed=len(rows), skipped=0)
+        return jsonify(ok=True, changed=len(rows), skipped=0, stale=stale)
     if action in ("share", "spoilers"):
         sh, sp = b.get("shared"), b.get("spoilers")
         if not shared.on() and not (action == "share" and sh is False):   # "Only me" always works
@@ -1383,9 +1402,9 @@ def api_reviews_bulk():
             return jsonify(ok=False, need="spoilers", msg="Say whether they contain spoilers"), 400
         if action == "spoilers":
             shared.answer(me, [r["ref"] for r in rows], sp)
-            return jsonify(ok=True, changed=len(rows), skipped=0)
+            return jsonify(ok=True, changed=len(rows), skipped=0, stale=stale)
         n, left = shared.bulk(me, rows, sh, sp)
-        return jsonify(ok=True, changed=n, skipped=left)
+        return jsonify(ok=True, changed=n, skipped=left, stale=stale)
     if action == "posted":
         from . import reviewlinks
         from .db import get_prefs
@@ -1448,9 +1467,12 @@ def api_drafts_save():
     target = reviewstack.target_of(b)
     if target is None:
         return jsonify(ok=False, msg="Invalid review"), 400
+    share = shared.draft_choice(b)
+    if shared.taken_back(b, share, shared.shared_now(who, ref, target)):
+        share = (0, share[1])
     if target:   # 0.9.6: a second review, or an earlier one, is kept while it is written too
         w, at = text(b.get("written"), 10), now()
-        if not reviewstack.save_draft(who, ref, target, title, words, notes, rating, w if re.fullmatch(r"\d{4}-\d{2}-\d{2}", w) else "", at, shared.draft_choice(b)):
+        if not reviewstack.save_draft(who, ref, target, title, words, notes, rating, w if re.fullmatch(r"\d{4}-\d{2}-\d{2}", w) else "", at, share):
             return jsonify(ok=False, msg="Review not found"), 404
         return jsonify(ok=True, at=at)
     with db() as c:
@@ -1463,7 +1485,7 @@ def api_drafts_save():
                          notes=excluded.notes, rating=excluded.rating, updated=excluded.updated,
                          shared=excluded.shared, spoilers=excluded.spoilers""",
                       (who, ref, item["key"] if item else "", item["label"] if item else "", item["level"] if item else "",
-                       title, words, notes, rating, now()) + shared.draft_choice(b))
+                       title, words, notes, rating, now()) + tuple(share))
         c.commit()
     return jsonify(ok=True, at=now())
 

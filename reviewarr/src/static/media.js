@@ -44,9 +44,10 @@ async function renderMediaPanel() {
       const lk = m.links.find(l => l.server === un.dataset.munl) || {};
       if (!await ask("Unlink your " + name(un.dataset.munl) + " account? Your watched marks from it disappear from Reviewarr (your reviews stay)."
         + (un.dataset.munl === "silo" && lk.full ? " In Silo › API Keys you can also delete the key named Reviewarr." : "")
-        + (lk.watchlist ? " Your Plex watchlist is removed from My lists too, with its plex.tv key: titles you add to it on Plex stop becoming requests (requests already made stay)." : ""), "Unlink", true)) return;
+        + (lk.watchlist ? " Your Plex watchlist is removed from My lists too, with its plex.tv key: titles you add to it on Plex stop becoming requests (requests already made stay)." : "")
+        + (un.dataset.munl === "silo" ? " If your Silo watchlist is in My lists, it is removed from there too." : ""), "Unlink", true)) return;
       const r = await api("/api/me/media/unlink", { server: un.dataset.munl });
-      toast(r.ok ? name(un.dataset.munl) + " unlinked" : r.msg, !r.ok); renderMediaPanel();
+      toast(r.ok ? name(un.dataset.munl) + " unlinked" + (r.note ? ". " + r.note : "") : r.msg, !r.ok || !!r.note); renderMediaPanel();
     } else if (ln && ln.dataset.mlink === "silo") {
       linkSilo();
     } else if (ln && (ln.dataset.mlink === "jellyfin" || ln.dataset.mlink === "emby")) {

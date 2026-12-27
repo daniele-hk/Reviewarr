@@ -275,9 +275,9 @@ def save(key, q, kind, anime, who):
            "from": known.get("from") or i["level"], "ids": known.get("ids") or {f: i[f] for f in SERVER_FIELDS if i.get(f)},
            "by": who, "at": now()}
     with lock:
+        before = _refs(library.lib["items"], i["key"])
         if known:   # matched again: from the server's details, not from the earlier match
             _restore(library.lib["items"], i["key"], known)
-        old_ref = i["ref"]
         d = overrides()
         d[i["key"]] = rec
         _apply_one(library.lib["items"], i["key"], rec)
@@ -285,8 +285,16 @@ def save(key, q, kind, anime, who):
         library.finalize(library.lib["items"])
         library.lib["items"] = dict(library.lib["items"])   # new identity: the ref and IMDb indexes are built again
         library.save_lib()
-        new_ref = library.lib["items"][i["key"]]["ref"]
-    keys.move_ref(old_ref, new_ref)
+        after = _refs(library.lib["items"], i["key"])
+        # 0.9.8: what is under the new address already is of the title that has it (the other server's copy, or one somebody
+        # reviewed): Back to the server's details leaves it there. Matched again: the same for the match of before
+        moved = {before[k]: r for k, r in after.items() if k in before}
+        there = keys.rows_at(r for a, r in moved.items() if r != a)
+        if moved.get(before[i["key"]]) == before[i["key"]]:   # the same address as before
+            there = known.get("there") or {}
+        rec["there"] = there
+        _write(d)
+    keys.move_refs(moved, stay=known.get("there"), taken=_others(library.lib["items"], i["key"]))
     _after(i["key"], anime if anime is not None else found["anime"], found["mal"], set_anime=True)
     if _twin(library.lib["items"], i["key"]):   # 0.8.14: another server's copy of the same title: a scan joins them
         try:
@@ -296,6 +304,15 @@ def save(key, q, kind, anime, who):
         except Exception:  # noqa: BLE001  the next scan does it anyway
             pass
     return dict(found, kind=level)
+
+
+def _refs(items, key):
+    """{key: ref} of a title and of its seasons and episodes: what a review of each hangs on."""
+    return {k: c["ref"] for k, c in items.items() if (k == key or c.get("show_key") == key) and c.get("ref")}
+
+
+def _others(items, key):
+    return {c["ref"] for k, c in items.items() if k != key and c.get("show_key") != key and c.get("ref")}
 
 
 def _twin(items, key):
@@ -333,16 +350,16 @@ def reset(key):
         return False
     with lock:
         i = library.lib["items"].get(str(key))
-        old_ref = i["ref"] if i else ""
+        before = _refs(library.lib["items"], str(key))
         d.pop(str(key))
         _write(d)
         _restore(library.lib["items"], str(key), rec)
         library.finalize(library.lib["items"])
         library.lib["items"] = dict(library.lib["items"])
         library.save_lib()
-        new_ref = (library.lib["items"].get(str(key)) or {}).get("ref") or ""
-    if old_ref and new_ref:
-        keys.move_ref(old_ref, new_ref)
+        after = _refs(library.lib["items"], str(key))
+        others = _others(library.lib["items"], str(key))
+    keys.move_refs({before[k]: r for k, r in after.items() if k in before}, stay=rec.get("there"), taken=others)
     library.set_kind(str(key), None)
     if i and any(i.get(f) and not (rec.get("ids") or {}).get(f) for f in SERVER_FIELDS):
         # 0.8.14: the fixed copy had joined another server's copy of the title: a scan parts them again

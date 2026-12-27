@@ -140,29 +140,31 @@ def mark_dups(c):
     """The same play seen by Reviewarr and by Tracearr or Tautulli (the same title started within 15 minutes) counts
     once. 0.8.13 fix: the other app's copy wins (it is the history the user chose, with its own people), unless only
     Reviewarr's copy was watched to the end. Before, Reviewarr's copy always won: under an account not linked to
-    anybody, or not finished, the play vanished from Stats."""
+    anybody, or not finished, the play vanished from Stats. 0.9.8: never the plays of two different people."""
+    from .history import tell_apart
+    tell_apart(c)
     c.execute("UPDATE plays SET dup = 0 WHERE dup != 0")
     # plays read from Plex's own history before 0.8.13 knew est: no player, device nor decision
     c.execute("UPDATE plays SET est = 1 WHERE est = 0 AND source = ? AND server_type = 'plex' AND player = '' AND device = '' "
               "AND decision = ''", (SOURCE,))
     c.execute("UPDATE plays SET dup = 1 WHERE source = ? AND rating_key != '' AND EXISTS (SELECT 1 FROM plays b WHERE "
-              "b.source != ? AND b.watched >= plays.watched AND b.rating_key = plays.rating_key "
+              "NOT rv_two(b.user_id, plays.user_id) AND b.source != ? AND b.watched >= plays.watched AND b.rating_key = plays.rating_key "
               "AND b.started BETWEEN plays.started - 900 AND plays.started + 900)", (SOURCE, SOURCE))
     c.execute("UPDATE plays SET dup = 1 WHERE source != ? AND rating_key != '' AND EXISTS (SELECT 1 FROM plays b WHERE "
-              "b.source = ? AND b.dup = 0 AND b.watched > plays.watched AND b.rating_key = plays.rating_key "
+              "NOT rv_two(b.user_id, plays.user_id) AND b.source = ? AND b.dup = 0 AND b.watched > plays.watched AND b.rating_key = plays.rating_key "
               "AND b.started BETWEEN plays.started - 900 AND plays.started + 900)", (SOURCE, SOURCE))
     # a play from Plex's own history only knows when it was finished (its start is guessed from the length): it is the
     # same play as any other copy of that title finished within three hours, so it never doubles one (a rewatch is
     # still a play of its own: another day, or more than three hours apart)
     c.execute("UPDATE plays SET dup = 1 WHERE est = 1 AND dup = 0 AND rating_key != '' AND EXISTS (SELECT 1 FROM plays b WHERE "
-              "b.est = 0 AND b.row_id != plays.row_id AND b.rating_key = plays.rating_key "
+              "NOT rv_two(b.user_id, plays.user_id) AND b.est = 0 AND b.row_id != plays.row_id AND b.rating_key = plays.rating_key "
               "AND ABS(b.started + b.duration - plays.stopped) < 10800)")
     # 0.8.16: a title watched to the end on another server (Silo, Jellyfin...) gets its watched mark pushed to Plex, and
     # Plex writes the mark in its history as a play of its own: no player, no live session behind it. It is the same
     # view as that play, finished up to a day before (the push may wait), also when the two servers' copies were not
     # joined into one title (then the same title, kind and show tell it).
     c.execute("UPDATE plays SET dup = 1 WHERE est = 1 AND dup = 0 AND server_type = 'plex' AND EXISTS (SELECT 1 FROM plays b WHERE "
-              "b.est = 0 AND b.dup = 0 AND b.row_id != plays.row_id AND b.server_type NOT IN ('plex', '') AND b.watched = 1 "
+              "NOT rv_two(b.user_id, plays.user_id) AND b.est = 0 AND b.dup = 0 AND b.row_id != plays.row_id AND b.server_type NOT IN ('plex', '') AND b.watched = 1 "
               "AND ((plays.rating_key != '' AND b.rating_key = plays.rating_key) OR (b.title = plays.title AND b.title != '' "
               "AND b.media_type = plays.media_type AND b.show_title = plays.show_title)) "
               "AND b.started + b.duration BETWEEN plays.stopped - 86400 AND plays.stopped + 3600)")

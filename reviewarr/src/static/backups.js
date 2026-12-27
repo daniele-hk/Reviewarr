@@ -9,6 +9,8 @@ function restorePreview(title, s, o = {}) {
   s = s || {};
   const users = Array.isArray(s.users) ? s.users : [], fresh = Array.isArray(s.new_admins) ? s.new_admins : [];
   const integ = Array.isArray(s.integrations) ? s.integrations : [];
+  const back = Array.isArray(s.back) ? s.back : [], left = Array.isArray(s.left) ? s.left : [];
+  const isBack = new Set(back.map(n => String(n).toLowerCase()));
   const isNew = new Set(fresh.map(n => String(n).toLowerCase()));
   const more = (s.users_total || 0) - users.length;
   return new Promise(resolve => {
@@ -17,11 +19,13 @@ function restorePreview(title, s, o = {}) {
       ${s.other_key ? `<div class="banner"><b>From another installation</b><span class="muted">${esc("It was locked with another master key. Its stored keys are moved to this installation's key.")}</span></div>` : ""}
       ${fresh.length ? `<div class="banner"><b>Admins that do not exist today</b><span class="muted">${esc(fresh.join(", ") + ". They get full control of Reviewarr after the restore: go on only if you know them.")}</span></div>` : ""}
       ${Array.isArray(s.changed_admins) && s.changed_admins.length ? `<div class="banner"><b>Admins with another password or 2FA</b><span class="muted">${esc(s.changed_admins.join(", ") + ". After the restore they sign in as when this backup was made: go on only if that is what you expect.")}</span></div>` : ""}
+      ${back.length ? `<div class="banner"><b>Accounts that do not exist today</b><span class="muted">${esc(back.slice(0, 10).join(", ") + (back.length > 10 ? " and more" : "") + ". They can sign in again with the password they had: delete them again after the restore if they must not.")}</span></div>` : ""}
       <p class="note">${esc(o.what || "")}</p>
       <p class="note">${esc(plural(s.users_total || 0, "account") + " (" + plural(s.admins || 0, "admin") + ") · " + plural(s.reviews || 0, "review") + (s.made ? " · made " + fmtWhen(s.made) : ""))}</p>
-      ${users.length ? `<div style="max-height:200px;overflow:auto"><table><tbody>${users.map(u => `<tr><td>${esc(u.username)}</td><td class="small ${esc(isNew.has(String(u.username).toLowerCase()) ? "bad" : "dim")}">${esc(u.role === "admin" ? (isNew.has(String(u.username).toLowerCase()) ? "admin · new" : "admin") : "user")}</td></tr>`).join("")}</tbody></table></div>` : ""}
+      ${users.length ? `<div style="max-height:200px;overflow:auto"><table><tbody>${users.map(u => `<tr><td>${esc(u.username)}</td><td class="small ${esc(isNew.has(String(u.username).toLowerCase()) ? "bad" : "dim")}">${esc(u.role === "admin" ? (isNew.has(String(u.username).toLowerCase()) ? "admin · new" : "admin") : isBack.has(String(u.username).toLowerCase()) ? "user · not here today" : "user")}</td></tr>`).join("")}</tbody></table></div>` : ""}
       ${more > 0 ? `<div class="small dim">${esc("and " + plural(more, "more account"))}</div>` : ""}
       ${integ.length ? `<h4>Integration addresses that change</h4><table><tbody>${integ.map(c => `<tr><td>${esc(c.key)}</td><td class="small">${esc((c.now || "none") + " → " + (c.then || "none"))}</td></tr>`).join("")}</tbody></table>` : ""}
+      ${left.length ? `<h4>Settings to set again by hand</h4><p class="note">${esc("They stay as they are here: " + left.join(", ") + ".")}</p>` : ""}
       <div class="row" style="margin-top:14px"><span style="flex:1"></span><button type="button" class="btn-g" id="rp-no">Cancel</button><button type="button" class="btn-d" id="rp-ok">Restore</button></div>`);
     modalCancel = () => resolve(false);
     $("rp-no").onclick = () => closeModal();
@@ -87,7 +91,7 @@ async function setBackups() {
     fd.append("password", a.password || ""); fd.append("code", a.code || "");
     const r = await api("/api/backups/import", fd);
     if (!r.ok) { $("fi-msg").textContent = r.msg || "Restore failed"; setBackups(); return; }
-    toast("Full backup restored"); await afterRestore();
+    toast("Full backup restored" + ((r.left || []).length ? ". To set again by hand: " + r.left.join(", ") : "")); await afterRestore();
   };
 }
 async function fullBackup() {

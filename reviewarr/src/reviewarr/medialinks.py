@@ -40,6 +40,10 @@ def _secret(owner, server):
     return "link:%s:%s" % (server, owner.lower())
 
 
+def secret_names(owner):
+    return [_secret(owner, s) for s in NAMES]
+
+
 def links_of(owner):
     """The user's links, without keys: [{server, account, account_id, server_name, owned, linked, read_at, read_error}]."""
     if not owner:
@@ -96,7 +100,19 @@ def _store_link(owner, server, token, account, account_id, server_name, owned):
             raise LinkError("Sign in again.")
         if taken_by(server, account_id, owner):
             raise LinkError("This %s account belongs to another user of Reviewarr already." % NAMES[server])
+        old = next((x for x in links_of(owner) if x["server"] == server), None)
+        key = get_secret(_secret(owner, server)) if old else ""
+        if old and old["account_id"] != account_id[:64]:   # 0.9.8: another account over the first: what came with that one goes, as with Unlink
+            _clean(owner, old)
         _write_link(owner, server, token, account, account_id, server_name, owned)
+    if key and key != token:   # the key of before is of no use any more
+        if old["account_id"] != account_id[:64] or server not in MB or server == NO_KEY:
+            revoke(owner, server, key)
+        else:   # the same account again: the server has often closed the first key by itself
+            try:
+                MB[server].logout(key, jellyfin.device_of(owner))
+            except Exception:  # noqa: BLE001
+                pass
     if not _is_admin(owner):   # a sign-in page can be passed on: an admin sees whose account came in
         from .care import _admins
         from .notify import event
@@ -303,6 +319,8 @@ def start_silo(owner):
         raise LinkError("Silo: " + safe_error(e)) from None
     with _lock:
         old = _silo.pop(owner.lower(), None)
+    _silo_logout((old or {}).get("token"), device)   # 0.9.8: a sign-in left at the choice of the profile
+    with _lock:
         _silo[owner.lower()] = {"code": d["code"], "secret": d["secret"], "until": time.time() + min(d["expires_in"], PIN_LIFE),
                                 "sid": session_tag(), "interval": d["interval"]}
     if old and old.get("code"):
@@ -325,8 +343,19 @@ def _silo_pending(owner):
     if p["until"] <= time.time():
         with _lock:
             _silo.pop(owner.lower(), None)
+        _silo_logout(p.get("token"), jellyfin.device_of(owner))
         raise LinkError("The code expired: start again with Link Silo.")
     return p
+
+
+def expire_silo():
+    """0.9.8 (scheduler): a sign-in whose profile was never picked is closed on Silo too, not only forgotten here."""
+    with _lock:
+        late = [(k, p) for k, p in _silo.items() if p["until"] <= time.time()]
+        for k, _p in late:
+            _silo.pop(k, None)
+    for k, p in late:
+        _silo_logout(p.get("token"), jellyfin.device_of(k))
 
 
 def check_silo(owner):
@@ -681,17 +710,51 @@ def read_all():
             log("app", "Reading the links after the scan: %s" % describe(e), "warn")
 
 
-def unlink(owner, server):
-    """Removes the link, its key and what it read. Jellyfin / Emby is also told to forget the key."""
+def keys_of(owner):
+    """{server: key} of the user's links, read before they are deleted (revoke)."""
+    return {s: k for s, k in ((s, get_secret(_secret(owner, s))) for s in NAMES) if k}
+
+
+def revoke(owner, server, token):
+    """Closes a key of the user on its server. Returns '' or, when it may still work there, what to do by hand (0.9.8:
+    also written in the event log; it used to be dropped here without a word)."""
+    if server == "silo":
+        if not token.startswith("sa_"):   # no key of its own: nothing on Silo to close
+            return ""
+        note = "Silo keeps the key named Reviewarr (%s): delete it in Silo > API Keys." % owner
+    elif server not in MB:
+        return ""
+    else:
+        try:
+            if not MB[server].configured():
+                raise LinkError("not set up on this Reviewarr any more")
+            MB[server].logout(token, jellyfin.device_of(owner))
+            return ""
+        except Exception as e:  # noqa: BLE001  the key is removed here anyway
+            why = str(e) if isinstance(e, LinkError) else describe(e)
+            log("app", "%s did not confirm the end of the link of %s: %s" % (NAMES[server], owner, why), "warn")
+        note = "%s did not confirm that the key of %s is closed: remove the device named Reviewarr in its Dashboard > Devices." % (NAMES[server], owner)
+    log("security", note, "warn")
+    return note
+
+
+def unlink(owner, server, notes=None):
+    """Removes the link, its key and what it read. The server is also told to forget the key; when that cannot be done,
+    notes (a list) gets what to say."""
     lk = next((x for x in links_of(owner) if x["server"] == server), None)
     if not lk:
         return False
     token = get_secret(_secret(owner, server))
-    if server in MB and server != NO_KEY and token and MB[server].configured():
-        try:
-            MB[server].logout(token, jellyfin.device_of(owner))
-        except Exception as e:  # noqa: BLE001  the key is removed here anyway
-            log("app", "%s did not confirm the end of the link of %s: %s" % (NAMES[server], owner, describe(e)), "warn")
+    _clean(owner, lk)
+    note = revoke(owner, server, token) if token else ""
+    if note and notes is not None:
+        notes.append(note)
+    return True
+
+
+def _clean(owner, lk):
+    """The link goes with everything that came with that account."""
+    server = lk["server"]
     set_secret(_secret(owner, server), "")
     with db() as c:
         c.execute("DELETE FROM media_links WHERE owner = ? AND server = ?", (owner, server))
@@ -708,22 +771,24 @@ def unlink(owner, server):
     if server == "plex":   # 0.8.8: the watchlist belongs to this Plex account: it goes with it, key included
         from . import plexwl
         plexwl.drop(owner)
-    return True
+    if server == "silo":   # 0.9.8: the watchlist too: with what it had seen of this profile, another one's would all be new
+        from . import reqlists
+        for row in reqlists.lists_of(owner):
+            if row["provider"] == "silo":
+                reqlists.remove(owner, row["id"])
+    from . import silowl, watchlists
+    silowl.forget(owner)
+    watchlists.forget(owner)
 
 
 def forget_keys(owner):
-    """A user deleted: their links are gone with their rows (USER_TABLES); their keys too, Jellyfin told."""
+    """A user deleted: their links are gone with their rows (USER_TABLES); their keys too (revoke closes them on the
+    servers)."""
     for server in NAMES:
-        token = get_secret(_secret(owner, server))
-        if token and server in MB and server != NO_KEY and MB[server].configured():
-            try:
-                MB[server].logout(token, jellyfin.device_of(owner))
-            except Exception:  # noqa: BLE001
-                pass
         set_secret(_secret(owner, server), "")
+    cancel_silo(owner)   # 0.8.13: a Silo code or session still waiting
     with _lock:   # a plex.tv sign-in still waiting must not be finished by a new account with the same name (audit 0.8.0)
         _pins.pop(owner.lower(), None)
-        _silo.pop(owner.lower(), None)   # 0.8.13: nor a Silo code, nor a Jellyfin Quick Connect
         _qc.pop(owner.lower(), None)
     from . import plexwl
     plexwl.forget(owner)   # 0.8.8: the plex.tv key of the watchlist and a sign-in still waiting

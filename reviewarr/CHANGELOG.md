@@ -16,7 +16,18 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Linking an account with a code**: an administrator's account of a server can be linked only by an admin of Reviewarr, and the admins get a notice of each new link.
 - **Plex**: if the server at your address turns out to be another one, the users' keys are not sent to it until an admin confirms it.
 - **Backups**: checked more strictly. The window before a restore also names the admins whose password or two-factor sign-in would change. Old sessions and invites do not come back.
+- **Full backup**: on another installation, what you had closed (sharing reviews, requests, sign out after inactivity) stays closed. The window lists the settings to set again by hand.
+- **After a restore**: a review made private since then stays private, an AI server must be allowed again, and the window names the accounts that come back.
+- **Deleting a user** always gets to the end, and whoever gets the same name later starts from zero.
+- **Linking another account** of the same server removes what came with the first one. When a key could not be closed on its server, Reviewarr tells you where to do it.
 - **Just watched**: *New since the last scan* no longer shows the others what the server account has watched.
+
+### Shared reviews
+- **Only me** also counts for drafts and for pages left open: none of them shares the review again.
+- **Spoilers**: the words of a covered review or comment, title included, reach the others only when they uncover it.
+- **Notices** about a comment go away when the review is private again or deleted.
+- **A new text** in the place of a shared review (an import, or words written again) starts private, without the old comments.
+- **Delete and Share** leave a review alone when it changed after you opened the page.
 
 ### Deleting titles
 - **Library care** never counts missing or old watch data as "not watched", follows *Don't delete* for the whole title, and leaves alone what it cannot find in the library.
@@ -25,6 +36,8 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **I'm still watching** really gives 30 more days.
 
 ### Fixed
+- **Fix match**: *Back to the server's details* gives back only the reviews it had moved, and the reviews of seasons and episodes follow their show.
+- **Viewing history**: when two people watch the same title at about the same time, both plays count.
 - A settings file or master key that cannot be read for a moment is no longer replaced by a new one.
 - A title with unusual characters no longer stops the notifications.
 - *Sign out* says so when the server did not answer.

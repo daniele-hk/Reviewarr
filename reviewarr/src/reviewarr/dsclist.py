@@ -425,6 +425,11 @@ def forget(who):
         _fy.pop((who or "").lower(), None)
 
 
+def forget_all():
+    with _lock:
+        _fy.clear()
+
+
 # ---------------------------------------------------------------- keyword search
 def keywords(q):
     q = re.sub(r"\s+", " ", str(q or "")).strip()[:60]

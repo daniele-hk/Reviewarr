@@ -136,7 +136,8 @@ function rvSame(r, msgBox) {
 async function rvDelete() {
   const t = E.target;
   const only = T.review && !T.review.told;   // a rating alone
-  const r = await api("/api/reviews/delete", Object.assign({ ref: T.ref }, t && t.mode === "older" ? { older: t.id } : {}));
+  const x = t && t.mode === "older" ? rvList().find(v => v.id === t.id) : T.review;   // the review on the page: the server refuses when it is another by now
+  const r = await api("/api/reviews/delete", Object.assign({ ref: T.ref, seen: (x || {}).updated || "" }, t && t.mode === "older" ? { older: t.id } : {}));
   if (!r.ok) { toast(r.msg || "Could not delete", true); return; }
   rvAfter(r, null);
   resetEditorFromSource();

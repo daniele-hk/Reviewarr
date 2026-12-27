@@ -28,7 +28,7 @@ def _fresh():
     with db() as c:
         c.execute(ACC_DDL)
         c.execute("DELETE FROM history_accounts")
-        for t in ("users", "sessions", "devices", "reviews", "review_older", "seen", "tags", "drafts", "draft_more", "prefs", "secrets", "channels", "follows", "notices", "review_comments", "mal_match", "media_links", "media_watched", "ai_hosts", "ai_usage", "notes", "manual_titles", "manual_watch", "manual_kept", "discover_hidden", "discover_blocklist", "requests", "request_votes", "user_discover", "request_lists", "issues", "care_added", "care_plan", "care_history"):
+        for t in ("users", "sessions", "devices", "reviews", "review_older", "seen", "tags", "drafts", "draft_more", "prefs", "secrets", "channels", "follows", "notices", "review_comments", "mal_match", "media_links", "media_watched", "ai_hosts", "ai_usage", "notes", "manual_titles", "manual_watch", "manual_kept", "discover_hidden", "discover_blocklist", "requests", "request_votes", "user_discover", "request_lists", "issues", "care_added", "care_plan", "care_history", "leavers"):
             c.execute("DELETE FROM %s" % t)
         c.commit()
     secretbox.clear_cache()

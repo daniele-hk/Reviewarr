@@ -781,11 +781,13 @@ def event(who, kind, title, body, link, dkey, rule=None):
 def notices(who, limit=40):
     """0.8.16 (the bell's New and Read tabs): every unread notice (at most 100) and the last `limit` read
     ones, newest first; limit 0 = only the count."""
+    from .comments import told
+    may = told()   # 0.9.8: nothing about a comment that cannot be read any more, not even who wrote it
     with db() as c:
         rows = [] if not limit else c.execute(
-            "SELECT id, at, kind, title, body, link, read, dkey FROM notices WHERE owner = ? AND app = 1 AND read = 0 ORDER BY id DESC LIMIT 100", (who,)).fetchall() + c.execute(
-            "SELECT id, at, kind, title, body, link, read, dkey FROM notices WHERE owner = ? AND app = 1 AND read != 0 ORDER BY id DESC LIMIT ?", (who, limit)).fetchall()
-        unread = c.execute("SELECT COUNT(*) FROM notices WHERE owner = ? AND app = 1 AND read = 0", (who,)).fetchone()[0]
+            "SELECT id, at, kind, title, body, link, read, dkey FROM notices n WHERE owner = ? AND app = 1 AND read = 0 AND " + may + " ORDER BY id DESC LIMIT 100", (who,)).fetchall() + c.execute(  # nosec B608 (fixed text)
+            "SELECT id, at, kind, title, body, link, read, dkey FROM notices n WHERE owner = ? AND app = 1 AND read != 0 AND " + may + " ORDER BY id DESC LIMIT ?", (who, limit)).fetchall()  # nosec B608
+        unread = c.execute("SELECT COUNT(*) FROM notices n WHERE owner = ? AND app = 1 AND read = 0 AND " + may, (who,)).fetchone()[0]  # nosec B608
     out = [dict(zip(("id", "at", "kind", "title", "body", "link", "read"), r)) for r in rows]
     for n, r in zip(out, rows):
         if n["kind"] == "comment" and n["body"]:   # 0.9.7: only while the comment can still be read
@@ -823,9 +825,11 @@ def deliver(who, at=None):
     adm = (get_user(who) or {}).get("role") == "admin"
     sent, slow = 0, set()
     for nid, title, body, pending, kind, link, dkey in rows:
-        if kind == "comment" and body:   # 0.9.7: it may have waited for the end of the quiet hours
-            from .comments import notice_text
-            body = notice_text(who, link, dkey)
+        if kind == "comment":   # 0.9.7: it may have waited for the end of the quiet hours
+            from .comments import notice_text, readable
+            if not readable(dkey):   # 0.9.8: gone or private again: its title, with the names, is not sent either
+                pending = "[]"
+            body = body and notice_text(who, link, dkey)
         try:
             ids = json.loads(pending or "[]")
         except ValueError:
