@@ -31,6 +31,12 @@ def log(cat, msg, level="info", user=None, ip=None):
         if has_request_context():
             from . import auth
             if user is None:
+                if "rv_user" not in g and not g.get("rv_who"):   # forgotten on purpose (sessions just ended): asked again
+                    g.rv_who = True
+                    try:
+                        auth.current_user()
+                    finally:
+                        g.rv_who = False
                 u = getattr(g, "rv_user", None) if "rv_user" in g else None
                 user = (u or {}).get("username") or ""
             if ip is None:

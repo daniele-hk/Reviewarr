@@ -132,17 +132,41 @@ def _make_backup(tag):
     while os.path.exists(os.path.join(folder, name)):
         n += 1
         name = "reviews-%s-%s.db" % (stamp, (tag or "auto") + "x" * (n - 1))
-    dest = os.path.join(folder, name)
-    with closing(sqlite3.connect(DB_PATH)) as src, closing(sqlite3.connect(dest)) as dst:
-        src.backup(dst)
-    os.chmod(dest, 0o600)
-    _sign(dest)
+    # 0.9.7.1: made and signed in the data folder, then moved: in the backup folder (which others may write to) the file
+    # could be swapped before it was signed, and a copy that failed stayed there as an empty backup
+    with tempfile.TemporaryDirectory(dir=DATA, prefix=".backup-") as tmp:
+        made = os.path.join(tmp, name)
+        with closing(sqlite3.connect(DB_PATH)) as src, closing(sqlite3.connect(made)) as dst:
+            src.backup(dst)
+        os.chmod(made, 0o600)
+        signed = _sign(made)
+        if signed:
+            _move(made + SIG_EXT, os.path.join(folder, name) + SIG_EXT)
+        _move(made, os.path.join(folder, name))
     with lock:
         update_section("backup", last=now())
-        prune_backups(load_settings()["backup"]["keep"])
+        if tag != "prerestore":   # the one being restored may be the oldest
+            prune_backups(load_settings()["backup"]["keep"])
     from .logs import log
     log("app", "Backup created: %s" % name)
     return name
+
+
+def _move(src, dest):
+    """src to dest, on another disk too. Written beside it under a new name and swapped in, so a link prepared at that
+    name is replaced and never written through."""
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(dest), prefix=".new-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as out, open(src, "rb") as f:
+            shutil.copyfileobj(f, out, 1024 * 1024)
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, dest)
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def run_backup(tag):
@@ -242,29 +266,49 @@ def _mac(path, key):
     return h.hexdigest()
 
 
+def _mac2(path, key, name, at):
+    """0.9.7.1: the signature covers the name and the time as well, so an old backup under a newer name is noticed."""
+    return hmac.new(key, ("v2\n%s\n%s\n%s" % (name, at, _mac(path, key))).encode(), hashlib.sha256).hexdigest()
+
+
 def _sign(path):
     """Writes path.sig; without a readable master key the backup stays unsigned (it is still made)."""
     try:
-        mac = _mac(path, _sig_key())
+        at = now()
+        mac = _mac2(path, _sig_key(), os.path.basename(path), at)
         with open(path + SIG_EXT, "w", encoding="ascii") as f:
-            f.write(mac)
+            f.write("v2 %s %s" % (at, mac))
         os.chmod(path + SIG_EXT, 0o600)
         return True
     except (OSError, secretbox.MasterKeyError):
         return False
 
 
-def _signed(path, sig_path):
-    """True when sig_path holds this installation's signature of the file at path."""
+def _signed(path, sig_path, name=None):
+    """True when sig_path holds this installation's signature of the file at path. name: the backup's own, when path is
+    a copy of it."""
+    return _signature(path, sig_path, name)[0]
+
+
+def _signature(path, sig_path, name=None):
+    """(signed, when it was made; "" for a signature from before 0.9.7.1, which does not say it)."""
     try:
         st = os.lstat(sig_path)
         if not stat.S_ISREG(st.st_mode) or st.st_size > 200:   # a link is never a signature
-            return False
+            return False, ""
         with open(sig_path, encoding="ascii") as f:
             want = f.read().strip()
-        return hmac.compare_digest(want, _mac(path, _sig_key()))
+        if want.startswith("v2 "):
+            _v, at, mac = want.split(" ")
+            good = hmac.compare_digest(mac, _mac2(path, _sig_key(), name or os.path.basename(path), at))
+            return good, at if good else ""
+        return hmac.compare_digest(want, _mac(path, _sig_key())), ""
     except (OSError, ValueError, TypeError, secretbox.MasterKeyError):
-        return False
+        return False, ""
+
+
+# how SQLite writes down what it made; everything else (a trigger, a view, a virtual table) is not from Reviewarr
+_OBJECTS = {"table": re.compile(r"CREATE TABLE\s"), "index": re.compile(r"CREATE (UNIQUE )?INDEX\s")}
 
 
 def _check_db(path):
@@ -272,26 +316,51 @@ def _check_db(path):
     with closing(sqlite3.connect(path)) as probe:
         if probe.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
             raise sqlite3.DatabaseError("integrity check failed")
-        # Reviewarr never makes triggers or views: a file that has some was made to run its own SQL later (audit 0.7.0)
-        if probe.execute("SELECT COUNT(*) FROM sqlite_master WHERE type IN ('trigger', 'view')").fetchone()[0]:
-            raise sqlite3.DatabaseError("unexpected objects in the database")
+        # Reviewarr makes only tables and indexes: a file with anything else was made to run its own SQL later (audit
+        # 0.7.0). SQLite reads the type in any case and runs the text whatever the type says: both are checked (0.9.7.1)
+        for kind, sql in probe.execute("SELECT type, sql FROM sqlite_master"):
+            if kind not in _OBJECTS or not (_OBJECTS[kind].match(sql) if isinstance(sql, str) else sql is None and kind == "index"):
+                raise sqlite3.DatabaseError("unexpected objects in the database")
 
 
-def summary(path):
-    """What a database file holds, for the admin to check before it replaces the current one: its accounts (the admins
-    first), the admins this installation does not have, and the number of reviews. Names only, never passwords."""
-    from .auth import users_list
-    out = {"users": [], "users_total": 0, "admins": 0, "new_admins": [], "reviews": 0}
+def _plain(name, secret, key=None):
     try:
-        with closing(sqlite3.connect(path)) as c:
-            rows = c.execute("SELECT username, role FROM users ORDER BY role = 'admin' DESC, username LIMIT 50").fetchall()
-            out["users"] = [{"username": str(u)[:64], "role": "admin" if r == "admin" else "user"} for u, r in rows]
-            out["users_total"] = c.execute("SELECT COUNT(*) FROM users").fetchone()[0]
-            out["admins"] = c.execute("SELECT COUNT(*) FROM users WHERE role = 'admin'").fetchone()[0]
-            out["reviews"] = c.execute("SELECT COUNT(*) FROM reviews").fetchone()[0]
-            admins_there = [str(r[0])[:64] for r in c.execute("SELECT username FROM users WHERE role = 'admin' LIMIT 200")]
-    except sqlite3.Error:
-        return out
+        return secretbox.decrypt(secret, key, secretbox.for_mfa(name))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def ready(path):
+    """Brings a private copy of a backup to this version, as the restore does (an old database without any admin gets
+    one here), and leaves out what must not come back: sessions, known devices, invites, planned deletions."""
+    init_db(path)
+    with closing(sqlite3.connect(path)) as c:
+        have = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        for table in ("sessions", "devices", "invites", "care_plan"):
+            if table in have:
+                c.execute("DELETE FROM %s" % table)  # nosec B608 (fixed names)
+        c.commit()
+
+
+def summary(path, key=None):
+    """What a database file holds, for the admin to check before it replaces the current one: its accounts (the admins
+    first), the admins this installation does not have, those whose password or 2FA is not today's, and the number of
+    reviews. Names only, never passwords. The file must be ready() first: what is shown is what the restore brings."""
+    from .auth import get_user, users_list
+    out = {"users": [], "users_total": 0, "admins": 0, "new_admins": [], "changed_admins": [], "reviews": 0}
+    with closing(sqlite3.connect(path)) as c:
+        rows = c.execute("SELECT username, role FROM users ORDER BY role = 'admin' DESC, username LIMIT 50").fetchall()
+        out["users"] = [{"username": str(u)[:64], "role": "admin" if r == "admin" else "user"} for u, r in rows]
+        out["users_total"] = c.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+        out["admins"] = c.execute("SELECT COUNT(*) FROM users WHERE role = 'admin'").fetchone()[0]
+        out["reviews"] = c.execute("SELECT COUNT(*) FROM reviews").fetchone()[0]
+        rows = c.execute("SELECT username, pw, mfa_enabled, mfa_secret FROM users WHERE role = 'admin' LIMIT 200").fetchall()
+    admins_there = [str(r[0])[:64] for r in rows]
+    for name, pw, on, secret in rows:
+        me = get_user(name)
+        if me and (me["pw"] != pw or bool(me["mfa_enabled"]) != bool(on) or (on and _plain(name, secret, key) != _plain(name, me["mfa_secret"]))):
+            out["changed_admins"].append(str(name)[:64])
+    out["changed_admins"] = out["changed_admins"][:20]
     admins_here = {u["username"].lower() for u in users_list() if u.get("role") == "admin"}
     out["new_admins"] = [u for u in admins_there if u.lower() not in admins_here][:20]
     return out
@@ -312,13 +381,19 @@ def check_local(name):
     if not path:
         raise FileNotFoundError("Backup not found")
     with tempfile.TemporaryDirectory() as tmp:
-        copy, signed = _private_copy(path, tmp)
-        _check_db(copy)
-        return signed, dict(summary(copy), fingerprint=_fingerprint(copy))
+        copy, signed, at = _private_copy(path, tmp)
+        return signed, _look(copy, at)
+
+
+def _look(copy, at=""):
+    _check_db(copy)
+    fp = _fingerprint(copy)   # of the file as it is, before it is brought to this version
+    ready(copy)
+    return dict(summary(copy), fingerprint=fp, made=at)
 
 
 def _private_copy(path, tmp):
-    """(copy, signed): the backup and its signature copied first, then the copy checked and used, so the file cannot
+    """(copy, signed, when it was made): the backup and its signature copied first, then the copy checked and used, so the file cannot
     be swapped between the check and the restore."""
     copy, sig = os.path.join(tmp, "backup.db"), os.path.join(tmp, "backup.sig")
     shutil.copyfile(path, copy)
@@ -327,7 +402,7 @@ def _private_copy(path, tmp):
             shutil.copyfile(path + SIG_EXT, sig)
     except OSError:
         pass
-    return copy, _signed(copy, sig)
+    return (copy, *_signature(copy, sig, os.path.basename(path)))
 
 
 def _restore_db_from(path, old_key=None):
@@ -342,25 +417,27 @@ def _restore_db_from(path, old_key=None):
                 if has_request_context() else None
         except sqlite3.Error:
             mine = None
-    if old_key is not None:
-        init_db(path)
-        with closing(sqlite3.connect(path)) as conn:
+    # everything is done on the private copy: when something fails the live database has not been touched
+    ready(path)
+    with closing(sqlite3.connect(path)) as conn:
+        loose = secretbox.drop_loose(conn)
+        if old_key is not None:
             secretbox.reencrypt_db(conn, old_key, secretbox.master_key())
-            conn.commit()
+        secretbox.upgrade_v1(conn)
+        if mine:
+            conn.execute("INSERT INTO sessions VALUES (%s)" % ",".join("?" * len(mine)), mine)  # nosec B608 (placeholders only)
+        conn.commit()
+    if loose:
+        from .logs import log
+        log("security", "The restored backup had %d stored keys out of their place: it was changed by hand. They were left out" % loose, "warn")
     with closing(sqlite3.connect(path)) as src, closing(sqlite3.connect(DB_PATH)) as dst:
         src.backup(dst)
-    init_db()
     try:   # 0.8.13: a backup made before the move to server-neutral keys gets the new keys
         from .keys import catch_up_db
         catch_up_db()
     except Exception as e:  # noqa: BLE001  the old keys still open their pages through the aliases
         from .logs import log
         log("app", "Restored database: old library keys not moved (%s)" % type(e).__name__, "warn")
-    with closing(sqlite3.connect(DB_PATH)) as live:
-        live.execute("DELETE FROM sessions")
-        if mine:
-            live.execute("INSERT INTO sessions VALUES (%s)" % ",".join("?" * len(mine)), mine)  # nosec B608 (placeholders only)
-        live.commit()
     secretbox.clear_cache()
     return saved
 
@@ -373,12 +450,11 @@ def restore_local(name, allow_unsigned=False, expect=""):
     if not path:
         raise FileNotFoundError("Backup not found")
     with tempfile.TemporaryDirectory() as tmp:
-        copy, signed = _private_copy(path, tmp)
+        copy, signed, _at = _private_copy(path, tmp)
         if not signed:
             fp = _fingerprint(copy)
             if not (allow_unsigned and isinstance(expect, str) and hmac.compare_digest(expect.encode(), fp.encode())):
-                _check_db(copy)
-                raise Unsigned(dict(summary(copy), fingerprint=fp))
+                raise Unsigned(_look(copy))
         return _restore_db_from(copy), signed
 
 
@@ -482,6 +558,7 @@ def import_full(blob, master_text="", passphrase="", preview=False):
             shutil.copyfileobj(src, f, 1024 * 1024)
         if preview:
             _check_db(path)
+            ready(path)
             try:
                 data = json.loads(z.read("settings.json")) if "settings.json" in names else {}
             except ValueError:
@@ -490,7 +567,7 @@ def import_full(blob, master_text="", passphrase="", preview=False):
                 made = json.loads(z.read("meta.json")).get("at") if "meta.json" in names else None
             except (ValueError, AttributeError):
                 made = None
-            return dict(summary(path), other_key=old_key != secretbox.master_key(),
+            return dict(summary(path, old_key), other_key=old_key != secretbox.master_key(),
                         integrations=_integration_changes(data if isinstance(data, dict) else {}),
                         made=str(made)[:40] if made else None)
         saved = _restore_db_from(path, old_key=old_key)

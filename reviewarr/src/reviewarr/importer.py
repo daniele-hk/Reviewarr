@@ -114,6 +114,8 @@ def _zip(raw):
             continue   # folders, files in folders (Letterboxd's deleted/, lists/...) and anything not a CSV
         if i.flag_bits & 0x1:
             raise Refused("The .zip is protected by a password")
+        if i.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):   # what every export uses; Python opens the others whole, whatever size they say
+            raise Refused("Not a valid .zip file")
         if i.file_size > MAX_FILE or i.file_size > max(i.compress_size, 1) * ZIP_RATIO:
             raise Refused("A file in the .zip is too large")
         total += i.file_size
@@ -380,8 +382,8 @@ def norm_title(t):
 
 def clean_markup(s):
     """Letterboxd keeps reviews as a little HTML: plain text with its paragraphs."""
-    s = re.sub(r"(?i)<br\s*/?>|</p\s*>|</blockquote\s*>", "\n", s or "")
-    s = re.sub(r"<[^>]{0,2000}>", "", s)
+    s = re.sub(r"(?i)<br\s{0,9}/?>|</p\s{0,9}>|</blockquote\s{0,9}>", "\n", (s or "")[:BODY_MAX * 2])
+    s = re.sub(r"<[^<>]{0,2000}>", "", s)   # a tag never runs into the next "<": quadratic time on a cell full of them
     s = html.unescape(s).replace("\r\n", "\n").replace("\r", "\n")
     return re.sub(r"\n{3,}", "\n\n", s).strip()
 
@@ -424,6 +426,15 @@ def _kind(v):
 
 
 def records(entry, plan=None):
+    """The file's titles (see _records), kept with the file: the same columns are not worked out again at every look."""
+    want = tuple(sorted((plan or {}).items())) if plan is not None and entry["kind"] == "csv" else None
+    with entry.setdefault("busy", threading.Lock()):   # several looks at once: one works, the others get its result
+        if entry.get("recs", (0,))[0] != (want,):
+            entry["recs"] = ((want,), _records(entry, plan))
+        return entry["recs"][1]
+
+
+def _records(entry, plan=None):
     """The file's titles, one record each (several rows of one title are merged: the newest review and rating win)."""
     out, index = [], {}
     tables = entry["tables"]
@@ -784,6 +795,14 @@ def start(owner, plan, opts, policy, choices):
     return True
 
 
+def forget_user(owner):
+    """A deleted user: the file they loaded goes, an import still running stops writing."""
+    j = _jobs.pop(owner.lower(), None)
+    if j:
+        j["cancel"] = True
+    drop(owner)
+
+
 def _run(owner, job, recs, opts, policy, choices):
     from . import dsclist, manual, tmdb
     rep = {"new": 0, "updated": 0, "kept": 0, "same": 0, "both": 0, "dates": 0, "titles": 0, "watched": 0, "empty": 0, "dupes": 0, "not_found": [], "missing": 0}
@@ -830,6 +849,8 @@ def _run(owner, job, recs, opts, policy, choices):
             if not s:
                 rep["empty"] += 1
                 continue
+            if job["cancel"]:   # stopped (or the user deleted) while the title was looked up
+                break
             mine = get_review(item["ref"], owner)
             pick = choices.get(r["id"], "mine") if policy == "each" else policy
             if mine:   # 0.8.19: the same review is never written twice; Keep both only for a different one

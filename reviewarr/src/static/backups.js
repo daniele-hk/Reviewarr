@@ -16,6 +16,7 @@ function restorePreview(title, s, o = {}) {
       ${o.unsigned ? `<div class="banner"><b>Not signed by this Reviewarr</b><span class="muted">${esc(o.unsigned)}</span></div>` : ""}
       ${s.other_key ? `<div class="banner"><b>From another installation</b><span class="muted">${esc("It was locked with another master key. Its stored keys are moved to this installation's key.")}</span></div>` : ""}
       ${fresh.length ? `<div class="banner"><b>Admins that do not exist today</b><span class="muted">${esc(fresh.join(", ") + ". They get full control of Reviewarr after the restore: go on only if you know them.")}</span></div>` : ""}
+      ${Array.isArray(s.changed_admins) && s.changed_admins.length ? `<div class="banner"><b>Admins with another password or 2FA</b><span class="muted">${esc(s.changed_admins.join(", ") + ". After the restore they sign in as when this backup was made: go on only if that is what you expect.")}</span></div>` : ""}
       <p class="note">${esc(o.what || "")}</p>
       <p class="note">${esc(plural(s.users_total || 0, "account") + " (" + plural(s.admins || 0, "admin") + ") · " + plural(s.reviews || 0, "review") + (s.made ? " · made " + fmtWhen(s.made) : ""))}</p>
       ${users.length ? `<div style="max-height:200px;overflow:auto"><table><tbody>${users.map(u => `<tr><td>${esc(u.username)}</td><td class="small ${esc(isNew.has(String(u.username).toLowerCase()) ? "bad" : "dim")}">${esc(u.role === "admin" ? (isNew.has(String(u.username).toLowerCase()) ? "admin · new" : "admin") : "user")}</td></tr>`).join("")}</tbody></table></div>` : ""}

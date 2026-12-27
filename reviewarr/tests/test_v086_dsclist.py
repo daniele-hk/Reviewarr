@@ -117,6 +117,9 @@ def test_for_you_from_the_best_rated(client, tm, monkeypatch):
     assert [s[:2] for s in dsclist.seeds(OWNER)] == [("movie", 3), ("movie", 4)]
     monkeypatch.setattr(discover, "page", lambda kind, region="": {"ok": True, "kind": kind, "tmdb": True, "region": "", "rows": [
         {"id": "trending", "type": "posters", "title": "Trending", "items": []}, {"id": "movie:popular", "type": "posters", "title": "Popular", "items": []}]})
+    from reviewarr import dscrows
+    monkeypatch.setattr(dscrows, "_people", lambda: [])   # the People row of an earlier test, or of this one, is not what is tried here
+    discover._cache.pop("people", None)
     rows = client.get("/api/discover?kind=all").json["rows"]
     assert [r["id"] for r in rows] == ["trending", "foryou", "movie:popular"]
     assert [i["title"] for i in rows[1]["items"]] == ["Shared", "Rec of 3", "Rec of 4"]   # recommended twice first; the library's left out

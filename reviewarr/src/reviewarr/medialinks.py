@@ -65,6 +65,12 @@ def summary():
     return out
 
 
+def linked_servers():
+    """The media servers somebody linked their own account of."""
+    with db() as c:
+        return {r[0] for r in c.execute("SELECT DISTINCT server FROM media_links")}
+
+
 def server_owners():
     """0.8.15: the users (lower case) whose linked account owns or runs a media server (Plex owner,
     Jellyfin / Emby / Silo admin), for the crown of Settings › Users (admins)."""
@@ -84,6 +90,22 @@ def main_of(owner, links=None):
 
 
 def _store_link(owner, server, token, account, account_id, server_name, owned):
+    with CLAIM:   # looked again and written together: two users who link the same account at once
+        from .auth import get_user
+        if not get_user(owner):   # deleted while the other server was answering
+            raise LinkError("Sign in again.")
+        if taken_by(server, account_id, owner):
+            raise LinkError("This %s account belongs to another user of Reviewarr already." % NAMES[server])
+        _write_link(owner, server, token, account, account_id, server_name, owned)
+    if not _is_admin(owner):   # a sign-in page can be passed on: an admin sees whose account came in
+        from .care import _admins
+        from .notify import event
+        for a in _admins():
+            event(a, "care", "%s linked a %s account" % (owner, NAMES[server]), "The account is %s. Not theirs? Remove it in Settings > Users." % (account or "?")[:100],
+                  "#/settings/users", "link:%s:%s:%s" % (server, owner.lower(), account_id))
+
+
+def _write_link(owner, server, token, account, account_id, server_name, owned):
     set_secret(_secret(owner, server), token)
     with db() as c:
         c.execute("INSERT INTO media_links (owner, server, account, account_id, server_name, owned, linked) VALUES (?,?,?,?,?,?,?) "
@@ -95,8 +117,42 @@ def _store_link(owner, server, token, account, account_id, server_name, owned):
     _cache.clear()
 
 
+CLAIM = threading.RLock()   # who gets a server account: a link, or an admin who gives it (srvpeople, history)
+
+
+def _holder(server, account_id):
+    """The Reviewarr user an admin gave this server account to (or whose history it is), or ''."""
+    from .history import owners
+    from .playlog import account_of
+    a = account_of(server, account_id)
+    return (owners().get(server + ":" + a) or "") if a else ""
+
+
+def by_code_ok(owner, server, account_id, name, admin):
+    """A sign-in by code or by page can be passed on: whoever approves it gives their account to the one who started it.
+    So a user never gets the account of the server's administrator this way, nor one with the name of another user of
+    Reviewarr, unless an admin gave them that account in Settings > Users. Raises LinkError."""
+    if _is_admin(owner):
+        return
+    if admin:
+        log("security", "%s link refused: an administrator's account of the server (%s) was allowed for %s, who is not an admin "
+            "(a sign-in code passed on?)" % (NAMES[server], name or "?", owner), "warn")
+        raise LinkError("This %s account (%s) administers the server: only an admin of Reviewarr can link it with a code. Nothing was saved." % (NAMES[server], name or "?"))
+    if _holder(server, account_id).lower() == owner.lower():
+        return
+    with db() as c:
+        other = c.execute("SELECT 1 FROM users WHERE username = ? COLLATE NOCASE AND username != ? COLLATE NOCASE", (str(name or "").strip(), owner)).fetchone()
+    if other:
+        log("security", "%s link refused: the account %s, allowed for %s, has the name of another user (a sign-in code passed on?)" % (NAMES[server], name, owner), "warn")
+        raise LinkError("This %s account (%s) looks like another person's. If it is yours, ask an admin to give it to you in Settings > Users, then "
+                        "link it again. Nothing was saved." % (NAMES[server], name))
+
+
 def taken_by(server, account_id, owner):
-    """The other Reviewarr user this server account is already linked to, or ''."""
+    """The other Reviewarr user this server account is already linked to, or was given to by an admin, or ''."""
+    held = _holder(server, account_id)
+    if held and held.lower() != owner.lower():
+        return held
     with db() as c:
         r = c.execute("SELECT owner FROM media_links WHERE server = ? AND account_id = ? AND owner != ? COLLATE NOCASE",
                       (server, account_id, owner)).fetchone()
@@ -129,24 +185,28 @@ def link_jellyfin(owner, username, password, server="jellyfin"):
             raise err from None
         log("app", "%s link of %s: %s" % (srv.name, owner, describe(e)), "warn")
         raise LinkError("%s: %s" % (srv.name, safe_error(e))) from None
-    return _finish_mb(owner, server, a, device, username)
+    return _finish_mb(owner, server, a, device, username, typed=True)
 
 
-def _finish_mb(owner, server, a, device, username=""):
-    """The end of a Jellyfin / Emby link (password or Quick Connect): one server account per Reviewarr user."""
+def _finish_mb(owner, server, a, device, username="", typed=False):
+    """The end of a Jellyfin / Emby link (password: typed, or Quick Connect): one server account per Reviewarr user."""
     srv = MB[server]
-    other = taken_by(server, a["user_id"], owner)
-    if other:
+    try:
+        if taken_by(server, a["user_id"], owner):
+            raise LinkError("This %s account is already linked to another user of Reviewarr." % srv.name)
+        if not typed:
+            by_code_ok(owner, server, a["user_id"], a["name"], a["admin"])
+        try:
+            name = srv.server_info(timeout=15).get("name") or srv.name
+        except Exception:  # noqa: BLE001
+            name = srv.name
+        _store_link(owner, server, a["token"], a["name"] or username, a["user_id"], name, a["admin"])
+    except LinkError:
         try:
             srv.logout(a["token"], device)
         except Exception:  # noqa: BLE001
             pass
-        raise LinkError("This %s account is already linked to another user of Reviewarr." % srv.name)
-    try:
-        name = srv.server_info(timeout=15).get("name") or srv.name
-    except Exception:  # noqa: BLE001
-        name = srv.name
-    _store_link(owner, server, a["token"], a["name"] or username, a["user_id"], name, a["admin"])
+        raise
     log("security", "%s account %s linked to %s" % (srv.name, a["name"] or username, owner))
     read_soon(owner, server)
     return a["name"] or username
@@ -359,6 +419,11 @@ def _finish_silo(owner, account, name, admin, pick, profs, token="", ptoken="", 
     if taken_by("silo", account_id, owner):
         _silo_logout(token, device)
         raise LinkError("This Silo profile is already linked to another user of Reviewarr.")
+    try:
+        by_code_ok(owner, "silo", account_id, name, admin)
+    except LinkError:
+        _silo_logout(token, device)
+        raise
     secret, scopes = "profile:" + pick["id"], []
     if token:
         primary = next((x["id"] for x in profs if x.get("primary")), pick["id"])
@@ -453,6 +518,7 @@ def check_plex(owner):
     try:
         acc = plex.tv_account(account_token)
         machine = plex.server_info(timeout=20).get("machineIdentifier", "")
+        plex.must_be_same(machine)
         access = plex.server_access(account_token, machine)
     except Exception as e:  # noqa: BLE001
         log("app", "Plex link of %s: %s" % (owner, describe(e)), "warn")
@@ -469,6 +535,7 @@ def check_plex(owner):
                         "it. Nothing was saved." % (acc["name"] or "?"))
     if taken_by("plex", acc["id"], owner):
         raise LinkError("This Plex account is already linked to another user of Reviewarr.")
+    by_code_ok(owner, "plex", acc["id"], acc["name"], False)
     _store_link(owner, "plex", access["token"], acc["name"], acc["id"], access["name"] or "Plex", access["owned"])
     with db() as c:   # the Tautulli history of this account (Tautulli knows Plex users by the same id): always this one
         c.execute("UPDATE users SET tautulli_user = ? WHERE username = ?", (acc["id"], owner))
@@ -576,6 +643,7 @@ def read(owner, server, force=False):
         else:
             if not plex.configured():
                 raise LinkError("Plex is no longer set up on this Reviewarr.")
+            plex.must_be_same(plex.server_info(timeout=20).get("machineIdentifier", ""))   # before the user's own key goes there
             rows = [(k, 1 if w else 0, at, u) for k, w, at, u in plex.user_items(token, ratings=ratings)]
     except Exception as e:  # noqa: BLE001
         if isinstance(e, LinkError):

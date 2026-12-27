@@ -2,6 +2,34 @@
 
 Versions 0.x are beta. 1.0.0 will be the first stable release.
 
+## 0.9.7.1 · Not released yet · Security
+
+### Before you update
+- **A security release**, after a full review of the app. Updating is recommended for everybody.
+- **Make a backup first.** Stored keys are locked in a new way: going back to 0.9.7 afterwards means typing the keys of your services again, or restoring that backup.
+
+### Security
+- **Slow or oversized requests**, from outside or from another server, can no longer keep Reviewarr busy.
+- **Sessions**: a change of role, password or account counts at once, also for what is already on its way.
+- **Password asked again** for the addresses of the invite links, and for a new address of a media server that users have linked.
+- **Invites** not used yet stop working when the admin who made them is no longer an admin.
+- **Linking an account with a code**: an administrator's account of a server can be linked only by an admin of Reviewarr, and the admins get a notice of each new link.
+- **Plex**: if the server at your address turns out to be another one, the users' keys are not sent to it until an admin confirms it.
+- **Backups**: checked more strictly. The window before a restore also names the admins whose password or two-factor sign-in would change. Old sessions and invites do not come back.
+- **Just watched**: *New since the last scan* no longer shows the others what the server account has watched.
+
+### Deleting titles
+- **Library care** never counts missing or old watch data as "not watched", follows *Don't delete* for the whole title, and leaves alone what it cannot find in the library.
+- **Delete from a title page** removes only the title and the seasons the window showed, and says which one it is in Radarr or Sonarr.
+- **Requests** for a title Radarr or Sonarr already had are closed, and Library care never touches that title.
+- **I'm still watching** really gives 30 more days.
+
+### Fixed
+- A settings file or master key that cannot be read for a moment is no longer replaced by a new one.
+- A title with unusual characters no longer stops the notifications.
+- *Sign out* says so when the server did not answer.
+- You can delete your comment, or make your reviews private, also while sharing is switched off.
+
 ## 0.9.7 · 2026-12-26 · Shared reviews, comments, people from the servers
 
 ### New

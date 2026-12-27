@@ -231,6 +231,8 @@ def import_full():
 @bp.get("/api/import/pending")
 def import_pending():
     """The file loaded earlier and still kept (an hour), so the screen comes back after another tab."""
+    if too_often("import-pending", 30, 60):
+        return jsonify(ok=False, msg="Too many at once: try again in a minute."), 429
     info = importer.describe(owner())
     return jsonify(ok=bool(info), **(info or {}))
 

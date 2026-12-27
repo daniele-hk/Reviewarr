@@ -160,6 +160,12 @@ def _clean(groups):
 
 
 def create(admin, groups):
+    from .medialinks import CLAIM
+    with CLAIM:   # nobody links one of these accounts while they are given
+        return _create(admin, groups)
+
+
+def _create(admin, groups):
     """One result per person: {username, ok, msg?, linked?, links?}. A person that cannot be made never stops the others.
     None: not a request of the page; {} : the list read before is gone."""
     from .auth import USERNAME_RE, get_user, invite_links

@@ -100,10 +100,11 @@ def bulk(owner, rows, sh, sp):
 
 
 def answer(owner, refs, sp):
-    """The spoiler answer for every review of these titles, shared or not."""
+    """The spoiler answer for every review of these titles, shared or not. "No" never uncovers an earlier review of
+    the title that its author had marked as a spoiler."""
     with db() as c:
-        for t in TABLES:
-            c.executemany("UPDATE %s SET spoilers = ? WHERE owner = ? AND ref = ?" % t, [(sp, owner, r) for r in refs])  # nosec B608
+        c.executemany("UPDATE reviews SET spoilers = ? WHERE owner = ? AND ref = ?", [(sp, owner, r) for r in refs])
+        c.executemany("UPDATE review_older SET spoilers = ? WHERE owner = ? AND ref = ? AND (? = 'yes' OR spoilers != 'yes')", [(sp, owner, r, sp) for r in refs])
         c.commit()
 
 

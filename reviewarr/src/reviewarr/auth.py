@@ -1,7 +1,7 @@
 """Users, roles, sign-in, sessions, CSRF protection and two-factor authentication (TOTP).
 
 Security model (0.6.0, after the audit of 0.5.12):
-- Sign-in is always required. With no user yet, the first admin can be created only in the first 30 minutes after
+- Sign-in is always required. With no user yet, the first admin can be created only in the first 15 minutes after
   the app starts, or with the one-time setup code written to the container log (so whoever finds a forgotten
   install on the network cannot claim it). Everything else stays closed until then.
 - Sessions live on the server: the cookie only carries a random id whose hash is in the database; signing out,
@@ -12,7 +12,7 @@ Security model (0.6.0, after the audit of 0.5.12):
 - 0.6.1: a browser that signed in successfully becomes a "known device" (OWASP device cookie): it has its own counter
   and is never slowed down by others (same address, NAT, untrusted proxy). Unknown devices share a limit per account,
   so many addresses cannot multiply the guesses. The "waiting for the 2FA code" state lives on the server.
-  With data already in the database (after a reset), the first admin needs the setup code: no 30-minute window.
+  With data already in the database (after a reset), the first admin needs the setup code: no 15-minute window.
 - 0.6.2: the cookie carries only random ids (sid, CSRF token, 2FA ticket); "last seen" and the TOTP secret being set
   up stay on the server. Known devices are revoked with the sessions. The setup code (80 bits) is only in memory and
   in the container log, never in the data folder. Counters in memory are bounded.
@@ -25,6 +25,7 @@ import json
 import os
 import re
 import secrets
+import sqlite3
 import struct
 import threading
 import time
@@ -35,7 +36,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from .db import adopt_orphans, db
 from .logs import log
-from .secretbox import decrypt, encrypt
+from .secretbox import decrypt, encrypt, for_mfa
 from .util import DATA, json_body, now
 
 bp = Blueprint("auth", __name__)
@@ -231,6 +232,30 @@ def known_device(user):
     return h if r else None
 
 
+def _device_of_session(username):
+    """An open session in a browser without its device cookie: it gets one again. 0.9.7.1: a session has one known device
+    at a time and the new one takes over the failures of the one before. Each brought new tries at the password, so
+    whoever had copied a session could go on guessing for ever."""
+    tok, sid, u = secrets.token_urlsafe(32), _sid_hash(session["sid"]), username.lower()
+    h = _dev_hash(tok)
+    with db() as c:
+        c.execute("BEGIN IMMEDIATE")   # one at a time: requests sent together cannot leave a device each
+        r = c.execute("SELECT device FROM sessions WHERE sid = ?", (sid,)).fetchone()
+        if not r:
+            c.rollback()
+            return
+        if r[0]:
+            c.execute("DELETE FROM devices WHERE hash = ? AND username = ?", (r[0], username))
+        c.execute("INSERT INTO devices (hash, username, created) VALUES (?,?,?)", (h, username, now()))
+        c.execute("UPDATE sessions SET device = ? WHERE sid = ?", (h, sid))
+        c.commit()
+    with _att_lock:
+        before = _att.get(("d", r[0], u))
+        if before:
+            _att[("d", h, u)] = list(before)
+    g.rv_device = tok
+
+
 def remember_device(username):
     """After a full sign-in: this browser becomes a known device of the account (the cookie is set after the request)."""
     old = request.cookies.get(DEVICE_COOKIE) or ""
@@ -274,6 +299,8 @@ def _keys(user):
     dev = known_device(u) if u else None
     if dev:
         return [(("d", dev, u), PAIR_MAX, PAIR_WINDOW)], dev
+    if u and owner().lower() == u:   # 0.9.7.1: confirmations from an open session, without the device cookie: counted for that session
+        return [(("s", _sid_hash(session["sid"]), u), PAIR_MAX, PAIR_WINDOW)], None
     if u.startswith(("jellyfin-link:", "emby-link:")):   # audit 0.8.0: wrong Jellyfin (0.8.11: Emby) passwords never slow down the Reviewarr sign-in
         return [(("a-link", ip), ADDR_MAX, ADDR_WINDOW), (("p", ip, u), PAIR_MAX, PAIR_WINDOW), (("u", u), ACC_MAX, ACC_WINDOW)], None
     return [(("a", ip), ADDR_MAX, ADDR_WINDOW), (("p", ip, u), PAIR_MAX, PAIR_WINDOW), (("u", u), ACC_MAX, ACC_WINDOW)], None
@@ -349,7 +376,7 @@ def failed(user="", what="sign-in"):
             count = len(_recent(k, w * 4))
         if count == n:
             log("security", "Failed %s for %s from %s: slowed down (%s)" % (what, who, src, {"a": "this address", "a-link": "this address", "p": "this address and account",
-                "u": "every unknown device of the account", "d": "this device"}[k[0]]), "warn", user=who)
+                "u": "every unknown device of the account", "d": "this device", "s": "this session"}[k[0]]), "warn", user=who)
     if mine:
         pend.remove(mine)
     with _att_lock:
@@ -451,18 +478,24 @@ def current_user():
     """The signed-in user of this request (looked up once per request)."""
     if "rv_user" in g:
         return g.rv_user
-    u = None
+    u, idle = None, 0
     sid = session.get("sid")
     if sid and isinstance(sid, str):
         with db() as c:
             r = c.execute("SELECT username, created, seen FROM sessions WHERE sid = ?", (_sid_hash(sid),)).fetchone()
             if r:
-                created = _ts(r[1])
-                if time.time() - created > SESSION_DAYS * 86400:
+                created, u = _ts(r[1]), get_user(r[0])
+                idle = _idle_days()   # looked at before "last seen" is written again: any earlier request would hide the pause
+                idle = idle if idle and _ts(r[2]) and time.time() - _ts(r[2]) > idle * 86400 else 0
+                # older than the account: it belonged to somebody who had the same name before
+                if time.time() - created > SESSION_DAYS * 86400 or not u or created < _ts(u["created"]) or idle:
+                    if u and idle:
+                        g.rv_idle = True
+                        log("security", "Signed out after %d days without activity" % idle, user=u["username"])
+                    u = None
                     c.execute("DELETE FROM sessions WHERE sid = ?", (_sid_hash(sid),))
                     c.commit()
                 else:
-                    u = get_user(r[0])
                     g.rv_seen = _ts(r[2])   # "last seen" lives on the server (inactivity sign-out)
                     stale = time.time() - g.rv_seen > 300
                     if u and stale:   # written at most every 5 minutes
@@ -470,9 +503,15 @@ def current_user():
                         c.execute("UPDATE users SET last_seen = ? WHERE username = ?", (now(), u["username"]))   # 0.7.4
                         c.commit()
     g.rv_user = u
-    if u and (not request.cookies.get(DEVICE_COOKIE) or (stale and not known_device(u["username"]))):
-        remember_device(u["username"])   # a valid session proves a successful sign-in (e.g. opened before 0.6.1)
+    if u and "rv_device" not in g and (not request.cookies.get(DEVICE_COOKIE) or (stale and not known_device(u["username"]))):
+        _device_of_session(u["username"])
     return u
+
+
+def forget_user():
+    """Who asks is looked up again: the request took a while, and the session or the role may have gone meanwhile."""
+    g.pop("rv_user", None)
+    g.pop("rv_seen", None)
 
 
 def _ts(iso):
@@ -483,13 +522,25 @@ def _ts(iso):
         return 0
 
 
+GONE_MSG = "This account has just been changed. Sign in again."
+
+
 def login_session(u):
-    """A new session for u (the old cookie content is dropped, the CSRF token renewed)."""
+    """A new session for u (the old cookie content is dropped, the CSRF token renewed). u: the account as it was when
+    its password was checked. When it changed meanwhile (deleted, another password, role or 2FA) there is no session, and
+    the answer is False: those changes end every session, and one opened just after them would have stayed."""
     session.clear()
     sid = secrets.token_urlsafe(32)
     with db() as c:
-        c.execute("INSERT INTO sessions (sid, username, created, seen, agent, ip) VALUES (?,?,?,?,?,?)",
-                  (_sid_hash(sid), u["username"], now(), now(), (request.headers.get("User-Agent") or "")[:200], client_ip()[:64]))
+        made = c.execute("""INSERT INTO sessions (sid, username, created, seen, agent, ip) SELECT ?, username, ?, ?, ?, ? FROM users
+                            WHERE username = ? AND pw = ? AND epoch = ? AND created = ? AND role = ? AND mfa_enabled = ? AND COALESCE(mfa_secret, '') = ?""",
+                         (_sid_hash(sid), now(), now(), (request.headers.get("User-Agent") or "")[:200], client_ip()[:64],
+                          u["username"], u["pw"], u["epoch"], u["created"], u["role"], u["mfa_enabled"], u["mfa_secret"] or "")).rowcount
+        if not made:
+            c.commit()
+            session["csrf"] = secrets.token_urlsafe(32)
+            g.rv_user = None
+            return False
         c.execute("UPDATE users SET last_seen = ? WHERE username = ?", (now(), u["username"]))   # 0.7.4: Settings › Users
         c.execute("DELETE FROM sessions WHERE created < datetime('now', ?)", ("-%d days" % SESSION_DAYS,))
         c.commit()
@@ -497,6 +548,7 @@ def login_session(u):
     session.permanent = True
     g.rv_user = get_user(u["username"])
     remember_device(u["username"])
+    return True
 
 
 @bp.after_app_request
@@ -573,7 +625,7 @@ def admin_required(fn):
 
 
 # --------------------------------------------------------------------------
-# First admin: the first 30 minutes after start, or the setup code from the log
+# First admin: the first 15 minutes after start, or the setup code from the log
 # --------------------------------------------------------------------------
 def setup_code():
     """The one-time code to create the first admin (80 bits). Only in memory and in the container log (printed at
@@ -591,16 +643,22 @@ def _norm_setup(code):
 
 
 def has_data():
-    """Something the first admin would inherit: reviews, stored keys, notification channels, keys given as container
-    variables, or addresses of integrations. Then the 15-minute window does not apply and the setup code is needed."""
+    """Something the first admin would inherit: anything a user wrote or chose, stored keys, backups, the viewing
+    history, keys given as container variables, or addresses of integrations. Then the 15-minute window does not apply and the setup code is needed."""
     from .secretbox import SECRET_ENV
     from .settings import integ
     if any(os.environ.get(v, "").strip() for v in SECRET_ENV.values()):
         return True
-    if any(integ(n) for n in ("plex_url", "tautulli_url", "radarr_url", "sonarr_url", "compatible_url")):
+    if any(integ(n) for n in ("plex_url", "jellyfin_url", "emby_url", "silo_url", "tautulli_url", "tracearr_url", "radarr_url", "sonarr_url", "compatible_url")):
+        return True
+    from .backups import backup_files
+    from .history import any_plays
+    if backup_files() or any_plays():   # a restore would bring back the accounts and the reviews of who was here before
         return True
     with db() as c:
-        return bool(c.execute("SELECT EXISTS(SELECT 1 FROM reviews) OR EXISTS(SELECT 1 FROM secrets) OR EXISTS(SELECT 1 FROM channels)").fetchone()[0])
+        have = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        return any(c.execute("SELECT EXISTS(SELECT 1 FROM %s)" % t).fetchone()[0]  # nosec B608 (fixed table names)
+                   for t in USER_TABLES + ("secrets", "requests", "request_votes", "request_lists", "issues", "care_added", "care_plan", "care_history") if t in have)
 
 
 def setup_left():
@@ -672,13 +730,7 @@ def guard():
     u = current_user()
     if not u:
         session.pop("sid", None)
-        return jsonify(ok=False, msg="Login required", login=True), 401
-    idle = _idle_days()
-    seen = g.get("rv_seen") or 0
-    if idle and seen and time.time() - seen > idle * 86400:
-        log("security", "Signed out after %d days without activity" % idle)
-        _drop_this_session()
-        return jsonify(ok=False, msg="Signed out after a period of inactivity", login=True), 401
+        return jsonify(ok=False, msg="Signed out after a period of inactivity" if g.get("rv_idle") else "Login required", login=True), 401
     if temp_expired(u):   # the temporary password expired while this session was open
         log("security", "Session of an expired temporary password ended", "warn")
         _drop_this_session()
@@ -765,7 +817,7 @@ def code_problem(u, default):
     """The message for a refused two-factor code: says so when no code could be right, because the secret does not open
     with the current master key. Only for who has already given the right password; the code stays required."""
     try:
-        decrypt(u["mfa_secret"])
+        decrypt(u["mfa_secret"], name=for_mfa(u["username"]))
         return default
     except Exception:  # noqa: BLE001
         return KEY_CHANGED if u["mfa_secret"] else default
@@ -776,7 +828,7 @@ def verify_second_factor(u, code):
     code = _text(code).strip()[:32]
     if u["mfa_enabled"] and u["mfa_secret"]:
         try:
-            secret = decrypt(u["mfa_secret"])
+            secret = decrypt(u["mfa_secret"], name=for_mfa(u["username"]))
         except Exception:  # noqa: BLE001
             secret = ""
         if secret:
@@ -824,6 +876,11 @@ def reauth_problem(b, action):
     if me["mfa_enabled"] and not verify_second_factor(me, b.get("code")):
         failed(me["username"], "two-factor code to confirm: %s" % action)
         return code_problem(me, "Wrong two-factor code")
+    # checking a password takes a while: still the same session, role and password as when the request came in?
+    forget_user()
+    again = current_user()
+    if not again or any(again[k] != me[k] for k in ("username", "pw", "role", "epoch", "mfa_enabled")):
+        return "Sign in again"
     succeeded(me["username"])
     return None
 
@@ -853,6 +910,8 @@ def auth_status():
 def auth_login():
     b = json_body()
     name = _text(b.get("username")).strip()[:64]
+    if re.search(r"[:()]", name):   # never a user name: the names of the internal counters look like this
+        name = "?" + re.sub(r"[:()]", "_", name)[:60]
     wait = throttled(name)
     if wait:
         return jsonify(ok=False, msg=wait), 429
@@ -872,22 +931,23 @@ def auth_login():
         if len(_pending) > 2000:   # only reachable with right passwords, bounded anyway
             for k in sorted(_pending, key=lambda k: _pending[k][1])[:1000]:
                 _pending.pop(k, None)
-        _pending[tok] = (u["username"], time.time())
+        _pending[tok] = (u["username"], time.time(), u["pw"], u["epoch"])
         session.update(csrf=secrets.token_urlsafe(32), mfa_tok=tok)
         return jsonify(ok=False, mfa=True, msg="Enter the code from your authenticator app", csrf=session["csrf"])
+    if not login_session(u):
+        return jsonify(ok=False, msg=GONE_MSG, csrf=session["csrf"]), 401
     succeeded(name)
-    login_session(u)
     log("security", "Signed in", user=u["username"])
     return jsonify(ok=True, user=u["username"], role=u["role"], csrf=session["csrf"], must_change=bool(u.get("must_change")))
 
 
-_pending = {}   # ticket -> (username, time): the password was right, the 2FA code is still to come (kept on the server)
+_pending = {}   # ticket -> (username, time, password hash, epoch): the password was right, the 2FA code is still to come (kept on the server)
 
 
 @bp.post("/api/auth/mfa")
 def auth_mfa():
     tok = session.get("mfa_tok") or ""
-    name, at = _pending.get(tok, ("", 0)) if isinstance(tok, str) else ("", 0)
+    name, at, pw, epoch = _pending.get(tok, ("", 0, "", 0)) if isinstance(tok, str) else ("", 0, "", 0)
     if not name or time.time() - at > 300:
         _pending.pop(tok, None)
         return jsonify(ok=False, msg="Sign in again", restart=True), 401
@@ -895,13 +955,17 @@ def auth_mfa():
     if wait:
         return jsonify(ok=False, msg=wait), 429
     u = get_user(name)
+    if not u or (u["pw"], u["epoch"]) != (pw, epoch):   # the password given before is not the account's any more
+        _pending.pop(tok, None)
+        return jsonify(ok=False, msg="Sign in again", restart=True), 401
     code = json_body().get("code")
     if not u or not verify_second_factor(u, code):
         failed(name, "two-factor code")
         return jsonify(ok=False, msg=code_problem(u, "Wrong code") if u else "Wrong code"), 401
-    succeeded(name)
     _pending.pop(tok, None)
-    login_session(u)
+    if not login_session(u):
+        return jsonify(ok=False, msg=GONE_MSG, restart=True, csrf=session["csrf"]), 401
+    succeeded(name)
     log("security", "Signed in with two-factor authentication", user=name)
     return jsonify(ok=True, user=u["username"], role=u["role"], csrf=session["csrf"], must_change=bool(u.get("must_change")))
 
@@ -1030,8 +1094,15 @@ def users_create():
         return jsonify(ok=False, msg=problem), 400
     if get_user(name):
         return jsonify(ok=False, msg="That username already exists"), 409
+    hashed = generate_password_hash(pw)
     with db() as c:
-        c.execute("INSERT INTO users (username, pw, created, role) VALUES (?,?,?,?)", (name, generate_password_hash(pw), now(), role))
+        try:
+            made = c.execute("INSERT INTO users (username, pw, created, role) SELECT ?,?,?,? WHERE ? = 0 OR NOT EXISTS (SELECT 1 FROM users)",
+                             (name, hashed, now(), role, int(first))).rowcount
+        except sqlite3.IntegrityError:
+            return jsonify(ok=False, msg="That username already exists"), 409
+        if not made:   # two first admins at once: only one is made
+            return jsonify(ok=False, msg="The first admin has just been created: sign in"), 409
         if first:
             adopt_orphans(c, name)
         c.commit()
@@ -1053,8 +1124,8 @@ def users_create():
 @bp.post("/api/users/address")
 @admin_required
 def users_address():
-    """0.9.6: the addresses invite links use, at home and from outside. Admins only, without their password
-    again: an address opens no account, every invite window shows it, and the event log keeps each change."""
+    """0.9.6: the addresses invite links use, at home and from outside. Admins only, with their password: the next
+    invites carry their one-time code to these addresses."""
     b = json_body()
     address, home = clean_address(b.get("address")), clean_address(b.get("home"))
     if address is None or home is None:
@@ -1064,6 +1135,9 @@ def users_address():
     old = load_settings()["share"]
     if (old["address"], old["home"]) == (address, home):
         return jsonify(ok=True, address=address, home=home, same=True)
+    problem = reauth_problem(b, "change the addresses of the invite links")
+    if problem:
+        return jsonify(ok=False, msg=problem, reauth=True), 403
     update_section("share", address=address, home=home)
     log("security", "Addresses for invite links: outside %s, home %s" % (address or "none", home or "none"), "warn")
     return jsonify(ok=True, address=address, home=home)
@@ -1100,7 +1174,7 @@ def users_delete():
             return jsonify(ok=False, msg="You cannot delete the last admin"), 400
         c.execute("DELETE FROM devices WHERE username = ?", (target["username"],))
         c.execute("CREATE TABLE IF NOT EXISTS invites (hash TEXT PRIMARY KEY, username TEXT NOT NULL COLLATE NOCASE, created TEXT, expires REAL NOT NULL, by TEXT DEFAULT '')")
-        c.execute("DELETE FROM invites WHERE username = ?", (target["username"],))   # 0.8.10: an unused invite goes too
+        c.execute("DELETE FROM invites WHERE username = ? OR by = ? COLLATE NOCASE", (target["username"],) * 2)   # 0.8.10: an unused invite goes too, and those they made
         from .history import ACC_DDL
         c.execute(ACC_DDL)
         c.execute("DELETE FROM history_accounts WHERE username = ? COLLATE NOCASE", (target["username"],))   # 0.9.7: a new user with the same name never gets their plays
@@ -1111,6 +1185,11 @@ def users_delete():
         sweep(c)   # 0.9.7: what the others wrote under their reviews
         c.commit()
     end_sessions(target["username"])
+    from . import care, dsclist, feeds, importer
+    importer.forget_user(target["username"])   # an import still running stops writing
+    care.forget_user(target["username"])
+    dsclist.forget(target["username"])
+    feeds._match_cache.clear()
     from .routes_me import _remove_avatar
     _remove_avatar(target["username"])
     from .medialinks import forget_keys
@@ -1149,7 +1228,9 @@ def users_role():
         return jsonify(ok=False, msg="At least one admin is needed"), 400
     me = current_user() or {}
     end_sessions(target["username"], keep_current=me.get("username", "").lower() == target["username"].lower())
-    log("security", "Role of %s changed to %s" % (target["username"], role), "warn")
+    from .invites import forget, forget_by
+    n = forget(target["username"]) + (forget_by(target["username"]) if role == "user" else 0)
+    log("security", "Role of %s changed to %s%s" % (target["username"], role, " (unused invites cancelled: %d)" % n if n else ""), "warn")
     return jsonify(ok=True)
 
 
@@ -1331,7 +1412,7 @@ def mfa_enable():
     codes, hashes = new_recovery_codes()
     with db() as c:
         c.execute("UPDATE users SET mfa_secret = ?, mfa_enabled = 1, mfa_last = ?, recovery = ? WHERE username = ?",
-                  (encrypt(secret), step, json.dumps(hashes), me["username"]))
+                  (encrypt(secret, name=for_mfa(me["username"])), step, json.dumps(hashes), me["username"]))
         c.commit()
     _mfa_setup.pop(_mfa_key(), None)
     end_sessions(me["username"], keep_current=True)

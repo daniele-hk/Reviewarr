@@ -87,6 +87,16 @@ def forget(username):
     return n
 
 
+def forget_by(admin):
+    """0.9.7.1: drops the unused invites this admin made, when they lose the role: a link to somebody else's account, kept
+    aside, would still have opened it. Returns how many."""
+    with db() as c:
+        _ensure(c)
+        n = c.execute("DELETE FROM invites WHERE by = ? COLLATE NOCASE", (admin,)).rowcount
+        c.commit()
+    return n
+
+
 def pending():
     """{username: expires} of the invites not used yet (Settings › Users)."""
     with db() as c:

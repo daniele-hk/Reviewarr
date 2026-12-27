@@ -10,7 +10,7 @@ import time
 from datetime import date, datetime, timedelta
 
 from .db import db, get_prefs, set_prefs
-from .secretbox import decrypt, encrypt
+from .secretbox import decrypt, encrypt, for_channel
 from .util import DATA, local_now, now, redact, register_secret
 
 KINDS = ("discord", "telegram", "ntfy", "email", "apprise")
@@ -212,6 +212,26 @@ def _email_url(f, admin):
     return "rvmail://" + json.dumps(cfg, separators=(",", ":")), "Email to %s…@%s via %s" % (name[:1], dom, host)
 
 
+MAIL_TOTAL, MAIL_SAYS = 45, 64 * 1024   # seconds and bytes for one email
+
+
+class _Lines:
+    """The answers of a mail server, line by line, counted for the whole connection (box.said)."""
+
+    def __init__(self, f, box):
+        self._f, self._box = f, box
+
+    def readline(self, n=-1):
+        line = self._f.readline(n)
+        self._box.said += len(line)
+        if self._box.said > MAIL_SAYS:
+            raise OSError("The mail server says too much")
+        return line
+
+    def close(self):
+        self._f.close()
+
+
 def _send_email(url, title, body, local_ok):
     import smtplib
     import ssl
@@ -236,17 +256,33 @@ def _send_email(url, title, body, local_ok):
     msg.set_content(body[:20000])
     ctx = ssl.create_default_context()   # certificates and host names checked
 
-    class Plain(smtplib.SMTP):
-        def _get_socket(self, h, p, timeout):
-            return netguard.connect(h, p, timeout, allow)
+    limit = netguard.Deadline(MAIL_TOTAL)   # the whole exchange, however slowly the server answers
 
-    class Tls(smtplib.SMTP_SSL):
+    class Timed:
+        """The TLS settings as smtplib uses them, with every handshake inside the time limit."""
+        def wrap_socket(self, sock, server_hostname=None):
+            return limit.wrap(ctx, sock, server_hostname)
+
+    class Short:
+        """What the server says, at most MAIL_SAYS bytes in all: smtplib keeps every line of an answer."""
+        said = 0
+
+        def getreply(self):
+            if self.file is None:
+                self.file = _Lines(self.sock.makefile("rb"), self)
+            return super().getreply()
+
+    class Plain(Short, smtplib.SMTP):
         def _get_socket(self, h, p, timeout):
-            return self.context.wrap_socket(netguard.connect(h, p, timeout, allow), server_hostname=self._host)
+            return limit.add(netguard.connect(h, p, timeout, allow))
+
+    class Tls(Short, smtplib.SMTP_SSL):
+        def _get_socket(self, h, p, timeout):
+            return limit.wrap(ctx, limit.add(netguard.connect(h, p, timeout, allow)), self._host)
     try:
         with (Tls(host, port, timeout=20, context=ctx) if sec == "ssl" else Plain(host, port, timeout=20)) as s:
             if sec == "starttls":
-                s.starttls(context=ctx)
+                s.starttls(context=Timed())
             if cfg.get("user") and sec != "none":
                 s.login(cfg["user"], cfg.get("password") or "")
             s.send_message(msg)
@@ -263,6 +299,8 @@ def _send_email(url, title, body, local_ok):
         return False, "The secure connection failed (check the port and the security: 587 = STARTTLS, 465 = SSL/TLS)"
     except (smtplib.SMTPException, OSError, ValueError):
         return False, "Could not connect to the mail server (check the server, the port and the security)"
+    finally:
+        limit.cancel()
 
 
 def _send_ntfy(url, title, body, local_ok):
@@ -282,7 +320,7 @@ def _send_ntfy(url, title, body, local_ok):
     base = "%s://%s/" % ("https" if p.scheme == "ntfys" else "http", p.netloc)
     allow = {netguard.origin(base)} if local_ok else None   # an admin's own server: that exact host and port only
     try:
-        with netguard.open_url(base, headers, 15, allow, data=json.dumps(msg).encode(), method="POST", max_bytes=64 * 1024) as r:
+        with netguard.open_url(base, headers, 15, allow, data=json.dumps(msg).encode(), method="POST", max_bytes=64 * 1024, total=30) as r:
             r.read(2000)
         return True, "Sent"
     except urllib.error.HTTPError as e:
@@ -299,11 +337,34 @@ def _send_ntfy(url, title, body, local_ok):
         return False, "Could not connect to the service (check the server address and that it is reachable)"
 
 
+_LINES = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+")
+
+
+def _mask(url):
+    """The address of a channel never reaches a log line, and neither do the pieces that are its secret (a webhook's
+    token on its own, as Discord writes it in its errors)."""
+    register_secret(url)
+    for part in re.split(r"[/:@?&=]+", str(url or "")):
+        if len(part) >= 16 and "." not in part:
+            register_secret(part)
+
+
 def send(url, title, body, local_ok=True):
+    """(ok, message); never raises: a title no service can carry must not stop the queue."""
+    try:
+        return _send(url, _LINES.sub(" ", str(title or "")), str(body or ""), local_ok)
+    except Exception as e:  # noqa: BLE001
+        from .logs import log
+        from .util import describe
+        log("app", "Notification not sent: %s" % describe(e), "warn")
+        return False, "Sending failed (the log has the details)"
+
+
+def _send(url, title, body, local_ok=True):
     """(ok, message). Errors are reduced to a short reason without addresses or tokens.
     local_ok=False (a channel of a user who is not an admin): ntfy only to internet servers, and only the kinds a user
     may create (Discord, Telegram, ntfy): a custom Apprise channel of an admin who became a user stays paused."""
-    register_secret(url)
+    _mask(url)
     scheme = (url or "").split("://", 1)[0].lower()
     if scheme in ("ntfy", "ntfys"):
         return _send_ntfy(url, title, body, local_ok)
@@ -311,6 +372,8 @@ def send(url, title, body, local_ok=True):
         return _send_email(url, title, body, local_ok)
     if not local_ok and scheme not in ("discord", "tgram"):
         return False, "Paused: only an admin can use this kind of channel"
+    if scheme == "discord":   # words of another user (a comment, a report) never ping anybody
+        title, body = title.replace("@", "@\u200b"), body.replace("@", "@\u200b")
     try:
         import apprise
     except ImportError:
@@ -365,8 +428,8 @@ def channels(who, with_secret=False):
              "icon": bool(icon_file(r[0])[0]), "sent": r[9] or 0}
         if with_secret or (r[1] == "discord" and not d["icon"] and r[0] not in _avatar_tried):
             try:
-                url = decrypt(r[3])
-                register_secret(url)
+                url = decrypt(r[3], name=for_channel(who))
+                _mask(url)
             except Exception:  # noqa: BLE001  another master key: unusable
                 url = ""
             if with_secret:
@@ -379,13 +442,13 @@ def channels(who, with_secret=False):
 
 def add_channel(who, kind, name, fields, admin):
     url, hint = build_url(kind, fields, admin)
-    register_secret(url)
+    _mask(url)
     name = (str(name or "").strip() or {"discord": "Discord", "telegram": "Telegram", "ntfy": "ntfy", "email": "Email", "apprise": "Apprise"}[kind])[:40]
     with db() as c:
         if c.execute("SELECT COUNT(*) FROM channels WHERE owner = ?", (who,)).fetchone()[0] >= MAX_CHANNELS:
             raise ChannelError("You can keep up to %d channels" % MAX_CHANNELS)
         cur = c.execute("INSERT INTO channels (owner, kind, name, secret, hint, created) VALUES (?,?,?,?,?,?)",
-                        (who, kind, name, encrypt(url), hint, now()))
+                        (who, kind, name, encrypt(url, name=for_channel(who)), hint, now()))
         c.commit()
         return cur.lastrowid
 
@@ -406,10 +469,10 @@ def mark_channel(cid, ok, msg):
         c.commit()
 
 
-def _store_url(cid, url):
+def _store_url(who, cid, url):
     register_secret(url)
     with db() as c:
-        c.execute("UPDATE channels SET secret = ? WHERE id = ?", (encrypt(url), cid))
+        c.execute("UPDATE channels SET secret = ? WHERE id = ? AND owner = ?", (encrypt(url, name=for_channel(who)), cid, who))
         c.commit()
 
 
@@ -421,7 +484,7 @@ def set_icon_url(who, cid, icon):
     extra = icon_params(ch["kind"], icon)
     if not extra:
         raise ChannelError("This kind of channel has no icon setting here")
-    _store_url(cid, with_params(ch["url"], **extra))
+    _store_url(who, cid, with_params(ch["url"], **extra))
     clear_icon(cid)
 
 
@@ -459,7 +522,7 @@ def upload_discord_icon(who, cid, data):
         from .logs import log
         log("app", "Discord icon upload failed: %s" % log_error, "warn")
         raise ChannelError("Discord cannot be reached, try again later") from None
-    _store_url(cid, with_params(ch["url"], avatar="no", avatar_url=None))   # the webhook's own picture from now on
+    _store_url(who, cid, with_params(ch["url"], avatar="no", avatar_url=None))   # the webhook's own picture from now on
     os.makedirs(ICON_DIR, exist_ok=True)
     clear_icon(cid)
     with open(os.path.join(ICON_DIR, "%d.%s" % (cid, mime.split("/")[1])), "wb") as f:   # shown next to the channel
@@ -758,7 +821,7 @@ def deliver(who, at=None):
     chans = {ch["id"]: ch for ch in channels(who, True)}
     from .auth import get_user
     adm = (get_user(who) or {}).get("role") == "admin"
-    sent = 0
+    sent, slow = 0, set()
     for nid, title, body, pending, kind, link, dkey in rows:
         if kind == "comment" and body:   # 0.9.7: it may have waited for the end of the quiet hours
             from .comments import notice_text
@@ -769,9 +832,12 @@ def deliver(who, at=None):
             ids = []
         for cid in ids:
             ch = chans.get(cid)
-            if not ch or not ch["enabled"] or not ch["url"]:
+            if not ch or not ch["enabled"] or not ch["url"] or cid in slow:
                 continue
+            t0 = time.monotonic()
             ok, msg = send(ch["url"], title, body, local_ok=adm)
+            if not ok and time.monotonic() - t0 > 10:   # one slow server must not hold everybody's notifications notice after notice
+                slow.add(cid)
             mark_channel(cid, ok, msg)
             if not ok:
                 from .logs import log

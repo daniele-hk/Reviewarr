@@ -61,9 +61,17 @@ def _fresh():
     shutil.rmtree(os.path.join(TMP, "scan-servers"), ignore_errors=True)
     shutil.rmtree(os.path.join(TMP, "ratingsync"), ignore_errors=True)   # 0.8.14: each user's Ratings sync file
     with db() as c:
-        for t in ("sync_files", "sync_skips", "media_ratings", "local_marks"):
+        for t in ("sync_files", "sync_skips", "media_ratings", "local_marks", "manual_moved", "diary_pages", "diary_stickers"):
             c.execute("DELETE FROM %s" % t)
         c.commit()
+    # 0.9.7.1: "no account yet" is a new installation only when nothing of an earlier test is left: backups, viewing history
+    shutil.rmtree(os.path.join(TMP, "backups"), ignore_errors=True)
+    from reviewarr import tautulli
+    with tautulli.hdb() as h:
+        for t in ("plays", "live_plays"):
+            if h.execute("SELECT 1 FROM sqlite_master WHERE name = ?", (t,)).fetchone():
+                h.execute("DELETE FROM %s" % t)
+        h.commit()
     from reviewarr import activity, ratesync, stats
     ratesync._cache.clear()
     activity._memo.clear()   # 0.8.14: counts kept a minute, the sidebar dot 10 seconds, the plays until they change

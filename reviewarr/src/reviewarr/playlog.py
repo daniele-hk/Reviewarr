@@ -485,7 +485,7 @@ def plex_history(c, kmap):
             hid = re.sub(r"\D", "", _str(h.get("historyKey"), 80))
             uid = _plex_user(h.get("accountID"), owner)
             rk = _str(h.get("ratingKey"), 20)
-            if kind not in ("movie", "episode") or not at or not hid or not uid or not plex.KEY.fullmatch(rk or "x"):
+            if kind not in ("movie", "episode") or not 0 < at < time.time() + 86400 or not hid or not uid or not plex.KEY.fullmatch(rk or "x"):
                 continue
             newest = max(newest, at)
             mins = int((by_px.get(rk) or {}).get("minutes") or 0)

@@ -81,6 +81,8 @@ def mal_retry():
 
 
 @bp.get("/api/mal/search")
+@admin_required   # only Fix match uses it; each search waits its turn at MyAnimeList
+@outbound
 def mal_search():
     try:
         return jsonify(ok=True, results=[{k: r[k] for k in ("id", "title", "title_en", "type", "year", "score")} for r in mal.search(request.args.get("q", ""))])
@@ -364,6 +366,7 @@ def my_feeds():
 
 
 @bp.post("/api/me/feeds")
+@outbound   # looks up the name of every new address
 def my_feeds_set():
     from . import feeds
     try:

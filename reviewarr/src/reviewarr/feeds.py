@@ -14,6 +14,7 @@ import urllib.parse
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from html import unescape
+from collections import deque
 from html.parser import HTMLParser
 
 from defusedxml import ElementTree as ET
@@ -21,7 +22,7 @@ from defusedxml import ElementTree as ET
 from . import netguard
 from .db import db, get_prefs, set_prefs
 from .netguard import NetError as FeedError
-from .util import listing, now, safe_error
+from .util import listing, mapping, now, safe_error
 
 UA = "Reviewarr/0.5 (self-hosted review journal; feed reader)"
 MAX_BYTES = 2 * 1024 * 1024
@@ -229,10 +230,15 @@ def save_user_feeds(who, data, admin=False):
         cur["off"] = [x for x in listing(data["off"]) if isinstance(x, str) and any(f["id"] == x for f in DEFAULT_FEEDS)]
     if "custom" in data:
         custom = []
-        for c in (data["custom"] or [])[:MAX_CUSTOM]:
+        had = {c.get("url"): c for c in cur.get("custom") or []}
+        for c in map(mapping, listing(data["custom"])[:MAX_CUSTOM]):
             url, local = str(c.get("url") or "").strip(), False
+            old = had.get(url)
             try:
-                check_url(url)
+                if old and not (old.get("local") and not admin):
+                    local = bool(old.get("local"))   # saved before, its address checked then (and again at every read)
+                else:
+                    check_url(url)
             except FeedError:
                 if not admin:   # same message whatever the reason: no hints about the local network
                     raise FeedError("This address cannot be used: only public internet feeds (an admin can add local ones)") from None
@@ -263,12 +269,17 @@ def _all_urls():
     return urls
 
 
+def _when(at):
+    """The time a headline is kept under: never later than now, or it would stay on top (and in the database) for ever."""
+    return min(at, now()) if at else now()
+
+
 def store(url, items):
     with db() as c:
         for i in items:
             g = hashlib.sha256(i["guid"].encode()).hexdigest()[:24]
             c.execute("""INSERT OR IGNORE INTO feed_items (feed, guid, title, link, at, summary, seen, image) VALUES (?,?,?,?,?,?,?,?)""",
-                      (fid(url), g, i["title"], i["link"][:500], i["at"] or now(), i["summary"], now(), i.get("image") or ""))
+                      (fid(url), g, i["title"], i["link"][:500], _when(i["at"]), i["summary"], now(), i.get("image") or ""))
             if i.get("image"):
                 c.execute("UPDATE feed_items SET image = ? WHERE feed = ? AND guid = ? AND image = ''", (i["image"], fid(url), g))
         c.execute("DELETE FROM feed_items WHERE at < ?", ((datetime.now(timezone.utc) - timedelta(days=KEEP_DAYS)).isoformat(timespec="seconds"),))
@@ -470,6 +481,10 @@ def item(guid, feed):
     return dict(zip(("feed", "title", "link", "at", "summary", "image"), r)) if r else None
 
 
+class _Enough(Exception):
+    """The rest of a page is not read (_Article.full)."""
+
+
 class _Article(HTMLParser):
     """Reads a page like a reader view: the meta tags (og:image, description, author) and the blocks of text (headings,
     paragraphs, list items, quotes) in their order, each with the elements around it. Then the element that holds the
@@ -479,12 +494,18 @@ class _Article(HTMLParser):
     BLOCK = {"p": "p", "h2": "h", "h3": "h", "h4": "h", "li": "li", "blockquote": "q"}
     JUNK = re.compile(r"related|newsletter|promo|advert|sponsor|share|social|comment|subscribe|recirc|widget|sidebar|outbrain|taboola|"
                       r"display-card|embed|quiz|poll|affiliate|trending|popular|next-article|read-more|breadcrumb|tags", re.I)
+    MAX_DEPTH, MAX_BLOCKS, MAX_TAGS = 200, 2000, 60000   # far above a real article: each block keeps the elements around it
     KEEP = re.compile(r"article|content|body|entry|post|main|story", re.I)   # "article-with-sidebar" is the article, not a sidebar
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.meta, self.blocks, self.stack, self.skip, self.cur, self.n = {}, [], [], 0, None, 0
         self.ld, self.inld = [], False   # JSON-LD: pages built by scripts often carry the article text there
+
+    def full(self):
+        """The page is deeper or longer than any article: what was read so far is kept, the rest is not looked at (a
+        page made of open tags took memory with the square of its size)."""
+        return len(self.stack) >= self.MAX_DEPTH or len(self.blocks) >= self.MAX_BLOCKS or self.n >= self.MAX_TAGS
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
@@ -495,6 +516,8 @@ class _Article(HTMLParser):
             return
         if tag in self.VOID:
             return
+        if self.full():
+            raise _Enough()
         if tag == "script" and (a.get("type") or "").lower() == "application/ld+json":
             self.inld = True
             self.ld.append([])
@@ -538,9 +561,9 @@ class _Article(HTMLParser):
                 data = json.loads("".join(chunk))
             except ValueError:
                 continue
-            todo = data if isinstance(data, list) else [data]
-            while todo:
-                d = todo.pop(0)
+            todo, seen = deque(data if isinstance(data, list) else [data]), 0
+            while todo and seen < 20000:
+                d, seen = todo.popleft(), seen + 1
                 if isinstance(d, dict):
                     if isinstance(d.get("articleBody"), str) and len(d["articleBody"]) > 200:
                         paras = [re.sub(r"\s+", " ", x).strip() for x in re.split(r"\n\s*\n|\n|\r", unescape(d["articleBody"]))]
@@ -598,7 +621,10 @@ def read(guid, feed):
             raw = r.read(MAX_BYTES)
             cs = r.headers.get_content_charset() or "utf-8"
         p = _Article()
-        p.feed(raw.decode(cs, "replace"))
+        try:
+            p.feed(raw.decode(cs, "replace"))
+        except _Enough:
+            pass
         blocks = p.body() or p.ld_body()
         lede = _txt(p.meta.get("og:description") or p.meta.get("description") or "", 400)
         if blocks and blocks[0]["x"][:100] == lede[:100]:

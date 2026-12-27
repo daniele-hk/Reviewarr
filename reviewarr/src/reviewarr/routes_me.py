@@ -388,7 +388,8 @@ def _link_by_password(server):
     if not name or not pw:
         return jsonify(ok=False, msg="Type your %s username and password" % NAMES[server]), 400
     counter = server + "-link:" + who.lower()
-    wait = throttled(counter)
+    account_counter = server + "-link:account:" + name.lower()   # guesses on one account, whoever makes them
+    wait = throttled(counter) or throttled(account_counter)
     if wait:
         return jsonify(ok=False, msg=wait), 429
     try:
@@ -396,8 +397,9 @@ def _link_by_password(server):
     except LinkError as e:
         if getattr(e, "wrong_password", False):
             failed(counter, "%s link" % NAMES[server])
+            failed(account_counter, "%s link" % NAMES[server])
         return jsonify(ok=False, msg=str(e)), 400
-    succeeded(counter)
+    succeeded(account_counter)   # not the user's own counter: their account must not reopen the guesses on others
     return jsonify(ok=True, account=account)
 
 
@@ -514,7 +516,7 @@ def _own_ai_body():
         model = model.strip()
         if model and not integrations._MODEL_ID.match(model):
             return b, provider, None, None, None, (jsonify(ok=False, msg="That model name does not look valid"), 400)
-    if key:
+    if key and len(key) >= 16 and not key.isalpha():   # a plain word would be masked in everybody's log lines
         from .util import register_secret
         register_secret(key)   # never in a log line, even if the request fails
     return b, provider, key, url, model, None

@@ -26,6 +26,15 @@ for image in "$@"; do
   docker exec reviewarr uname -m
   curl -fsS http://127.0.0.1:8099/ | grep "<title>Reviewarr" >/dev/null
   docker logs reviewarr 2>&1 | grep -i "setup code" >/dev/null || echo "no setup code asked"
+  # 40 connections that send one byte and stop: the app must go on answering
+  python3 - <<'PY'
+import socket, time, urllib.request
+held = [socket.create_connection(("127.0.0.1", 8099), timeout=5) for _ in range(40)]
+for s in held:
+    s.sendall(b"G")
+time.sleep(1)
+assert urllib.request.urlopen("http://127.0.0.1:8099/api/version", timeout=5).status == 200
+PY
   key="$(sudo cat data/master.key | sha256sum)"
   sudo test -s data/master.key
   [ "$(sudo stat -c '%u:%g %a' data/master.key)" = "99:100 600" ]

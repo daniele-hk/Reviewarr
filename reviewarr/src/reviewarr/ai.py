@@ -198,18 +198,29 @@ def web_target(p, prompt):
 
 
 # one line each, no class that can also match a newline: the old ones took cubic time on many blank lines (audit 0.8.0)
-_TITLE_RE = re.compile(r"^[ \t#>*_]*title[ \t*_]*:[ \t*_]*(.+?)[ \t]*$", re.I | re.M)
+_TITLE_RE = re.compile(r"^[ \t#>*_]*title[ \t*_]*:[ \t*_]*(.+)$", re.I | re.M)
 _REVIEW_RE = re.compile(r"^[ \t#>*_]*review[ \t*_]*:[ \t*_]*", re.I | re.M)
 DRAFT_MAX = 60000   # characters of a pasted or generated answer that are read
 ANSWER_MAX = 2 * 1024 * 1024   # bytes of an AI provider's answer (a draft is a few KB; audit 0.8.0)
 
 
-# 0.8.15: a Markdown line break copied from ChatGPT: "\" or "/" at the end of a line (not after a digit: "8/" stays)
-_BREAK_RE = re.compile(r"(?:[ \t]*\\|(?<!\d)[ \t]*/)[ \t]*$", re.M)
+def _unbreak_line(line):
+    """0.8.15: without a Markdown line break copied from ChatGPT: "\" or "/" at the end of a line (not after a digit:
+    "8/" stays). Plain string work: as an expression it took quadratic time on a long run of spaces."""
+    s = line.rstrip(" \t")
+    if s.endswith("\\"):
+        return s[:-1].rstrip(" \t")
+    if s.endswith("/"):
+        left = s[:-1].rstrip(" \t")
+        if not left[-1:].isdigit():
+            return left
+        if len(left) < len(s) - 1:   # "8 /": the break goes, the space after the number stays
+            return s[:len(left) + 1]
+    return line
 
 
 def _unbreak(t):
-    return _BREAK_RE.sub("", t)
+    return "\n".join(_unbreak_line(x) for x in t.split("\n"))
 
 
 def clean_title(t):
@@ -220,7 +231,7 @@ def clean_title(t):
 
 
 def _body(t):
-    """The review text without the line breaks a copy from ChatGPT leaves (see _BREAK_RE), also the one at the very
+    """The review text without the line breaks a copy from ChatGPT leaves (see _unbreak_line), also the one at the very
     start, right after REVIEW:."""
     t = t.strip()
     if t[:1] in ("\\", "/") and (len(t) == 1 or t[1] in "\n "):

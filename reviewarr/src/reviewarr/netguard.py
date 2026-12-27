@@ -13,14 +13,17 @@
 import contextlib
 import contextvars
 import http.client
+import io
 import ipaddress
 import socket
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
 DEFAULT_MAX = 32 * 1024 * 1024
+ERROR_MAX = 64 * 1024   # of the page that comes with an error code
 
 
 class NetError(ValueError):
@@ -153,21 +156,66 @@ def _site(url):
     return (u.scheme, (u.hostname or "").lower(), u.port or (443 if u.scheme == "https" else 80))
 
 
-def _opener(allow_local, socks=None):
-    """socks: a list that gets every socket opened (open_url closes them when the whole request is too slow)."""
-    def opened(sock):
-        if socks is not None:
-            socks.append(sock)
-        return sock
+class Deadline:
+    """0.9.7.1: a time limit on a whole exchange with another server, whatever it sends meanwhile (the timeout of a
+    connection is per read: one byte every few seconds went on for ever). When it is over every connection added is cut,
+    the encrypted ones too."""
+
+    def __init__(self, total):
+        self.late, self._socks, self._lock = False, [], threading.Lock()
+        self._timer = threading.Timer(total or 0, self._cut)
+        self._timer.daemon = True
+        if total is not None:
+            self._timer.start()
+
+    def _cut(self):
+        with self._lock:
+            self.late = True
+            for sk in self._socks:
+                try:
+                    sk.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+
+    def add(self, sock):
+        with self._lock:
+            if not self.late:
+                self._socks.append(sock)
+                return sock
+        sock.close()
+        raise NetError("The answer is too slow")
+
+    def wrap(self, context, sock, host):
+        """sock encrypted. Python moves the connection into a new object: that one is added, and before the handshake,
+        which can be slow as well."""
+        return self.shake(context.wrap_socket(sock, server_hostname=host, do_handshake_on_connect=False))
+
+    def shake(self, tls):
+        self.add(tls)
+        try:
+            tls.do_handshake()
+        except BaseException:
+            tls.close()
+            raise
+        return tls
+
+    def cancel(self):
+        self._timer.cancel()
+        with self._lock:
+            self._socks = []
+
+
+def _opener(allow_local, limit=None):
+    """limit: the Deadline every connection of the request belongs to (none: no time limit)."""
+    limit = limit or Deadline(None)
 
     class PinnedHTTP(http.client.HTTPConnection):
         def connect(self):
-            self.sock = opened(_connect(self, allow_local))
+            self.sock = limit.add(_connect(self, allow_local))
 
     class PinnedHTTPS(http.client.HTTPSConnection):
         def connect(self):
-            sock = opened(_connect(self, allow_local))
-            self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
+            self.sock = limit.wrap(self._context, limit.add(_connect(self, allow_local)), self.host)
 
     class HTTPHandler(urllib.request.HTTPHandler):
         def http_open(self, req):
@@ -205,19 +253,29 @@ class Limited:
     The whole answer must also arrive within `total` seconds: a server sending one byte at a time can no longer hold a
     thread for hours (the timeout of the connection is per read; audit 0.7.0)."""
 
-    def __init__(self, resp, max_bytes, total=120):
+    def __init__(self, resp, max_bytes, total=120, limit=None):
         self._r, self._left, self._max = resp, max_bytes, max_bytes
-        self._until = time.monotonic() + total
+        self._until, self._limit = time.monotonic() + total, limit
+
+    def _late(self):
+        return time.monotonic() > self._until or bool(self._limit and self._limit.late)
 
     def read(self, n=-1):
         want = self._left + 1 if n is None or n < 0 or n > self._left else n
         part = getattr(self._r, "read1", None) or self._r.read   # read1: what has arrived, one network read at a time
         out = bytearray()
         while len(out) < want:
-            if time.monotonic() > self._until:
+            if self._late():
                 raise NetError("The answer is too slow")
-            chunk = part(min(64 * 1024, want - len(out)))
+            try:
+                chunk = part(min(64 * 1024, want - len(out)))
+            except Exception:
+                if self._late():
+                    raise NetError("The answer is too slow") from None
+                raise
             if not chunk:
+                if self._late():   # cut by the deadline: that looks like the end of the answer
+                    raise NetError("The answer is too slow")
                 break
             out += chunk
         if len(out) > self._left:
@@ -229,10 +287,15 @@ class Limited:
         return self
 
     def __exit__(self, *exc):
-        self._r.close()
+        self.close()
         return False
 
-    def __getattr__(self, name):   # headers, status, getcode(), geturl(), close()...
+    def close(self):
+        if self._limit:
+            self._limit.cancel()
+        self._r.close()
+
+    def __getattr__(self, name):   # headers, status, getcode(), geturl()...
         return getattr(self._r, name)
 
 
@@ -247,30 +310,26 @@ def open_url(url, headers=None, timeout=20, allow_local=None, data=None, method=
         req = urllib.request.Request(url, data=data, headers=headers or {}, method=method)
     # the deadline counts from now: connecting, the headers and every redirect too, not only the body (audit 0.8.0).
     # A server that drips its headers one byte at a time has its connection cut when the time is up.
-    start, socks, late = time.monotonic(), [], []
-
-    def cut():
-        late.append(True)
-        for sk in socks:
-            try:
-                sk.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
-    watchdog = threading.Timer(total, cut)
-    watchdog.daemon = True
-    watchdog.start()
+    # It goes on until the answer is closed (Limited).
+    start, limit = time.monotonic(), Deadline(total)
     try:
-        resp = _opener(allow_local, socks).open(req, timeout=timeout)   # nosec B310 (http/https only, checked above)
+        resp = _opener(allow_local, limit).open(req, timeout=timeout)   # nosec B310 (http/https only, checked above)
+    except urllib.error.HTTPError as e:   # the page of an error is read here, a little of it and in the same time
+        try:
+            with Limited(e, ERROR_MAX, max(0.1, total - (time.monotonic() - start)), limit) as r:
+                said = r.read(ERROR_MAX)
+        except Exception:  # noqa: BLE001  only the code matters then
+            said = b""
+        raise urllib.error.HTTPError(e.url, e.code, e.msg, e.headers, io.BytesIO(said)) from None
     except Exception:
-        if late:
+        limit.cancel()
+        if limit.late:
             raise NetError("The answer is too slow") from None
         raise
-    finally:
-        watchdog.cancel()
-    if late:   # cut while the headers came in: on Linux that looks like a short, complete answer
+    if limit.late:   # cut while the headers came in: on Linux that looks like a short, complete answer
         resp.close()
         raise NetError("The answer is too slow")
-    return Limited(resp, max_bytes, max(0.1, total - (time.monotonic() - start)))
+    return Limited(resp, max_bytes, max(0.1, total - (time.monotonic() - start)), limit)
 
 
 # --------------------------------------------------------------------------

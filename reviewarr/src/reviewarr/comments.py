@@ -63,7 +63,8 @@ def leave(c, who):
 
 def clean(v):
     """Plain text: no control characters, no more than one empty line in a row."""
-    s = re.sub(r"[^\S\n]*\n", "\n", str(v).replace("\r\n", "\n").replace("\r", "\n"))
+    # line by line, no expression: one that looked for spaces before a line end took quadratic time on a long run of them
+    s = "\n".join(line.rstrip() for line in str(v).replace("\r\n", "\n").replace("\r", "\n").split("\n"))
     s = re.sub(r"[\x00-\x09\x0b-\x1f\x7f\u202a-\u202e\u2066-\u2069]", " ", s)
     return re.sub(r"\n{3,}", "\n\n", s).strip()
 
@@ -111,6 +112,8 @@ def _checked(text, spoiler):
         raise Refused("Say whether it contains spoilers")
     if not isinstance(text, str):
         raise Refused("Write something first")
+    if len(text) > MAX_TEXT * 4:   # before any work on it (the clean-up below may still make a longer text fit)
+        raise Refused("A comment can be up to %d characters long" % MAX_TEXT)
     text = clean(text)
     if not text:
         raise Refused("Write something first")
@@ -188,10 +191,13 @@ def notice_text(who, link, dkey):
 
 
 def remove(sid, cid, me, admin):
-    """Who wrote it, or an admin. Its notices go with it. Returns who had written it."""
-    _review(sid)
+    """Who wrote it, or an admin. Its notices go with it. Returns who had written it. Who wrote it can take it back
+    also while the review cannot be read (made private, sharing switched off)."""
     with db() as c:
         k = c.execute("SELECT owner FROM review_comments WHERE id = ? AND sid = ? AND owner != ''", (cid, sid)).fetchone()
+    if not k or me.lower() != k[0].lower():
+        _review(sid)
+    with db() as c:
         if not k:
             raise Refused("Comment not found", 404)
         if not admin and me.lower() != k[0].lower():

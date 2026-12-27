@@ -1,4 +1,5 @@
 """Reviewarr entry point (gunicorn app:app)."""
+import contextlib
 import gzip
 import mimetypes
 import os
@@ -16,7 +17,7 @@ from flask.sessions import SecureCookieSessionInterface
 from werkzeug.exceptions import HTTPException
 from werkzeug.routing import IntegerConverter
 
-from reviewarr import VERSION, ai, auth, routes, routes_admin, routes_care, routes_diary, routes_library, routes_me, routes_media, routes_notify, routes_recap, routes_requests, routes_security, routes_shared, routes_tools, routes_tracearr, secretbox, system
+from reviewarr import VERSION, ai, auth, intake, routes, routes_admin, routes_care, routes_diary, routes_library, routes_me, routes_media, routes_notify, routes_recap, routes_requests, routes_security, routes_shared, routes_tools, routes_tracearr, secretbox, system
 from reviewarr.logs import log
 from reviewarr.db import db, init_db
 from reviewarr.library import load_lib
@@ -123,6 +124,7 @@ _hits = {}          # client address -> [minute, requests in that minute]
 UPLOADS = {"/api/backups/import": 60 * 1024 * 1024, "/api/tools/upload": 21 * 1024 * 1024, "/api/import/read": 21 * 1024 * 1024, "/api/me/avatar": 3 * 1024 * 1024,
            "/api/notify/channels/icon": 2 * 1024 * 1024}   # every other request: at most SMALL_BODY
 SMALL_BODY = 256 * 1024
+OPEN_BODY = 16 * 1024   # before signing in: a name, a password, a code
 # optional ALLOWED_HOSTS="reviewarr.lan,192.168.1.10": names (no port) the API answers to; empty = any
 ALLOWED_HOSTS = {h.strip().strip("[]").lower() for h in os.environ.get("ALLOWED_HOSTS", "").split(",") if h.strip()}
 
@@ -143,7 +145,10 @@ def _guard():
         g._together = system.enter()   # developer measurements: how many requests run at the same time
         if ALLOWED_HOSTS and _host_name(request.host) not in ALLOWED_HOSTS:
             return jsonify(ok=False, msg="Unknown host name"), 400   # optional: blocks DNS rebinding (audit 0.7.0)
-        ip, minute = auth._counter_ip(), int(time.time() // 60)   # an IPv6 address counts as its /64
+        # who is signed in counts as themselves: visitors who share their address (a proxy not declared in
+        # TRUSTED_PROXIES) cannot use up their requests. Everybody else by address, an IPv6 one as its /64
+        me, minute = auth.owner().lower(), int(time.time() // 60)
+        ip = ("user", me) if me else auth._counter_ip()
         h = _hits.get(ip)
         if not h or h[0] != minute:
             if len(_hits) > 5000:   # bounded: forget the addresses of past minutes first
@@ -156,9 +161,31 @@ def _guard():
         if h[1] > API_PER_MINUTE:
             return jsonify(ok=False, msg="Too many requests. Wait a minute."), 429
         limit = UPLOADS.get(request.path, SMALL_BODY)
-        if (request.content_length or 0) > limit:   # no big bodies where none is expected
+        if (request.content_length or 0) > (OPEN_BODY if request.path in auth.OPEN_API else limit):   # no big bodies where none is expected
             return jsonify(ok=False, msg="The request is too large"), 413
         request.max_content_length = limit   # also for a body sent without Content-Length (chunked): audit 0.7.0
+    return auth.guard() or _body_in()
+
+
+def _body_in():
+    """0.9.7.1: the whole body is read here, then who asks is looked up again. A request left half sent used to be
+    carried out with the rights its sender had when it started, even after losing them."""
+    size = request.content_length
+    if not size and "chunked" not in (request.headers.get("Transfer-Encoding") or "").lower():
+        return None
+    big = size is None or size > intake.WHOLE
+    if big and size is None and request.path in auth.OPEN_API:
+        return jsonify(ok=False, msg="The length of the request is missing"), 411
+    try:
+        with intake.big_body(auth.owner().lower()) if big else contextlib.nullcontext():
+            if request.mimetype in ("multipart/form-data", "application/x-www-form-urlencoded"):
+                request.files   # noqa: B018  read and kept by Flask
+            else:
+                request.get_data(cache=True)
+    except intake.Full:
+        return jsonify(ok=False, msg="Too many uploads at once. Try again in a moment."), 429
+    request.environ.get("reviewarr.body_in", lambda: None)()
+    auth.forget_user()
     return auth.guard()
 
 
@@ -197,20 +224,31 @@ def _error(e):
         if e.code == 413:
             return jsonify(ok=False, msg="The file is too large"), 413
         return jsonify(ok=False, msg=e.description or e.name), e.code
-    app.logger.error("Unhandled error: %s", redact(repr(e)))
     if _error_log_ok():
-        log("app", "Server error: %s" % redact(repr(e))[:300], "error")
+        app.logger.error("Unhandled error: %s", _what(e))
+        log("app", "Server error: %s" % _what(e), "error")
     return jsonify(ok=False, msg="Something went wrong on the server"), 500
+
+
+def _what(e):
+    """An unexpected error for the logs: its kind, where it happened and a few words. Never the whole text of the
+    error: it can hold what a user wrote, or a key, and be as long as they like."""
+    import traceback
+    at = traceback.extract_tb(e.__traceback__)[-6:]
+    if isinstance(e, UnicodeError):   # its text is the text that could not be written
+        said = "%s in a text" % (getattr(e, "reason", "") or "characters not allowed")
+    else:
+        said = str(e)
+    return "%s: %s (%s)" % (type(e).__name__, redact(said[:2000])[:200], " < ".join("%s:%s" % (os.path.basename(f.filename), f.lineno) for f in reversed(at)))
 
 
 _err_seen = {}   # client address -> [minute, errors logged in it]
 
 
 def _error_log_ok():
-    """At most 5 "Server error" lines a minute per address in the event log (the server log keeps every one): errors
-    caused on purpose cannot flood the log (audit 0.7.0)."""
-    from reviewarr.auth import client_ip
-    ip, minute = client_ip(), int(time.time() // 60)
+    """At most 5 "Server error" lines a minute per address in the event log and in the container's: errors caused on
+    purpose cannot flood them (audit 0.7.0)."""
+    ip, minute = auth._counter_ip(), int(time.time() // 60)
     seen = _err_seen.get(ip)
     if not seen or seen[0] != minute:
         if len(_err_seen) > 5000:
@@ -292,7 +330,7 @@ def startup():
         pass
     upgraded = secretbox.upgrade_v1()
     if upgraded:
-        log("security", "%d stored keys re-encrypted with the new key derivation" % upgraded, user="", ip="")
+        log("security", "%d stored keys tied to their place in the database" % upgraded, user="", ip="")
     stuck = secretbox.unreadable()
     if stuck:
         text = ("%d stored keys (API keys, two-factor secrets) cannot be opened with the current master key: it has changed or "

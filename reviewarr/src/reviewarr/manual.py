@@ -226,10 +226,13 @@ def add(who, kind, tmdb_id, watched_at):
         return None, "Already in your library"
     try:
         with db() as c:
-            cur = c.execute("INSERT INTO manual_titles (owner, kind, tmdb, anime, added, watched_at, data) VALUES (?,?,?,?,?,?,?)",
-                            (who, kind, int(tmdb_id), int(_anime(data["genres"], countries)), now(), watched_at or "", json.dumps(data)))
+            cur = c.execute("INSERT INTO manual_titles (owner, kind, tmdb, anime, added, watched_at, data) SELECT ?,?,?,?,?,?,? "
+                            "WHERE EXISTS (SELECT 1 FROM users WHERE username = ? COLLATE NOCASE)",   # deleted while TMDB was answering
+                            (who, kind, int(tmdb_id), int(_anime(data["genres"], countries)), now(), watched_at or "", json.dumps(data), who))
             c.commit()
             tid = cur.lastrowid
+        if cur.rowcount != 1:
+            return None, "This account does not exist any more"
     except Exception:  # noqa: BLE001 (UNIQUE: added twice)
         return None, "You already added it"
     _forget(who)

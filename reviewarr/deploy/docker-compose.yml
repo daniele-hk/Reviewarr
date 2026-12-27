@@ -31,4 +31,9 @@ services:
     cap_drop:
       - ALL
     pids_limit: 256
+    logging:   # the container's own log never fills the disk
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     restart: unless-stopped

@@ -117,9 +117,17 @@ def write_json(path, data, private=False, dump=json.dumps):
 def json_body():
     """The JSON body of the request when it is an object, else {} (a list, a number or broken JSON gave 500s:
     audit 0.7.0)."""
-    from flask import request
+    from flask import abort, request
     b = request.get_json(silent=True)
+    if b and _HALF.search(request.get_data()):   # half of an emoji: Python reads it, then nothing can store it
+        try:
+            json.dumps(b, ensure_ascii=False).encode()
+        except UnicodeEncodeError:
+            abort(400, "The text holds a broken character (half of an emoji): delete it and try again")
     return b if isinstance(b, dict) else {}
+
+
+_HALF = re.compile(rb"\\u[dD][89a-fA-F]")
 
 
 def text(v, n=None):
@@ -158,7 +166,7 @@ _BEARER = re.compile(r"(?i)(bearer\s+)[A-Za-z0-9._\-]+")
 
 
 def register_secret(value):
-    if value and len(value) >= 6:
+    if value and len(value) >= 6 and (len(_secret_values) < 5000 or value in _secret_values):
         _secret_values.add(value)
 
 

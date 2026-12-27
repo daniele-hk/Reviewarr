@@ -76,8 +76,10 @@ def raw_master():
             raw = f.read().strip()
         if raw:
             return raw
-    except OSError:
+    except FileNotFoundError:
         pass
+    except OSError:   # it is there but cannot be read now: another key in its place would lose every stored value
+        raise MasterKeyError("data/master.key cannot be read: check the permissions of the data folder") from None
     raw = base64.b64encode(pysecrets.token_bytes(32))
     os.makedirs(DATA, exist_ok=True)
     fd = os.open(MASTER_PATH, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -98,41 +100,82 @@ def master_ok():
         return False
 
 
-def encrypt(plain, key=None):
-    """AES-256-GCM with the 'secrets' HKDF sub-key ("v2:"). key is the base key (default: the current one)."""
+BOUND = "v2:n:"   # 0.9.7.1: a value that opens only under the name it was stored with (the plain "v2:" opened in any row)
+
+
+def for_secret(name):
+    return "secrets:" + str(name)
+
+
+def for_mfa(username):
+    return "mfa:" + str(username).lower()
+
+
+def for_channel(owner):
+    return "channel:" + str(owner).lower()
+
+
+def _aad(name):
+    return b"reviewarr:" + name.encode()
+
+
+def encrypt(plain, key=None, name=""):
+    """AES-256-GCM with the 'secrets' HKDF sub-key ("v2:"). key is the base key (default: the current one). name: the
+    row it belongs to (for_secret, for_mfa, for_channel): copied to another row, as in a changed backup, it does not open."""
     nonce = pysecrets.token_bytes(12)
-    ct = AESGCM(subkey(key or master_key(), "secrets")).encrypt(nonce, plain.encode(), b"reviewarr")
-    return "v2:" + base64.b64encode(nonce + ct).decode()
+    ct = AESGCM(subkey(key or master_key(), "secrets")).encrypt(nonce, plain.encode(), _aad(name) if name else b"reviewarr")
+    return (BOUND if name else "v2:") + base64.b64encode(nonce + ct).decode()
 
 
-def decrypt(token, key=None):
-    """Reads "v2:" and the older "v1:" (encrypted with the base key itself, before 0.6.0)."""
+def decrypt(token, key=None, name=""):
+    """Reads what encrypt() writes, and the older values: "v2:" without a name, "v1:" (encrypted with the base key
+    itself, before 0.6.0)."""
     if not token or token[:3] not in ("v1:", "v2:"):
         raise ValueError("unknown format")
-    base = key or master_key()
-    blob = base64.b64decode(token[3:])
+    base, bound = key or master_key(), token.startswith(BOUND)
+    blob = base64.b64decode(token[len(BOUND) if bound else 3:])
     k = subkey(base, "secrets") if token.startswith("v2:") else base
-    return AESGCM(k).decrypt(blob[:12], blob[12:], b"reviewarr").decode()
+    return AESGCM(k).decrypt(blob[:12], blob[12:], _aad(name) if bound else b"reviewarr").decode()
 
 
-def upgrade_v1():
-    """Re-encrypts the values written before 0.6.0 with the HKDF sub-key. Returns how many."""
+def upgrade_v1(conn=None):
+    """Ties the values written before 0.9.7.1 to their row (and moves those before 0.6.0 to the HKDF sub-key). Returns
+    how many. conn: another database (a backup about to be restored)."""
     if not master_ok():
         return 0
-    n = 0
+    if conn is not None:
+        return _upgrade(conn)
     with db() as c:
-        rows = [("secrets", "name", "value", r) for r in c.execute("SELECT name, value FROM secrets WHERE value LIKE 'v1:%'").fetchall()]
-        rows += [("users", "username", "mfa_secret", r) for r in c.execute("SELECT username, mfa_secret FROM users WHERE mfa_secret LIKE 'v1:%'").fetchall()]
-        rows += [("channels", "id", "secret", r) for r in c.execute("SELECT id, secret FROM channels WHERE secret LIKE 'v1:%'").fetchall()]
-        for table, keycol, valcol, (k, val) in rows:
-            try:
-                c.execute("UPDATE %s SET %s = ? WHERE %s = ?" % (table, valcol, keycol), (encrypt(decrypt(val)), k))  # nosec B608 (fixed names)
-                n += 1
-            except Exception:  # noqa: BLE001  unreadable with this key: left as it is
-                pass
+        n = _upgrade(c)
         c.commit()
     clear_cache()
     return n
+
+
+def _upgrade(c):
+    n = 0
+    for table, keycol, valcol, (k, val), name in _stored_rows(c):
+        if not val or val.startswith(BOUND):
+            continue
+        try:
+            c.execute("UPDATE %s SET %s = ? WHERE %s = ?" % (table, valcol, keycol), (encrypt(decrypt(val), name=name), k))  # nosec B608 (fixed names)
+            n += 1
+        except Exception:  # noqa: BLE001  unreadable with this key: left as it is
+            pass
+    return n
+
+
+def drop_loose(conn):
+    """A database made since 0.9.7.1 holds only values tied to their row. One that has them and also loose ones was
+    changed by hand: the loose ones are emptied (a restored key could otherwise be somebody else's, moved there).
+    2FA stays on, as when it cannot be read. Returns how many."""
+    rows = [r for r in _stored_rows(conn) if r[3][1]]
+    if not any(r[3][1].startswith(BOUND) for r in rows):
+        return 0   # an older backup
+    loose = [r for r in rows if not r[3][1].startswith(BOUND)]
+    for table, keycol, valcol, (k, _val), _name in loose:
+        conn.execute("UPDATE %s SET %s = ? WHERE %s = ?" % (table, valcol, keycol), ("v2:refused", k))  # nosec B608 (fixed names)
+    return len(loose)
 
 
 def set_secret(name, value):
@@ -140,7 +183,7 @@ def set_secret(name, value):
     with db() as c:
         if value:
             c.execute("INSERT INTO secrets (name, value, updated) VALUES (?,?,?) ON CONFLICT(name) DO UPDATE SET "
-                      "value = excluded.value, updated = excluded.updated", (name, encrypt(value), now()))
+                      "value = excluded.value, updated = excluded.updated", (name, encrypt(value, name=for_secret(name)), now()))
         else:
             c.execute("DELETE FROM secrets WHERE name = ?", (name,))
         c.commit()
@@ -156,8 +199,8 @@ def _stored(name):
     val = ""
     if r:
         try:
-            val = decrypt(r[0])
-        except Exception:  # noqa: BLE001  wrong master key: behave as if not set
+            val = decrypt(r[0], name=for_secret(name))
+        except Exception:  # noqa: BLE001  wrong master key, or a value moved here from another row: behave as if not set
             val = ""
     _cache[name] = val
     register_secret(val)
@@ -187,19 +230,23 @@ def clear_cache():
     _cache.clear()
 
 
+def _move_key(val, old_key, new_key, name):
+    """A loose value (before 0.9.7.1) stays loose: upgrade_v1 ties it afterwards."""
+    return encrypt(decrypt(val, old_key, name), new_key, name if val.startswith(BOUND) else "")
+
+
 def reencrypt_db(conn, old_key, new_key):
     """Used when restoring a backup that was made with another master key."""
     rows = conn.execute("SELECT name, value FROM secrets").fetchall()
     for name, val in rows:
         try:
-            plain = decrypt(val, old_key)
-            conn.execute("UPDATE secrets SET value = ? WHERE name = ?", (encrypt(plain, new_key), name))
+            conn.execute("UPDATE secrets SET value = ? WHERE name = ?", (_move_key(val, old_key, new_key, for_secret(name)), name))
         except Exception:  # noqa: BLE001
             conn.execute("DELETE FROM secrets WHERE name = ?", (name,))
     stuck = []
     for r in conn.execute("SELECT username, mfa_secret FROM users WHERE mfa_secret != ''").fetchall():
         try:
-            conn.execute("UPDATE users SET mfa_secret = ? WHERE username = ?", (encrypt(decrypt(r[1], old_key), new_key), r[0]))
+            conn.execute("UPDATE users SET mfa_secret = ? WHERE username = ?", (_move_key(r[1], old_key, new_key, for_mfa(r[0])), r[0]))
         except Exception:  # noqa: BLE001
             # 0.8.13 (hardening): it stays on (fail-closed). Before, it was switched off and the account kept only the
             # password, silently. The user signs in with a recovery code, or an admin resets it (Help › Locked out).
@@ -210,12 +257,12 @@ def reencrypt_db(conn, old_key, new_key):
             "Sign in with a recovery code, or have it reset (Settings › Users, or --reset-2fa)" % ", ".join(stuck[:20]), "warn",
             user="", ip="")
     try:
-        rows = conn.execute("SELECT id, secret FROM channels").fetchall()
+        rows = conn.execute("SELECT id, secret, owner FROM channels").fetchall()
     except Exception:  # noqa: BLE001  a backup made before notifications existed
         rows = []
-    for cid, val in rows:
+    for cid, val, who in rows:
         try:
-            conn.execute("UPDATE channels SET secret = ? WHERE id = ?", (encrypt(decrypt(val, old_key), new_key), cid))
+            conn.execute("UPDATE channels SET secret = ? WHERE id = ?", (_move_key(val, old_key, new_key, for_channel(who)), cid))
         except Exception:  # noqa: BLE001  unreadable: the channel has to be added again
             conn.execute("DELETE FROM channels WHERE id = ?", (cid,))
 
@@ -230,15 +277,16 @@ def _file_key():
 
 
 def _stored_rows(c):
-    rows = [("secrets", "name", "value", r) for r in c.execute("SELECT name, value FROM secrets").fetchall()]
-    rows += [("users", "username", "mfa_secret", r) for r in c.execute("SELECT username, mfa_secret FROM users WHERE mfa_secret != ''").fetchall()]
-    rows += [("channels", "id", "secret", r) for r in c.execute("SELECT id, secret FROM channels").fetchall()]
+    """[(table, key column, value column, (key, value), the name the value is tied to)]"""
+    rows = [("secrets", "name", "value", r, for_secret(r[0])) for r in c.execute("SELECT name, value FROM secrets").fetchall()]
+    rows += [("users", "username", "mfa_secret", r, for_mfa(r[0])) for r in c.execute("SELECT username, mfa_secret FROM users WHERE mfa_secret != ''").fetchall()]
+    rows += [("channels", "id", "secret", r[:2], for_channel(r[2])) for r in c.execute("SELECT id, secret, owner FROM channels").fetchall()]
     return rows
 
 
-def _readable(val, key):
+def _readable(val, key, name):
     try:
-        decrypt(val, key)
+        decrypt(val, key, name)
         return True
     except Exception:  # noqa: BLE001
         return False
@@ -248,20 +296,20 @@ def unreadable():
     """How many stored values the current master key cannot open: all of them when there is no key. More than 0 usually
     means the container was reinstalled without its master key file (a new key is then made in the data folder)."""
     with db() as c:
-        vals = [val for *_x, (_k, val) in _stored_rows(c) if val and val[:3] in ("v1:", "v2:")]
+        vals = [(val, name) for *_x, (_k, val), name in _stored_rows(c) if val and val[:3] in ("v1:", "v2:")]
     if not vals:
         return 0
     try:
         key = master_key()
     except MasterKeyError:
         return len(vals)
-    return sum(1 for val in vals if not _readable(val, key))
+    return sum(1 for val, name in vals if not _readable(val, key, name))
 
 
 def only_old(old, new):
     """How many stored values can still be read only with the old key (data/master.key)."""
     with db() as c:
-        return sum(1 for *_x, (_k, val) in _stored_rows(c) if not _readable(val, new) and _readable(val, old))
+        return sum(1 for *_x, (_k, val), name in _stored_rows(c) if not _readable(val, new, name) and _readable(val, old, name))
 
 
 def rekey():
@@ -271,6 +319,12 @@ def rekey():
     move); otherwise it is kept and the move is tried again at the next start."""
     if master_source() == "data" or not master_ok():
         return 0
+    if master_source() == "file":
+        try:
+            if os.path.samefile(os.environ["REVIEWARR_MASTER_KEY_FILE"].strip(), MASTER_PATH):
+                return 0   # the configured file IS data/master.key: it stays
+        except OSError:
+            pass
     old, new = _file_key(), master_key()
     if not old:
         return 0
@@ -282,11 +336,11 @@ def rekey():
         return 0
     moved = 0
     with db() as c:
-        for table, keycol, valcol, (k, val) in _stored_rows(c):
-            if _readable(val, new):
+        for table, keycol, valcol, (k, val), name in _stored_rows(c):
+            if _readable(val, new, name):
                 continue
             try:
-                c.execute("UPDATE %s SET %s = ? WHERE %s = ?" % (table, valcol, keycol), (encrypt(decrypt(val, old), new), k))  # nosec B608
+                c.execute("UPDATE %s SET %s = ? WHERE %s = ?" % (table, valcol, keycol), (encrypt(decrypt(val, old, name), new, name), k))  # nosec B608
                 moved += 1
             except Exception:  # noqa: BLE001  unreadable with both keys, or not written: counted below
                 pass

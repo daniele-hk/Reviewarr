@@ -82,7 +82,10 @@ def comments_delete(sid, cid):
         who = comments.remove(sid, cid, owner(), is_admin())
         if who.lower() != owner().lower():
             log("app", "%s deleted a comment of %s" % (owner(), who))
-        return jsonify(ok=True, items=comments.listing(sid, owner(), is_admin()))
+        try:
+            return jsonify(ok=True, items=comments.listing(sid, owner(), is_admin()))
+        except comments.Refused:   # deleted, on a review that cannot be read any more
+            return jsonify(ok=True, items=[])
     except comments.Refused as e:
         return jsonify(ok=False, msg=str(e)), e.code
 

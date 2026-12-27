@@ -43,6 +43,7 @@ function srvFilesHTML(f) {
 function srvDeleteAsk(key, name, f) {   // a window to choose, then Delete, then Confirm (v57 E: no typed title)
   const show = f.app === "sonarr", seasons = f.seasons || [];
   modal(`<h3>Delete ${esc(name)}?</h3><p class="small">${esc(f.name)} deletes ${show ? "the series (or the seasons you tick)" : "the movie"} <b>and its files</b>${f.size ? " (" + esc(rqSize(f.size)) + ")" : ""}. Plex and Jellyfin drop it at their next scan. It cannot be undone from Reviewarr.</p>
+    ${f.title || f.folder ? `<div class="kv2" style="margin:6px 0"><span>In ${esc(f.name)}</span><span>${esc(f.title)}${f.folder ? ` · <span class="mono">${esc(f.folder)}</span>` : ""}</span></div>` : ""}
     ${show && seasons.length > 1 ? `<div class="small" style="margin:8px 0 4px">Only some seasons? (none ticked = the whole series)</div><div class="chips">${seasons.map(s => `<label class="chk"><input type="checkbox" data-dseason="${esc(s.n)}"> Season ${esc(s.n)}</label>`).join("")}</div>` : ""}
     <label class="chk" style="margin-top:8px"><input type="checkbox" id="del-ex"> Also add it to ${esc(f.name)}'s list exclusions <small class="muted">(so its own lists do not bring it back; a whole title only)</small></label>
     <label class="chk"><input type="checkbox" id="del-tell" checked> Tell who asked for it <small class="muted">(when it came through a request)</small></label>
@@ -53,7 +54,7 @@ function srvDeleteAsk(key, name, f) {   // a window to choose, then Delete, then
     if (!armed) { armed = true; $("del-go").textContent = "Confirm: delete with its files"; return; }
     $("del-go").disabled = true;
     const picked = [...document.querySelectorAll("[data-dseason]:checked")].map(c => Number(c.dataset.dseason));
-    const r = await api("/api/title/delete", { key, seasons: picked, exclude: $("del-ex").checked, tell: $("del-tell").checked });
+    const r = await api("/api/title/delete", { key, seasons: picked, expect: { app: f.app, id: f.id }, exclude: $("del-ex").checked, tell: $("del-tell").checked });
     if (!r.ok) { $("del-msg").textContent = r.msg; $("del-go").disabled = false; return; }
     closeModal(); toast(name + " deleted with its files");
   };

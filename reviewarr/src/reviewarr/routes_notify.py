@@ -60,6 +60,7 @@ def notify_test():
 
 
 @bp.post("/api/notify/channels")
+@outbound   # looks up the name of the user's ntfy or mail server
 def notify_channel_add():
     who, b = owner(), body()
     try:

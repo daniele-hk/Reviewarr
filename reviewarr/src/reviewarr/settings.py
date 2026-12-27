@@ -1,4 +1,5 @@
 """Instance settings (not secret) kept in data/settings.json. Container variables are used as defaults."""
+import json
 import os
 import re
 
@@ -21,6 +22,7 @@ DEFAULTS = {
     # 0.8.13 the viewing history Reviewarr records itself (playlog.py): on at first; where the servers' own history was read up to
     "history": {"record": True, "plex_after": 0, "silo_after": "", "silo_rev": 0},
     "people": {"reviews": True},   # 0.9.7: users can share reviews with each other (shared.py); every review starts private
+    "plexserver": {"at": "", "id": "", "other": ""},   # 0.9.7.1: the id the Plex server at this address gave first (plex.same_server)
     "updates": {"check": True},   # 0.9.0: asks GitHub once a day whether a newer version is out (updates.py)
     "logs": {"verbose": False},   # 0.8.13: detailed event log (every refused outgoing request, with its reason)
     "discover_rows": {"order": {}, "hidden": [], "custom": []},   # 0.8.17: the admin's Discover rows, for everyone (dscrows.py)
@@ -49,7 +51,13 @@ ENV_DEFAULTS = {"plex_url": "PLEX_URL", "plex_web_url": "PLEX_WEB_URL", "jellyfi
 BUILTIN = {"anthropic_model": "claude-sonnet-5-5"}
 
 
-_raw = {"hit": (None, None, {}), "gen": 0}   # (generation, file stamp, data) in ONE value
+_raw = {"hit": (None, None, {}), "gen": 0, "good": {}, "bad": False}   # hit: (generation, file stamp, data) in ONE value; good: the last read that worked
+
+
+def _load_file():
+    with open(SETTINGS_PATH, encoding="utf-8") as f:
+        data = json.load(f)
+    return data if isinstance(data, dict) else {}
 
 
 def _read():
@@ -64,8 +72,14 @@ def _read():
         stamp = None
     g, s_, data = _raw["hit"]
     if stamp is None or g != gen or s_ != stamp:
-        data = read_json(SETTINGS_PATH, {})
-        data = data if isinstance(data, dict) else {}
+        try:
+            data = _load_file()
+        except FileNotFoundError:
+            data = {}
+        except (OSError, ValueError):   # there, but not readable now: the last good settings, never the defaults
+            _raw["bad"] = True
+            return copy.deepcopy(_raw["good"])
+        _raw["bad"], _raw["good"] = False, data
         if _raw["gen"] == gen and stamp is not None:
             _raw["hit"] = (gen, stamp, data)
     return copy.deepcopy(data)
@@ -85,6 +99,11 @@ def load_settings():
 
 def save_settings(settings):
     with lock:
+        if os.path.exists(SETTINGS_PATH):   # a file that cannot be read is never written over
+            try:
+                _load_file()
+            except ValueError:   # damaged for good: kept aside, then the last good settings are saved
+                os.replace(SETTINGS_PATH, SETTINGS_PATH + ".damaged")
         write_json(SETTINGS_PATH, {k: v for k, v in settings.items() if k in DEFAULTS}, private=True)
         _raw["gen"] += 1
 

@@ -369,7 +369,7 @@ def api_library():
 @bp.post("/api/library/plots")
 def api_library_plots():
     """0.9.6 the start of the plots, for the rows of the Library list: only the titles on the page, read when the list is open."""
-    keys = (request.get_json(silent=True) or {}).get("keys")
+    keys = json_body().get("keys")
     if not isinstance(keys, list) or len(keys) > 400 or not all(isinstance(k, str) and len(k) <= 80 for k in keys):
         return jsonify(ok=False, msg="Titles expected"), 400
     from . import arr, manual
@@ -1134,7 +1134,7 @@ def watchlist_set():
 def seen_one():
     key = str(body().get("key", ""))
     item = lib["items"].get(key)
-    if item and item.get("new_at"):
+    if item and (item.get("new_at") or item.get("new_seen")):
         with db() as c:
             c.execute("INSERT OR REPLACE INTO seen (owner, key, at) VALUES (?,?,?)", (owner(), key, now()))
             c.commit()
@@ -1375,7 +1375,7 @@ def api_reviews_bulk():
         return jsonify(ok=True, changed=len(rows), skipped=0)
     if action in ("share", "spoilers"):
         sh, sp = b.get("shared"), b.get("spoilers")
-        if not shared.on():
+        if not shared.on() and not (action == "share" and sh is False):   # "Only me" always works
             return jsonify(ok=False, msg="Sharing reviews is switched off on this Reviewarr"), 403
         if action == "share" and not isinstance(sh, bool):
             return jsonify(ok=False, msg="Say who can read them"), 400

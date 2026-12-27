@@ -24,7 +24,7 @@ const isoDay = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2,
 const parseDay = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
 
 let CSRF = "", ME = { user: null, role: null, required: false, mfa: false }, STATE = {}, VERSION = "";
-const APP_JS = "0.9.7";   // must match reviewarr/__init__.py VERSION (and the ?v= in index.html)
+const APP_JS = "0.9.7.1";   // must match reviewarr/__init__.py VERSION (and the ?v= in index.html)
 const isAdmin = () => ME.role === "admin";
 /* links built from server data: only http(s), app pages (#/...) and app paths (/...); anything else (javascript:, data:) becomes "#" */
 // http(s), an in-page hash or a path of this site; never "//host", "/\host" or control characters (tab, new line),
@@ -243,6 +243,7 @@ $("loginform").addEventListener("submit", async e => {
   let r;
   if (loginStep === 1) r = await api("/api/auth/login", { username: $("l-user").value, password: $("l-pass").value });
   else r = await api("/api/auth/mfa", { code: $("l-code").value });
+  if (r.ok || r.mfa) $("l-pass").value = "";   // not kept in the hidden box
   if (r.mfa) { loginStep = 2; $("l-step1").hidden = true; $("l-step2").hidden = false; $("l-msg").textContent = ""; $("l-code").focus(); return; }
   if (!r.ok) { $("l-msg").textContent = r.msg || "Sign-in failed"; if (r.restart) showLogin(); else if (loginStep === 1) $("l-pass").value = ""; else $("l-code").value = ""; return; }
   $("l-msg").textContent = ""; $("login").hidden = true; $("l-user").value = "";
@@ -276,6 +277,7 @@ $("setupform").addEventListener("submit", async e => {
   e.preventDefault();
   if ($("s-pass").value !== $("s-pass2").value) { $("s-msg").textContent = "The two passwords are different"; return; }
   const r = await api("/api/users", { username: $("s-user").value, password: $("s-pass").value, setup_code: $("s-code").value });
+  if (r.ok) $("s-pass").value = $("s-pass2").value = $("s-code").value = "";
   if (r.setup_closed) { $("s-msg").textContent = $("s-codebox").hidden ? "" : r.msg; showSetup(0, ME.code_only); return; }
   if (!r.ok) { $("s-msg").textContent = r.msg || "Could not create the account"; return; }
   clearInterval(setupTimer); if (r.csrf) CSRF = r.csrf;
@@ -300,7 +302,7 @@ function showMustChange() {
     closeModal(); toast("Password changed"); await refreshAuth(); await loadPrefs(); setAvatar(); poll(); route(); pollNotices(); maybeOnboard();
   };
 }
-async function logout() { await api("/api/auth/logout", {}); impForget(); recentForget(); page.innerHTML = ""; closeModal(); await refreshAuth(); closeSheet(); showLogin(); }
+async function logout() { const out = await api("/api/auth/logout", {}).catch(() => null); if (!out || (!out.ok && !out.login)) { toast("Not signed out: the server did not answer. Try again.", true); return; } impForget(); recentForget(); page.innerHTML = ""; closeModal(); await refreshAuth(); closeSheet(); showLogin(); }
 $("logout").onclick = logout; $("logoutM").onclick = logout;
 /* the account menu: click on your name or photo */
 function closeMeMenu() { $("memenu").hidden = true; }

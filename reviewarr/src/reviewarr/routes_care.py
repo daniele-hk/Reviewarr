@@ -231,8 +231,10 @@ def title_delete():
         return jsonify(ok=False, msg="Delete from title pages is off (Settings › Library)"), 403
     if too_often("title-delete", 10, 60):
         return jsonify(ok=False, msg="Too many deletes at once: wait a minute"), 429
-    seasons = b.get("seasons") if isinstance(b.get("seasons"), list) else []
-    ok, msg = filedelete.delete(item, owner(), seasons, b.get("exclude") is True, b.get("tell") is not False)
+    if not isinstance(b.get("seasons"), (list, type(None))):   # never "the whole series" by mistake
+        return jsonify(ok=False, msg="Choose the seasons again"), 400
+    ok, msg = filedelete.delete(item, owner(), b.get("seasons") or [], b.get("exclude") is True, b.get("tell") is not False,
+                                expect=b.get("expect") if isinstance(b.get("expect"), dict) else None)
     return (jsonify(ok=True), 200) if ok else (jsonify(ok=False, msg=msg), 400)
 
 

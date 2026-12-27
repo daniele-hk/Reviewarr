@@ -20,7 +20,7 @@ _by_ref = {"stamp": None, "map": {}}
 def load_lib():
     data = read_json(LIB_PATH, {})
     lib.update(scanned_at=data.get("scanned_at"), machine=data.get("machine", ""), jf_server=data.get("jf_server", ""),
-               em_server=data.get("em_server", ""), items=data.get("items", {}), keys=data.get("keys", 0))
+               em_server=data.get("em_server", ""), items=data.get("items", {}), keys=data.get("keys", 0), split=data.get("split", 0))
     from . import keys
     try:   # 0.8.13: once, the keys of an older library move to server-neutral keys (backup first)
         keys.migrate(lib)
@@ -277,7 +277,7 @@ JF_FIELDS = jellyfin.SERVER.fields
 PLEX_FIELDS = ("px", "thumb", "art", "rating", "pg")   # what a Plex title brings to the same title of another server
 # never taken from another server's copy of a title: what places it in the library, and the other servers' own fields
 KEEP = {"key", "level", "source", "show_key", "season_key", "season", "episode", "section", "anime", "watched", "watched_at",
-        "eps_seen", "new_at", "jf", "jf_p", "jf_b", "em", "em_p", "em_b", "si", "si_p", "si_b", "px", "thumb", "art", "rating"}
+        "eps_seen", "new_at", "new_seen", "jf", "jf_p", "jf_b", "em", "em_p", "em_b", "si", "si_p", "si_b", "px", "thumb", "art", "rating"}
 
 
 def merge_jellyfin(items, jf_items, fields=JF_FIELDS):
@@ -539,10 +539,21 @@ def section_of(i):
     return "anime" if i.get("anime") else i["level"]
 
 
+def _maybe_watched(i):
+    """In a library saved before 0.9.7.1: was this title new because it had just been watched? (It arrived well before.)"""
+    try:
+        return bool(i.get("watched")) and datetime.fromisoformat(i["new_at"]) - datetime.fromisoformat(i["added"]) > timedelta(days=3)
+    except (KeyError, TypeError, ValueError):
+        return bool(i.get("watched"))
+
+
 def new_keys(who):
     with db() as c:
         seen = dict(c.execute("SELECT key, at FROM seen WHERE owner = ?", (who,)))
-    own = {k for k, i in lib["items"].items() if i.get("new_at") and seen.get(k, "") < i["new_at"]}
+    with viewing_as(who):   # what the server account has just watched is new only to who sees that account's marks
+        mine = server_account()
+    old = not mine and not lib.get("split")   # a library saved before 0.9.7.1: new_at was also "just watched"
+    own = {k for k, i in lib["items"].items() if not (old and _maybe_watched(i)) and seen.get(k, "") < max(i.get("new_at") or "", (i.get("new_seen") or "") if mine else "")}
     rolled = set(own)
     for k in own:
         i = lib["items"][k]
@@ -872,7 +883,9 @@ def diff_libs(old, new):
     return out
 
 
-def mark_new(old, new, stamp):
+def mark_new(old, new, stamp, split=True):
+    """new_at: the title arrived. new_seen: the server account has just watched it. split=False: the old library was
+    saved before 0.9.7.1, when both were new_at: a watched title counts as just watched."""
     if not old:
         return
     old_levels = {i["level"] for i in old.values()}
@@ -882,10 +895,12 @@ def mark_new(old, new, stamp):
         if o is None:
             if n["level"] in old_levels:
                 n["new_at"] = stamp
-        elif n["watched"] and not o.get("watched"):
-            n["new_at"] = stamp
-        elif o.get("new_at") and o["new_at"] >= limit:
-            n["new_at"] = o["new_at"]
+            continue
+        for f in ("new_at", "new_seen"):
+            if o.get(f) and o[f] >= limit:
+                n["new_seen" if f == "new_at" and not split and _maybe_watched(o) else f] = o[f]
+        if n["watched"] and not o.get("watched"):
+            n["new_seen"] = stamp
 
 
 def history_entry(trigger, started, ok, items=0, diff=None, error="", jf=None, em=None, si=None, px=None):
@@ -1219,7 +1234,8 @@ def _scan(include_episodes, trigger, fresh):
         except Exception as e:  # noqa: BLE001
             _log("Could not move the data of titles that changed key: %s" % safe_error(e), "warn")
         diff = diff_libs(lib["items"], items)
-        mark_new(lib["items"], items, now())
+        mark_new(lib["items"], items, now(), split=bool(lib.get("split")))
+        lib["split"] = 1
         msg = "Scan complete: %d items" % len(items)
         if diff:
             parts = ["%d %s" % (len(diff[k]), label) for k, label in

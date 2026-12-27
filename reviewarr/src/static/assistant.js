@@ -55,7 +55,7 @@ async function setAssistant() {
       </div>
       <div id="as-api" ${esc(p.mode === "api" ? "" : "hidden")}>
         <span class="fl">Your own keys</span>
-        <div class="small muted">Billed to your account at the provider. Stored encrypted: nobody, admins included, can read them back.</div>
+        <div class="small muted">Billed to your account at the provider. Stored encrypted and never shown again; who runs the server could still reach them, so prefer a key with a spending limit.</div>
         <div class="kl" id="as-own"></div>
         <div id="as-use"></div>
       </div>

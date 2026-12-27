@@ -43,7 +43,7 @@ def notes(version, prev, digest, name, body):
 def main():
     sys.stdout.reconfigure(encoding="utf-8")   # the title has a "·"
     version, prev, digest, path = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
-    if not re.fullmatch(r"\d+\.\d+\.\d+", version) or (prev and not re.fullmatch(r"v\d+\.\d+\.\d+", prev)) \
+    if not re.fullmatch(r"\d+\.\d+\.\d+(\.\d+)?", version) or (prev and not re.fullmatch(r"v\d+\.\d+\.\d+(\.\d+)?", prev)) \
             or (digest and not re.fullmatch(r"sha256:[0-9a-f]{64}", digest)):
         sys.exit("bad arguments")
     with open(CHANGELOG, encoding="utf-8") as f:

@@ -368,6 +368,7 @@ def plays_rows(uid=""):
 
 
 def iso_ts(ts):
+    ts = min(max(float(ts or 0), 0), 4102444800)   # 1970-2100: one odd row must not break a page
     return datetime.fromtimestamp(ts, timezone.utc).isoformat(timespec="seconds")
 
 

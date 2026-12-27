@@ -88,6 +88,51 @@ def server_info(timeout=30):
     return {k: _str(mc.get(k), 200) for k in ("friendlyName", "version", "machineIdentifier", "myPlexUsername")}
 
 
+class OtherServer(ValueError):
+    """The server at the Plex address says it is another server than the one the admin set up."""
+
+
+def same_server(machine):
+    """Whether the Plex server is still the one the admin set up. Its id is remembered the first time, per address: a
+    server that answers there with another id must not get the users' own keys (plex.tv gives a key for the id it says).
+    An admin confirms the new one by saving its address again with their password (confirm_server)."""
+    from .logs import log
+    from .netguard import origin
+    from .settings import integ, load_settings, update_section
+    machine = str(machine or "")
+    if not MACHINE.fullmatch(machine):
+        return False
+    s, at = load_settings()["plexserver"], str(origin(integ("plex_url")))
+    if s["at"] == at and s["id"]:
+        if s["id"] != machine:
+            if s["other"] != machine:
+                update_section("plexserver", other=machine)
+                log("security", "The Plex server at the saved address says it is another server: the users' links to it are not read "
+                    "until an admin saves its address again (Settings > Integrations)", "warning")
+            return False
+        if s["other"]:
+            update_section("plexserver", other="")
+        return True
+    if not s["id"]:   # an update from an older version: the server of the last scan
+        from .library import lib
+        if MACHINE.fullmatch(str(lib.get("machine") or "")) and lib["machine"] != machine:
+            update_section("plexserver", at=at, id=lib["machine"])
+            return same_server(machine)
+    update_section("plexserver", at=at, id=machine, other="")
+    return True
+
+
+def must_be_same(machine):
+    if not same_server(machine):
+        raise OtherServer("the server at the Plex address says it is another server. An admin can confirm it by saving its address again in Settings > Integrations")
+
+
+def confirm_server():
+    """An admin saved the Plex address again, with their password: the server that answers there now is the right one."""
+    from .settings import load_settings, update_section
+    update_section("plexserver", id=load_settings()["plexserver"]["other"], other="")
+
+
 def sections(token=None):
     return [{"key": _str(d.get("key"), 20), "type": _str(d.get("type"), 20), "title": _str(d.get("title"), 200)}
             for d in _list(_request("/library/sections", token=token), "Directory") if KEY.fullmatch(_str(d.get("key"), 20))]
@@ -255,6 +300,7 @@ def record(it, level, section_title):
 def scan_items(include_episodes, progress):
     """Read every movie, show, season (and optionally episode). progress(msg, done_inc, total) is called as it goes."""
     machine = server_info(timeout=120).get("machineIdentifier", "")
+    same_server(machine)   # says so in the log when it is another one
     plan = []
     for sec in sections():
         if sec["type"] == "movie":

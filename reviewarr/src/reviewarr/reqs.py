@@ -358,12 +358,15 @@ def create(who, item, seasons, p, source=""):
         prof, root = quality(who, kind)
         poster = item.get("poster_path") or ""
         cur = c.execute("INSERT INTO requests (kind, ext_id, title, year, poster, item_key, app, arr_id, seasons, owner, at, profile, root, source) "
-                        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        "SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM requests WHERE state IN ('pending','approved') AND "
+                        "((kind = ? AND ext_id = ?) OR (app = ? AND arr_id = ? AND arr_id > 0)))",   # two at once, or the same series under another id
                         (kind, ext_id, str(item.get("title") or "")[:300], str(item.get("year") or "")[:4],
                          poster[:300] if poster.startswith("/") else "", str(item.get("key") or "")[:40], app, arr_id,
-                         json.dumps(chosen) if chosen else "", who, now(), prof, root, str(source or "")[:60]))
-        rid = cur.lastrowid
+                         json.dumps(chosen) if chosen else "", who, now(), prof, root, str(source or "")[:60], kind, ext_id, app, arr_id))
+        rid = cur.lastrowid if cur.rowcount == 1 else 0
         c.commit()
+    if not rid:
+        raise Refused("Already requested: press Me too instead", 409)
     auto = p["auto_movie"] if target == "movie" else p["auto_show"]
     from .care import removed_before
     gone = removed_before(kind, ext_id)   # 0.8.9: asked again after Library care removed it: an admin decides
@@ -442,6 +445,7 @@ def _what(r):
 
 
 def cancel(who, rid):
+    _busy(rid)
     r = get(rid)
     if not r or r["owner"].lower() != who.lower():
         raise Refused("Request not found", 404)
@@ -468,7 +472,45 @@ def vote(who, rid, on):
     return len(votes(rid))
 
 
+def _has(app, arr_id):
+    from . import arr
+    try:
+        return arr.has(app, arr_id)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _there(r, by, auto):
+    """Radarr / Sonarr had the title before this request: it is answered, and the title stays the admin's own. Without
+    its id there (arr_id) Library care never looks after it, so a request cannot lead to its files being deleted."""
+    with db() as c:
+        c.execute("UPDATE requests SET state = 'available', decided_by = ?, decided_at = ?, arr_id = 0, arrived_at = ?, error = '', reason = '', auto = ? WHERE id = ?",
+                  ("" if auto else by, now(), now(), 1 if auto else 0, r["id"]))
+        c.commit()
+    _notify(r["owner"], "request", "Already there: %s" % r["title"], "%s had it before you asked." % ("Radarr" if r["app"] == "radarr" else "Sonarr"), _link(r), "req-ok:%d" % r["id"])
+    return get(r["id"])
+
+
+_answer_lock = threading.Lock()
+_answering = set()   # requests being added to Radarr / Sonarr right now: nobody else answers or cancels them
+
+
+def _busy(rid):
+    if rid in _answering:
+        raise Refused("This request is being answered right now", 409)
+
+
 def approve(by, rid, profile=None, root=None, auto=False):
+    with _answer_lock:
+        _busy(rid)
+        _answering.add(rid)
+    try:
+        return _approve(by, rid, profile, root, auto)
+    finally:
+        _answering.discard(rid)
+
+
+def _approve(by, rid, profile=None, root=None, auto=False):
     """Adds the title to Radarr / Sonarr with the user's quality (or the one the admin picked) and marks it approved."""
     from . import arr
     r = get(rid)
@@ -485,20 +527,25 @@ def approve(by, rid, profile=None, root=None, auto=False):
     try:
         if r["app"] == "sonarr" and not arr_id:
             found = [x for x in arr.lookup("sonarr", r["title"]) if not r["year"] or str(x.get("year") or "") == r["year"]]
-            if not found:
+            if len(found) > 1:   # never the first of several: only the one with that very title
+                found = [x for x in found if str(x.get("title") or "").casefold() == r["title"].casefold()]
+            if len(found) != 1:
                 raise ValueError("Sonarr could not find it by name: add it by hand, then decline the request")
             arr_id = int(found[0]["id"])
+        if arr.has(r["app"], arr_id):
+            return _there(r, by, auto)
         if r["app"] == "radarr":
             arr.radarr_add(arr_id, prof, rt, True)
         else:
             arr.sonarr_add(arr_id, prof, rt, True, anime=r["kind"] == "anime", seasons=r["seasons"] or None)
     except ValueError as e:
         msg = str(e)
-        if "already" not in msg.lower():
-            with db() as c:
-                c.execute("UPDATE requests SET error = ? WHERE id = ?", (msg[:300], rid))
-                c.commit()
-            raise Refused(msg, 400) from None
+        if "already" in msg.lower() and _has(r["app"], arr_id):
+            return _there(r, by, auto)
+        with db() as c:
+            c.execute("UPDATE requests SET error = ? WHERE id = ?", (msg[:300], rid))
+            c.commit()
+        raise Refused(msg, 400) from None
     except Exception as e:  # noqa: BLE001
         from .util import safe_error
         msg = safe_error(e, ("Radarr" if r["app"] == "radarr" else "Sonarr") + ": ")
@@ -517,6 +564,7 @@ def approve(by, rid, profile=None, root=None, auto=False):
 
 
 def decline(by, rid, reason):
+    _busy(rid)
     r = get(rid)
     if not r:
         raise Refused("Request not found", 404)
@@ -719,6 +767,7 @@ def in_library():
     a notice "Ready to watch" to the one who asked and to everyone who said Me too, with the title's library page.
     Returns how many."""
     from . import mal
+    from .care import same_title
     from .library import lib
     by_tmdb, by_mal = {}, {}
     for i in list(lib["items"].values()):
@@ -735,7 +784,7 @@ def in_library():
     n = 0
     for r in rows:
         key = by_mal.get(r["ext_id"]) if r["kind"] == "anime" else by_tmdb.get((r["kind"], str(r["ext_id"])))
-        if not key:
+        if not key or (r["arr_id"] and not same_title(lib["items"].get(key), r["app"], r["arr_id"])):
             continue
         with db() as c:
             c.execute("UPDATE requests SET in_lib_at = ?, item_key = ?, state = 'available', "   # its cards now open the library page

@@ -67,13 +67,19 @@ URL_KEY = {"plex_url": "plex_token", "jellyfin_url": "jellyfin_key", "emby_url":
            "compatible_url": "compatible_key"}
 
 
-def _key_to_new_address(vals, secrets):
-    """True when a stored key would go to an address it was never sent to (a new host or port) without the key being
-    typed again: that needs the admin's password, like showing a secret."""
+def _key_to_new_address(vals, secrets, saving=False):
+    """True when a stored key would go to an address it was never sent to (a new host or port, or no longer encrypted)
+    without the key being typed again, or the keys of the users who linked their account would: that needs the admin's password, like showing a secret."""
+    from .medialinks import linked_servers
     from .netguard import origin
+    if saving and "plex_url" in vals and load_settings()["plexserver"]["other"]:   # another server answers there: saving confirms it
+        return True
+    linked = linked_servers() if saving else set()   # 0.9.7.1: the users' own keys go there too, whatever is typed for the server's
     for u, k in URL_KEY.items():
-        new = vals.get(u)
-        if new and origin(new) != origin(integ(u)) and get_secret(k) and not (secrets.get(k) or "").strip():
+        new, old = vals.get(u), integ(u)
+        if not new or (origin(new) == origin(old) and not (str(old).lower().startswith("https:") and new.lower().startswith("http:"))):
+            continue
+        if u[:-4] in linked or (get_secret(k) and not (secrets.get(k) or "").strip()):
             return True
     return False
 
@@ -95,7 +101,7 @@ def settings_integrations():
     for k, v in secrets.items():
         if _bad_secret(v):
             return jsonify(ok=False, msg="That key does not look valid"), 400
-    if _key_to_new_address(vals, secrets):
+    if _key_to_new_address(vals, secrets, saving=True):
         problem = reauth_problem(b, "send a stored key to a new address")
         if problem:
             return jsonify(ok=False, msg=problem, reauth=True), 403
@@ -108,6 +114,11 @@ def settings_integrations():
     except MasterKeyError as e:
         log("security", "Could not store a key: %s" % e, "error")
         return jsonify(ok=False, msg="Keys cannot be stored: the master key is missing or unreadable. Check the container settings."), 500
+    if "plex_url" in vals and load_settings()["plexserver"]["other"]:
+        from . import plex
+        from .auth import owner
+        plex.confirm_server()
+        log("security", "The server now at the Plex address was confirmed by %s" % owner(), "warn")
     if vals:
         old = load_settings()["integrations"]
         update_section("integrations", **vals)

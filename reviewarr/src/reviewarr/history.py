@@ -218,6 +218,21 @@ def undo(by):
 
 
 # ---------------------------------------------------------------- one person, all their accounts
+def any_plays():
+    """Whether any viewing was ever kept (auth.has_data: an installation without users that is not a new one)."""
+    import os
+    import sqlite3
+    from contextlib import closing
+    from .util import HISTORY_DB
+    if not os.path.exists(HISTORY_DB):
+        return False
+    try:
+        with closing(sqlite3.connect(HISTORY_DB, timeout=15)) as c:
+            return bool(c.execute("SELECT EXISTS(SELECT 1 FROM plays)").fetchone()[0])
+    except sqlite3.OperationalError:   # no such table yet
+        return False
+
+
 ACC_DDL = "CREATE TABLE IF NOT EXISTS history_accounts (account TEXT PRIMARY KEY, username TEXT NOT NULL)"
 NAMES_DDL = "CREATE TABLE IF NOT EXISTS server_names (account TEXT PRIMARY KEY, name TEXT NOT NULL)"   # 0.9.7: of the imported accounts
 ID_RE = re.compile(r"(?:(?:plex|jellyfin|emby|silo|rv):[A-Za-z0-9._/-]{1,140}|\d{1,20}|[0-9a-f-]{36})")
@@ -344,15 +359,17 @@ def add_account(username, account, by):
     target = get_user(username)
     if not target or not ID_RE.fullmatch(account or ""):
         raise ValueError("Invalid request")
-    holder = owners().get(account)
-    if holder:
-        raise ValueError("This account already belongs to %s" % holder)
-    if account not in _labels():
-        raise ValueError("No plays for this account")
-    with db() as c:
-        c.execute(ACC_DDL)
-        c.execute("INSERT OR REPLACE INTO history_accounts (account, username) VALUES (?, ?)", (account, target["username"]))
-        c.commit()
+    from .medialinks import CLAIM
+    with CLAIM:
+        holder = owners().get(account)
+        if holder:
+            raise ValueError("This account already belongs to %s" % holder)
+        if account not in _labels():
+            raise ValueError("No plays for this account")
+        with db() as c:
+            c.execute(ACC_DDL)
+            c.execute("INSERT OR REPLACE INTO history_accounts (account, username) VALUES (?, ?)", (account, target["username"]))
+            c.commit()
     log("security", "Viewing history: account %s given to %s by %s" % (account, target["username"], by))
 
 
