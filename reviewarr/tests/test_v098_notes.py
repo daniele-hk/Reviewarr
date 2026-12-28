@@ -46,7 +46,10 @@ def test_a_body_nested_too_deep_is_broken_json(client):
     r = client.post("/api/me/tags", data="[" * 100000 + "]" * 100000, content_type="application/json", headers={"X-CSRF-Token": client.csrf})
     assert r.status_code < 500
     with appmod.app.test_request_context("/", method="POST", data='{"a":' * 50000 + "1" + "}" * 50000, content_type="application/json"):
-        assert util.json_body() == {}
+        assert (util.json_body() == {}) is True   # compared here: pytest cannot print one that deep
+    for deep, empty in ((40, False), (300, True)):   # 300: every version of Python reads it
+        with appmod.app.test_request_context("/", method="POST", data='{"a":' * deep + "1" + "}" * deep, content_type="application/json"):
+            assert (len(util.json_body()) == 0) is empty
 
 
 def test_only_plain_digits_are_numbers():

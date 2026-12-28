@@ -116,6 +116,18 @@ def write_json(path, data, private=False, dump=json.dumps):
             raise
 
 
+DEEP = 60   # lists and objects one inside the other: the pages send three or four
+
+
+def _too_deep(v):
+    level = [v] if isinstance(v, (dict, list)) else []
+    for _ in range(DEEP):
+        if not level:
+            return False
+        level = [x for o in level for x in (o.values() if isinstance(o, dict) else o) if isinstance(x, (dict, list))]
+    return bool(level)
+
+
 def json_body():
     """The JSON body of the request when it is an object, else {} (a list, a number or broken JSON gave 500s:
     audit 0.7.0)."""
@@ -123,6 +135,8 @@ def json_body():
     try:
         b = request.get_json(silent=True)
     except RecursionError:   # lists inside lists, thousands deep
+        return {}
+    if _too_deep(b):   # newer versions of Python read them all the same, and stumble later on
         return {}
     if b and _HALF.search(request.get_data()):   # half of an emoji: Python reads it, then nothing can store it
         try:
