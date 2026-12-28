@@ -9,6 +9,8 @@ import sys
 import time
 import warnings
 
+os.umask(0o027)   # before the first file: databases, logs and photos are not for the other users of the server
+
 import defusedxml
 from datetime import timedelta
 
@@ -57,6 +59,12 @@ class _Sessions(SecureCookieSessionInterface):
     (directly or through a trusted reverse proxy), or always with COOKIE_SECURE=1."""
     def get_cookie_secure(self, app_):
         return has_request_context() and auth.secure_cookies()
+
+    def should_set_cookie(self, app_, session_):
+        """Never with a file of the page: a shared cache in front could keep the cookie together with it."""
+        if has_request_context() and request.path.startswith("/static/"):
+            return False
+        return super().should_set_cookie(app_, session_)
 
     def get_cookie_name(self, app_):
         name = super().get_cookie_name(app_)

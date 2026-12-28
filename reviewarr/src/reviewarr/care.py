@@ -655,12 +655,8 @@ class Facts:
                 refs.add(k.get("ref"))
         refs.discard(None)
         refs.discard("")
-        if refs & self.rated:
-            out.append("rated or reviewed")
-        if refs & self.drafts:
-            out.append("a review being written")
-        if refs & self.noted:
-            out.append("a note")
+        if refs & (self.rated | self.drafts | self.noted):   # 0.9.8: one wording: a note and a draft are nobody else's business
+            out.append("rated, reviewed or noted")
         if top and top["level"] == "show":
             for ov in self.overlays.values():
                 s = [ov.get(k) for k in self.keys_of(e)]

@@ -84,7 +84,7 @@ def local_feeds():
     out = {}
     for u in users_list():
         if u["role"] == "admin":
-            for f in (get_prefs(u["username"]).get("feeds") or {}).get("custom") or []:
+            for f in _chosen(u["username"])["custom"]:
                 o = netguard.origin(f.get("url")) if f.get("local") else None
                 if o:
                     out[fid(f["url"])] = o
@@ -217,19 +217,27 @@ def test(url, admin=False):
 # --------------------------------------------------------------------------
 # Per-user choice of feeds
 # --------------------------------------------------------------------------
-def user_feeds(who):
-    p = get_prefs(who).get("feeds") or {}
-    off = set(p.get("off") or [])
+def _chosen(who):
+    """{off, custom} of a user, whatever is in the row: one that is damaged must not stop the feeds of the others."""
+    p = mapping(get_prefs(who).get("feeds"))
+    return {"off": [x for x in listing(p.get("off")) if isinstance(x, str)],
+            "custom": [f for f in listing(p.get("custom")) if isinstance(f, dict) and all(isinstance(f.get(k), str) for k in ("id", "url", "name"))]}
+
+
+def user_feeds(who, known=None):
+    """known: the addresses this user had before a save; of a new one nothing is said until it is read for them."""
+    p = _chosen(who)
+    off = set(p["off"])
     out = [dict(f, builtin=True, on=f["id"] not in off) for f in DEFAULT_FEEDS]
     out += [dict(f, builtin=False, on=f.get("on", True), topic=f.get("topic") or "Custom") for f in p.get("custom") or []]
     for f in out:
-        st = _state["feeds"].get(f["url"]) or {}
+        st = _state["feeds"].get(f["url"]) or {} if known is None or f["builtin"] or f["url"] in known else {}
         f.update(ok=st.get("ok"), error=st.get("error", ""), checked=st.get("at", ""))
     return out
 
 
 def save_user_feeds(who, data, admin=False):
-    cur, new = get_prefs(who).get("feeds") or {}, {}
+    cur, new = _chosen(who), {}
     if "off" in data:
         new["off"] = [x for x in listing(data["off"]) if isinstance(x, str) and any(f["id"] == x for f in DEFAULT_FEEDS)]
     if "custom" in data:
@@ -256,10 +264,10 @@ def save_user_feeds(who, data, admin=False):
         new["custom"] = custom
 
     def change(p):   # the names were looked up before: meanwhile another choice may have been saved
-        p["feeds"] = dict(p.get("feeds") or {}, **new)
+        p["feeds"] = dict(mapping(p.get("feeds")), **new)
     change_prefs(who, change)
     soon({c["url"] for c in new.get("custom") or [] if c["on"] and c["url"] not in _state["feeds"]})
-    return user_feeds(who)
+    return user_feeds(who, known={c["url"] for c in cur["custom"]})
 
 
 # --------------------------------------------------------------------------
@@ -272,9 +280,13 @@ def _all_urls(off=False):
     urls = {}
     whos = [u["username"] for u in users_list()] or [""]
     for who in whos:
-        for f in user_feeds(who):
-            if f["on"] or off:
-                urls[f["url"]] = f
+        try:
+            for f in user_feeds(who):
+                if f["on"] or off:
+                    urls[f["url"]] = f
+        except Exception as e:  # noqa: BLE001  one user's choice, not everybody's news
+            from .logs import log
+            log("app", "The feeds of %s could not be read: %s" % (who, type(e).__name__), "error", user="", ip="")
     return dict(sorted(urls.items(), key=lambda x: _state["feeds"].get(x[0], {}).get("at", "")))
 
 

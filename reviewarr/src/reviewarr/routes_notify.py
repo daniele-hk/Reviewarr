@@ -8,7 +8,7 @@ from datetime import date, timedelta
 from flask import Blueprint, Response, jsonify, request, send_file
 
 from . import arr, notify, tmdb
-from .auth import admin_required, is_admin, outbound, owner, too_often
+from .auth import admin_required, is_admin, outbound, owner, tmdb_often, too_often
 from .library import lib
 from .logs import log
 from .settings import load_settings, update_section
@@ -255,7 +255,7 @@ def follows_get():
 
 @bp.get("/api/person/follow")
 def person_follow_get():
-    p = tmdb.person_search(request.args.get("name", ""))
+    p = {} if tmdb_often() else tmdb.person_search(request.args.get("name", ""))
     if not p:
         return jsonify(can=False, on=False)
     return jsonify(can=True, on=notify.is_followed(owner(), "person", p["id"], ""), id=p["id"])
@@ -266,6 +266,8 @@ def person_follow_get():
 def person_follow():
     """Follow a director or an actor: told when TMDB lists a new movie of theirs."""
     b = body()
+    if tmdb_often():
+        return jsonify(ok=False, msg="Too many pages at once: wait a minute"), 429
     p = tmdb.person_search(str(b.get("name") or ""))
     if not p:
         return jsonify(ok=False, msg="TMDB does not know this person (or TMDB is not connected)"), 404
@@ -400,12 +402,10 @@ def arr_add(app):
 def arr_add_settings(app):
     b = body()
     cur = load_settings()[app + "_add"]
-    new = {"who": b.get("who") if b.get("who") in ("admin", "all") else cur["who"],
+    new = {"who": b.get("who") if b.get("who") in ("admin", "all") else cur["who"],   # kept from before 0.8.7: only admins add (can_add)
            "profile": _int(b.get("profile", cur["profile"])), "root": str(b.get("root", cur["root"]))[:300],
            "search": bool(b.get("search", cur["search"]))}
     update_section(app + "_add", **new)
-    if new["who"] != cur["who"]:
-        log("security", "Adding %s to %s: %s" % (WHAT[app], ARR_NAMES[app], "everyone" if new["who"] == "all" else "admins only"))
     return jsonify(ok=True, **new)
 
 

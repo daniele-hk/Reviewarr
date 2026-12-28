@@ -480,16 +480,17 @@ def _what(r):
 
 
 def cancel(who, rid):
-    _busy(rid)
-    r = get(rid)
-    if not r or r["owner"].lower() != who.lower():
-        raise Refused("Request not found", 404)
-    if r["state"] != "pending":
-        raise Refused("Only a request still waiting can be cancelled", 409)
-    with db() as c:
-        c.execute("DELETE FROM requests WHERE id = ?", (rid,))
-        c.execute("DELETE FROM request_votes WHERE req_id = ?", (rid,))
-        c.commit()
+    with _answer_lock:   # an approval that starts now finds it gone, one under way is not left without its request
+        _busy(rid)
+        r = get(rid)
+        if not r or r["owner"].lower() != who.lower():
+            raise Refused("Request not found", 404)
+        if r["state"] != "pending":
+            raise Refused("Only a request still waiting can be cancelled", 409)
+        with db() as c:
+            c.execute("DELETE FROM requests WHERE id = ?", (rid,))
+            c.execute("DELETE FROM request_votes WHERE req_id = ?", (rid,))
+            c.commit()
 
 
 PAGE = {"movie": "tmdb:movie:%d", "show": "tmdb:tv:%d", "anime": "mal:%d"}   # the title page of a request
@@ -612,16 +613,17 @@ def _approve(by, rid, profile=None, root=None, auto=False):
 
 
 def decline(by, rid, reason):
-    _busy(rid)
-    r = get(rid)
-    if not r:
-        raise Refused("Request not found", 404)
-    if r["state"] != "pending":
-        raise Refused("This request was already answered", 409)
     reason = " ".join(str(reason or "").split())[:MAX_REASON]
-    with db() as c:
-        c.execute("UPDATE requests SET state = 'declined', decided_by = ?, decided_at = ?, reason = ? WHERE id = ?", (by, now(), reason, rid))
-        c.commit()
+    with _answer_lock:
+        _busy(rid)
+        r = get(rid)
+        if not r:
+            raise Refused("Request not found", 404)
+        if r["state"] != "pending":
+            raise Refused("This request was already answered", 409)
+        with db() as c:
+            c.execute("UPDATE requests SET state = 'declined', decided_by = ?, decided_at = ?, reason = ? WHERE id = ?", (by, now(), reason, rid))
+            c.commit()
     _notify(r["owner"], "request", "Declined: %s" % r["title"], reason or "An admin declined it.", "#/discover/requests", "req-no:%d" % rid)
     return get(rid)
 
@@ -666,7 +668,7 @@ def listing(who, scope, p, limit=200):
     manage = may_manage(p)
     for r in rows:
         vs = vmap.get(r["id"], [])
-        d = {k: r[k] for k in ("id", "kind", "ext_id", "title", "year", "item_key", "app", "seasons", "at", "state", "reason", "size", "arrived_at", "source")}
+        d = {k: r[k] for k in ("id", "kind", "ext_id", "title", "year", "item_key", "app", "seasons", "at", "state", "size", "arrived_at")}
         d["poster"] = "/api/tmdb-img?p=" + r["poster"] if r["poster"] else ""
         d["what"] = _what(r)
         d["votes"] = len(vs)
@@ -679,7 +681,7 @@ def listing(who, scope, p, limit=200):
         if manage or d["mine"] or p["see_others"]:
             d["owner"] = r["owner"]
         if manage or d["mine"]:
-            d["decided_by"] = r["decided_by"]
+            d.update(decided_by=r["decided_by"], reason=r["reason"], source=r["source"])   # why it was declined, whose list asked
         if manage:
             d.update(profile=r["profile"], root=r["root"], error=r["error"])
         out.append(d)

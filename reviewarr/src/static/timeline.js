@@ -77,7 +77,7 @@ async function viewCollection(id) {
   if (j.source !== "MyAnimeList") api("/api/collection/faces?id=" + encodeURIComponent(id)).then(f => {
     const box = $("tlfaces"); if (!box) return;
     if (!(f.items || []).length) { box.remove(); return; }
-    box.innerHTML = `<h4>${esc(j.kind === "series" ? "Faces of the series" : "Faces of the saga")}</h4><div class="tlfc">${f.items.map(x => `<a href="#/person/${encodeURIComponent(x.name)}"><span class="tlph" style="${grad(x.name)}">${x.photo ? `<img loading="lazy" src="${esc(x.photo)}" alt="">` : esc(x.name.slice(0, 1))}</span><b>${esc(x.name)}</b><small>${esc(x.role)} · ${x.n}</small></a>`).join("")}</div>`;
+    box.innerHTML = `<h4>${esc(j.kind === "series" ? "Faces of the series" : "Faces of the saga")}</h4><div class="tlfc">${f.items.map(x => `<a href="#/person/${encodeURIComponent(x.name)}"><span class="tlph" style="${grad(x.name)}">${x.photo ? `<img loading="lazy" src="${esc(x.photo)}" alt="">` : esc(x.name.slice(0, 1))}</span><b>${esc(x.name)}</b><small>${esc(x.role)} · ${esc(x.n)}</small></a>`).join("")}</div>`;
     balanceSides();
   });
   if ($("fall")) $("fall").onclick = async ev => {
@@ -149,12 +149,12 @@ function placeOf(j, today) {
   const parts = j.parts, band = parts.map(p => p.band_info).find(b => b && b.place);
   if (j.place) {   // a TV show: the last episode you watched, inside its season
     const row = parts.find(p => p.season === j.place.s) || parts[0];
-    return { kind: "part", last: row, i: parts.indexOf(row), date: row.date || String(row.year), tag: `S${j.place.s} E${j.place.e}`, show: j.place,
+    return { kind: "part", last: row, i: parts.indexOf(row), date: row.date || String(row.year), tag: `S${esc(j.place.s)} E${esc(j.place.e)}`, show: j.place,
       next: null, skipped: parts.filter(p => p.season < j.place.s && p.key && p.status !== "watched") };
   }
   if (band) {   // inside a long series: the last episode you watched
     const row = parts.find(p => p.band_info === band);
-    return { kind: "band", band, row, date: band.place.date, tag: `S${band.place.s} E${band.place.e}`,
+    return { kind: "band", band, row, date: band.place.date, tag: `S${esc(band.place.s)} E${esc(band.place.e)}`,
       skipped: parts.filter(p => !p.band_info && p.kind !== "TV" && p.status !== "watched" && p.date && p.date < band.place.date && p.date <= today) };
   }
   const order = parts.filter(p => p.date || p.year);
@@ -173,10 +173,10 @@ function yourPlace(j, today) {
   if (pl.kind === "band") {
     const b = pl.band;
     h += step("me", "You stopped at", pl.row, `${pl.tag}${b.place.at ? " · watched " + ago(b.place.at) : ""}`, pl.row.link);
-    if (b.next) h += step("nx", "Next", pl.row, `S${b.next.s} E${b.next.e} · in your library`, "#/title/" + b.next.key);
+    if (b.next) h += step("nx", "Next", pl.row, `S${esc(b.next.s)} E${esc(b.next.e)} · in your library`, "#/title/" + b.next.key);
   } else if (pl.show) {   // a TV show: episode by episode
     h += step("me", "You stopped at", pl.last, `${pl.tag}${pl.show.at ? " · watched " + ago(pl.show.at) : ""}`, pl.last.link);
-    if (pl.show.next) h += step("nx", "Next", parts_of(j, pl.show.next.s) || pl.last, `S${pl.show.next.s} E${pl.show.next.e} · in your library`, "#/title/" + pl.show.next.key);
+    if (pl.show.next) h += step("nx", "Next", parts_of(j, pl.show.next.s) || pl.last, `S${esc(pl.show.next.s)} E${esc(pl.show.next.e)} · in your library`, "#/title/" + pl.show.next.key);
   } else {
     h += step("me", "You stopped at", pl.last, pl.last.watched_at ? "watched " + ago(pl.last.watched_at) : (pl.last.year || ""), pl.last.link && !pl.last.link.startsWith("http") ? pl.last.link : "");
     if (pl.next) h += step("nx", "Next", pl.next, pl.next.key ? "in your library" : pl.next.in_radarr ? "in Radarr" : "not in your library", pl.next.key ? pl.next.link : "");
@@ -261,7 +261,7 @@ function tlDecorate(j, shown, id, today) {
       const y0 = yOf(s.start); if (y0 == null) return;
       // the label never touches a card, a year, another label or the main line. With two or more series each keeps all
       // its labels on its own outer side (the bars mirror each other); a single series uses the free side, alternating.
-      const own = off > 0 ? "r" : "l", other = own === "r" ? "l" : "r", txt = esc(`S${s.n} · ${String(s.start).slice(0, 4)}`);
+      const own = off > 0 ? "r" : "l", other = own === "r" ? "l" : "r", txt = esc(`S${esc(s.n)} · ${String(s.start).slice(0, 4)}`);
       const lab = add(`tllb b${k % 4}`, { top: y0 + "px" }, txt), tick = add(`tltk b${k % 4}`, { top: y0 + "px" });
       const place = (side, y) => {
         lab.style.top = tick.style.top = y + "px";
@@ -561,7 +561,7 @@ function rpSummary(j, data, ok, P, seasonPlays, kindOf, again) {
   const cur = [];   // [icon, bold, the rest]
   const seas = Object.values(seasonPlays).filter(v => v.length >= 5 && /^S\d/.test(v[0].l))
     .map(v => ({ n: v[0].l.split(" ")[0].slice(1), eps: v.length, d: Math.max(1, Math.round((v[v.length - 1].t - v[0].t) / DAY)) })).sort((a, b) => a.d - b.d);
-  if (seas.length) cur.push(["⚡", plural(seas[0].d, "day"), `for Season ${seas[0].n} (${rpNoun("episode", seas[0].eps)})${seas.length > 1 ? ", your fastest season" : ""}`]);
+  if (seas.length) cur.push(["⚡", plural(seas[0].d, "day"), `for Season ${esc(seas[0].n)} (${rpNoun("episode", seas[0].eps)})${seas.length > 1 ? ", your fastest season" : ""}`]);
   const byDay = {}; ok.forEach(p => { const d = new Date(p.t).toDateString(); (byDay[d] = byDay[d] || []).push(p); });
   const days = Object.values(byDay), best = days.slice().sort((a, b) => b.length - a.length)[0];
   if (best && best.length >= 3) cur.push(["🔥", rpTally(best, kindOf), `on ${day(best[0].t)}, your best day`]);

@@ -165,10 +165,14 @@ def item(key, timeout=30):
 
 # ---------------------------------------------------------------- reading one item
 
+_IDS = {"imdb": re.compile(r"tt[0-9]{1,12}"), "tmdb": re.compile(r"[0-9]{1,12}"), "tvdb": re.compile(r"[0-9]{1,12}")}
+
+
 def _guid(it, scheme):
+    """An id of another site, only when it looks like one: it goes into addresses."""
     for g in _list(it, "Guid"):
         gid = _str(g.get("id"), 100)
-        if gid.startswith(scheme + "://"):
+        if gid.startswith(scheme + "://") and _IDS[scheme].fullmatch(gid[len(scheme) + 3:]):
             return gid[len(scheme) + 3:]
     return ""
 

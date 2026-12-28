@@ -24,7 +24,9 @@
 #
 # The rules sit in the DOCKER-USER chain, which Docker leaves alone, so they survive Docker restarts but not a
 # reboot: on Unraid run this script at array start (User Scripts plugin), after Docker is up.
-# Not covered: addresses of the host itself (its LAN IP, the network gateway): those are not forwarded traffic.
+# Not covered: addresses of the host itself (its LAN IP, the network gateway): those are not forwarded traffic. On
+# Unraid that includes its admin page. IPv6 is filtered only with --subnet6; devices at home that have a public IPv6
+# address are not refused even then.
 set -euo pipefail
 
 CHAIN=REVIEWARR-EGRESS
@@ -52,7 +54,7 @@ while [ $# -gt 0 ]; do
     --dns)     [ $# -ge 2 ] || die "--dns needs a value"; DNS+=("$2"); shift 2 ;;
     --print)   PRINT=1; shift ;;
     --remove)  REMOVE=1; shift ;;
-    -h|--help) sed -n '2,29p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,31p' "$0"; exit 0 ;;
     *) die "unknown option: $1 (see --help)" ;;
   esac
 done
@@ -79,6 +81,7 @@ remove_from() {   # $1 = iptables or ip6tables
 }
 
 if [ "$REMOVE" = 1 ]; then
+  [ "$PRINT" = 1 ] || [ "$(id -u)" = 0 ] || die "run as root (nothing was removed)"
   remove_from iptables
   remove_from ip6tables
   echo "docker-egress: rules removed"
@@ -96,6 +99,14 @@ done
 for d in "${DNS[@]+"${DNS[@]}"}"; do is_v4 "$d" || die "--dns $d: an IPv4 address"; done
 [ "$PRINT" = 1 ] || [ "$(id -u)" = 0 ] || die "run as root"
 [ "$PRINT" = 1 ] || iptables -w -L DOCKER-USER -n >/dev/null 2>&1 || die "no DOCKER-USER chain: is Docker running with iptables?"
+
+if [ -z "$SUBNET6" ] && command -v docker >/dev/null 2>&1; then   # IPv6 left open without a word would be a hole
+  for n in $(docker network ls -q 2>/dev/null); do
+    if docker network inspect "$n" --format '{{.EnableIPv6}} {{range .IPAM.Config}}{{.Subnet}} {{end}}' 2>/dev/null | grep -q "^true .*$SUBNET "; then
+      echo "docker-egress: WARNING: this network has IPv6 too and it is NOT filtered: add --subnet6" >&2
+    fi
+  done
+fi
 
 # start clean: applying twice gives the same rules, never duplicates
 remove_from iptables

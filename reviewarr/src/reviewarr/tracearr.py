@@ -245,7 +245,8 @@ def identity_row(u):
         return None
     accounts = [{"type": _str(a.get("server_type"), 12), "name": _str(a.get("username"), 80), "removed": bool(a.get("removed_at"))}
                 for a in (u.get("accounts") or []) if isinstance(a, dict)][:20]
-    return {"id": uid, "name": _str(u.get("identity_name") or u.get("username"), 80) or uid[:8],
+    from .srvpeople import plain_name   # of an email only what is before the @
+    return {"id": uid, "name": plain_name(_str(u.get("identity_name") or u.get("username"), 80)) or uid[:8],
             "plex": _str(u.get("plex_account_id"), 20) if re.fullmatch(r"\d{1,20}", str(u.get("plex_account_id") or "")) else "",
             "accounts": accounts}
 

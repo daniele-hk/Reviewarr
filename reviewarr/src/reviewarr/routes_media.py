@@ -7,7 +7,7 @@ from urllib.parse import quote
 from flask import Blueprint, jsonify, request
 
 from . import colls, mal, netguard, reviewlinks
-from .auth import admin_required, is_admin, outbound, outbound_slot, owner, too_often
+from .auth import admin_required, is_admin, outbound, outbound_slot, owner, tmdb_often, too_often
 from .db import change_prefs, get_prefs
 from .library import lib
 from .logs import log
@@ -219,6 +219,8 @@ def collection_page():
     m = re.fullmatch(r"([mas])(\d{1,10})", cid)
     if not m:
         return jsonify(found=False), 404
+    if tmdb_often():
+        return jsonify(found=False, msg="Too many pages at once: wait a minute"), 429
     who = owner()
     page = colls.movie_collection_page(m.group(2), who) if m.group(1) == "m" else colls.anime_franchise_page(m.group(2), who) if m.group(1) == "a" \
         else colls.show_timeline_page(m.group(2), who)
@@ -238,7 +240,7 @@ def collection_replay():
     """The plays of a timeline page for "Replay your journey" (yours: the Tautulli user set in Settings)."""
     cid = request.args.get("id") or ""
     m = re.fullmatch(r"([mas])(\d{1,10})", cid)
-    if not m:
+    if not m or tmdb_often():
         return jsonify(plays=[], total=0)
     who = owner()
     page = colls.movie_collection_page(m.group(2), who) if m.group(1) == "m" else colls.anime_franchise_page(m.group(2), who) if m.group(1) == "a" \
@@ -250,6 +252,8 @@ def collection_replay():
 def collection_faces():
     """'Faces of the saga' (movie collections), loaded after the page: the first time it reads each movie from TMDB."""
     cid = request.args.get("id") or ""
+    if tmdb_often():
+        return jsonify(items=[])
     m = re.fullmatch(r"m(\d{1,10})", cid)
     if m:
         return jsonify(items=colls.faces(m.group(1)))
@@ -870,6 +874,8 @@ def discover_watch():
     item = find(str(request.args.get("key") or "")[:40])
     if not item or not item.get("external") or not str(item.get("tmdb") or "").isdigit():
         return jsonify(ok=False, msg="Title not found"), 404
+    if tmdb_often():
+        return jsonify(ok=False, msg="Too many pages at once: wait a minute"), 429
     reg = user_regions(owner())
     region = reg.get("digital") or reg.get("cinema") or ""
     kind = "movie" if item["level"] == "movie" else "show"
@@ -952,8 +958,8 @@ def go_imdb():
     """Opens a TMDB title on IMDb (its IMDb id is looked up only when you click), or on TMDB when IMDb does not know it."""
     from flask import redirect
     from . import tmdb
-    from .auth import current_user
-    if not current_user():   # outside /api: signed-in users only (it uses the TMDB key)
+    from .auth import closed
+    if closed():   # outside /api, with the same rules (it uses the TMDB key)
         return redirect("/")
     kind = "tv" if request.args.get("kind") in ("tv", "show") else "movie"
     tid = request.args.get("tmdb") or ""
@@ -961,6 +967,8 @@ def go_imdb():
         return redirect("https://www.imdb.com/")
     imdb = ""
     try:
+        if tmdb_often():
+            return redirect("https://www.themoviedb.org/%s/%s" % (kind, tid))
         if kind == "movie":
             imdb = tmdb.movie_info(tid).get("imdb") or ""
         else:

@@ -22,7 +22,8 @@ the internet: the proxy adds HTTPS and a few limits Reviewarr cannot enforce by 
   by a visitor are dropped.
 - **Cap on requests that wait for other sites**:
   - The endpoints are the feed checker, the article reader, the feed refresh, the AI model list, AI drafts and
-    notification tests.
+    notification tests. The other requests that wait for a site (your media servers, TMDB, Radarr...) are capped by
+    Reviewarr alone.
   - At most 4 run at once in total, and 2 per address.
   - Reviewarr has its own cap (6 at once, 3 per user, since 0.8.13). The proxy adds a stricter cap per address,
     which applies before requests even reach Reviewarr.
@@ -57,9 +58,12 @@ Nginx Proxy Manager makes the `location /` block itself, so it needs a different
 2. In the proxy host's **Advanced** tab, paste:
    - the `error_page` lines and the two `@rv_...` blocks;
    - the `location` blocks of `reviewarr-locations.conf`, but not `location /`.
-3. In each of those blocks, replace `proxy_pass http://reviewarr_app;` with
-   `proxy_pass $forward_scheme://$server:$port;`, then add `include conf.d/include/proxy.conf;` to each block.
+3. In each of those blocks, replace `proxy_pass http://reviewarr_app;` with `include conf.d/include/proxy.conf;`.
+   That file already holds a `proxy_pass`: nginx does not start with two in the same block.
 4. Turn on "Force SSL" and "HSTS" in the SSL tab instead of the `add_header Strict-Transport-Security` lines.
+
+An **Access List** of the proxy host does not cover the blocks you paste: sign-in and the other paths in them answer
+without it. If you rely on an Access List, do not paste them, or repeat its rules in each block.
 
 ## SWAG and other nginx-based proxies
 

@@ -330,11 +330,10 @@ async function renderReviewButtons(fresh) {
 }
 
 /* 0.8.15: the photo is cut to a square and scaled down here, in halves with smoothing, to 384 px (sharp at 52 px on
-   a high-density screen): a large photo shown at 30 px by the browser looked grainy. A small one is sent as it is. */
+   a high-density screen): a large photo shown at 30 px by the browser looked grainy. 0.9.8: a small one is drawn again too: what the file says of the place and the camera stays here. */
 async function avatarSquare(file) {
   const img = await createImageBitmap(file);
-  const side = Math.min(img.width, img.height), N = 384;
-  if (side <= N) return file;
+  const side = Math.min(img.width, img.height), N = Math.min(384, side);
   let c = document.createElement("canvas"), w = side;
   c.width = c.height = side;
   let g = c.getContext("2d");

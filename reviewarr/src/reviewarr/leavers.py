@@ -74,6 +74,8 @@ def finish(who):
 def start_clean(who):
     """A new account has just been made: nothing kept under its name (a photo, plays, keys) belongs to it."""
     _clear(who)
+    from .invites import forget
+    forget(who)
     with db() as c:
         c.execute("DELETE FROM leavers WHERE username = ?", (who,))
         c.commit()
@@ -92,7 +94,8 @@ def tick():
 def after_restore():
     """The database is another one: what was read from the old one is forgotten, and an import still running stops."""
     from . import dsclist, feeds, importer, manual, medialinks, siloserver, silowl, watchlists
-    for fn in (siloserver.after_restore, importer.stop_all, manual.forget_all, medialinks._cache.clear, feeds._match_cache.clear, dsclist.forget_all, silowl._cache.clear, watchlists._plex.clear):
+    from . import auth, mal
+    for fn in (siloserver.after_restore, mal.forget_matches, auth._pending.clear, importer.stop_all, manual.forget_all, medialinks._cache.clear, feeds._match_cache.clear, dsclist.forget_all, silowl._cache.clear, watchlists._plex.clear):
         try:
             fn()
         except Exception as e:  # noqa: BLE001

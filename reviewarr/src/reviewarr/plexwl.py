@@ -182,8 +182,9 @@ def take(owner):
 
 
 def drop_key(owner):
-    if key_of(owner):
-        set_secret(_secret(owner), "")
+    had = key_of(owner)
+    set_secret(_secret(owner), "")   # also one that cannot be read any more
+    if had:
         log("security", "plex.tv key for the Plex watchlist of %s deleted" % owner)
     try:
         _set_kept(owner, False)

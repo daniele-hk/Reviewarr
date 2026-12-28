@@ -66,7 +66,8 @@ function shAskWire() {
   if (!$("shask")) return;
   $("shask").onclick = async e => {
     const b = e.target.closest("[data-sp]"); if (!b) return;
-    const r = await api("/api/reviews/bulk", { refs: [T.ref], action: "spoilers", spoilers: b.dataset.sp, seen: { [T.ref]: (T.review || {}).updated || "" } });
+    const t = T, r = await api("/api/reviews/bulk", { refs: [t.ref], action: "spoilers", spoilers: b.dataset.sp, seen: { [t.ref]: (t.review || {}).updated || "" } });
+    if (T !== t) return;   // another title is open: the answer was about the one before
     if (!r.ok || r.stale) { toast(r.msg || "This review changed after the page was opened: reload it", true); return; }
     [T.review].concat(rvList()).forEach(x => { if (x) x.spoilers = b.dataset.sp; });
     toast(b.dataset.sp === "yes" ? "Marked: contains spoilers" : "Marked: no spoilers"); renderTab();
@@ -147,7 +148,8 @@ async function shFirst(rv) {
 
 /* ---------- a review on its own page ---------- */
 async function viewShared(sid, cid) {   // cid: the comment a notice is about
-  const r = await api("/api/shared/" + encodeURIComponent(sid || ""));
+  const still = pageStill(), r = await api("/api/shared/" + encodeURIComponent(sid || ""));
+  if (!still()) return;
   if (!r.ok) { page.innerHTML = `<div class="empty">This review is not shared any more. <a class="score" href="#/home">Back home</a></div>`; return; }
   const covered = r.covered === true, to = r.key ? "#/title/" + encodeURIComponent(r.key) : "";
   page.innerHTML = `<div class="sh-page">${to ? `<a class="jumpback" id="shback" href="${esc(to)}">← ${esc(r.label)}</a>` : ""}

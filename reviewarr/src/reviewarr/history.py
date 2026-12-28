@@ -267,7 +267,7 @@ def manual_of(username=None):
     from .db import db
     with db() as c:
         c.execute(ACC_DDL)
-        rows = c.execute("SELECT account, username FROM history_accounts").fetchall()
+        rows = c.execute("SELECT CAST(account AS TEXT), CAST(username AS TEXT) FROM history_accounts").fetchall()
     if username is None:
         return dict(rows)
     return [a for a, u in rows if u.lower() == str(username).lower()]
@@ -388,6 +388,8 @@ def add_account(username, account, by):
             c.execute(ACC_DDL)
             c.execute("INSERT OR REPLACE INTO history_accounts (account, username) VALUES (?, ?)", (account, target["username"]))
             c.commit()
+        from .medialinks import _cache
+        _cache.clear()
     log("security", "Viewing history: account %s given to %s by %s" % (account, target["username"], by))
 
 
@@ -397,7 +399,14 @@ def remove_account(username, account, by):
     with db() as c:
         c.execute(ACC_DDL)
         n = c.execute("DELETE FROM history_accounts WHERE account = ? AND username = ? COLLATE NOCASE", (str(account), str(username))).rowcount
+        if n and str(account).startswith("plex:"):   # 0.9.8: the import from the servers gave the same account there too
+            pid = str(account)[5:]
+            c.execute("UPDATE users SET tautulli_user = '' WHERE username = ? AND tautulli_user = ?", (str(username), pid))
+            for t in [t for t, u in _hdb_names().items() if str(u.get("plex") or "") == pid]:
+                c.execute("UPDATE users SET tracearr_user = '' WHERE username = ? AND tracearr_user = ?", (str(username), t))
         c.commit()
+    from .medialinks import _cache
+    _cache.clear()   # the watched marks that came with it
     if n:
         log("security", "Viewing history: account %s taken from %s by %s" % (account, username, by))
     return n

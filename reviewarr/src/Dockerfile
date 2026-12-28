@@ -1,7 +1,8 @@
 # the base image is pinned by digest (audit 0.7.0); Dependabot proposes the new digest when Python publishes one
 FROM python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d
 LABEL org.opencontainers.image.title="Reviewarr" org.opencontainers.image.version="0.9.8" org.opencontainers.image.licenses="AGPL-3.0-only"
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 DATA_DIR=/data HOME=/tmp
+# no Python code is ever loaded from the home folder (/tmp)
+ENV PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 DATA_DIR=/data HOME=/tmp
 # Memory: two pools for all the threads, and what is freed goes back to the system (measured by tests/memload.py)
 ENV MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=131072 MALLOC_MMAP_THRESHOLD_=131072
 # set by GitHub Actions: stable (a v* tag on main) or develop (the develop branch); empty for a local build
@@ -10,7 +11,7 @@ ARG COMMIT=""
 ENV REVIEWARR_CHANNEL=$CHANNEL REVIEWARR_COMMIT=$COMMIT
 WORKDIR /app
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --require-hashes -r requirements.txt
 COPY app.py ./
 COPY reviewarr ./reviewarr
 COPY static ./static

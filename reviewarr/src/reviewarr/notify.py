@@ -2,9 +2,12 @@
 
 Channel addresses carry tokens: they are stored encrypted with the master key, never sent back to the page,
 and every error message is redacted before it reaches the page or the log."""
+import contextvars
 import json
+import logging
 import os
 import re
+import sqlite3
 import threading
 import time
 from datetime import date, datetime, timedelta
@@ -157,11 +160,33 @@ def _build_url(kind, f, admin):
             m = re.fullmatch(r"([A-Za-z][A-Za-z0-9+.\-]{1,20})://\S{1,1000}", part)
             if not m or m.group(1).lower() not in APPRISE_SCHEMES:
                 raise ChannelError("Use an Apprise address for a notification service, like pover://user@token")
+            if _FILES.search(part):
+                raise ChannelError("This address names a file to read (template, attach, config): that is not allowed here")
             schemes.append(m.group(1).lower())
         if not parts or len(parts) > 5 or len(url) > 1000:
             raise ChannelError("Use an Apprise address for a notification service, like pover://user@token")
         return " ".join(parts), "Apprise · %s" % ", ".join(sorted(set(schemes)))
     raise ChannelError("Unknown kind of channel")
+
+
+_FILES = re.compile(r"(?i)[?&](template|attach|attachment|config|include)=")
+_USUAL = {"mailto": {25, 465, 587}, "mailtos": {25, 465, 587}, "lametric": {8080, 4343}, "lametrics": {8080, 4343}}   # ports of the services that are not a web page
+
+
+_saying = contextvars.ContextVar("reviewarr_saying", default=None)   # Apprise sends from a thread of its own, which carries this along
+
+
+class _Said(logging.Handler):
+    """What Apprise logs for this very message: its log is one for everybody, and the line of somebody else's channel could
+    be shown to this user."""
+
+    def __init__(self):
+        super().__init__(logging.WARNING)
+        self.lines = []
+
+    def emit(self, record):
+        if _saying.get() is self:
+            self.lines.append(record.getMessage())
 
 
 def _clean(text):
@@ -171,7 +196,7 @@ def _clean(text):
 
 NOT_LOCAL = "This server cannot be used: only ntfy servers on the internet (an admin can use a local one)"
 NOT_LOCAL_MAIL = "This mail server cannot be used: only mail servers on the internet (an admin can use a local one)"
-NOT_LOCAL_APPRISE = ("Stopped: Apprise tried to reach a local address that is not the server written in the channel "
+NOT_LOCAL_APPRISE = ("Stopped: Apprise was sent to an address that is not the server written in the channel "
                      "(a redirect, or a server given elsewhere in the address). Write that server as the address itself.")
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+\-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){0,8}\.[A-Za-z]{2,24}")
 MAIL_PORTS = {"ssl": 465, "starttls": 587, "none": 25}
@@ -394,36 +419,47 @@ def _send(url, title, body, local_ok=True):
     except ImportError:
         return False, "Apprise is not installed in this container"
     from . import netguard
-    a = apprise.Apprise()
+    a = apprise.Apprise(asset=apprise.AppriseAsset(http_redirects=False))   # a key in a header would follow to another server
     if not a.add(url):
         return False, "This address is not understood by Apprise"
+    if not local_ok and len(a) != 1:   # another service hidden behind a Discord or Telegram address
+        return False, "Paused: only an admin can use this kind of channel"
+    if _FILES.search(url):
+        return False, "This channel names a file to read: remove it and add it again without that part"
     # 0.8.13 (hardening): Apprise connects through the network guard. Only the servers an admin wrote in the address (as
     # Apprise reads them: host, and port when given) may be on the local network; anything else it reaches (a redirect,
     # mailto's smtp=, another service) must be on the internet. A user's Discord or Telegram: internet only.
     hosts = {}
     for s in (a if local_ok else ()):
         port = getattr(s, "port", None)
-        hosts.setdefault(str(getattr(s, "host", "") or ""), set()).add(port if isinstance(port, int) and not isinstance(port, bool) else None)
-    with netguard.guarded(hosts) as g, apprise.LogCapture(level=apprise.logging.WARNING) as out:
+        hosts.setdefault(str(getattr(s, "host", "") or ""), set()).update(
+            {port} if isinstance(port, int) and not isinstance(port, bool) else _USUAL.get(scheme) or {443 if getattr(s, "secure", False) else 80})
+    out = _Said()
+    apprise.logger.addHandler(out)
+    mine = _saying.set(out)
+    with netguard.guarded(hosts) as g:
         try:
             ok = bool(a.notify(title=title[:250], body=body[:1900], body_format=apprise.NotifyFormat.TEXT))
         except Exception as e:  # noqa: BLE001
             from .logs import log
             log("app", "Notification not sent: %s" % _clean(str(e)), "warn")
-            ok, log_text = False, ""
+            ok = False
             if not g["refused"]:
                 return False, "Sending failed (the log has the details)"
-        else:
-            log_text = out.getvalue() if hasattr(out, "getvalue") else ""
+        finally:
+            _saying.reset(mine)
+            apprise.logger.removeHandler(out)
     if g["refused"]:
         from .logs import log
         log("security", "Notification stopped: Apprise tried to reach a local address that is not the server of the channel", "warn")
         return False, NOT_LOCAL_APPRISE if local_ok else "This service cannot be used: only services on the internet"
     if ok:
         return True, "Sent"
-    lines = [ln for ln in (log_text or "").splitlines() if ln.strip()]
-    reason = _clean(lines[-1].split(" - ", 2)[-1]) if lines else ""
+    lines = [ln for ln in out.lines if ln.strip()]
+    reason = _clean(lines[-1]) if lines else ""
     low = reason.lower()
+    if re.search(r"\berror=30[1-8]\b", low):
+        return False, NOT_LOCAL_APPRISE
     if "connection error" in low or "connectionerror" in low:
         reason = "Could not connect to the service (check the server address and that it is reachable)"
     elif re.search(r"\b(401|403)\b|unauthori[sz]ed|forbidden", low):
@@ -774,7 +810,11 @@ def add_notice(who, kind, title, body, link, dkey, chans, app=True):
                       (who, now(), kind, title[:200], body[:1500], link[:300], dkey[:200], json.dumps(chans), 1 if app else 0, 0 if app else 1))
             c.commit()
             return True
-        except Exception:  # noqa: BLE001  already there
+        except sqlite3.IntegrityError:   # already there
+            return False
+        except sqlite3.Error as e:   # busy, full: lost, but not in silence
+            from .logs import log
+            log("app", "A notice for %s was not kept: %s" % (who, type(e).__name__), "error", user="", ip="")
             return False
 
 

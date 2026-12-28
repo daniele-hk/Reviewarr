@@ -17,6 +17,7 @@ import re
 import threading
 import time
 import zipfile
+import zlib
 from datetime import date, datetime, timezone
 
 from .db import db, get_review
@@ -103,7 +104,7 @@ def _zip(raw):
     try:
         z = zipfile.ZipFile(io.BytesIO(raw))
         infos = z.infolist()
-    except (zipfile.BadZipFile, OSError, ValueError):
+    except (zipfile.BadZipFile, OSError, ValueError, NotImplementedError):
         raise Refused("Not a valid .zip file") from None
     if len(infos) > ZIP_ENTRIES:
         raise Refused("The .zip holds too many files (at most %d)" % ZIP_ENTRIES)
@@ -124,7 +125,7 @@ def _zip(raw):
         try:
             with z.open(i) as f:
                 data = f.read(i.file_size + 1)   # never more than the entry says it holds
-        except (zipfile.BadZipFile, OSError, ValueError, RuntimeError, NotImplementedError, EOFError):
+        except (zipfile.BadZipFile, OSError, ValueError, RuntimeError, NotImplementedError, EOFError, zlib.error):
             raise Refused("Not a valid .zip file") from None
         if len(data) > i.file_size:
             raise Refused("A file in the .zip is too large")
@@ -293,7 +294,7 @@ def parse_date(v, order="ymd"):
             if not m:
                 return ""
             g = m.groups()
-            if g[0].isdigit():
+            if re.fullmatch(r"[0-9]+", g[0]):
                 d, mo, y = int(g[0]), MONTHS.get(g[1].lower()), int(g[2])
             else:
                 mo, d, y = MONTHS.get(g[0].lower()), int(g[1]), int(g[2])
@@ -453,7 +454,7 @@ def _records(entry, plan=None):
             imdb_m = IMDB_RE.search(g("imdb"))
             imdb = imdb_m.group(0) if imdb_m else ""
             tm = g("tmdb")
-            tmdb = int(tm) if tm.isdigit() and 0 < int(tm) < 10 ** 9 else None
+            tmdb = int(tm) if re.fullmatch(r"[0-9]{1,9}", tm) and int(tm) else None
             if not title and not imdb and not tmdb:
                 continue
             kind = "movie" if lb else _kind(g("kind"))
@@ -743,6 +744,10 @@ def _write(owner, item, s, mine, use_file):
             created = mine["created"] or created
         rating = rating if rating is not None else mine["rating"]
     with db() as c:
+        c.execute("BEGIN IMMEDIATE")
+        there = c.execute("SELECT title, body, rating FROM reviews WHERE owner = ? AND ref = ?", (owner, item["ref"])).fetchone()
+        if (tuple(there) if there else None) != ((mine["title"], mine["body"], mine["rating"]) if mine else None):
+            return "kept"   # written by its author while this one was being prepared
         c.execute("""INSERT INTO reviews (owner, ref, level, label, imdb, plex_key, title, body, rating, created, updated, genres, posted)
                      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
                      ON CONFLICT(owner, ref) DO UPDATE SET title=excluded.title, body=excluded.body, rating=excluded.rating,
@@ -757,6 +762,8 @@ def _write(owner, item, s, mine, use_file):
         if mine and mine.get("sid"):
             from .comments import sweep
             sweep(c)
+        from . import reviewstack
+        reviewstack.settle(c, owner, item["ref"])   # an earlier review may be the newest one now
         c.commit()
     return "updated" if mine else "new"
 
@@ -790,14 +797,13 @@ def start(owner, plan, opts, policy, choices):
     if not e:
         return False
     k = owner.lower()
+    recs = records(e, plan)   # first: an odd file must not leave an import running for ever
     with _lock:
         if (_jobs.get(k) or {}).get("state") == "running":
             return False
-        job = {"state": "running", "done": 0, "total": 0, "report": None, "cancel": False, "name": e["name"]}
+        job = {"state": "running", "done": 0, "total": len(recs), "report": None, "cancel": False, "name": e["name"]}
         _jobs[k] = job
-    recs = records(e, plan)
-    job["total"] = len(recs)
-    threading.Thread(target=_run, args=(owner, job, recs, opts, policy, choices), daemon=True, name="import").start()
+    threading.Thread(target=_run, args=(owner, job, recs, opts, policy, choices, e), daemon=True, name="import").start()
     return True
 
 
@@ -819,7 +825,7 @@ def stop_all():
         j["cancel"] = True
 
 
-def _run(owner, job, recs, opts, policy, choices):
+def _run(owner, job, recs, opts, policy, choices, entry=None):
     from . import dsclist, manual, room, tmdb
     rep = {"new": 0, "updated": 0, "kept": 0, "same": 0, "both": 0, "dates": 0, "titles": 0, "watched": 0, "empty": 0, "dupes": 0, "not_found": [], "missing": 0, "full": ""}
     try:
@@ -896,7 +902,9 @@ def _run(owner, job, recs, opts, policy, choices):
         log("app", "Review import stopped: %s" % type(ex).__name__, "error", user=owner)
         job["state"] = "error"
     job["report"] = rep
-    drop(owner)
+    with _lock:
+        if entry is None or _pending.get(owner.lower()) is entry:   # a file loaded meanwhile is for the next import
+            _pending.pop(owner.lower(), None)
 
 
 def status(owner):

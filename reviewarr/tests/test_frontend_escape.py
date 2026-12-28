@@ -23,6 +23,12 @@ SAFE_CALLS = ("esc(",)
 SINKS = re.compile(r"\.innerHTML\s*\+?=(?!=)|\.outerHTML\s*=(?!=)|insertAdjacentHTML\(|document\.write|"
                    r"\.setAttribute\(\s*[\"'](?:href|src|style|srcdoc|on\w+)[\"']|\.(?:href|src)\s*=(?!=)|"
                    r"location(?:\.href)?\s*=(?!=)|location\.(?:assign|replace)\(|window\.open\(")
+# 0.9.8: ways to write HTML or follow an address that this app does not use at all: the first one fails the test
+NEVER = re.compile(r"\[\s*[\"'`](?:innerHTML|outerHTML|href|src|srcdoc)[\"'`]\s*\]\s*\+?=(?!=)|[{,]\s*(?:innerHTML|outerHTML|srcdoc)\s*:|createContextualFragment|"
+                   r"setHTMLUnsafe|parseHTMLUnsafe|DOMParser|\.(?:srcdoc|action|formAction)\s*=(?!=)|\.setAttributeNS\(|\beval\(|new Function\(|javascript:")
+# checked one by one like the sinks: an attribute whose name is not a plain text, a whole style, the other ways to go to an address
+MORE = re.compile(r"\.setAttribute\(\s*(?![\"'])|\.cssText\s*\+?=(?!=)|(?<![\w.])open\(|\.hash\s*=(?!=)|(?<![\w.])modal\(\s*(?!`)")
+GLUED = re.compile(r"""(["'])(?:(?!\1)[^\\\n]|\\.)*<[a-z/](?:(?!\1)[^\\\n]|\\.)*\1\s*\+\s*(?![\s"'`])|(?<![\s"'`(,=:?&|+])\s*\+\s*(["'])(?:(?!\2)[^\\\n<]|\\.)*</?[a-z]""")
 
 
 def _interpolations(text):
@@ -70,17 +76,56 @@ def _single_call(e, name):
     return False
 
 
+def _statement(text, i):
+    """From i to the end of the statement: the line where every bracket and template opened after i is closed again."""
+    depth, quote, j = 0, None, i
+    while j < len(text):
+        ch = text[j]
+        if quote:
+            if ch == "\\":
+                j += 1
+            elif ch == quote or (ch == "\n" and quote != "`"):
+                quote = None
+        elif ch in "'\"`":
+            quote = ch
+        elif ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        elif depth <= 0 and (ch == ";" or ch == "\n" and text[i:j].rstrip()[-1:] not in "+?:&|=(,." and text[j:].lstrip()[:1] not in "+?:&|."):
+            break
+        if depth < 0:
+            break
+        j += 1
+    return text[i:j]
+
+
 def _sinks(text):
+    """One line per place; a statement longer than its line keeps a fingerprint of all of it."""
     for m in SINKS.finditer(text):
         end = text.find("\n", m.start())
-        yield re.sub(r"\s+", " ", text[m.start():end if end > 0 else len(text)]).strip()[:240]
+        line = re.sub(r"\s+", " ", text[m.start():end if end > 0 else len(text)]).strip()
+        whole = re.sub(r"\s+", " ", _statement(text, m.start())).strip()
+        yield line if len(line) <= 240 and len(whole) <= len(line) else "%s …%s" % (line[:200], hashlib.sha1(max(whole, line, key=len).encode()).hexdigest()[:10])
+
+
+def _attributes(text):
+    """What a value in the HTML of a template is: an address must go through safeHref (or start with the app's own path), an
+    attribute has quotes, and nothing is written in an onclick (the CSP stops it, but it is never needed)."""
+    for m in re.finditer(r"""\s(on[a-z]+)=["']?[^"'>]*\$\{""", text):
+        yield "on: " + m.group(0).strip()[:80]
+    for m in re.finditer(r"""<[a-z][^<>`]*?\s([a-z-]+)=\$\{[^}]*\}""", text):
+        yield "unquoted: " + m.group(0)[-80:]
+    for m in re.finditer(r"""\s(?:href|src|action)="\$\{(?!esc\(safeHref\()([^}]*)\}""", text):
+        yield "address: " + re.sub(r"\s+", " ", m.group(1))[:160]
 
 
 def current():
     c = Counter()
-    for name in sorted(os.listdir(STATIC)):
-        if name.endswith(".js"):
-            with open(os.path.join(STATIC, name), encoding="utf-8") as f:
+    for folder, _dirs, files in os.walk(STATIC):
+        for path in sorted(os.path.join(folder, n) for n in files if n.endswith(".js")):   # subfolders too
+            name = os.path.relpath(path, STATIC).replace(os.sep, "/")
+            with open(path, encoding="utf-8") as f:
                 text = f.read()
             for expr in _interpolations(text):
                 e = _norm(expr)
@@ -88,6 +133,13 @@ def current():
                     c["%s | %s" % (name, e)] += 1
             for line in _sinks(text):
                 c["sink: %s | %s" % (name, line)] += 1
+            for m in MORE.finditer(text):
+                c["more: %s | %s" % (name, _norm(_statement(text, m.start())))] += 1
+            for m in GLUED.finditer(text):
+                a = text.rfind("\n", 0, m.start()) + 1
+                c["glued: %s | %s" % (name, _norm(text[a:text.find("\n", m.end())]))] += 1
+            for a in _attributes(text):
+                c["attr: %s | %s" % (name, a)] += 1
     return c
 
 
@@ -109,3 +161,29 @@ def test_the_scanner_sees_what_it_used_to_miss():
     assert _norm(long) != _norm(long[:-1] + "b")
     sinks = list(_sinks('el.innerHTML = x;\nlink.href = u;\nlocation = v;\nwindow.open(w);\nif (a.href == b) {}'))
     assert len(sinks) == 4
+
+
+def test_the_ways_this_app_never_uses_stay_unused():
+    found = []
+    for folder, _dirs, files in os.walk(STATIC):
+        for n in files:
+            if n.endswith(".js"):
+                with open(os.path.join(folder, n), encoding="utf-8") as f:
+                    text = re.sub(r"/\*.*?\*/|(?<!:)//[^\n]*", "", f.read(), flags=re.S)
+                found += [(n, m.group(0)) for m in NEVER.finditer(text)]
+                if n != "app.js":   # one esc() for the whole app: another one with its name would hide it
+                    found += [(n, m.group(0)) for m in re.finditer(r"(?:function|const|let|var)\s+(?:esc|safeHref)\b", text)]
+    assert not found
+
+
+def test_the_scanner_sees_what_it_missed_before_098():
+    two = list(_sinks("el.innerHTML = `<b>` +\n  raw;"))
+    assert two == list(_sinks("el.innerHTML = `<b>` +\n  raw;")) != list(_sinks("el.innerHTML = `<b>` +\n  esc(raw);"))
+    assert list(_sinks("el.innerHTML = `" + "a" * 300 + "${x}`")) != list(_sinks("el.innerHTML = `" + "a" * 300 + "${y}`"))
+    for bad in ('el["innerHTML"] = x', "Object.assign(el, {innerHTML: x})", "r.createContextualFragment(x)", "el.setHTMLUnsafe(x)", "new DOMParser()", "f.srcdoc = x", "f.action = x"):
+        assert NEVER.search(bad), bad
+    for bad in ("el.setAttribute(name, x)", "el.setAttribute(`href`, x)", "el.style.cssText = x", "open(x)", "location.hash = x", "modal(r.msg)"):
+        assert MORE.search(bad), bad
+    assert GLUED.search("'<b>' + raw + '</b>'") and GLUED.search('x + "<br>"') and not GLUED.search("a + b")
+    assert len(list(_attributes('<a href="${x}" onclick="go(${esc(y)})">'))) == 2 and list(_attributes("<i title=${esc(x)}>"))
+    assert not list(_attributes('<a href="${esc(safeHref(x))}" title="${esc(y)}">'))

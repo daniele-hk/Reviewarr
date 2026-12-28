@@ -120,7 +120,10 @@ def json_body():
     """The JSON body of the request when it is an object, else {} (a list, a number or broken JSON gave 500s:
     audit 0.7.0)."""
     from flask import abort, request
-    b = request.get_json(silent=True)
+    try:
+        b = request.get_json(silent=True)
+    except RecursionError:   # lists inside lists, thousands deep
+        return {}
     if b and _HALF.search(request.get_data()):   # half of an emoji: Python reads it, then nothing can store it
         try:
             json.dumps(b, ensure_ascii=False).encode()
@@ -154,7 +157,7 @@ def whole(v, default=None, lo=0, hi=10 ** 9):
     huge numbers, booleans and lists gave 500s: audit 0.8.0)."""
     if isinstance(v, bool):
         return default
-    if isinstance(v, str) and v.strip().lstrip("-").isdigit() and len(v.strip()) < 12:
+    if isinstance(v, str) and re.fullmatch(r"-?[0-9]{1,11}", v.strip()):   # not isdigit(): it is true for "²" too
         v = int(v.strip())
     return v if isinstance(v, int) and lo <= v <= hi else default
 

@@ -10,6 +10,7 @@ plays Reviewarr recorded are theirs at once. Nobody is ever joined or linked on 
 decides, and only accounts of the list just read, that belong to nobody yet, are accepted."""
 import re
 import secrets
+import sqlite3
 import threading
 import time
 import unicodedata
@@ -206,7 +207,11 @@ def _create(admin, groups):
         if get_user(name):
             res["msg"] = "That username already exists"
             continue
-        _new_user(name)
+        try:
+            _new_user(name)
+        except sqlite3.IntegrityError:   # taken in the meantime
+            res["msg"] = "That username already exists"
+            continue
         log("security", "User %s created from the servers by %s (invite)" % (name, admin))
         _give(name, [rows[i] for i in g["accounts"]], admin)
         res.update(ok=True, links=invite_links(invites.create(name, admin)))
@@ -217,7 +222,7 @@ def _new_user(name):
     from werkzeug.security import generate_password_hash
     from . import leavers, onboard
     with db() as c:   # a password nobody knows: only the invite opens the account; always a normal user
-        c.execute("INSERT INTO users (username, pw, created, role) VALUES (?,?,?,'user')", (name, generate_password_hash(secrets.token_urlsafe(32)), now()))
+        c.execute("INSERT INTO users (username, pw, created, role, temp_until) VALUES (?,?,?,'user','invite')", (name, generate_password_hash(secrets.token_urlsafe(32)), now()))
         c.commit()
     leavers.start_clean(name)
     onboard.mark_new(name)

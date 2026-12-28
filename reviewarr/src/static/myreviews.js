@@ -5,7 +5,9 @@
    The Posted on marks show outside Select only when the user turns them on (Settings › Reviews › Writing).
    ====================================================================== */
 async function viewReviews() {
+  const still = pageStill();
   let j = await api("/api/reviews");
+  if (!still()) return;
   let all = j.reviews || [], sites = j.sites || [];
   const kinds = [["all", "All"], ["movie", "Movies"], ["show", "Shows"], ["season", "Seasons"], ["episode", "Episodes"], ["anime", "Anime"]];
   const match = (r, k) => k === "all" || (k === "anime" ? r.anime : r.level === k);
@@ -69,7 +71,7 @@ async function viewReviews() {
         ${lpPanel(`${lpLine("Show", `<div class="chips" id="rk">${kindsOn.map(chip).join("")}${np}</div>`)}${lpLine("Sort by", sortSel)}${lpLine("View", views)}${selecting ? "" : lpLine("Export", expSel)}
           <div class="lpgo">${selecting ? "" : selBtn}<button type="button" class="btn-p" id="lpgo">Show ${esc(plural(vis.length, "review"))}</button></div>`)}`;
     page.innerHTML = `${bar}<div id="rbody" class="${selecting ? "selecting" : ""}">${body}</div>
-      ${selecting ? `<div class="actbar"><b id="rselc">${sel.size} selected</b><button type="button" id="rall">${allLabel()}</button><span style="flex:1"></span>
+      ${selecting ? `<div class="actbar"><b id="rselc">${esc(sel.size)} selected</b><button type="button" id="rall">${allLabel()}</button><span style="flex:1"></span>
         <button type="button" data-b="posted">Posted on ▾</button><button type="button" data-b="tags">Tags ▾</button>${people ? '<button type="button" data-b="who">Who reads ▾</button><button type="button" data-b="spoil">Spoilers ▾</button>' : ""}<button type="button" data-b="export">Export</button><button type="button" class="btn-d btn-r" data-b="delete">Delete</button></div>` : ""}`;
     const pickKind = e => { const c = e.target.closest("[data-k]"); if (c) { setPref("rvKind", c.dataset.k); render(); } };
     $("rk").onclick = pickKind;

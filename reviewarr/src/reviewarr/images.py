@@ -524,18 +524,33 @@ def cache_stats():
     return {"files": n, "bytes": total}
 
 
+MAX_CACHE = 8 * 1024 ** 3   # bytes: the ones used longest ago go first
+
+
 def clean_cache(keep_days=180, everything=False):
     limit = time.time() - keep_days * 86400
-    removed = 0
+    removed, kept = 0, []
     for root, _, files in os.walk(os.path.join(CACHE_DIR, "img")):
         for name in files:
             p = os.path.join(root, name)
             try:
-                if everything or os.path.getmtime(p) < limit:
+                st = os.stat(p)
+                if everything or st.st_mtime < limit:
                     os.remove(p)
                     removed += 1
+                else:
+                    kept.append((st.st_mtime, st.st_size, p))
             except OSError:
                 pass
+    over = sum(x[1] for x in kept) - MAX_CACHE
+    for _at, size, p in sorted(kept) if over > 0 else ():
+        if over <= 0:
+            break
+        try:
+            os.remove(p)
+            over, removed = over - size, removed + 1
+        except OSError:
+            pass
     _missing.clear()
     _stats["v"] = None   # counted again at the next visit
     return removed

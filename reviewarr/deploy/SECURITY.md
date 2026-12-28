@@ -25,7 +25,7 @@ The template also has these settings, under "Show more settings". All are option
 | Setting | Fill it in when | Value |
 |---|---|---|
 | `ALLOWED_HOSTS` | You always open Reviewarr with the same names or addresses. | Those names/IPs, comma-separated, without the port, **always plus `127.0.0.1`**, e.g. `reviewarr.example.com,192.168.1.10,127.0.0.1`. The API then refuses other names, which protects against DNS rebinding. Without `127.0.0.1` the container health check fails. |
-| `TRUSTED_PROXIES` | Reviewarr sits behind a reverse proxy. | The address of that proxy as Reviewarr sees it (e.g. `172.17.0.1`). Never your visitors' networks or a broad range: whoever is listed can claim any address. |
+| `TRUSTED_PROXIES` | Reviewarr sits behind a reverse proxy. | The address of that proxy as Reviewarr sees it (a single address: on a Docker network of your own look it up with `docker inspect`, it is not `172.17.0.1`). Never your visitors' networks or a broad range: whoever is listed can claim any address. |
 | `COOKIE_SECURE` | Reviewarr is reached **only** over HTTPS. | `1`. With `http://` addresses (home network, Tailscale) leave it empty, or signing in stops working. |
 
 ## 3. Master key and backups
@@ -78,7 +78,9 @@ The template also has these settings, under "Show more settings". All are option
 - **Optional second fence**: [`docker-egress.sh`](docker-egress.sh) blocks the container, at the network level,
   from your LAN and from other containers. The internet and the integrations you list stay reachable.
 - **What it needs**: a user-defined Docker network. Run it at every boot (User Scripts on Unraid).
-- **Rollback**: `docker-egress.sh --remove`.
+- **What it does not cover**: the server Reviewarr runs on (on Unraid its own admin page stays reachable), and IPv6
+  unless you add `--subnet6`. Even then, devices at home with a public IPv6 address are not refused.
+- **Rollback**: `docker-egress.sh --remove`, as root.
 - **Before you rely on it**: try it with `--print` first. Then check that Plex, Tautulli, Radarr, Sonarr and the AI
   provider still pass their test in Settings.
 

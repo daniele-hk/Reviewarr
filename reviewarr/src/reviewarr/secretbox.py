@@ -4,9 +4,11 @@ Keys are encrypted with AES-256-GCM. The master key comes from the REVIEWARR_MAS
 (recommended: then a copy of the data folder alone cannot reveal anything), otherwise from data/master.key.
 Values are write-only for the web UI: no route ever returns them."""
 import base64
+import contextlib
 import hashlib
 import os
 import secrets as pysecrets
+import threading
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
@@ -165,6 +167,18 @@ def _upgrade(c):
     return n
 
 
+def lost_in(conn, key=None):
+    """How many keys (and two-factor secrets) of a database cannot be opened with this master key: made before it changed."""
+    n = 0
+    for _t, _k, _v, (_name, val), name in _stored_rows(conn):
+        try:
+            if val:
+                decrypt(val, key, name=name) if key else decrypt(val, name=name)
+        except Exception:  # noqa: BLE001
+            n += 1
+    return n
+
+
 def drop_loose(conn):
     """A database made since 0.9.8 holds only values tied to their row. One that has them and also loose ones was
     changed by hand: the loose ones are emptied (a restored key could otherwise be somebody else's, moved there).
@@ -178,6 +192,10 @@ def drop_loose(conn):
     return len(loose)
 
 
+_change = {"n": 0}
+_change_lock = threading.Lock()
+
+
 def set_secret(name, value):
     value = (value or "").strip()
     with db() as c:
@@ -187,7 +205,9 @@ def set_secret(name, value):
         else:
             c.execute("DELETE FROM secrets WHERE name = ?", (name,))
         c.commit()
-    _cache.pop(name, None)
+    with _change_lock:
+        _change["n"] += 1
+        _cache.pop(name, None)
     _mask(name, value)
 
 
@@ -201,6 +221,9 @@ def _stored(name):
         if name.startswith("aikey:"):
             register_own(_cache[name])
         return _cache[name]
+    if _held["by"] and _held["by"] != threading.get_ident():
+        return ""
+    seen = _change["n"]
     with db() as c:
         r = c.execute("SELECT value FROM secrets WHERE name = ?", (name,)).fetchone()
     val = ""
@@ -209,9 +232,27 @@ def _stored(name):
             val = decrypt(r[0], name=for_secret(name))
         except Exception:  # noqa: BLE001  wrong master key, or a value moved here from another row: behave as if not set
             val = ""
-    _cache[name] = val
+    with _change_lock:
+        if seen == _change["n"]:   # else a key was changed or removed meanwhile: what was read may be the old one
+            _cache[name] = val
     _mask(name, val)
     return val
+
+
+_held = {"by": 0}
+
+
+@contextlib.contextmanager
+def held():
+    """While a full backup comes back, its keys are there before its addresses: for everybody else no key is set, so none
+    is sent to the address of another server."""
+    _held["by"] = threading.get_ident()
+    clear_cache()
+    try:
+        yield
+    finally:
+        _held["by"] = 0
+        clear_cache()
 
 
 def get_secret(name):
@@ -368,9 +409,15 @@ def rekey():
 
 def register_all():
     """Load every secret once so the redaction filter knows them."""
+    try:
+        if master_source() == "file" and len(raw_master()) < MIN_ENV_KEY:   # one made before stays good
+            from .logs import log
+            log("security", "The master key file is short: %d characters or more are safer (Settings > Security can change it)" % MIN_ENV_KEY, "warn", user="", ip="")
+    except MasterKeyError:
+        pass
     for name in SECRET_ENV:
         get_secret(name)
     with db() as c:   # 0.7.3 / 0.7.4: the users' own Plex / Jellyfin links and AI keys
-        names = [r[0] for r in c.execute("SELECT name FROM secrets WHERE name LIKE 'link:%' OR name LIKE 'aikey:%'")]
+        names = [r[0] for r in c.execute("SELECT name FROM secrets")]
     for name in names:
         _stored(name)

@@ -2,8 +2,8 @@
 
 Security model (0.6.0, after the audit of 0.5.12):
 - Sign-in is always required. With no user yet, the first admin can be created only in the first 15 minutes after
-  the app starts, or with the one-time setup code written to the container log (so whoever finds a forgotten
-  install on the network cannot claim it). Everything else stays closed until then.
+  the app starts and only from a home address name, or with the one-time setup code written to the container log (so
+  whoever finds a forgotten install on the network cannot claim it). Everything else stays closed until then.
 - Sessions live on the server: the cookie only carries a random id whose hash is in the database; signing out,
   changing the password or the two-factor settings really ends them.
 - Failed attempts slow down the pair (address, account), so nobody can lock someone else out; every endpoint that
@@ -49,7 +49,7 @@ OPEN_API = {"/api/auth/status", "/api/auth/login", "/api/auth/logout", "/api/aut
 ISSUER = "Reviewarr"
 SESSION_DAYS = 30
 
-STARTED = time.time()
+STARTED, BOOT = time.time(), time.monotonic()   # two clocks: the one of the server may be set back while the app runs
 SETUP_WINDOW = 15 * 60
 OLD_SETUP_PATH = os.path.join(DATA, "setup-code.txt")   # written by 0.6.0 / 0.6.1: removed at start
 _setup = {"code": None}
@@ -98,14 +98,16 @@ def client_ip():
     if not _from_proxy():
         return remote
     nets = _trusted()
-    hops = [h.strip() for h in (request.headers.get("X-Forwarded-For") or "").split(",") if h.strip()]
+    hops, last = [h.strip() for h in (request.headers.get("X-Forwarded-For") or "").split(",") if h.strip()], remote
     for h in reversed(hops):
+        port = re.fullmatch(r"\[([0-9A-Fa-f:.]+)\](?::\d{1,5})?|(\d{1,3}(?:\.\d{1,3}){3}):\d{1,5}", h)   # some proxies write the port too
         try:
-            ip = ipaddress.ip_address(h)
+            ip = ipaddress.ip_address((port.group(1) or port.group(2)) if port else h)
         except ValueError:
-            continue
+            return last   # what stands before something unreadable may be the visitor's own words
+        last = str(ip)
         if not any(ip in n for n in nets):
-            return h
+            return last
     return remote
 
 
@@ -402,6 +404,8 @@ def failed(user="", what="sign-in"):
     """Counts a wrong secret and writes it in the security log (every time, and once more when a wait starts)."""
     keys, dev = _keys(user)
     who = (user or "").lower()[:64] or "(empty)"
+    if not who.startswith("(") and not get_user(user):   # what was typed there may be a password
+        who = "an unknown name"
     src = "a known device" if dev else client_ip()
     log("security", "Failed %s for %s from %s" % (what, who, src), "warn", user=who)
     pend = g.get("rv_att") or []
@@ -436,6 +440,11 @@ def too_often(action, limit=10, window=60):
         for key in [key for key, v in list(_uses.items()) if not v or time.time() - v[-1] > 3600]:
             _uses.pop(key, None)
     return False
+
+
+def tmdb_often():
+    """0.9.8: the pages that ask TMDB by being opened: plenty for a person, few for a script."""
+    return not is_admin() and too_often("tmdb-look", 120, 60)
 
 
 BUSY_MSG = "Reviewarr is waiting for other sites on too many requests right now. Try again in a moment."
@@ -529,9 +538,22 @@ def users_list():
                 for r in c.execute("SELECT username, created, role, mfa_enabled, tautulli_user, must_change, last_seen, tracearr_user FROM users ORDER BY rowid")]
 
 
+INVITED = "invite"   # temp_until of an account whose password nobody chose yet (0.9.8)
+# the admins who can sign in: not one still invited, nor one whose temporary password is over. ?: a name left out, now
+ABLE = ("(SELECT COUNT(*) FROM users a WHERE a.role = 'admin' AND a.username != ? AND COALESCE(a.temp_until, '') != 'invite' "
+        "AND (a.must_change = 0 OR COALESCE(a.temp_until, '') = '' OR a.temp_until > ?))")
+
+
 def admin_count():
+    """Admins who can sign in."""
     with db() as c:
-        return c.execute("SELECT COUNT(*) FROM users WHERE role = 'admin'").fetchone()[0]
+        return c.execute("SELECT " + ABLE, ("", now())).fetchone()[0]
+
+
+def _others_left(u):
+    """Whether an admin who can sign in stays when this one goes (checked again in the change itself)."""
+    able = u["role"] == "admin" and u.get("temp_until") != INVITED and not temp_expired(u)
+    return admin_count() > (1 if able else 0)
 
 
 # --------------------------------------------------------------------------
@@ -732,7 +754,7 @@ def setup_left():
     """Seconds left to create the first admin without a code (0 when closed or not needed)."""
     if user_count() or has_data():
         return 0
-    return max(0, int(SETUP_WINDOW - (time.time() - STARTED)))
+    return max(0, int(SETUP_WINDOW - max(time.time() - STARTED, time.monotonic() - BOOT)))
 
 
 def _setup_done():
@@ -805,6 +827,12 @@ def guard():
     if u.get("must_change") and p not in MUST_CHANGE_OK and not (p == "/api/users" and request.method == "GET"):
         return jsonify(ok=False, msg="Choose a new password first", must_change=True), 403
     return None
+
+
+def closed():
+    """True when a page outside /api must not answer: nobody signed in, a temporary password over or still to be changed."""
+    u = current_user()
+    return not u or temp_expired(u) or bool(u.get("must_change"))
 
 
 def _drop_this_session():
@@ -965,7 +993,7 @@ def auth_status():
     onboard = bool(u and u["role"] == "admin" and not sec.get("acknowledged"))
     at_home = home_name()
     left = setup_left() if setup and at_home else 0
-    # version, channel and commit only after sign-in: they would tell a stranger which known bugs apply (audit 0.7.0)
+    # version, channel and commit only after sign-in (audit 0.7.0). The version alone is no secret: the page's own files carry it
     ver = dict(version=VERSION, channel=CHANNEL, commit=COMMIT) if u else dict(version=None, channel=None, commit=None)
     return jsonify(required=True, setup=setup, setup_open=bool(left), setup_minutes=-(-left // 300) * 5 if left else 0,
                    code_only=bool(setup and (has_data() or not at_home)), code_name=bool(setup and not at_home and not has_data()),
@@ -1166,8 +1194,8 @@ def users_create():
     hashed = generate_password_hash(pw)
     with db() as c:
         try:
-            made = c.execute("INSERT INTO users (username, pw, created, role) SELECT ?,?,?,? WHERE ? = 0 OR NOT EXISTS (SELECT 1 FROM users)",
-                             (name, hashed, now(), role, int(first))).rowcount
+            made = c.execute("INSERT INTO users (username, pw, created, role, temp_until) SELECT ?,?,?,?,? WHERE ? = 0 OR NOT EXISTS (SELECT 1 FROM users)",
+                             (name, hashed, now(), role, INVITED if invite else "", int(first))).rowcount
         except sqlite3.IntegrityError:
             return jsonify(ok=False, msg="That username already exists"), 409
         if not made:   # two first admins at once: only one is made
@@ -1233,18 +1261,18 @@ def users_delete():
         return jsonify(ok=False, msg="User not found"), 404
     if user_count() <= 1:
         return jsonify(ok=False, msg="You cannot delete the last user"), 400
-    if target["role"] == "admin" and admin_count() <= 1:
-        return jsonify(ok=False, msg="You cannot delete the last admin"), 400
+    if target["role"] == "admin" and not _others_left(target):
+        return jsonify(ok=False, msg="You cannot delete the last admin who can sign in"), 400
     from . import leavers, medialinks
     keys = medialinks.keys_of(target["username"])   # to close them on their servers, once the account is gone
     with db() as c:
         # one statement checks and deletes (audit 0.8.0): two deletions at once can never leave no admin or no user
         gone = c.execute("""DELETE FROM users WHERE username = ? AND (SELECT COUNT(*) FROM users) > 1
-                            AND (role != 'admin' OR (SELECT COUNT(*) FROM users WHERE role = 'admin') > 1)""",
-                         (target["username"],)).rowcount
+                            AND (role != 'admin' OR """ + ABLE + " > 0)",  # nosec B608 (fixed text)
+                         (target["username"], target["username"], now())).rowcount
         if not gone:
             c.commit()
-            return jsonify(ok=False, msg="You cannot delete the last admin"), 400
+            return jsonify(ok=False, msg="You cannot delete the last admin who can sign in"), 400
         c.execute("DELETE FROM devices WHERE username = ?", (target["username"],))
         c.execute("CREATE TABLE IF NOT EXISTS invites (hash TEXT PRIMARY KEY, username TEXT NOT NULL COLLATE NOCASE, created TEXT, expires REAL NOT NULL, by TEXT DEFAULT '')")
         c.execute("DELETE FROM invites WHERE username = ? OR by = ? COLLATE NOCASE", (target["username"],) * 2)   # 0.8.10: an unused invite goes too, and those they made
@@ -1275,16 +1303,16 @@ def users_role():
     problem = reauth_problem(b, "change a role")
     if problem:
         return jsonify(ok=False, msg=problem, reauth=True), 403
-    if target["role"] == "admin" and role == "user" and admin_count() <= 1:
-        return jsonify(ok=False, msg="At least one admin is needed"), 400
+    if target["role"] == "admin" and role == "user" and not _others_left(target):
+        return jsonify(ok=False, msg="At least one admin who can sign in is needed"), 400
     with db() as c:
         # one statement checks and demotes (audit 0.8.0): two demotions at once can never leave no admin
         done = c.execute("""UPDATE users SET role = ? WHERE username = ?
-                            AND (? = 'admin' OR role != 'admin' OR (SELECT COUNT(*) FROM users WHERE role = 'admin') > 1)""",
-                         (role, target["username"], role)).rowcount
+                            AND (? = 'admin' OR role != 'admin' OR """ + ABLE + " > 0)",  # nosec B608 (fixed text)
+                         (role, target["username"], role, target["username"], now())).rowcount
         c.commit()
     if not done:
-        return jsonify(ok=False, msg="At least one admin is needed"), 400
+        return jsonify(ok=False, msg="At least one admin who can sign in is needed"), 400
     me = current_user() or {}
     end_sessions(target["username"], keep_current=me.get("username", "").lower() == target["username"].lower())
     from .invites import forget, forget_by
@@ -1347,20 +1375,23 @@ def users_password():
     if check_password_hash(me["pw"], new[:256]):
         return jsonify(ok=False, msg="Choose a password different from the current one"), 400
     succeeded(me["username"])
-    with db() as c:
-        c.execute("UPDATE users SET pw = ?, must_change = 0, temp_until = '' WHERE username = ?", (generate_password_hash(new), me["username"]))
-        c.commit()
+    _new_password(me["username"], new, 0, "")
     end_sessions(me["username"], keep_current=True)   # this browser stays signed in, the others are signed out
-    _drop_invite(me["username"])
     log("security", "Password changed (other devices signed out)")
     return jsonify(ok=True)
 
 
-def _drop_invite(username, **kw):
+def _new_password(username, password, must, until, **kw):
     """0.8.13 (hardening): a password set another way ends an unused invite (a link still around, in a forwarded or
-    shared mailbox, could otherwise set the password again and sign in as that user)."""
-    from .invites import forget
-    if forget(username):
+    shared mailbox, could otherwise set the password again and sign in as that user). 0.9.8: in the same step."""
+    from .invites import _ensure
+    hashed = generate_password_hash(password)
+    with db() as c:
+        _ensure(c)
+        c.execute("UPDATE users SET pw = ?, must_change = ?, temp_until = ? WHERE username = ?", (hashed, must, until, username))
+        n = c.execute("DELETE FROM invites WHERE username = ?", (username,)).rowcount
+        c.commit()
+    if n:
         log("security", "Unused invite of %s cancelled: the password was set another way" % username, **kw)
 
 
@@ -1382,12 +1413,8 @@ def users_set_password():
     if not target:
         return jsonify(ok=False, msg="User not found"), 404
     temp = temporary_password()
-    with db() as c:
-        c.execute("UPDATE users SET pw = ?, must_change = 1, temp_until = ? WHERE username = ?",
-                  (generate_password_hash(temp), _temp_until(), target["username"]))
-        c.commit()
+    _new_password(target["username"], temp, 1, _temp_until())
     end_sessions(target["username"])
-    _drop_invite(target["username"])
     log("security", "Temporary password set for %s by an admin" % target["username"], "warn")
     return jsonify(ok=True, password=temp, hours=TEMP_HOURS)
 
@@ -1530,14 +1557,11 @@ def cli_reset_password(username):
     if not u:
         return None
     temp = temporary_password()
-    with db() as c:
-        c.execute("UPDATE users SET pw = ?, must_change = 1, temp_until = ? WHERE username = ?", (generate_password_hash(temp), _temp_until(), u["username"]))
-        c.commit()
+    _new_password(u["username"], temp, 1, _temp_until(), user="", ip="")
     with db() as c:
         c.execute("DELETE FROM sessions WHERE username = ?", (u["username"],))
         c.execute("DELETE FROM devices WHERE username = ?", (u["username"],))
         c.commit()
-    _drop_invite(u["username"], user="", ip="")
     log("security", "Temporary password set for %s from the command line" % u["username"], "warn")
     return temp
 

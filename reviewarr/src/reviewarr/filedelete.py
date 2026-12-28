@@ -147,7 +147,9 @@ def delete(item, by, seasons=None, exclude=False, tell=True, expect=None):
                 return False, "Choose the seasons again: one of them is not in Sonarr"
         else:
             seasons = []
-        ents = [] if seasons else care.entities() or []
+        ents = [] if seasons else care.entities()
+        if ents is None:
+            return False, "Radarr or Sonarr does not answer: nothing was deleted, because its request could not be closed. Try again in a moment"
         e = next((x_ for x_ in ents if x_["app"] == app and x_["arr_key"] == x.get("id")), None)
         if e:   # it came through Reviewarr: Library care's own delete (request Removed, history, notices)
             care.delete(dict(e, seasons=[]), by, "By hand from the title page", exclude, tell=tell)

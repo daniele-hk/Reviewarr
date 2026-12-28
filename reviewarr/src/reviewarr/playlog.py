@@ -432,19 +432,20 @@ def _finish(c, live, k, kmap):
 def poll_live(at=None):
     """One look at what every server is playing; the plays that ended since the last look are kept."""
     at = at or time.time()
-    new = 0
+    new, looks = 0, []
+    for name, mod, fetch in LIVE:   # 0.9.8: every server asked first, then the database: it was held while they answered
+        if not mod.configured():
+            continue
+        try:
+            looks.append((name, fetch()))
+        except Exception as e:  # noqa: BLE001  the plays under way wait: maybe the server is only restarting
+            _note(name, False, safe_error(e))
+            continue
+        _note(name, True)
     with _lock, closing(hdb()) as c:
         live = {k: json.loads(v) for k, v in c.execute("SELECT k, data FROM live_plays")}
         kmap = None
-        for name, mod, fetch in LIVE:
-            if not mod.configured():
-                continue
-            try:
-                now_playing = fetch()
-            except Exception as e:  # noqa: BLE001  the plays under way wait: maybe the server is only restarting
-                _note(name, False, safe_error(e))
-                continue
-            _note(name, True)
+        for name, now_playing in looks:
             seen = set()
             for s in now_playing:
                 k = "%s|%s|%s" % (name, s["sid"], s["raw_key"])
@@ -500,6 +501,7 @@ def plex_history(c, kmap):
                              "title": _str(h.get("title")), "show_title": _str(h.get("grandparentTitle")),
                              "started": at - mins * 60, "stopped": at, "duration": mins * 60, "percent": 100, "watched": True, "est": True,
                              "server_name": "Plex"}, kmap)
+        c.commit()   # not held while the next page arrives
         start += len(rows)
         if len(rows) < 500:
             break
@@ -543,6 +545,7 @@ def silo_history(c, kmap):
                              "decision": {"direct": "direct play", "remux": "direct stream", "transcode": "transcode"}.get(
                                  _str(h.get("video_decision"), 20), _str(h.get("play_method"), 20).replace("_", " ")),
                              "server_name": "Silo"}, kmap, refresh=True)
+        c.commit()
     if (newest and newest != since) or h.get("silo_rev") != SILO_REV:
         update_section("history", silo_after=max(newest, h.get("silo_after") or ""), silo_rev=SILO_REV)
     return new

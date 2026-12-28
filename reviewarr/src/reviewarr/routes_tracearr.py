@@ -198,6 +198,8 @@ def users_invite():
     if not target:
         return jsonify(ok=False, msg="User not found"), 404
     token = invites.create(target["username"], current_user()["username"])
+    if not token:
+        return jsonify(ok=False, msg="User not found"), 404
     from .logs import log
     log("security", "Invite link made for %s" % target["username"], "warn")
     return jsonify(ok=True, link=public_base() + "/#/invite/" + token, links=invite_links(token), hours=invites.HOURS)

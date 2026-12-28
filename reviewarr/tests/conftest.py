@@ -48,7 +48,7 @@ def _fresh():
     auth._csrf_budget.update(minute=0, n=0)
     auth._refused.clear()
     auth._mfa_setup.clear()
-    auth.STARTED = __import__("time").time()   # the first-run window is open
+    auth.STARTED, auth.BOOT = __import__("time").time(), __import__("time").monotonic()   # the first-run window is open
     auth._setup["code"] = None
     appmod._hits.clear()
     for f in ("settings.json", "key-aliases.json", "match_override.json", "kind_override.json"):

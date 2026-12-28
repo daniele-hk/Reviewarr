@@ -28,6 +28,14 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Requests**: a title blocked, or removed by Library care, is recognised also from its other pages (an anime and its seasons).
 - **Fair shares**: many pictures, feeds, comments, notices or lists of one user no longer slow down the others.
 - **Two settings saved at the same moment** are both kept.
+- **Other tabs** of the same browser start again when somebody else signs in or signs out, and nothing private stays on the device when a session ends.
+- **The last admin**: an admin who was only invited, or whose temporary password has expired, no longer counts as one who can sign in.
+- **Review assistant**: the editor says which service *Generate here* uses, and asks before your notes go to a shared one because yours is not ready.
+- **Notifications**: a message is not sent on to another address when the server answers with a redirect.
+- **Photos** are always drawn again before they are sent, so where and how they were taken stays with you.
+- **Restore**: the window says when a backup holds keys that cannot be read any more.
+- **Behind a proxy**: the examples and the guide give the same, stricter advice. If `TRUSTED_PROXIES` holds a whole network, put the address of the proxy instead.
+- **The image** is built only from checked packages, and is tried again after it is published, before *latest* moves to it.
 
 ### Shared reviews
 - **Only me** also counts for drafts and for pages left open: none of them shares the review again.

@@ -22,6 +22,7 @@ def diary_day():
     asked = [diary.parse_day(x) for x in request.args.getlist("d")[:diary.MAX_DAYS]]
     if not asked or None in asked:
         return jsonify(ok=False, msg="Invalid date"), 400
+    asked = list(dict.fromkeys(asked))   # the same day once
     who = owner()
     b = diary.Book(who)
     quiet = {d: q for d, q, _t in b.days()}

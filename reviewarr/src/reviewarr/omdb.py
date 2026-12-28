@@ -15,6 +15,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
+from .netguard import NetError
 from .room import Share
 from .secretbox import get_secret
 from .util import DATA, listing, mapping, now, read_json, safe_error, text, urlopen, write_json
@@ -263,6 +264,9 @@ def left(at=None):
     return max(0, DAY_CAP - state["sent"])
 
 
+ODD_MAX = 5   # unreadable answers in one step after which it is the service, not the title
+
+
 def refresh(only=""):
     """One step: at most STEP titles, or the one title asked for (it waits for a step already running). Returns how many
     were read."""
@@ -280,6 +284,8 @@ def refresh(only=""):
             return 0
         stamp, problem = at.isoformat(timespec="seconds"), []
 
+        odd = []
+
         def one(imdb):
             if problem:   # the first refusal stops the step
                 return None
@@ -287,6 +293,11 @@ def refresh(only=""):
             try:
                 return imdb, fetch(imdb, k)
             except Exception as e:  # noqa: BLE001
+                its_own = (isinstance(e, ValueError) and not isinstance(e, NetError)) or (getattr(e, "code", 0) or 0) >= 500
+                if its_own and not isinstance(e, Refused):
+                    odd.append(imdb)   # an answer that cannot be read: of this title, unless many are
+                    if len(odd) < ODD_MAX:
+                        return None
                 problem.append(e)
                 return None
         with ThreadPoolExecutor(max_workers=WORKERS) as pool:
@@ -296,6 +307,8 @@ def refresh(only=""):
             with _asked_lock:
                 _asked.pop(imdb, None)
             done += 1
+        for imdb in odd if len(odd) < ODD_MAX else ():   # it waits its turn again; what was known of it stays
+            state["items"][imdb] = dict(state["items"].get(imdb) or {"nf": 1}, f=stamp)
         before, state["error"] = state["error"], ""
         if problem:
             e = problem[0]

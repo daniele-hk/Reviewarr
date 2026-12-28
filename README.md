@@ -120,8 +120,10 @@ On Unraid: Docker › reviewarr › Apply update. What changed is in the [change
 From 0.9.6 every image is signed by GitHub when it is built. If you want to check that yours really comes from this repository, use the [GitHub CLI](https://cli.github.com):
 
 ```sh
-gh attestation verify oci://ghcr.io/daniele-hk/reviewarr:latest --repo daniele-hk/reviewarr
+gh attestation verify oci://ghcr.io/daniele-hk/reviewarr:X.Y.Z --repo daniele-hk/reviewarr --signer-workflow daniele-hk/reviewarr/.github/workflows/build.yml --source-ref refs/tags/vX.Y.Z
 ```
+
+Put the version you install in place of `X.Y.Z` (both times): without the last part a test build would pass too.
 
 ## Help and feedback
 

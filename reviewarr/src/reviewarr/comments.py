@@ -167,7 +167,11 @@ def add(sid, me, text, spoiler=False, parent=0):
                 raise Refused("The comment you are answering is not there any more", 404)
             to = up[0]
         before = [x[0] for x in c.execute("SELECT DISTINCT u.username FROM review_comments k JOIN users u ON u.username = k.owner WHERE k.sid = ?", (sid,))]
-        cid = c.execute("INSERT INTO review_comments (sid, owner, body, at, spoiler, parent) VALUES (?,?,?,?,?,?)", (sid, me, text, now(), int(spoiler), parent)).lastrowid
+        done = c.execute("INSERT INTO review_comments (sid, owner, body, at, spoiler, parent) SELECT ?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM users WHERE username = ?)",
+                         (sid, me, text, now(), int(spoiler), parent, me))
+        if not done.rowcount:   # deleted while the comment was on its way: it would pass to whoever gets the name
+            raise Refused("Sign in again", 401)
+        cid = done.lastrowid
         c.commit()
     _tell(r, me, cid, _excerpt(text, spoiler), before, to)
     return cid

@@ -98,7 +98,7 @@ def extra_rows(kind, who, have, region="", wregion=""):
     for r in config()["custom"]:
         if kind not in ("all", r["kind"]) or (r["kind"] != "anime" and not tmdb.key()):
             continue
-        items = discover._cached("custom:%s:%s:%s" % (r["id"], r["q"], region), lambda r=r: _custom_items(r, region, wregion)) or []
+        items = discover._cached("custom:%s:%s:%s:%s" % (r["id"], r["q"], region, wregion), lambda r=r: _custom_items(r, region, wregion)) or []
         rows.append({"id": r["id"], "type": "posters", "title": r["title"], "note": "", "more": "", "list": r["kind"] + "/list/" + r["q"],
                      "custom": True, "items": [discover.decorate(i, have) for i in items][:40]})
     return [r for r in rows if r["items"]]

@@ -7,6 +7,7 @@ let loginStep = 1;
 function showLogin(msg, restart) {
   if (inviteToken()) { showInvite(); return; }   // invite.js (0.8.10): an invite link opened while signed out
   page.innerHTML = "";   // nothing of the previous account stays behind the sign-in box
+  if (!restart && $("login").hidden) { forgetDevice(); if (!$("modal").hidden) closeModal(); pageNo++; }   // nor on this device, nor in a window left open (a key, a recovery code)
   /* a session that ended by itself: nobody is signed in here any more, so the background requests stop; and the box, once
      open, is left alone by the ones still on their way (they used to empty it and move the cursor while somebody typed) */
   ME = Object.assign({}, ME, { user: "", role: "" });
@@ -25,11 +26,12 @@ document.getElementById("loginform").addEventListener("submit", async e => {
   if (!r.ok) { $("l-msg").textContent = r.msg || "Sign-in failed"; if (r.restart) showLogin(r.msg, true); else if (loginStep === 1) $("l-pass").value = ""; else $("l-code").value = ""; return; }
   $("l-msg").textContent = ""; $("login").hidden = true; $("l-user").value = "";
   if (r.csrf) CSRF = r.csrf;
+  tellTabs();
   await refreshAuth();
   if (r.must_change) { showMustChange(); return; }
   await loadPrefs(); setAvatar(); route(); poll(); pollNotices(); maybeOnboard();
 });
-/* first start: the first admin (30 minutes after the container starts, or with the setup code from the log) */
+/* first start: the first admin (15 minutes after the container starts, or with the setup code from the log) */
 let setupTimer = null;
 function showSetup(left, codeOnly) {
   $("login").hidden = false; $("loginform").hidden = true; $("setupform").hidden = false;

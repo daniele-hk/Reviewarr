@@ -205,6 +205,23 @@ function bannerCard(it, meta, text, buttons) {
 
 /* ---------------- auth ---------------- */
 let tabUser = "";   // who this tab was opened for
+/* 0.9.8: the other tabs of this browser hear at once that somebody signed in or out here (nothing but "look again" is said) */
+const tabs = window.BroadcastChannel ? new BroadcastChannel("reviewarr") : null;
+if (tabs) tabs.onmessage = async () => {
+  const had = ME && ME.user;
+  await refreshAuth();
+  if (ME.user && !$("login").hidden) location.reload();   // the sign-in box of this tab is of no use any more
+  else if (had && !ME.user) poll();   // signed out: it opens the sign-in box
+};
+const tellTabs = () => { if (tabs) tabs.postMessage("who"); };
+/* what is kept on this device and says what somebody writes or opens: gone at sign-out, and when a session ends by itself */
+function forgetDevice() { forgetSeen(); impForget(); recentForget(); }
+function forgetSeen() {
+  try { Object.keys(localStorage).filter(k => k.startsWith("tldot:")).forEach(k => localStorage.removeItem(k)); } catch (e) { /* private window */ }
+}
+/* an answer that arrives when another page (or nobody) is there is not drawn: const still = pageStill(); await ...; if (!still()) return */
+let pageNo = 0;
+const pageStill = () => { const n = pageNo; return () => n === pageNo && !!ME.user; };
 async function refreshAuth() {
   const a = await api("/api/auth/status");
   CSRF = a.csrf || CSRF; VERSION = a.version || VERSION;
@@ -235,7 +252,7 @@ function setAvatar() {
   else a.textContent = (ME.user || "?").slice(0, 1);
 }
 // the sign-in box, the first admin and the temporary password: signin.js
-async function logout() { const out = await api("/api/auth/logout", {}).catch(() => null); if (!out || (!out.ok && !out.login)) { toast("Not signed out: the server did not answer. Try again.", true); return; } impForget(); recentForget(); page.innerHTML = ""; closeModal(); await refreshAuth(); closeSheet(); showLogin(); }
+async function logout() { const out = await api("/api/auth/logout", {}).catch(() => null); if (!out || (!out.ok && !out.login)) { toast("Not signed out: the server did not answer. Try again.", true); return; } forgetSeen(); impForget(); recentForget(); page.innerHTML = ""; closeModal(); tellTabs(); await refreshAuth(); closeSheet(); showLogin(); }
 $("logout").onclick = logout; $("logoutM").onclick = logout;
 /* the account menu: click on your name or photo */
 function closeMeMenu() { $("memenu").hidden = true; }
@@ -250,6 +267,7 @@ async function poll() {
   clearTimeout(pollTimer);
   const s = await api("/api/state");
   if (s.login) return;
+  if (s.user && tabUser && s.user !== tabUser) { await refreshAuth(); return; }   // somebody else signed in from another tab: this one starts afresh
   STATE = s;
   setBgDot(s.bg || "");   // 0.6.9: Background activity, admins only (system.js)
   setAiWaiting(s.ai_waiting || 0);   // 0.7.4: home AI servers waiting for an admin (users.js)
@@ -360,6 +378,7 @@ async function route(soft) {
   const h = decodeURIComponent(location.hash.replace(/^#\/?/, "")) || "home";
   const parts = h.split("/"), v = parts[0];
   if (soft && (current !== h || ["title", "ref", "settings", "tools", "help", "calendar", "theaters", "diary", "recap", "support"].includes(v))) return;   // never redraw under the user's hands
+  if (!soft) pageNo++;
   if (!soft && leaveHook) { try { await leaveHook(); } catch (e) { /* */ } leaveHook = null; }
   if (!soft) await qnFlush();   // notes.js: a quick note being typed is saved before the page changes
   statTimers.forEach(clearInterval); statTimers = []; $("tip").hidden = true;
@@ -973,7 +992,7 @@ function heatHTML(h) {
     for (let i = 0; i < c.length; i += 7) { tracks.push("minmax(0,1fr)"); cells.push(...c.slice(i, i + 7)); }
   });
   const tpl = "grid-template-columns:" + tracks.join(" ");
-  return `<div class="hm2" style="${tpl}">${labels.map((l, n) => `<span style="grid-column:${starts[n]} / span 3">${esc(l[2])}</span>`).join("")}</div>
+  return `<div class="hm2" style="${tpl}">${labels.map((l, n) => `<span style="grid-column:${esc(starts[n])} / span 3">${esc(l[2])}</span>`).join("")}</div>
     <div class="heat2" id="heat" style="${tpl}">${cells.join("")}</div>`;
 }
 function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
@@ -1048,12 +1067,12 @@ async function viewStats() {
    <div class="panel c12"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Activity</h3><span class="hleg">Less <i style="background:var(--bg2)"></i><i style="background:color-mix(in srgb,var(--acc) 22%,var(--bg2))"></i><i style="background:color-mix(in srgb,var(--acc) 45%,var(--bg2))"></i><i style="background:color-mix(in srgb,var(--acc) 72%,var(--bg2))"></i><i style="background:var(--acc2)"></i> More</span></div>
      <div class="scrollx heatwrap" style="margin-top:12px">${heatHTML(s.heat)}</div></div>
    <div class="panel c7" id="wtpanel">${watchTimeHTML(s)}</div>
-   <div class="panel c5"><h3>Your ratings vs IMDb</h3>${vs.n ? `<div class="small muted" style="margin-bottom:8px"><b class="score">You</b> and the <b style="color:var(--info)">IMDb audience</b> on the same ${vs.n} titles. ${vs.diff ? "You rate " + Math.abs(vs.diff) + (vs.diff > 0 ? " higher" : " lower") + " on average." : "You agree on average."}</div>
+   <div class="panel c5"><h3>Your ratings vs IMDb</h3>${vs.n ? `<div class="small muted" style="margin-bottom:8px"><b class="score">You</b> and the <b style="color:var(--info)">IMDb audience</b> on the same ${esc(vs.n)} titles. ${vs.diff ? "You rate " + Math.abs(vs.diff) + (vs.diff > 0 ? " higher" : " lower") + " on average." : "You agree on average."}</div>
      <div class="dist" id="vsd">${vs.mine.map((m, i) => `<div class="b" data-v="${i}"><div class="pair"><i style="height:${Math.round(m / vmax * 110)}px"></i><i class="imdb" style="height:${Math.round(vs.imdb[i] / vmax * 110)}px"></i></div><span>${i + 1}</span></div>`).join("")}</div>` : '<div class="small muted">Rate some titles to compare your taste with the IMDb audience.</div>'}</div>
    <div class="panel c6 gpanel"><h3>Genres</h3><div class="small muted" style="margin-bottom:6px">How much you watch them, and how you rate them</div>
-     ${s.genres.map(g => `<div class="gbar"><span title="${esc(g.name)}">${esc(g.name)}</span><span class="tr"><i style="width:${Math.round(g.n / gmax * 100)}%"></i></span><span class="muted">${g.n}</span><span class="av">${g.avg != null ? g.avg : ""}</span></div>`).join("") || '<div class="small muted">No genres yet.</div>'}</div>
+     ${s.genres.map(g => `<div class="gbar"><span title="${esc(g.name)}">${esc(g.name)}</span><span class="tr"><i style="width:${Math.round(g.n / gmax * 100)}%"></i></span><span class="muted">${esc(g.n)}</span><span class="av">${g.avg != null ? g.avg : ""}</span></div>`).join("") || '<div class="small muted">No genres yet.</div>'}</div>
    <div class="panel c6"><h3>Your watching habits</h3><div class="small muted">When you press play${hb.precise ? "" : " (approximate without Tautulli or Tracearr)"}</div>
-     <div class="pod2" style="margin-top:10px">${parts.map(p => `<div style="flex-grow:${esc(p.w)};background:${PODC[p.name]};${p.name === "Morning" ? "color:var(--text)" : ""}" title="${esc(p.name)}: ${p.n} plays">${pctText(p)}</div>`).join("")}</div>
+     <div class="pod2" style="margin-top:10px">${parts.map(p => `<div style="flex-grow:${esc(p.w)};background:${PODC[p.name]};${p.name === "Morning" ? "color:var(--text)" : ""}" title="${esc(p.name)}: ${esc(p.n)} plays">${pctText(p)}</div>`).join("")}</div>
      <div class="podl2">${parts.map(p => `<span style="flex-grow:${esc(p.w)}"><b>${p.name === "Night" ? "Night owl" : p.name}</b>${PODL[p.name]}</span>`).join("")}</div>
      <div class="quip">${habitQuip(hb)}</div>
      ${habitBars(hb)}${statsServersLine(s)}</div>
@@ -1062,7 +1081,7 @@ async function viewStats() {
      ${s.lowest.length ? `<h3 style="margin:22px 0 12px">Lowest rated ${s.period === "all" ? "of all time" : "this year"}</h3><div class="lowgrid" id="lowg"></div>` : ""}</div>
    <div class="panel c5 rhab"><h3>Review habits</h3>
      ${habitRings(rh, k)}
-     <div class="hstats h4"><div><b>${rh.count}</b><small>reviews</small></div><div><b>${rh.words.toLocaleString()}</b><small>words</small></div><div><b>${rh.avg_len.toLocaleString()}</b><small>avg characters</small></div>
+     <div class="hstats h4"><div><b>${esc(rh.count)}</b><small>reviews</small></div><div><b>${rh.words.toLocaleString()}</b><small>words</small></div><div><b>${rh.avg_len.toLocaleString()}</b><small>avg characters</small></div>
        <div title="Average time from watching a title to reviewing it"><b>${rh.delay == null ? "–" : rh.delay < 1 ? "same day" : rh.delay < 60 ? plural(Math.round(rh.delay), "day") : plural(Math.round(rh.delay / 30), "month")}</b><small>to review</small></div></div></div>
    <div class="panel c6 eqh"><h3>Hot takes</h3><div class="small muted" style="margin-bottom:6px">Where you disagree most with the IMDb audience</div>
      ${s.hot_takes.length ? `<div class="takewin" id="takes" style="${s.hot_takes.length < 6 ? "height:auto" : ""}"><div class="takelist">${s.hot_takes.slice(0, 6).map(takeHTML).join("")}</div></div>` : '<div class="small muted">No big disagreements: you and the IMDb audience mostly agree.</div>'}</div>

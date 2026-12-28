@@ -5,12 +5,13 @@ its SHA-256 is kept, valid 72 hours, one per user (a new one replaces the old), 
 the link only, never a password. Emails go through the admin's own email channel (Settings › Notifications), to the
 address Tracearr knows for that person; Reviewarr never keeps that address.
 
-The import (admins, with their password): the people Tracearr knows become Reviewarr users (role user, never admin),
+The import (admins; no password asked again, it only makes normal users): the people Tracearr knows become Reviewarr users (role user, never admin),
 each linked to their Tracearr person, each with an invite. A Reviewarr user with the same name is never linked on its
 own: the admin ticks it."""
 import hashlib
 import re
 import secrets
+import sqlite3
 import time
 
 from .db import db
@@ -37,10 +38,10 @@ def create(username, by):
     with db() as c:
         _ensure(c)
         c.execute("DELETE FROM invites WHERE username = ?", (username,))
-        c.execute("INSERT INTO invites (hash, username, created, expires, by) VALUES (?,?,?,?,?)",
-                  (_hash(token), username, now(), time.time() + HOURS * 3600, by))
+        n = c.execute("INSERT INTO invites (hash, username, created, expires, by) SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM users WHERE username = ?)",
+                      (_hash(token), username, now(), time.time() + HOURS * 3600, by, username)).rowcount
         c.commit()
-    return token
+    return token if n else ""   # deleted meanwhile: the link would open the next account of that name
 
 
 def who(token):
@@ -136,7 +137,7 @@ def send(admin, to, username, link):
 
 # ---------------------------------------------------------------- the people of Tracearr
 def _suggest(name, taken):
-    base = re.sub(r"[^a-z0-9_.-]", "", (name or "").lower().replace(" ", "."))[:28].strip(".-") or "user"
+    base = re.sub(r"[^a-z0-9_.-]", "", (name or "").split("@")[0].lower().replace(" ", "."))[:28].strip(".-") or "user"
     base = base if len(base) >= 3 else (base + "user")[:6]
     cand, n = base, 2
     while cand.lower() in taken:
@@ -160,6 +161,8 @@ def people():
         users = c.execute("SELECT username, COALESCE(tracearr_user, '') FROM users").fetchall()
     taken = {u.lower() for u, _ in users}
     linked = {t: u for u, t in users if t}
+    from .history import owners
+    own = owners()   # by the Plex account they linked, or were given
     out = []
     for r in rows:
         ident = tracearr.identity_row(r)
@@ -168,17 +171,24 @@ def people():
         names = {ident["name"].lower(), str(r.get("username") or "").lower()}
         same = "" if ident["id"] in linked else next((u for u, t in users if not t and u.lower() in names), "")
         out.append({"id": ident["id"], "name": ident["name"], "accounts": [a for a in ident["accounts"] if not a["removed"]],
-                    "linked": linked.get(ident["id"], ""), "same": same,   # never linked on its own: the admin ticks it
+                    "linked": linked.get(ident["id"]) or own.get("plex:%s" % (ident["plex"] or "-"), ""), "same": same,   # never linked on its own: the admin ticks it
                     "username": _suggest(ident["name"], taken), "email": _mask(r.get("email"))})
     return out
 
 
 def import_people(admin, picks, email, base_url):
+    from .medialinks import CLAIM
+    with CLAIM:   # one import at a time, and nobody links an account meanwhile
+        return _import(admin, picks, email, base_url)
+
+
+def _import(admin, picks, email, base_url):
     """picks: [{id, username, link_to?}] chosen by the admin. Creates the users (or links the existing one the admin
     ticked), makes an invite for each new one and, with email, sends it. Returns one result per pick."""
     from werkzeug.security import generate_password_hash
     from . import tracearr
-    from .auth import USERNAME_RE, get_user
+    from .auth import INVITED, USERNAME_RE, get_user
+    from .history import _hdb_names, owners
     from .notify import EMAIL_RE
     results = []
     with db() as c:
@@ -189,6 +199,10 @@ def import_people(admin, picks, email, base_url):
         results.append(res)
         if not tracearr.UUID.fullmatch(pid) or pid in linked:
             res["msg"] = "Already linked" if pid in linked else "Unknown person"
+            continue
+        theirs = owners().get("plex:%s" % ((_hdb_names().get(pid) or {}).get("plex") or "-"))
+        if theirs and theirs.lower() != str(p.get("link_to") or "").strip().lower():
+            res["msg"] = "This person's Plex account belongs to %s already" % theirs
             continue
         target = str(p.get("link_to") or "").strip()
         if target:   # the admin ticked "same person" on an existing user: link only
@@ -210,10 +224,14 @@ def import_people(admin, picks, email, base_url):
         if get_user(name):
             res["msg"] = "That username already exists"
             continue
-        with db() as c:   # a password nobody knows: only the invite opens the account
-            c.execute("INSERT INTO users (username, pw, created, role, tracearr_user) VALUES (?,?,?,?,?)",
-                      (name, generate_password_hash(secrets.token_urlsafe(32)), now(), "user", pid))
-            c.commit()
+        try:
+            with db() as c:   # a password nobody knows: only the invite opens the account
+                c.execute("INSERT INTO users (username, pw, created, role, tracearr_user, temp_until) VALUES (?,?,?,?,?,?)",
+                          (name, generate_password_hash(secrets.token_urlsafe(32)), now(), "user", pid, INVITED))
+                c.commit()
+        except sqlite3.IntegrityError:   # taken in the meantime
+            res["msg"] = "That username already exists"
+            continue
         from . import leavers, onboard
         leavers.start_clean(name)
         onboard.mark_new(name)   # 0.8.18: the light setup at the first sign-in

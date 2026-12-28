@@ -17,6 +17,10 @@ on:
 permissions:
   contents: read
 
+concurrency:   # one publication at a time: an older run never finishes after a newer one and takes its place
+  group: ${{ github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/develop') && 'publish' || github.run_id }}
+  cancel-in-progress: false
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -36,7 +40,8 @@ jobs:
         # check tools pinned: a new release cannot change the checks (or run unreviewed code) without a commit
         run: |
           python -m pip install --upgrade pip
-          pip install -r src/requirements.txt pytest==9.2.0 bandit==1.9.4 pip-audit==2.10.1
+          pip install --require-hashes -r src/requirements.txt
+          pip install pytest==9.2.0 bandit==1.9.4 pip-audit==2.10.1
       - name: Tests
         run: python -m pytest -q tests
       - name: Memory with a large library
@@ -100,21 +105,31 @@ jobs:
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1  # v4.4.0
         with:
           platforms: arm64   # the runner is amd64: the ARM64 image is built and tried in emulation
+          image: tonistiigi/binfmt@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0   # latest of 2026-12-28 (update by hand)
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+        with:
+          driver-opts: image=moby/buildkit@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c   # buildx-stable-1 of 2026-12-28 (update by hand)
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: The tag everybody follows
+        # latest only for the highest version: running the workflow of an old tag again must not take everybody back
+        id: follow
+        run: |
+          if [ "$GITHUB_REF" = refs/heads/develop ]; then echo "tag=develop" >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_REF_NAME" = "$(git tag -l 'v*' | sort -V | tail -n 1)" ]; then echo "tag=latest" >> "$GITHUB_OUTPUT"
+          else echo "::notice::$GITHUB_REF_NAME is not the highest version: latest stays where it is"; fi
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302  # v6.2.0
         with:
           images: ghcr.io/${{ github.repository_owner }}/reviewarr
           tags: |
             type=match,pattern=v(\d+\.\d+\.\d+(\.\d+)?)$,group=1
-            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
-            type=raw,value=develop,enable=${{ github.ref == 'refs/heads/develop' }}
             type=sha,prefix=develop-,enable=${{ github.ref == 'refs/heads/develop' }}
+          flavor: |
+            latest=false
       - name: The notes of this version go with the app (Settings, System)
         run: cp reviewarr/CHANGELOG.md reviewarr/src/reviewarr/CHANGELOG.md
       - name: Build the amd64 image to try it
@@ -157,6 +172,20 @@ jobs:
           subject-name: ghcr.io/${{ github.repository_owner }}/reviewarr
           subject-digest: ${{ steps.build.outputs.digest }}
           create-storage-record: false   # only for organizations
+      - name: What was published installs and starts too, then everybody gets it
+        # the very images just pushed, by digest; only after that latest (or develop) points to them
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/reviewarr
+          DIGEST: ${{ steps.build.outputs.digest }}
+          FOLLOW: ${{ steps.follow.outputs.tag }}
+        run: |
+          for arch in amd64 arm64; do
+            one=$(docker buildx imagetools inspect --raw "$IMAGE@$DIGEST" | jq -r --arg a "$arch" '.manifests[] | select(.platform.architecture == $a and .platform.os == "linux") | .digest')
+            docker pull --platform "linux/$arch" "$IMAGE@$one"
+            docker tag "$IMAGE@$one" "reviewarr:pushed-$arch"
+          done
+          bash .github/scripts/try_install.sh reviewarr:pushed-amd64 reviewarr:pushed-arm64
+          if [ -n "$FOLLOW" ]; then docker buildx imagetools create --tag "$IMAGE:$FOLLOW" "$IMAGE@$DIGEST"; fi
 
   release:
     # the release page on GitHub, only for stable tags and after the image is published

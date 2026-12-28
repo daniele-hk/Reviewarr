@@ -379,6 +379,11 @@ def movie_cast(tmdb_id):
     return out
 
 
+def _count(p):
+    n = p.get("total_episode_count")
+    return n if isinstance(n, int) and not isinstance(n, bool) else 0
+
+
 def tv_cast(tmdb_id):
     """The main cast of a show over all its seasons, with how many episodes each one is in (TMDB). Cached 7 days."""
     if not key() or not tmdb_id:
@@ -391,8 +396,8 @@ def tv_cast(tmdb_id):
         d = tmdb_get("/tv/%s/aggregate_credits" % int(tmdb_id), language="en-US")
     except Exception:  # noqa: BLE001
         return []
-    cast = sorted(d.get("cast") or [], key=lambda p: -(p.get("total_episode_count") or 0))[:9]
-    out = [{"name": p.get("name") or "", "role": ((p.get("roles") or [{}])[0].get("character") or "Actor")[:40], "n": p.get("total_episode_count") or 0,
+    cast = sorted(d.get("cast") or [], key=lambda p: -_count(p))[:9]
+    out = [{"name": p.get("name") or "", "role": ((p.get("roles") or [{}])[0].get("character") or "Actor")[:40], "n": _count(p),
             "photo": "/api/tmdb-img?p=" + p["profile_path"] if p.get("profile_path") else ""} for p in cast if p.get("name")]
     _meta_put(ck, {"c": out})
     return out

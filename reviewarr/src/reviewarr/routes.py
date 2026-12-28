@@ -17,7 +17,7 @@ from datetime import date, datetime, timedelta, timezone
 from . import ai, arr, diary, emby, images, jellyfin, netguard, plex, room, silo
 from . import notes as qnotes, shared
 from .library import is_plex, media_configured, personal, plex_eps_seen, plex_watched, plex_watched_at  # viewing data of the Plex account: admins only
-from .auth import admin_required, is_admin, outbound, outbound_slot, owner, too_often
+from .auth import admin_required, is_admin, outbound, outbound_slot, owner, tmdb_often, too_often
 from .logs import log
 from .db import REVIEW_COLS, db, get_review, review_rows, tag_map
 from .library import any_item
@@ -61,7 +61,7 @@ def api_state():
         from . import activity, aikeys
         bg = activity.brief()
         ai_waiting = aikeys.waiting_count()   # 0.7.4: home AI servers waiting for an admin (the count on Settings)
-    return jsonify(scan=scan_copy, scanned_at=lib["scanned_at"], scan_age=scan_age(), counts=counts, stale=stale(),
+    return jsonify(user=owner(), scan=scan_copy, scanned_at=lib["scanned_at"], scan_age=scan_age(), counts=counts, stale=stale(),
                    plex=media_configured(), admin=adm, art=images.job_state(), bg=bg, ai_waiting=ai_waiting, req_waiting=req_waiting, may_issue=may_issue,
                    # 0.7.2: which media servers are set up (names only, never their address): Preferences › Title page button
                    servers=[n for n, m in (("plex", plex), ("jellyfin", jellyfin), ("emby", emby), ("silo", silo)) if m.configured()],
@@ -981,9 +981,11 @@ def api_person_img():
     # at once, so the limit is generous; it only stops a script making the server read casts without end: audit 0.7.0)
     if not thumb and (is_admin() or not too_often("cast-read", 120, 60)):
         for i, _ in _person_titles(name)[:2]:
-            _cast_data(i)
-            _people["at"] = 0
-            thumb = _people_photos().get(name.lower())
+            d = _cast_data(i) or {}
+            for c in (d.get("cast") or []) + (d.get("crew") or []):   # only what was just read, not every cast again
+                if c.get("thumb") and c.get("name"):
+                    _people["map"].setdefault(c["name"].lower(), c["thumb"])
+            thumb = _people["map"].get(name.lower())
             if thumb:
                 break
     f = images.get_person(thumb, 600 if large else 200) if thumb else None
@@ -1001,7 +1003,7 @@ def api_person():
     rows = _person_titles(name) if name else []
     if not rows:   # nobody in your library: the page still shows their filmography from TMDB
         from . import tmdb
-        p = tmdb.person_search(name) if name else {}
+        p = tmdb.person_search(name) if name and not tmdb_often() else {}
         if not p:
             return jsonify(found=False), 404
         return jsonify(found=True, name=p["name"], roles=[], titles=[], count=0, watched=0, reviewed=0, avg=None, best=None, best_key=None,
@@ -1049,7 +1051,8 @@ def api_children():
         return jsonify(items=[])
     who = owner()
     _, rolled = new_keys(who)
-    items = [brief(i, rolled, tag_map(who), reviewed_map(who)) for i in children(parent)]
+    tm, rv = tag_map(who), reviewed_map(who)
+    items = [brief(i, rolled, tm, rv) for i in children(parent)]
     if parent["level"] == "show":   # seasons with a name of their own ("Entertainment District Arc")
         from .library import season_names
         names = season_names(parent)
@@ -1255,6 +1258,10 @@ def api_reviews_save():
             created = ts if ((again or first or not old) and wd == date.today()) else w + "T12:00:00+00:00"
     from . import comments
     with db() as c:
+        c.execute("BEGIN IMMEDIATE")   # what is moved is read with nobody else writing, and only as it was when this save was checked
+        front = c.execute("SELECT updated FROM reviews WHERE owner = ? AND ref = ?", (me, ref)).fetchone()
+        if (front[0] if front else None) != (old["updated"] if old else None):
+            return jsonify(ok=False, msg=CHANGED_SINCE), 409
         if rid:   # an earlier review: only its own words, rating and date change
             was = reviewstack.created_of(c, me, ref, rid)
             if was is None or not old:
@@ -1680,13 +1687,18 @@ def api_reviews_export_some():
 
 
 def _cell(v):
-    """A spreadsheet must not run a cell as a formula: text starting with = + - @ (or a tab / return) gets a leading '
+    """0.9.8: also behind ; or a tab, where a spreadsheet of another country starts a new cell.
+    A spreadsheet must not run a cell as a formula: text starting with = + - @ (or a tab / return) gets a leading '
     (titles and genres come from Plex and TMDB; audit 0.7.0). 0.8.18: reviews can now come from any imported file, so
     also behind leading spaces or line breaks, the full-width signs some spreadsheets read as the same, and | (DDE)."""
-    return "'" + v if isinstance(v, str) and v.lstrip(" \t\r\n")[:1] in FORMULA_START else v
+    if not isinstance(v, str):
+        return v
+    v = _NEW_CELL.sub(r"\1'\2", v)
+    return "'" + v if v.lstrip(" \t\r\n")[:1] in FORMULA_START else v
 
 
 FORMULA_START = ("=", "+", "-", "@", "|", "\t", "\r", "＝", "＋", "－", "＠")
+_NEW_CELL = re.compile(r"([;\t][ \t\r\n\"]*)([=+\-@|＝＋－＠])")
 
 
 def export_rows(rows, fmt):
@@ -1749,6 +1761,8 @@ def api_tags_set():
     if not ref or not find(None, ref):
         return jsonify(ok=False, msg="Title not found"), 404
     clean, seen_l = [], set()
+    if not isinstance(b.get("tags") or [], list):
+        return jsonify(ok=False, msg="Tags expected"), 400
     for t in b.get("tags") or []:
         t = re.sub(r"\s+", " ", str(t)).strip()
         if not t or len(t) > TAG_MAX or re.search(r"[\x00-\x1f<>]", t):
@@ -1805,7 +1819,11 @@ def review_prompt():
     if not item:
         return jsonify(ok=False, msg="Title not found. Run a scan."), 404
     who = owner()
-    prompt = ai.build_prompt(item, who, _with_quick_notes(b, who, item), b.get("rating"))
+    try:
+        rating = parse_rating(b.get("rating"))
+    except (TypeError, ValueError):
+        return jsonify(ok=False, msg="Invalid rating"), 400
+    prompt = ai.build_prompt(item, who, _with_quick_notes(b, who, item), rating)
     p = ai.ai_prefs(who)
     url, prefilled = ai.web_target(p, prompt)
     return jsonify(ok=True, prompt=prompt, url=url, prefilled=prefilled, label=ai.button_label(p))
@@ -1829,6 +1847,9 @@ def review_draft():
     if p["api"] == aikeys.ASK:
         return jsonify(ok=False, msg="You removed the key Generate here used. Choose another one in Settings › Review assistant."), 409
     choice = p["api"] or (ai.choices(who) or [""])[0]   # "First available": the user's own keys, then the shared ones
+    if not p["api"] and choice and not choice.startswith("own:") and b.get("service") != choice and any(x["set"] for x in aikeys.status(who).values()):
+        # 0.9.8: their own service is not ready: the notes do not go to another one without a word
+        return jsonify(ok=False, service=choice, name=ai.API[choice], msg="Your own AI service is not ready: nothing was sent."), 409
     with _draft_lock:   # checked and counted together: drafts started at once cannot pass the limit (audit 0.8.0)
         left = ai.shared_left(who) if not choice.startswith("own:") else None
         if left and left[0] >= left[1]:   # 0.7.4: the monthly limit of the shared keys (admins never count)

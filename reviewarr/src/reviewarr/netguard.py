@@ -135,6 +135,8 @@ def _local_ok(host, port, allow_local):
 def is_link_local(ip):
     """169.254.0.0/16 and fe80::/10, also inside an IPv6 form that carries an IPv4 (::ffff:169.254.169.254)."""
     if isinstance(ip, ipaddress.IPv6Address):
+        if ip in _NAT64_LOCAL or ip.sixtofour or ip.teredo:   # relays: whatever they carry, no home server lives there
+            return True
         v4 = _embedded_v4(ip)
         if v4 is not None:
             return v4.is_link_local
@@ -163,11 +165,11 @@ def check_url(url, allow_local=None):
     url = (url or "").strip()
     if len(url) > 2000:
         raise NetError("The address is too long")
-    u = urllib.parse.urlparse(url)
-    if u.scheme not in ("http", "https") or not u.hostname or u.username or u.password:
+    at = origin(url)   # None too for a port that is no port, an IPv6 address that is none
+    u = urllib.parse.urlparse(url) if at else None
+    if not at or u.username or u.password:
         raise NetError("Use an http:// or https:// address")
-    host, port = origin(url)
-    vetted(host, port, allow_local)
+    vetted(*at, allow_local)
     return url
 
 

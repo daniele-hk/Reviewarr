@@ -1,5 +1,6 @@
 """Daily database backups, and full encrypted backups protected by a passphrase (portable to a new install)."""
 import base64
+import glob
 import hashlib
 import hmac
 import io
@@ -12,6 +13,7 @@ import sqlite3
 import stat
 import threading
 import tempfile
+import time
 import zipfile
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
@@ -107,11 +109,14 @@ def _fits(section, key, v):
     if isinstance(default, int):
         return isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 100000
     if isinstance(default, str):
-        return isinstance(v, str) and len(v) <= 300 and (not key.endswith("_url") or valid_url(v))
+        return isinstance(v, str) and len(v) <= 300 and v.isprintable() and (not key.endswith("_url") or valid_url(v))
     if isinstance(default, list):
         return isinstance(v, list) and len(v) <= 20 and all(isinstance(x, str) and len(x) <= 40 for x in v)
-    if default is None:   # dates written by the app
-        return v is None or (isinstance(v, str) and len(v) <= 40)
+    if default is None:   # dates written by the app, with their time zone: another one stopped the backups in silence
+        try:
+            return v is None or (isinstance(v, str) and len(v) <= 40 and datetime.fromisoformat(v).tzinfo is not None)
+        except ValueError:
+            return False
     return False
 
 
@@ -201,6 +206,9 @@ def prune_backups(keep):
                 os.remove(p)
             except OSError:
                 pass
+    for f in glob.glob(os.path.join(glob.escape(folder), "before-keys-*")):   # the copies of the move to today's keys: three months
+        if re.fullmatch(r"before-keys-\d{8}-\d{6}", os.path.basename(f)) and os.path.isdir(f) and not os.path.islink(f) and time.time() - os.path.getmtime(f) > 90 * 86400:
+            shutil.rmtree(f, ignore_errors=True)
     try:   # signatures whose backup is gone (deleted by hand)
         for n in os.listdir(folder):
             if n.endswith(SIG_EXT) and BACKUP_RE.match(n[:-len(SIG_EXT)]) and not os.path.exists(os.path.join(folder, n[:-len(SIG_EXT)])):
@@ -359,8 +367,9 @@ def summary(path, key=None):
     first), the admins this installation does not have, those whose password or 2FA is not today's, and the number of
     reviews. Names only, never passwords. The file must be ready() first: what is shown is what the restore brings."""
     from .auth import get_user, users_list
-    out = {"users": [], "users_total": 0, "admins": 0, "new_admins": [], "changed_admins": [], "back": [], "reviews": 0}
+    out = {"lost_keys": 0, "users": [], "users_total": 0, "admins": 0, "new_admins": [], "changed_admins": [], "back": [], "reviews": 0}
     with closing(sqlite3.connect(path)) as c:
+        out["lost_keys"] = secretbox.lost_in(c, key)
         rows = c.execute("SELECT username, role FROM users ORDER BY role = 'admin' DESC, username LIMIT 50").fetchall()
         out["users"] = [{"username": str(u)[:64], "role": "admin" if r == "admin" else "user"} for u, r in rows]
         out["users_total"] = c.execute("SELECT COUNT(*) FROM users").fetchone()[0]
@@ -538,10 +547,10 @@ def _integration_changes(data):
     """The integration addresses a backup's settings would change: [{key, now, then}] (host and port only)."""
     cur, out = load_settings().get("integrations", {}), []
     for k, v in sorted(((data or {}).get("integrations") or {}).items()):
-        if not (isinstance(k, str) and k.endswith("_url") and isinstance(v, str) and v and k in cur and _fits("integrations", k, v)) \
+        if not (isinstance(k, str) and k.endswith("_url") and isinstance(v, str) and k in cur and _fits("integrations", k, v)) \
                 or v == cur.get(k):   # only what the restore would really apply
             continue
-        out.append({"key": k[:40], "now": _hostport(cur.get(k)), "then": _hostport(v)})
+        out.append({"key": k[:40], "now": _hostport(cur.get(k)), "then": _hostport(v) if v else "(none)"})
     return out[:20]
 
 
@@ -652,18 +661,25 @@ def import_full(blob, master_text="", passphrase="", preview=False, left=None):
                         integrations=_integration_changes(data if isinstance(data, dict) else {}),
                         left=_take_settings(load_settings(), data if isinstance(data, dict) else {}),
                         made=str(made)[:40] if made else None)
-        saved = _restore_db_from(path, old_key=old_key)
-        if "settings.json" in names:
+        cur = data = None
+        if "settings.json" in names:   # read before anything is touched
             try:
                 data = json.loads(z.read("settings.json"))
-                cur = load_settings()
-                names = _take_settings(cur, data if isinstance(data, dict) else {})
-                if left is not None:
-                    left += names
+            except (ValueError, RecursionError):
+                raise ValueError("The settings in this backup cannot be read") from None
+            if not isinstance(data, dict):
+                raise ValueError("The settings in this backup cannot be read")
+            cur = load_settings()
+            names = _take_settings(cur, data)
+            if left is not None:
+                left += names
+        with secretbox.held():
+            saved = _restore_db_from(path, old_key=old_key)
+            if cur:
                 from . import siloserver
                 silo_was = siloserver._before()
+                cur = load_settings()   # the backup made just now wrote its date there
+                _take_settings(cur, data)
                 save_settings(cur)
                 siloserver.restored(silo_was)
-            except ValueError:
-                pass
     return saved

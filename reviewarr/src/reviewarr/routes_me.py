@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 
 from flask import Blueprint, Response, jsonify, request, send_file
 
@@ -152,6 +153,34 @@ def _avatar_path(name):
     return None
 
 
+def picture_size(data):
+    """(width, height) a JPG, PNG or WebP says it has, None when it is not really one."""
+    try:
+        if data[:8] == b"\x89PNG\r\n\x1a\n" and data[12:16] == b"IHDR":
+            return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+        if data[:2] == b"\xff\xd8":
+            i = 2
+            while i + 9 < len(data) and data[i] == 0xFF:
+                mark = data[i + 1]
+                if mark in range(0xC0, 0xD0) and mark not in (0xC4, 0xC8, 0xCC):
+                    return int.from_bytes(data[i + 7:i + 9], "big"), int.from_bytes(data[i + 5:i + 7], "big")
+                i += 1 if mark == 0xFF else 2 + int.from_bytes(data[i + 2:i + 4], "big")
+        if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+            if data[12:16] == b"VP8X":
+                return int.from_bytes(data[24:27], "little") + 1, int.from_bytes(data[27:30], "little") + 1
+            if data[12:16] == b"VP8L" and data[20] == 0x2F:
+                n = int.from_bytes(data[21:25], "little")
+                return (n & 0x3FFF) + 1, (n >> 14 & 0x3FFF) + 1
+            if data[12:16] == b"VP8 " and data[23:26] == b"\x9d\x01\x2a":
+                return int.from_bytes(data[26:28], "little") & 0x3FFF, int.from_bytes(data[28:30], "little") & 0x3FFF
+    except IndexError:
+        pass
+    return None
+
+
+PHOTO_SIDE = 4096   # the page sends at most 384: a small file can say it has thousands of pixels, for the browser of who looks
+
+
 def _kind(data):
     for sig, kind in MAGIC.items():
         if data.startswith(sig):
@@ -172,25 +201,41 @@ def avatar_set():
     if len(data) > MAX_AVATAR:
         return jsonify(ok=False, msg="The image must be 2 MB or smaller"), 400
     kind = _kind(data)
-    if not kind:
+    size = picture_size(data) if kind else None
+    if kind and kind[0] == "png" and data[12:16] != b"IHDR":
+        size = (1, 1)   # no browser draws it: nothing to measure
+    if not size:
         return jsonify(ok=False, msg="Use a JPG, PNG or WebP image"), 400
+    if not all(0 < n <= PHOTO_SIDE for n in size):
+        return jsonify(ok=False, msg="The image has too many pixels: at most %d on a side" % PHOTO_SIDE), 400
+    if too_often("avatar", 20, 60):
+        return jsonify(ok=False, msg="Too many photos at once: wait a minute"), 429
     os.makedirs(AVATAR_DIR, exist_ok=True)
-    _remove_avatar(owner())
     path = _avatar_base(owner()) + "." + kind[0]
-    with open(path, "wb") as out:
-        out.write(data)
+    tmp = "%s.%s.tmp" % (path, secrets.token_hex(6))
+    try:   # the old one goes only when the new one is there
+        with open(tmp, "wb") as out:
+            out.write(data)
+        os.replace(tmp, path)
+    except OSError:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        return jsonify(ok=False, msg="The photo could not be saved, try again"), 500
+    _remove_avatar(owner(), keep=kind[0])
     log("app", "Profile photo updated")
     return jsonify(ok=True)
 
 
-def _remove_avatar(name):
-    old = _avatar_path(name)
-    if old:
-        try:
-            os.remove(old)
-        except OSError:
-            return False
-    return True
+def _remove_avatar(name, keep=""):
+    ok = True
+    for ext in ("jpg", "png", "webp"):   # all of them: two uploads at once may leave two
+        old = _avatar_base(name) + "." + ext
+        if ext != keep and os.path.exists(old):
+            try:
+                os.remove(old)
+            except OSError:
+                ok = False
+    return ok
 
 
 @bp.post("/api/me/avatar/delete")
@@ -220,6 +265,7 @@ def send_photo(name):
     ext = path.rsplit(".", 1)[1]
     resp = send_file(path, mimetype={"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}[ext], max_age=300)
     resp.headers["Content-Disposition"] = "inline"
+    resp.headers["Cache-Control"] = "private, max-age=300"   # never in a cache shared by several people
     return resp
 
 

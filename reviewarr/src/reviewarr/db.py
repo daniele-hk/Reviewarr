@@ -232,10 +232,16 @@ def get_review(ref, owner):
 def get_prefs(owner):
     with db() as c:
         r = c.execute("SELECT data FROM prefs WHERE owner = ?", (owner,)).fetchone()
+    return _prefs(r)
+
+
+def _prefs(r):
+    """Always an object: a damaged row is an empty one, for its user only."""
     try:
-        return json.loads(r[0]) if r else {}
-    except ValueError:
+        p = json.loads(r[0]) if r else {}
+    except (ValueError, TypeError, RecursionError):
         return {}
+    return p if isinstance(p, dict) else {}
 
 
 def change_prefs(owner, change):
@@ -246,10 +252,7 @@ def change_prefs(owner, change):
     with db() as c:
         c.execute("BEGIN IMMEDIATE")
         r = c.execute("SELECT data FROM prefs WHERE owner = ?", (owner,)).fetchone()
-        try:
-            p = json.loads(r[0]) if r else {}
-        except ValueError:
-            p = {}
+        p = _prefs(r)
         if change(p) is not False:
             c.execute("INSERT INTO prefs (owner, data) VALUES (?, ?) ON CONFLICT(owner) DO UPDATE SET data = excluded.data",
                       (owner, json.dumps(p)))

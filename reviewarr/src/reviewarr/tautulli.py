@@ -155,6 +155,9 @@ def tautulli_sync(full=False):
                     rid = r.get("row_id") or r.get("id")
                     if rid is None:
                         continue
+                    uid = str(r.get("user_id") or "")
+                    if not re.fullmatch(r"[0-9]{1,15}", str(rid)) or not int(rid) or not re.fullmatch(r"[0-9]{0,20}", uid):
+                        continue   # its own ids are plain numbers, far below the ones Reviewarr gives
                     rid, w = int(rid), 1 if float(r.get("watched_status") or 0) >= 1 else 0
                     raw = [str(r.get(n) or "")[:20] for n in ("rating_key", "parent_rating_key", "grandparent_rating_key")]
                     dec = {"direct play": "direct play", "copy": "direct stream", "transcode": "transcode"}.get(str(r.get("transcode_decision") or "").lower(), "")
@@ -170,8 +173,9 @@ def tautulli_sync(full=False):
                               "year=excluded.year, started=excluded.started, duration=excluded.duration, percent=excluded.percent, "
                               "watched=excluded.watched, server_type=excluded.server_type, raw_key=excluded.raw_key, raw_parent=excluded.raw_parent, "
                               "raw_grand=excluded.raw_grand, player=excluded.player, platform=excluded.platform, decision=excluded.decision, "
-                              "device=excluded.device, server=excluded.server, segments=excluded.segments, source='tautulli', dup=0", (
-                        rid, str(r.get("user_id") or ""), r.get("friendly_name") or r.get("user") or "", r["media_type"],
+                              "device=excluded.device, server=excluded.server, segments=excluded.segments, source='tautulli', dup=0 "
+                              "WHERE COALESCE(plays.source, '') IN ('', 'tautulli')", (
+                        rid, uid, r.get("friendly_name") or r.get("user") or "", r["media_type"],
                         keys_for("plex", raw[0], kmap), keys_for("plex", raw[1], kmap), keys_for("plex", raw[2], kmap),
                         r.get("title") or "", r.get("grandparent_title") or "", str(r.get("year") or ""),
                         int(r.get("started") or r.get("date") or 0), int(r.get("duration") or r.get("play_duration") or 0),

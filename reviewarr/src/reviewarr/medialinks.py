@@ -132,6 +132,7 @@ def _write_link(owner, server, token, account, account_id, server_name, owned):
                   "server_name = excluded.server_name, owned = excluded.owned, linked = excluded.linked, read_at = '', read_error = ''",
                   (owner, server, account[:100], account_id[:MAX_ID], server_name[:200], 1 if owned else 0, now()))
         c.execute("DELETE FROM media_watched WHERE owner = ? AND server = ?", (owner, server))
+        c.execute("DELETE FROM media_ratings WHERE owner = ? AND server = ?", (owner, server))
         c.commit()
     _cache.clear()
 
@@ -705,6 +706,9 @@ def read(owner, server, force=False):
             c.commit()
         return False, msg
     with db() as c:
+        c.execute("BEGIN IMMEDIATE")   # unlinked, or another account linked, while the server was answering: these marks are nobody's
+        if c.execute("SELECT account_id, linked FROM media_links WHERE owner = ? AND server = ?", (owner, server)).fetchone() != (lk["account_id"], lk["linked"]):
+            return False, "Not linked."
         c.execute("DELETE FROM media_watched WHERE owner = ? AND server = ?", (owner, server))
         c.executemany("INSERT OR REPLACE INTO media_watched (owner, server, ext, watched, watched_at, unplayed) VALUES (?,?,?,?,?,?)",
                       [(owner, server, j, w, at, u) for j, w, at, u in rows])
