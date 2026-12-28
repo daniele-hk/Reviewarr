@@ -163,7 +163,14 @@ def settle(c, owner, ref):
         return
     c.execute("UPDATE reviews SET " + SET + " WHERE owner = ? AND ref = ?", _row(top[1:]) + (owner, ref))  # nosec B608
     c.execute("UPDATE review_older SET " + SET + " WHERE id = ? AND owner = ?", _row(cur) + (top[0], owner))  # nosec B608
+    # the drafts change place too: the one of the review that goes in front with it, the one that was in front the other way
+    up = c.execute("SELECT title, body, notes, rating, updated, shared, spoilers FROM draft_more WHERE owner = ? AND ref = ? AND target = ?", (owner, ref, str(top[0]))).fetchone()
+    drop_draft(c, owner, ref, top[0])
     _draft_down(c, owner, ref, top[0])
+    if up:
+        c.execute("DELETE FROM drafts WHERE owner = ? AND ref = ?", (owner, ref))
+        c.execute("INSERT INTO drafts (owner, ref, item_key, label, level, title, body, notes, rating, updated, shared, spoilers) "
+                  "SELECT owner, ref, plex_key, label, level, ?,?,?,?,?,?,? FROM reviews WHERE owner = ? AND ref = ?", tuple(up) + (owner, ref))
 
 
 def edit_older(c, owner, ref, rid, title, body, rating, created, updated):

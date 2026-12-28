@@ -291,9 +291,14 @@ def remember(owner, server, ext, value):
         c.commit()
 
 
-def keep_read(owner, server, ratings):
-    """After a read of the user's link: their ratings there ({ext: value})."""
+def keep_read(owner, server, ratings, account=None):
+    """After a read of the user's link: their ratings there ({ext: value}). account: the one that was read; when another one
+    is linked now, or none, these ratings are nobody's."""
     with db() as c:
+        if account is not None:
+            c.execute("BEGIN IMMEDIATE")
+            if c.execute("SELECT account_id, linked FROM media_links WHERE owner = ? AND server = ?", (owner, server)).fetchone() != tuple(account):
+                return
         c.execute("DELETE FROM media_ratings WHERE owner = ? AND server = ?", (owner, server))
         c.executemany("INSERT OR REPLACE INTO media_ratings (owner, server, ext, value) VALUES (?,?,?,?)",
                       [(owner, server, str(k), float(v)) for k, v in ratings.items()])

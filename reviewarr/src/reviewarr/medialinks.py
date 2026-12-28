@@ -716,7 +716,7 @@ def read(owner, server, force=False):
         c.commit()
     if ratings is not None:
         from .ratesync import keep_read
-        keep_read(owner, server, ratings)
+        keep_read(owner, server, ratings, (lk["account_id"], lk["linked"]))
     _cache.clear()
     return True, "Read: %d watched." % sum(1 for r in rows if r[1])
 

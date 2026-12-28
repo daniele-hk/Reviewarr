@@ -369,6 +369,8 @@ def media_qc_start():
 @outbound
 def media_qc_check():
     from .medialinks import LinkError, check_qc
+    if too_often("link-check", 60, 60):   # the window asks every two seconds
+        return jsonify(ok=False, msg="Too many checks at once: wait a minute"), 429
     try:
         state, detail = check_qc(owner())
     except LinkError as e:
@@ -401,6 +403,8 @@ def media_silo_start():
 def media_silo_check():
     """Asked every few seconds by the Link Silo window until the code is approved (or expires)."""
     from .medialinks import LinkError, check_silo
+    if too_often("link-check", 60, 60):   # the window asks every two seconds
+        return jsonify(ok=False, msg="Too many checks at once: wait a minute"), 429
     try:
         state, detail = check_silo(owner())
     except LinkError as e:
@@ -530,6 +534,8 @@ def media_plex_start():
 def media_plex_check():
     """Asked every few seconds by the Link Plex window until plex.tv says yes (or the PIN expires)."""
     from .medialinks import LinkError, check_plex
+    if too_often("link-check", 60, 60):   # the window asks every two seconds
+        return jsonify(ok=False, msg="Too many checks at once: wait a minute"), 429
     try:
         state, detail = check_plex(owner())
     except LinkError as e:

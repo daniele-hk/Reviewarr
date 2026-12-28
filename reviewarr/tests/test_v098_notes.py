@@ -423,6 +423,35 @@ def test_a_save_checked_on_an_older_review_moves_nothing(client, monkeypatch):
     assert len(reviewstack.stack(OWNER, _ref())) == 1
 
 
+def test_the_drafts_change_place_with_their_reviews(client):
+    _save(client, "The first.", written="2026-01-01")
+    _save(client, "The second.", again=True, written="2026-02-01")
+    old = next(r for r in reviewstack.stack(OWNER, _ref()) if r["id"])
+    assert reviewstack.save_draft(OWNER, _ref(), str(old["id"]), "", "Draft of the first", "", None, "", util.now())
+    with db() as c:
+        c.execute("DELETE FROM drafts")
+        c.execute("INSERT INTO drafts (owner, ref, title, body, notes, updated) VALUES (?,?,'','Draft of the second','',?)", (OWNER, _ref(), util.now()))
+        c.execute("UPDATE review_older SET created = '2026-03-01T12:00:00+00:00' WHERE id = ?", (old["id"],))   # the first one is the newest now
+        reviewstack.settle(c, OWNER, _ref())
+        c.commit()
+        front = c.execute("SELECT r.body, d.body FROM reviews r JOIN drafts d ON d.owner = r.owner AND d.ref = r.ref").fetchone()
+        behind = c.execute("SELECT o.body, d.body FROM review_older o JOIN draft_more d ON d.target = CAST(o.id AS TEXT)").fetchone()
+    assert tuple(front) == ("The first.", "Draft of the first") and tuple(behind) == ("The second.", "Draft of the second")
+
+
+def test_ratings_read_from_an_account_no_longer_linked_are_dropped(client):
+    from reviewarr import ratesync
+    ratesync.keep_read(OWNER, "plex", {"9": 7.0}, ("77", "2026-01-01"))
+    with db() as c:
+        assert not c.execute("SELECT 1 FROM media_ratings WHERE owner = ? AND ext = '9'", (OWNER,)).fetchone()
+
+
+def test_asking_without_end_whether_a_code_was_approved_is_stopped(client):
+    for path in ("plex/check", "silo/check", "jellyfin/qc/check"):
+        auth._uses.clear()
+        assert [post(client, "/api/me/media/" + path, {}).status_code for _ in range(62)][-1] == 429
+
+
 def test_no_spoilers_never_uncovers_an_earlier_one(client):
     _save(client)
     _save(client, "Another.", again=True)
