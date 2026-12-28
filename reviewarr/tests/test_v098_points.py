@@ -267,11 +267,12 @@ def test_a_word_chosen_by_a_user_is_not_blacked_out_for_everybody():
 def test_a_save_that_changes_nothing_leaves_no_line(client):
     g = _guest(client)
     body = {"provider": "openai", "key": "sk-0123456789abcdefghij", "model": "m"}
+    before = len(logs.query(q="Own AI settings saved"))                         # other tests' lines stay in the log
     assert post(g, "/api/me/ai/key", body).json["ok"]
-    n = len(logs.query(q="Own AI settings saved"))
+    n = len(logs.query(q="Own AI settings saved")) - before
     for _ in range(3):
         post(g, "/api/me/ai/key", {"provider": "openai", "model": "m"})
-    assert n == 1 and len(logs.query(q="Own AI settings saved")) == 1
+    assert n == 1 and len(logs.query(q="Own AI settings saved")) == before + 1
 
 
 # ---------------------------------------------------------------- the assistant
