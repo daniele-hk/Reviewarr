@@ -498,7 +498,7 @@ class SiloServer(MediaServer):
         return out
 
     def profiles(self, account):
-        """The profiles of a Silo account (admin key): [{id, name, primary}], the primary one first."""
+        """The profiles of a Silo account (admin key): [{id, name, primary, pin}], the primary one first."""
         if not ACCOUNT.fullmatch(account or ""):
             raise ValueError("not a Silo account id")
         out = []
@@ -506,7 +506,7 @@ class SiloServer(MediaServer):
             for p in batch:
                 pid = _str(p.get("id"), 128)
                 if ACCOUNT.fullmatch(pid):
-                    out.append({"id": pid, "name": _str(p.get("name"), 100), "primary": p.get("is_primary") is True})
+                    out.append({"id": pid, "name": _str(p.get("name"), 100), "primary": p.get("is_primary") is True, "pin": p.get("has_pin") is True})
         out.sort(key=lambda p: not p["primary"])
         return out
 

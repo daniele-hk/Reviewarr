@@ -34,8 +34,9 @@ function ownRow(it, st, ready, open) {
 function apiChoices(a, cur) {
   const own = (a.choices || []).filter(c => c.startsWith("own:")), shared = a.api || [];
   const name = k => (a.api_names || {})[k] || k;
-  const lost = cur && !(a.choices || []).includes(cur) ? `<option value="${esc(cur)}" selected>${esc(name(cur.replace(/^own:/, "")))} (not ready)</option>` : "";
-  return `<option value="">First available</option>${lost}` +
+  const pick = cur === "ask" ? '<option value="ask" selected>Choose one…</option>' : "";   // the key it used was removed
+  const lost = cur && cur !== "ask" && !(a.choices || []).includes(cur) ? `<option value="${esc(cur)}" selected>${esc(name(cur.replace(/^own:/, "")))} (not ready)</option>` : "";
+  return `${pick}<option value="">First available</option>${lost}` +
     (own.length ? `<optgroup label="Your keys">${own.map(k => `<option value="${esc(k)}" ${k === cur ? "selected" : ""}>${esc(name(k.slice(4)))} · your key</option>`).join("")}</optgroup>` : "") +
     (shared.length ? `<optgroup label="Shared by the admin">${shared.map(k => `<option value="${esc(k)}" ${k === cur ? "selected" : ""}>${esc(name(k))}</option>`).join("")}</optgroup>` : "");
 }
@@ -63,13 +64,13 @@ async function setAssistant() {
       <div class="row" style="gap:14px"><div style="flex:1;min-width:120px"><span class="fl">Min characters</span><input type="number" id="as-min" value="${esc(p.min_chars)}" min="100"></div>
         <div style="flex:1;min-width:120px"><span class="fl">Max characters</span><input type="number" id="as-max" value="${esc(p.max_chars)}" min="200"></div>
         <div style="flex:1;min-width:120px"><span class="fl">Language</span><input type="text" id="as-lang" value="${esc(p.language)}"></div></div>
-      <label class="chk" style="margin-top:8px"><input type="checkbox" id="as-samples" ${esc(p.samples ? "checked" : "")}> Add two of my past reviews as voice samples</label>
+      <label class="chk" style="margin-top:8px"><input type="checkbox" id="as-samples" ${esc(p.samples ? "checked" : "")}> Add the start of my last two reviews, private ones included, as voice samples</label>
       <div class="row" style="margin-top:6px"><button class="btn-p" id="as-save">Save</button><span class="msg" id="as-msg"></span></div>
     </div></div></div>`;
   /* what the assistant receives: in the right column, shown while Review assistant is lit in the index; a panel when there is no column */
-  const recv = `<p class="note">The title, year, genres and IMDb link, your rating (only to set the tone, with the rule never to write it), your notes, your instructions and the length you chose. It answers with a title and a review that you paste back.</p>
+  const recv = `<p class="note">The title, year, genres and IMDb link, your rating (only to set the tone, with the rule never to write it), your notes, your instructions and the length you chose. With <i>voice samples</i> on, also the title and the first 600 characters of your last two reviews, private ones included. It answers with a title and a review that you paste back.</p>
       <p class="note">If the answer has no <code>TITLE:</code> and <code>REVIEW:</code> markers, the first line becomes the title and the rest the review.</p>
-      <p class="note">With your own key the prompt goes straight from Reviewarr to that provider. <a class="score" href="#/help/ai">Guide →</a></p>`, sas = $("sas");
+      <p class="note">With your own key the prompt goes straight from Reviewarr to that provider. With a key an admin shares, who runs that service can read what is sent. <a class="score" href="#/help/ai">Guide →</a></p>`, sas = $("sas");
   if (sas && getComputedStyle(sas).display !== "none") {
     sas.querySelectorAll('[data-for="Review assistant"]').forEach(b => b.remove());
     sas.insertAdjacentHTML("beforeend", `<div class="sasbox" data-for="Review assistant"><h4>What the assistant receives</h4>${recv}</div>`);
@@ -112,7 +113,9 @@ async function setAssistant() {
       const it = OWN_AI.find(x => x.id === t.dataset.ownRm);
       if (!await ask("Remove your own " + it.name + " key? Drafts with it stop until you add one again.", "Remove", true)) return;
       const r = await api("/api/me/ai/remove", { provider: it.id });
-      if (r.ok) { refresh(r); openId = ""; drawOwn(); toast(it.name + " key removed"); } else toast(r.msg || "Could not remove it", true);
+      if (r.ok) {
+        if (($("as-apiprov") ? $("as-apiprov").value : p.api) === "own:" + it.id) { p.api = "ask"; $("as-use").innerHTML = ""; }   // no other key takes its place by itself
+        refresh(r); openId = ""; drawOwn(); toast(it.name + " key removed"); } else toast(r.msg || "Could not remove it", true);
       return;
     }
     if (t.dataset.ownSave) {

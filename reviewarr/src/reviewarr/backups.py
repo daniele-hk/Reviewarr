@@ -494,6 +494,9 @@ def _backup_key(master):
     return hashlib.sha256(b"reviewarr-full-backup-v2:" + master).digest()
 
 
+IMPORT_MAX = 150 * 1024 * 1024   # (deploy/nginx has it too) the largest full backup the page can restore
+
+
 def export_full():
     buf = io.BytesIO()
     with tempfile.TemporaryDirectory() as tmp:
@@ -657,7 +660,10 @@ def import_full(blob, master_text="", passphrase="", preview=False, left=None):
                 names = _take_settings(cur, data if isinstance(data, dict) else {})
                 if left is not None:
                     left += names
+                from . import siloserver
+                silo_was = siloserver._before()
                 save_settings(cur)
+                siloserver.restored(silo_was)
             except ValueError:
                 pass
     return saved

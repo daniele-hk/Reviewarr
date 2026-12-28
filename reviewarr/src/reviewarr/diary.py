@@ -22,6 +22,7 @@ from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import date, datetime, timedelta
 
 from .db import db, has_words, review_rows
+from . import room
 from .library import any_item, by_ref, external_item, genres_of, img_url, lib
 from .util import listing, mapping, now, text
 
@@ -724,10 +725,14 @@ def clean_page(data):
 
 
 def save_page(who, day, page):
+    """False when this user keeps too much already."""
+    if room.full(who):
+        return False
     with db() as c:
         c.execute("INSERT INTO diary_pages (owner, day, data, updated) VALUES (?,?,?,?) ON CONFLICT (owner, day) DO UPDATE SET data = excluded.data, updated = excluded.updated",
                   (who, day.isoformat(), json.dumps(page, ensure_ascii=False), now()))
         c.commit()
+    return True
 
 
 def saved_pages(who, days):
@@ -838,10 +843,8 @@ def _words(v):
 
 
 def save_words(who, own, off):
-    from .db import get_prefs, set_prefs
-    p = get_prefs(who)
-    p["diary_words"] = {"own": _words(own), "off": _words(off)}
-    set_prefs(who, p)
+    from .db import change_prefs
+    change_prefs(who, lambda p: p.update(diary_words={"own": _words(own), "off": _words(off)}))
     return words(who)
 
 

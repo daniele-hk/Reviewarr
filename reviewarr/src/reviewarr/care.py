@@ -988,6 +988,7 @@ def delete(e, by, why, exclude=False, tell=True):
     exclude: also on Radarr / Sonarr's list exclusions (only a Delete now with the box ticked; a whole series only)."""
     from . import arr
     exclude = bool(exclude) and not (e["app"] == "sonarr" and e["seasons"])
+    log("app", "Library care is about to delete %s in %s, by %s" % (_label(e), "Radarr" if e["app"] == "radarr" else "Sonarr", by), user=by if by != "daily run" else "")   # written first: whatever happens next, there is a trace
     if e["app"] == "radarr":
         arr.radarr_delete(e["arr_key"], exclude)
     else:
@@ -1031,6 +1032,21 @@ def removed_before(kind, ext_id):
         r = c.execute("SELECT at, why FROM care_history WHERE kind = ? AND ext_id = ? AND ref LIKE 'r%' ORDER BY id DESC LIMIT 1",
                       (kind, int(ext_id))).fetchone()
     return {"at": r[0], "why": r[1]} if r else None
+
+
+_asked_at = {}   # user -> when the password was last given for a large delete by hand
+
+
+def by_hand(who):
+    """Titles this user deleted by hand in the last day, since the password was last asked: a large delete made of small
+    ones is a large delete."""
+    day = max((datetime.now(timezone.utc) - timedelta(days=1)).isoformat(timespec="seconds"), _asked_at.get(who.lower(), ""))
+    with db() as c:
+        return c.execute("SELECT COUNT(*) FROM care_history WHERE by = ? COLLATE NOCASE AND at > ?", (who[:64], day)).fetchone()[0]
+
+
+def confirmed(who):
+    _asked_at[who.lower()] = now()
 
 
 def guard_needed(n_titles, total):
@@ -1261,3 +1277,14 @@ def forget_user(who):
         c.execute("UPDATE care_plan SET postponed_by = '' WHERE postponed_by = ? COLLATE NOCASE", (who,))
         c.execute("UPDATE care_added SET owner = '' WHERE owner = ? COLLATE NOCASE", (who,))
         c.commit()
+    rules, named = settings()["rules"], []
+    for r in rules:   # a rule about their requests would act on those of whoever gets the same name
+        pieces = [p for it in (r.get("spec") or {}).get("items") or [] for p in (it.get("items") or [it])]
+        if r.get("state") != "off" and any(p.get("p") == "asked_by" and str(p.get("v")).lower() == who.lower() for p in pieces):
+            r["state"] = "off"
+            named.append(r["name"])
+    if named:
+        _save(rules=rules)
+        for a in _admins():
+            _notify(a, "Library care: a rule was turned off", "%s named %s, whose account was deleted." % (", ".join(named)[:200], who),
+                    "#/discover/requests/care", "care-rule:%s:%s" % (who.lower(), now()))

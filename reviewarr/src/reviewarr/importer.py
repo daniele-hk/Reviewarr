@@ -820,8 +820,8 @@ def stop_all():
 
 
 def _run(owner, job, recs, opts, policy, choices):
-    from . import dsclist, manual, tmdb
-    rep = {"new": 0, "updated": 0, "kept": 0, "same": 0, "both": 0, "dates": 0, "titles": 0, "watched": 0, "empty": 0, "dupes": 0, "not_found": [], "missing": 0}
+    from . import dsclist, manual, room, tmdb
+    rep = {"new": 0, "updated": 0, "kept": 0, "same": 0, "both": 0, "dates": 0, "titles": 0, "watched": 0, "empty": 0, "dupes": 0, "not_found": [], "missing": 0, "full": ""}
     try:
         local = Local(owner)
         has_tmdb = bool(tmdb.key())
@@ -841,7 +841,8 @@ def _run(owner, job, recs, opts, policy, choices):
                         key = manual.key_for(owner, kind, tid)
                         if not key:
                             seen = r["watched"] if (opts["watched"] and kind == "movie") else ""
-                            key, _err = manual.add(owner, kind, tid, seen)
+                            key, err = manual.add(owner, kind, tid, seen)
+                            rep["full"] = rep["full"] or (err if err == manual.FULL else "")
                             if key:
                                 rep["titles"] += 1
                                 if seen:
@@ -866,6 +867,9 @@ def _run(owner, job, recs, opts, policy, choices):
                 rep["empty"] += 1
                 continue
             if job["cancel"]:   # stopped (or the user deleted) while the title was looked up
+                break
+            if room.full(owner):
+                rep["full"] = room.FULL
                 break
             mine = get_review(item["ref"], owner)
             pick = choices.get(r["id"], "mine") if policy == "each" else policy

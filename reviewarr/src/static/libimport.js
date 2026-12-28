@@ -279,6 +279,7 @@ function impReport(box, s, cfg) {
     <div class="impsum">${line(r.new, "New reviews and ratings")}${line(r.updated, "Replaced with the file's")}${line(r.kept, "Kept yours")}${line(r.both, "Added beside yours (Keep both)")}${line(r.dates, "The same review, with the file's date")}${line(r.same, "Already here word for word")}
       ${line(r.titles, "Titles added as your own")}${line(r.watched, "Watched dates")}${line(r.missing, "Not found")}${line(r.dupes, "Older reviews of the same title, left out")}</div>
     ${s.state === "error" ? `<p class="small warn">${esc("Something went wrong: what came in stays. Try again, or look at Settings › System › Logs.")}</p>` : ""}
+    ${r.full ? `<p class="msg bad">${esc("Stopped before the end. " + r.full)}</p>` : ""}
     ${nf ? `<details style="margin-top:10px"><summary class="small muted">${esc("Not found: not in your library" + ((r.missing || 0) > 300 ? " (the first 300)" : "") + ". Add them from Search, or turn on Titles with TMDB.")}</summary><ul class="small impnf">${nf}</ul></details>` : ""}
     <p style="margin:12px 0 0;display:flex;gap:8px;flex-wrap:wrap"><button class="btn-p btn-s" id="impmore">${esc("Import another file")}</button><a class="btn btn-g btn-s" href="#/reviews">${esc("Open My reviews")}</a></p></div>`;
   $("impmore").onclick = async () => { await api("/api/import/clear", {}); importReviews(box, cfg); };

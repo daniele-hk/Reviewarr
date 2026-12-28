@@ -713,4 +713,9 @@ def sonarr_delete(series_id, seasons=None, exclude=False):
             se["monitored"] = False
     _send("sonarr", "PUT", "series/%d" % sid, ser)   # first: Sonarr must not download again what goes now
     if files:
-        _send("sonarr", "DELETE", "episodefile/bulk", {"episodeFileIds": files})
+        try:
+            _send("sonarr", "DELETE", "episodefile/bulk", {"episodeFileIds": files})
+        except Exception:   # a slow disk: asked again before saying that it failed
+            left = {f.get("id") for f in _get("sonarr", "episodefile", seriesId=sid) if isinstance(f, dict)}
+            if left & set(files):
+                raise

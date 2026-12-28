@@ -87,6 +87,44 @@ def is_public(ip):
     return ip.is_global and not ip.is_multicast
 
 
+def _own_networks():
+    """The IPv6 networks this machine is on (Linux): their addresses are global, but they are the devices of the house."""
+    out = []
+    try:
+        with open("/proc/net/if_inet6", encoding="ascii") as f:
+            for line in f:
+                raw, _n, bits, scope = line.split()[:4]
+                if scope == "00":   # global
+                    out.append(ipaddress.ip_network("%s/%d" % (ipaddress.IPv6Address(int(raw, 16)), min(64, int(bits, 16))), strict=False))
+    except (OSError, ValueError):
+        pass
+    return out
+
+
+# Cloudflare's published addresses: a Reviewarr opened through it shares them with a good part of the internet
+_SHARED = [ipaddress.ip_network(n) for n in (
+    "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22", "141.101.64.0/18", "108.162.192.0/18", "190.93.240.0/20",
+    "188.114.96.0/20", "197.234.240.0/22", "198.41.128.0/17", "162.158.0.0/15", "104.16.0.0/13", "104.24.0.0/14", "172.64.0.0/13",
+    "131.0.72.0/22", "2400:cb00::/32", "2606:4700::/32", "2803:f800::/32", "2405:b500::/32", "2405:8100::/32", "2a06:98c0::/29", "2c0f:f248::/32")]
+_own = {"at": 0.0, "name": "", "nets": [], "ips": set()}
+OWN_AGAIN = 3600
+own_allowed = contextvars.ContextVar("netguard_own_allowed", default=False)   # a notification server at home, by its public name
+
+
+def is_own(ip):
+    """0.9.8: an address of this house that counts as public: the IPv6 of its devices, and the address people open Reviewarr
+    at from outside (Settings › Users): from inside, the router may answer there with pages it never shows to the internet."""
+    from .settings import load_settings
+    name = (origin(load_settings()["share"]["address"]) or ("",))[0]
+    if time.monotonic() - _own["at"] > OWN_AGAIN or not _own["at"] or name != _own["name"]:
+        try:
+            ips = {a for _f, a in _addresses(name) if not any(a.version == n.version and a in n for n in _SHARED)} if name else set()
+        except NetError:
+            ips = set()
+        _own.update(at=time.monotonic(), name=name, nets=_own_networks(), ips=ips)
+    return ip in _own["ips"] or any(ip.version == n.version and ip in n for n in _own["nets"])
+
+
 def _local_ok(host, port, allow_local):
     """Only exact (host, port) pairs chosen by an admin may be on the local network."""
     if not allow_local:
@@ -115,6 +153,8 @@ def vetted(host, port, allow_local=None):
         raise NetError(LINK_LOCAL_MSG)
     if not _local_ok(host, port, allow_local) and not all(is_public(ip) for _, ip in addrs):
         raise NetError("Only public internet addresses: the local network is not allowed")
+    if not _local_ok(host, port, allow_local) and not own_allowed.get() and any(is_own(ip) for _, ip in addrs):
+        raise NetError("Only public internet addresses: this one is of the network Reviewarr is on")
     v4 = [a for a in addrs if a[1].version == 4]   # IPv4 first (as the rest of the app)
     return (v4 or addrs)[0]
 
@@ -302,6 +342,7 @@ class Limited:
 def open_url(url, headers=None, timeout=20, allow_local=None, data=None, method=None, max_bytes=DEFAULT_MAX, total=120):
     """Opens url (a string or a urllib Request) with the checks above; each redirect is checked again when its
     connection opens. allow_local: None, or a set of exact (host, port) origins an admin chose."""
+    waits()
     if isinstance(url, urllib.request.Request):
         req = url
         check_url(req.full_url, allow_local)
@@ -339,37 +380,88 @@ def open_url(url, headers=None, timeout=20, allow_local=None, data=None, method=
 # notification server) holds one of them until the site answers or its deadline passes. Without a cap a single user
 # could keep all 12 busy and Reviewarr would stop answering everyone. With it, at most LANE_MAX threads wait at once
 # (LANE_PER_USER of them for one user); the next request is refused at once instead of waiting.
+# 0.9.8: the place is taken where the outgoing request starts (open_url), so no route can forget it: app.py gives each web
+# request a Ticket, and the first request to another site takes the place, kept until the answer to the browser is ready.
+# Pictures have places of their own, or a page full of covers would refuse everything else. The page asks again by itself
+# when it was refused (429 with Retry-After: app.js, imgretry.js).
 LANE_MAX, LANE_PER_USER = 6, 3
+PICS_MAX, PICS_PER_USER = 5, 4
 _lane = {"all": 0, "who": {}}
+_pics = {"all": 0, "who": {}}
 _lane_lock = threading.Lock()
 
 
-class Busy(Exception):
-    """Every place for requests that wait for other sites is taken (for everybody, or for this user)."""
+class Busy(BaseException):
+    """Every place for requests that wait for other sites is taken (for everybody, or for this user). Not an Exception on
+    purpose: "the site did not answer" (`except Exception`, often remembered for hours) must never swallow it."""
 
 
 class lane:   # noqa: N801  used as `with netguard.lane(who):`
-    def __init__(self, who):
-        self.who = str(who or "?")
+    def __init__(self, who, pictures=False, refuse=True):
+        self.who, self.refuse = str(who or "?"), refuse
+        self.of, self.most = (_pics, (PICS_MAX, PICS_PER_USER)) if pictures else (_lane, (LANE_MAX, LANE_PER_USER))
 
     def __enter__(self):
         with _lane_lock:
-            mine = _lane["who"].get(self.who, 0)
-            if _lane["all"] >= LANE_MAX or mine >= LANE_PER_USER:
+            mine = self.of["who"].get(self.who, 0)
+            if self.refuse and (self.of["all"] >= self.most[0] or mine >= self.most[1]):
                 raise Busy()
-            _lane["all"] += 1
-            _lane["who"][self.who] = mine + 1
+            self.of["all"] += 1
+            self.of["who"][self.who] = mine + 1
         return self
 
     def __exit__(self, *exc):
         with _lane_lock:
-            _lane["all"] = max(0, _lane["all"] - 1)
-            left = _lane["who"].get(self.who, 1) - 1
+            self.of["all"] = max(0, self.of["all"] - 1)
+            left = self.of["who"].get(self.who, 1) - 1
             if left > 0:
-                _lane["who"][self.who] = left
+                self.of["who"][self.who] = left
             else:
-                _lane["who"].pop(self.who, None)
+                self.of["who"].pop(self.who, None)
         return False
+
+
+class Ticket:
+    """The place of one web request. who: a function, asked only when a place is needed. refuse=False (a request that
+    changes something, and may have changed it already): counted, never refused half way; the ones that go out by nature
+    are refused before they start (auth.outbound)."""
+
+    def __init__(self, who, pictures=False, refuse=True):
+        self.who, self.pictures, self.refuse, self.held, self.inside = who, pictures, refuse, None, 0
+
+    def take(self):
+        if self.held or self.inside:
+            return
+        place = lane(self.who(), self.pictures, self.refuse)
+        place.__enter__()
+        self.held = place
+
+    def close(self):
+        place, self.held = self.held, None
+        if place:
+            place.__exit__()
+
+
+_ticket = contextvars.ContextVar("netguard_ticket", default=None)
+
+
+def ticket():
+    """The Ticket of the web request being answered; None in a job of the background."""
+    return _ticket.get()
+
+
+def set_ticket(t):
+    old = _ticket.get()
+    if old:
+        old.close()
+    _ticket.set(t)
+
+
+def waits():
+    """Said before the work is given to other threads (a pool): the request of the browser waits for them all the same."""
+    t = _ticket.get()
+    if t:
+        t.take()
 
 
 # --------------------------------------------------------------------------

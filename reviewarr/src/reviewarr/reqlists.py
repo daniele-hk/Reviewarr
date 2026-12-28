@@ -60,7 +60,7 @@ def parse_ref(provider, text):
     t = str(text or "").strip()[:300]
     if provider == "mdblist":
         m = re.fullmatch(r"(?:https?://(?:www\.)?mdblist\.com/lists/)?([A-Za-z0-9_.-]{1,60})/([A-Za-z0-9_.-]{1,100})/?", t)
-        return "%s/%s" % (m.group(1), m.group(2)) if m else None
+        return "%s/%s" % m.groups() if m and not any(set(x) <= {"."} for x in m.groups()) else None   # ".." would be another address
     if provider == "tmdb":
         m = re.fullmatch(r"(?:https?://(?:www\.)?themoviedb\.org/list/)?(\d{1,10})(?:-[A-Za-z0-9-]*)?/?(?:\?.*)?", t)
         return m.group(1) if m else None

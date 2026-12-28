@@ -21,6 +21,13 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Deleting a user** always gets to the end, and whoever gets the same name later starts from zero.
 - **Linking another account** of the same server removes what came with the first one. When a key could not be closed on its server, Reviewarr tells you where to do it.
 - **Just watched**: *New since the last scan* no longer shows the others what the server account has watched.
+- **First account**: the setup code is always asked when Reviewarr is opened by a public name.
+- **Sign-in over HTTPS**: the cookie belongs to that address alone. You may have to sign in again once.
+- **Silo**: a profile with a PIN is linked only from inside that profile. When the address of Silo changes, Reviewarr asks whether it is the same server; on another one, links and history start again.
+- **Review assistant**: when you remove the key *Generate here* uses, no other key takes its place until you choose. Every answer has a maximum length.
+- **Requests**: a title blocked, or removed by Library care, is recognised also from its other pages (an anime and its seasons).
+- **Fair shares**: many pictures, feeds, comments, notices or lists of one user no longer slow down the others.
+- **Two settings saved at the same moment** are both kept.
 
 ### Shared reviews
 - **Only me** also counts for drafts and for pages left open: none of them shares the review again.
@@ -34,12 +41,17 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Delete from a title page** removes only the title and the seasons the window showed, and says which one it is in Radarr or Sonarr.
 - **Requests** for a title Radarr or Sonarr already had are closed, and Library care never touches that title.
 - **I'm still watching** really gives 30 more days.
+- **Delete now** asks for the password also when many titles are deleted a few at a time during a day, and a delete is written in the log before it starts.
+- **A rule about a user** is turned off when that user is deleted, and the admins are told.
 
 ### Fixed
 - **Fix match**: *Back to the server's details* gives back only the reviews it had moved, and the reviews of seasons and episodes follow their show.
 - **Viewing history**: when two people watch the same title at about the same time, both plays count.
 - A settings file or master key that cannot be read for a moment is no longer replaced by a new one.
 - A title with unusual characters no longer stops the notifications.
+- The sign-in box is no longer emptied while you type.
+- A full backup can be restored up to 150 MB (it was 60); a larger one is refused when it is made, with what to do instead.
+- An error in the anime table no longer marks titles as not found.
 - *Sign out* says so when the server did not answer.
 - You can delete your comment, or make your reviews private, also while sharing is switched off.
 

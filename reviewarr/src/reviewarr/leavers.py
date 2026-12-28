@@ -41,12 +41,12 @@ def _photo(who):
 
 
 def _steps():
-    from . import aikeys, care, dsclist, feeds, history, importer, manual, medialinks, ratesync, reqs, silowl, watchlists
+    from . import aikeys, care, dsclist, feeds, history, importer, manual, medialinks, notify, ratesync, reqs, silowl, watchlists
     return (("an import", importer.forget_user), ("Library care", care.forget_user), ("Discover", dsclist.forget),
             ("feeds", lambda who: feeds._match_cache.clear()), ("the photo", _photo), ("the media server keys", medialinks.forget_keys),
             ("the ratings file", ratesync.forget), ("the AI keys", aikeys.forget), ("the requests", reqs.forget_user),
             ("the plays", history.forget_user), ("titles added by hand", manual._forget), ("the Silo watchlist", silowl.forget),
-            ("the watchlists", watchlists.forget))
+            ("the watchlists", watchlists.forget), ("the pictures of the channels", lambda who: notify.sweep_icons()))
 
 
 def _clear(who):
@@ -91,8 +91,8 @@ def tick():
 
 def after_restore():
     """The database is another one: what was read from the old one is forgotten, and an import still running stops."""
-    from . import dsclist, feeds, importer, manual, medialinks, silowl, watchlists
-    for fn in (importer.stop_all, manual.forget_all, medialinks._cache.clear, feeds._match_cache.clear, dsclist.forget_all, silowl._cache.clear, watchlists._plex.clear):
+    from . import dsclist, feeds, importer, manual, medialinks, siloserver, silowl, watchlists
+    for fn in (siloserver.after_restore, importer.stop_all, manual.forget_all, medialinks._cache.clear, feeds._match_cache.clear, dsclist.forget_all, silowl._cache.clear, watchlists._plex.clear):
         try:
             fn()
         except Exception as e:  # noqa: BLE001

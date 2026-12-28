@@ -6,9 +6,9 @@ import re
 
 from flask import Blueprint, Response, jsonify, request, send_file
 
-from .auth import admin_required, current_user, is_admin, outbound, owner
+from .auth import admin_required, current_user, is_admin, outbound, owner, too_often
 from . import libfilters, shared
-from .db import get_prefs, set_prefs
+from .db import change_prefs, get_prefs
 from .logs import log
 from .util import DATA, json_body, mapping, text
 
@@ -84,13 +84,12 @@ def prefs_get():
 def prefs_set():
     b = json_body()
     who = owner()
-    p = get_prefs(who)
+    p, ui, device = {}, None, "desktop"   # what to write, all checked first
     if "ui" in b:
         device = text(b.get("device")) if text(b.get("device")) in DEVICES else "desktop"
         ui = _clean_ui(b["ui"])
         if len(json.dumps(ui)) > 16000:
             return jsonify(ok=False, msg="Too many preferences"), 400
-        p.setdefault("ui", {})[device] = ui
     if "accent" in b:
         acc = b["accent"].lower() if isinstance(b["accent"], str) else None
         if not valid_accent(acc):
@@ -102,12 +101,13 @@ def prefs_set():
         except ValueError:
             return jsonify(ok=False, msg="Unknown look"), 400
     if "regions" in b:
+        from .tmdb import COUNTRIES
         r = mapping(b.get("regions"))
         clean = {}
         for k in ("cinema", "digital"):
             v = str(r.get(k) or "").upper()
-            if v and not re.fullmatch(r"[A-Z]{2}", v):
-                return jsonify(ok=False, msg="Use a two letter country code"), 400
+            if v and v not in COUNTRIES:
+                return jsonify(ok=False, msg="Choose a country of the list"), 400
             clean[k] = v
         p["regions"] = clean
     if "formats" in b:   # 0.8.2: how dates and times are written for this user, on every device
@@ -131,7 +131,12 @@ def prefs_set():
             p["filters"] = libfilters.clean(b.get("filters"))
         except ValueError:
             return jsonify(ok=False, msg="This filter cannot be saved"), 400
-    set_prefs(who, p)
+
+    def change(cur):
+        cur.update(p)
+        if ui is not None:
+            cur["ui"] = dict(mapping(cur.get("ui")), **{device: ui})
+    change_prefs(who, change)
     return jsonify(ok=True)
 
 
@@ -243,6 +248,7 @@ def _plextv(who):
 
 
 @bp.post("/api/me/plextv/start")
+@outbound
 def plextv_start():
     """Allow on plex.tv (Settings › My servers): a PIN; app.plex.tv opens in a new tab. Only the watchlist key, no list."""
     from . import plexwl
@@ -257,6 +263,7 @@ def plextv_start():
 
 
 @bp.post("/api/me/plextv/check")
+@outbound
 def plextv_check():
     """Asked every few seconds until plex.tv says yes (or the PIN expires)."""
     from . import plexwl
@@ -283,6 +290,7 @@ def plextv_cancel():
 
 
 @bp.post("/api/me/plextv/remove")
+@outbound
 def plextv_remove():
     """Takes the permission away: the watchlist button stops writing on Plex (a linked Plex watchlist list too)."""
     from . import plexwl, watchlists
@@ -293,6 +301,7 @@ def plextv_remove():
 
 
 @bp.post("/api/me/media/jellyfin")
+@outbound
 def media_link_jellyfin():
     """Your Jellyfin name and password: sent to the admin's Jellyfin only, never kept. Wrong ones are counted like
     sign-ins (a counter of their own, so they never lock your Reviewarr sign-in)."""
@@ -300,6 +309,7 @@ def media_link_jellyfin():
 
 
 @bp.post("/api/me/media/jellyfin/qc/start")
+@outbound
 def media_qc_start():
     """0.8.13 Link Jellyfin with a Quick Connect code (typed in Jellyfin, signed in there as yourself)."""
     from .medialinks import LinkError, start_qc
@@ -310,6 +320,7 @@ def media_qc_start():
 
 
 @bp.post("/api/me/media/jellyfin/qc/check")
+@outbound
 def media_qc_check():
     from .medialinks import LinkError, check_qc
     try:
@@ -329,6 +340,7 @@ def media_qc_cancel():
 
 
 @bp.post("/api/me/media/silo/start")
+@outbound
 def media_silo_start():
     """0.8.13 Link Silo: a code to approve in Silo, signed in there as yourself (nothing is typed here)."""
     from .medialinks import LinkError, start_silo
@@ -339,6 +351,7 @@ def media_silo_start():
 
 
 @bp.post("/api/me/media/silo/check")
+@outbound
 def media_silo_check():
     """Asked every few seconds by the Link Silo window until the code is approved (or expires)."""
     from .medialinks import LinkError, check_silo
@@ -354,6 +367,7 @@ def media_silo_check():
 
 
 @bp.post("/api/me/media/silo/profile")
+@outbound
 def media_silo_profile():
     """The profile of your Silo account to link, when it has several."""
     from .medialinks import LinkError, choose_silo
@@ -367,6 +381,7 @@ def media_silo_profile():
 
 
 @bp.post("/api/me/media/silo/cancel")
+@outbound
 def media_silo_cancel():
     from .medialinks import cancel_silo
     cancel_silo(owner())
@@ -374,6 +389,7 @@ def media_silo_cancel():
 
 
 @bp.post("/api/me/media/emby")
+@outbound
 def media_link_emby():
     """0.8.11 (experimental): the same for Emby, with its own counter."""
     return _link_by_password("emby")
@@ -410,6 +426,7 @@ def _server_arg(b):
 
 
 @bp.post("/api/me/media/read")
+@outbound
 def media_read():
     from .medialinks import read
     server = _server_arg(json_body())
@@ -420,6 +437,7 @@ def media_read():
 
 
 @bp.post("/api/me/media/unlink")
+@outbound
 def media_unlink():
     from .medialinks import unlink
     server, notes = _server_arg(json_body()), []
@@ -450,6 +468,7 @@ def users_media_unlink():
 
 
 @bp.post("/api/me/media/plex/start")
+@outbound
 def media_plex_start():
     """Sign-in with plex.tv: a PIN for this user, and the page of app.plex.tv to open (in their browser)."""
     from .medialinks import LinkError, start_plex
@@ -461,6 +480,7 @@ def media_plex_start():
 
 
 @bp.post("/api/me/media/plex/check")
+@outbound
 def media_plex_check():
     """Asked every few seconds by the Link Plex window until plex.tv says yes (or the PIN expires)."""
     from .medialinks import LinkError, check_plex
@@ -517,9 +537,9 @@ def _own_ai_body():
         model = model.strip()
         if model and not integrations._MODEL_ID.match(model):
             return b, provider, None, None, None, (jsonify(ok=False, msg="That model name does not look valid"), 400)
-    if key and len(key) >= 16 and not key.isalpha():   # a plain word would be masked in everybody's log lines
-        from .util import register_secret
-        register_secret(key)   # never in a log line, even if the request fails
+    if key:
+        from .util import register_own
+        register_own(key)   # never in a line this request writes, even if it fails
     return b, provider, key, url, model, None
 
 
@@ -539,6 +559,8 @@ def own_ai_key_save():
     from .auth import reauth_problem
     from .secretbox import MasterKeyError
     who = owner()
+    if too_often("ai-key", 10, 60):
+        return jsonify(ok=False, msg="Too many changes at once: wait a minute"), 429
     b, provider, key, url, model, err = _own_ai_body()
     if err:
         return err
@@ -550,6 +572,7 @@ def own_ai_key_save():
         return jsonify(ok=False, msg="Enter the address first."), 400
     if provider != "compatible" and not key and not aikeys.stored_key(who, provider):
         return jsonify(ok=False, msg="Enter the key first."), 400
+    before = (True, aikeys.stored_url(who), aikeys.status(who)[provider]["model"])
     try:
         problem = aikeys.save(who, provider, key=key, url=url, model=model)
     except MasterKeyError:
@@ -557,7 +580,8 @@ def own_ai_key_save():
         return jsonify(ok=False, msg="Keys cannot be stored: the master key is missing or unreadable. Ask an admin."), 500
     if problem:
         return jsonify(ok=False, msg=problem), 400
-    log("security", "Own AI settings saved: %s%s" % (ai.API[provider], ", new key" if key else ""))
+    if before != (key is None, aikeys.stored_url(who), aikeys.status(who)[provider]["model"]):   # a save that changes nothing leaves no line
+        log("security", "Own AI settings saved: %s%s" % (ai.API[provider], ", new key" if key else ""))
     return jsonify(ok=True, own=aikeys.status(who), choices=ai.choices(who))
 
 
@@ -568,8 +592,8 @@ def own_ai_key_remove():
     provider = str(json_body().get("provider") or "")
     if provider not in aikeys.PROVIDERS:
         return jsonify(ok=False, msg="Unknown provider"), 400
-    aikeys.remove(who, provider)
-    log("security", "Own AI key removed: %s" % ai.API[provider], "warn")
+    if aikeys.remove(who, provider):
+        log("security", "Own AI key removed: %s" % ai.API[provider], "warn")
     return jsonify(ok=True, own=aikeys.status(who), choices=ai.choices(who))
 
 

@@ -238,7 +238,27 @@ def get_prefs(owner):
         return {}
 
 
+def change_prefs(owner, change):
+    """0.9.8: the only way to change some preferences: read, changed and written in one transaction, so two saves at the
+    same moment both count (the slower one used to put back what the other had just changed). `change` gets them and edits
+    them in place; it answers False to leave them as they are. Nothing slow in it (no network, no other write).
+    Returns the preferences."""
+    with db() as c:
+        c.execute("BEGIN IMMEDIATE")
+        r = c.execute("SELECT data FROM prefs WHERE owner = ?", (owner,)).fetchone()
+        try:
+            p = json.loads(r[0]) if r else {}
+        except ValueError:
+            p = {}
+        if change(p) is not False:
+            c.execute("INSERT INTO prefs (owner, data) VALUES (?, ?) ON CONFLICT(owner) DO UPDATE SET data = excluded.data",
+                      (owner, json.dumps(p)))
+            c.commit()
+    return p
+
+
 def set_prefs(owner, data):
+    """All of them at once (tests, a new account): what is there is replaced. See change_prefs."""
     with db() as c:
         c.execute("INSERT INTO prefs (owner, data) VALUES (?, ?) ON CONFLICT(owner) DO UPDATE SET data = excluded.data",
                   (owner, json.dumps(data)))

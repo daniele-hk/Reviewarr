@@ -14,10 +14,10 @@ import urllib.error
 import urllib.parse
 from datetime import date, datetime, timedelta, timezone
 
-from . import ai, arr, diary, emby, images, jellyfin, plex, silo
+from . import ai, arr, diary, emby, images, jellyfin, netguard, plex, room, silo
 from . import notes as qnotes, shared
 from .library import is_plex, media_configured, personal, plex_eps_seen, plex_watched, plex_watched_at  # viewing data of the Plex account: admins only
-from .auth import admin_required, is_admin, outbound, owner, too_often
+from .auth import admin_required, is_admin, outbound, outbound_slot, owner, too_often
 from .logs import log
 from .db import REVIEW_COLS, db, get_review, review_rows, tag_map
 from .library import any_item
@@ -240,8 +240,9 @@ def calendar_sources():
 
 def user_regions(who):
     from .db import get_prefs
+    from .tmdb import COUNTRIES
     r = get_prefs(who).get("regions") or {}
-    return {"cinema": r.get("cinema", ""), "digital": r.get("digital", "")}
+    return {k: r.get(k) if r.get(k) in COUNTRIES else "" for k in ("cinema", "digital")}
 
 
 def calendar_events(start, end, regions=None):
@@ -585,6 +586,8 @@ def _push_key(who):
 @bp.get("/api/item")
 def api_item():
     who = owner()
+    if str(request.args.get("key") or "").startswith(("tmdb:", "mal:")) and too_often("item-ext", 60, 60):   # each one asks other sites
+        return jsonify(found=False, msg="Too many pages at once: wait a minute"), 429
     item = find(request.args.get("key"), request.args.get("ref"))
     review = get_review(item["ref"] if item else request.args.get("ref"), who)
     if item is None and review is None:
@@ -1188,6 +1191,8 @@ def api_reviews_save():
         return jsonify(ok=False, msg=str(e) if "between" in str(e) else "Invalid rating"), 400
     if not title and not words and rating is None:   # a rating alone is enough
         return jsonify(ok=False, msg="Pick a rating or write a review first"), 400
+    if words and room.full(owner()):
+        return jsonify(ok=False, msg=room.FULL), 400
     from . import reviewstack
     if reviewstack.twice(title, words):
         return jsonify(ok=False, need="title", msg="The title and the review are the same: change one, or leave the title empty"), 400
@@ -1285,7 +1290,13 @@ def api_reviews_save():
         c.execute("DELETE FROM drafts WHERE owner = ? AND ref = ?", (me, ref))
         reviewstack.settle(c, me, ref)
         c.commit()
-    pushed, msgs = _push_rating(me, item, rating) if (b.get("push_rating") and rating is not None and item) else (False, [])
+    pushed, msgs = False, []
+    if b.get("push_rating") and rating is not None and item:
+        try:
+            with outbound_slot():
+                pushed, msgs = _push_rating(me, item, rating)
+        except netguard.Busy:   # the review is saved: only the servers wait
+            msgs = ["rating not sent to the servers, Reviewarr is busy: pick it again in a moment"]
     push_msg = " · ".join(msgs)
     from . import dsclist
     dsclist.forget(me)   # 0.8.7: For you follows the new rating
@@ -1458,6 +1469,8 @@ def api_drafts_save():
     if not ref or (not item and not get_review(ref, owner())):
         return jsonify(ok=False, msg="Title not found"), 404
     title, words, notes = text(b.get("title"), 300), text(b.get("body"), 50000), text(b.get("notes"), 5000)
+    if (title or words or notes) and room.full(owner()):
+        return jsonify(ok=False, msg=room.FULL), 400
     try:
         rating = parse_rating(b.get("rating"))
     except (TypeError, ValueError):
@@ -1507,6 +1520,8 @@ def api_notes_save():
         if nid is None:
             return jsonify(ok=False, msg="Note not found"), 404
     who = owner()
+    if room.full(who):
+        return jsonify(ok=False, msg=room.FULL), 400
     note, err = qnotes.save(who, item, text(b.get("body"), qnotes.MAX_CHARS), nid)
     if err:
         return jsonify(ok=False, msg=err), 404 if err == "Note not found" else 400
@@ -1811,6 +1826,8 @@ def review_draft():
     if not item:
         return jsonify(ok=False, msg="Title not found. Run a scan."), 404
     p = ai.ai_prefs(who)
+    if p["api"] == aikeys.ASK:
+        return jsonify(ok=False, msg="You removed the key Generate here used. Choose another one in Settings › Review assistant."), 409
     choice = p["api"] or (ai.choices(who) or [""])[0]   # "First available": the user's own keys, then the shared ones
     with _draft_lock:   # checked and counted together: drafts started at once cannot pass the limit (audit 0.8.0)
         left = ai.shared_left(who) if not choice.startswith("own:") else None
@@ -1819,8 +1836,10 @@ def review_draft():
         aikeys.count_draft(who, choice)
     try:
         title, text = ai.draft_via_api(choice, ai.build_prompt(item, who, _with_quick_notes(b, who, item), b.get("rating")), who)
-    except RuntimeError as e:
+    except ai.NotAnswered as e:
         aikeys.uncount_draft(who, choice)   # nothing written: it does not count
+        return jsonify(ok=False, msg=str(e)), 502
+    except RuntimeError as e:   # the provider answered, with nothing to use: it is billed all the same
         return jsonify(ok=False, msg=str(e)), 502
     return jsonify(ok=True, title=title, body=text)
 

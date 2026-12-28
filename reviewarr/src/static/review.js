@@ -104,7 +104,7 @@ function renderEditor() {
     <div class="small muted" id="silorate" hidden></div>`;
   const push = T.can_push ? `<div class="small muted" style="margin-top:8px">${esc(E.push ? "Your rating also goes to the servers as soon as you pick it." : "Your rating stays in Reviewarr.")} <a class="score" href="#/settings/reviews">${esc("Change")}</a></div>` : "";
   const ai = T.in_library ? `<div class="ai">
-      <div class="small muted">Your instructions from Settings, your rating and your notes go into the prompt. The rating only sets the tone: it never appears in the text.</div>
+      <div class="small muted">Your instructions from Settings, your rating and your notes go into the prompt${esc(ASSIST.prefs && ASSIST.prefs.samples ? ", with the start of your last two reviews as voice samples" : "")}. The rating only sets the tone: it never appears in the text.</div>
       <div class="steps">
         <div><div style="font-weight:600;margin-bottom:6px"><span class="n">1</span>Your impressions (optional)</div>
           <textarea id="e-notes" rows="4" placeholder="e.g. slow start, great ending, the lead was wasted">${esc(E.notes)}</textarea>${impSwitchHTML()}${qnAiSwitch()}

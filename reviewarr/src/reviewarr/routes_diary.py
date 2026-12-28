@@ -39,7 +39,8 @@ def diary_page():
         return jsonify(ok=False, msg="This page holds too much to be saved"), 400
     if too_often("diary", 240, 60):   # a month of new pages plus some arranging; a script cannot fill the disk
         return jsonify(ok=False, msg="Too many changes at once. Wait a moment."), 429
-    diary.save_page(owner(), day, page)
+    if not diary.save_page(owner(), day, page):
+        return jsonify(ok=False, msg=diary.room.FULL), 400
     return jsonify(ok=True)
 
 

@@ -212,7 +212,7 @@ def test_every_setting_is_restored_or_named():
     """A new section must be added to one of the two."""
     named = {n for n, _l, _k in backups.NOT_TAKEN + backups.LIMITS}
     taken = {"integrations", "schedule", "backup", "images", "tautulli", "tracearr", "history", "updates", "logs", "paused"}
-    own = {"plexserver"}   # written by Reviewarr at the first contact with the server
+    own = {"plexserver", "siloserver"}   # written by Reviewarr at the first contact with the server
     assert set(settings.DEFAULTS) == named | taken | own
 
 

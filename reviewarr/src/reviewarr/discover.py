@@ -14,7 +14,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from . import arr, mal, tmdb
+from . import arr, mal, netguard, tmdb
 from .colls import al_img, mal_img
 from .library import lib
 
@@ -40,6 +40,7 @@ AL_STUDIOS = [(569, "MAPPA"), (2, "Kyoto Animation"), (4, "Bones"), (858, "Wit S
 
 _POSTER = re.compile(r"/[A-Za-z0-9_\-]+\.(jpg|jpeg|png|webp)")
 _TAGS = re.compile(r"<[^>]{0,200}>")
+MAX_ROWS = 300   # lists kept in memory
 
 
 def _cached(k, fetch, ttl=TTL):
@@ -77,6 +78,9 @@ def _read(k, fetch, ttl, hit):
             _cache[k] = (time.time() - ttl + RETRY, old)
         return old
     with _lock:
+        if len(_cache) >= MAX_ROWS and k not in _cache:   # rows per country, per page of a list...: the oldest half goes
+            for old in sorted(_cache, key=lambda x: _cache[x][0])[:MAX_ROWS // 2]:
+                _cache.pop(old, None)
         _cache[k] = (time.time(), val)
     return val
 
@@ -236,6 +240,7 @@ def _have():
                 by_mal.setdefault(int(m["mal"]), items[k].get("show_key") or k)
     except Exception:  # noqa: BLE001
         pass
+    netguard.waits()
     with ThreadPoolExecutor(max_workers=2) as pool:
         radarr = pool.submit(arr.radarr_tmdb_ids)
         sonarr = pool.submit(arr._series_ids)
@@ -308,6 +313,7 @@ def page(kind, region=""):
     if kind in ("all", "anime"):
         jobs["anime"] = (None, _anime_rows)
     jobs["have"] = (None, _have)
+    netguard.waits()
     with ThreadPoolExecutor(max_workers=6) as pool:
         futs = {n: pool.submit(f if ck is None else (lambda ck=ck, f=f: _cached(ck, f))) for n, (ck, f) in jobs.items()}
         got = {n: fu.result() for n, fu in futs.items()}

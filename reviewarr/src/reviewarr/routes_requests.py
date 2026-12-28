@@ -3,7 +3,7 @@ approve / decline by admins and users allowed to manage requests, permissions an
 from flask import Blueprint, jsonify, request
 
 from . import reqs
-from .auth import admin_required, get_user, is_admin, owner, too_often
+from .auth import admin_required, get_user, is_admin, outbound, owner, too_often
 from .logs import log
 from .util import json_body
 
@@ -50,6 +50,7 @@ def requests_counts():
 
 
 @bp.post("/api/requests")
+@outbound
 def requests_create():
     """A request for a title page outside the library (its key: the server reads title, ids and seasons itself)."""
     from .routes import outside_item
@@ -104,7 +105,9 @@ def requests_vote(rid):
     if not p["admin"] and not p["request"]:
         return jsonify(ok=False, msg="Your account cannot request titles"), 403
     try:
-        on = json_body().get("on") is not False
+        b = json_body()
+        on = b.get("on") is not False
+        reqs.may_vote(who, rid, p, str(b.get("key") or "")[:40])
         n = reqs.vote(who, rid, on)
     except reqs.Refused as e:
         return _refused(e)
@@ -119,6 +122,7 @@ def _manager():
 
 
 @bp.post("/api/requests/<int:rid>/approve")
+@outbound
 def requests_approve(rid):
     who, _p = _manager()
     if not who:
@@ -306,6 +310,7 @@ def my_lists():
 
 
 @bp.post("/api/requests/lists")
+@outbound
 def my_lists_add():
     from . import reqlists
     who, adm = _lists_me()
@@ -324,11 +329,14 @@ def my_lists_add():
 
 
 @bp.post("/api/requests/lists/<int:rid>/edit")
+@outbound
 def my_lists_edit(rid):
     from . import reqlists
     who, adm = _lists_me()
     if adm is None:
         return jsonify(ok=False, msg="Your account cannot link lists: ask an admin"), 403
+    if too_often("lists-edit", 20, 60):
+        return jsonify(ok=False, msg="Too many changes at once: wait a minute"), 429
     b = json_body()
     ref = b.get("ref") if isinstance(b.get("ref"), str) else None
     try:
@@ -352,6 +360,7 @@ def my_lists_delete(rid):
 
 
 @bp.post("/api/requests/lists/<int:rid>/run")
+@outbound
 def my_lists_run(rid):
     """Check now (the first time: only the picture of what is on it)."""
     from . import reqlists
@@ -375,6 +384,7 @@ def _wl_me():
 
 
 @bp.post("/api/requests/plexwl/start")
+@outbound
 def plexwl_start():
     """Allow on plex.tv: a PIN for the watchlist and the page of app.plex.tv to open (the account linked in Account)."""
     from . import plexwl, reqlists
@@ -397,6 +407,7 @@ def plexwl_start():
 
 
 @bp.post("/api/requests/plexwl/check")
+@outbound
 def plexwl_check():
     """Asked every few seconds until plex.tv says yes (or the PIN expires)."""
     from . import plexwl

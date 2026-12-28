@@ -89,7 +89,7 @@ function wireReq(j) {
       rqPopClose();
       if (a.dataset.a === "open") return go("discover/requests/pending");
       const res = a.dataset.a === "cancel" ? await api("/api/requests/" + encodeURIComponent(r.id) + "/cancel", {})
-        : await api("/api/requests/" + encodeURIComponent(r.id) + "/vote", { on: !r.voted });
+        : await api("/api/requests/" + encodeURIComponent(r.id) + "/vote", { on: !r.voted, key: j.key });
       if (!res.ok) { toast(res.msg || "Not saved", true); return; }
       toast(a.dataset.a === "cancel" ? "Request cancelled" : r.voted ? "Me too taken back" : "You get a notice when it arrives");
       if (a.dataset.a === "cancel") Object.assign(r, { state: "", id: null, mine: false, can: true });

@@ -1,15 +1,29 @@
 """Artwork proxy with a disk cache: the browser never talks to the media server, so tokens stay on the server."""
+import contextlib
 import hashlib
 import os
 import threading
 import time
 
-from . import emby, jellyfin, plex, silo
+from . import emby, jellyfin, netguard, plex, silo
 from .util import CACHE_DIR
 
 SIZES = {"poster": (300, 450), "backdrop": (1280, 720), "still": (480, 270)}
 _missing = {}          # path -> time of the last failure (avoid hammering the server)
 _sem = threading.BoundedSemaphore(4)
+
+
+@contextlib.contextmanager
+def _slot():
+    """A place to download one picture: a job of the background waits for its turn, a web request is never kept waiting
+    in line (netguard.Busy, the page asks again): twelve of them would stop the whole app."""
+    t = netguard.ticket()
+    if t:
+        t.take()
+        yield
+    else:
+        with _sem:
+            yield
 
 
 def _path_for(item, kind):
@@ -122,7 +136,7 @@ def _from_plex(item, kind):
         return f
     if time.time() - _missing.get(path, 0) < 3600:
         return None
-    with _sem:
+    with _slot():
         if os.path.exists(f):
             return f
         try:
@@ -176,7 +190,7 @@ def _from_jellyfin(item, kind, srv=None):
     marker = "%s:%s:%s" % (srv.prefix, jid, jkind)
     if time.time() - _missing.get(marker, 0) < 3600:
         return None
-    with _sem:
+    with _slot():
         if os.path.exists(f):
             return f
         try:
@@ -472,7 +486,7 @@ def get_person(url, side=200):
         return f
     if time.time() - _missing.get(url, 0) < 3600:
         return None
-    with _sem:
+    with _slot():
         try:
             data = srv.fetch_image(jfp, "poster", side, side) if srv else plex.fetch_image(url, side, side)
         except Exception:  # noqa: BLE001

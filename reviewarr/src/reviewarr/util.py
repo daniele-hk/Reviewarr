@@ -1,3 +1,5 @@
+import contextlib
+import contextvars
 import json
 import os
 import re
@@ -165,6 +167,39 @@ _URL_SECRET = re.compile(r"(?i)((?:api_?key|apikey|token|x-plex-token|key|access
 _BEARER = re.compile(r"(?i)(bearer\s+)[A-Za-z0-9._\-]+")
 
 
+# 0.9.8: what a user chooses (a key of their own, the address of a channel) is always masked in the lines their own request, or
+# the sending to that channel, writes. In everybody's lines only when it looks like a key, and up to a number of them: any
+# text would be a way to blacken words of the log.
+_KEY_LIKE = re.compile(r"(?=[^0-9]*[0-9])(?=[^A-Za-z]*[A-Za-z])[A-Za-z0-9_\-]{20,}")
+MAX_OWN = 500
+_own_everywhere = set()
+_masked_here = contextvars.ContextVar("redact_here", default=())
+
+
+@contextlib.contextmanager
+def masking(values):
+    old = _masked_here.set(_masked_here.get() + tuple(v for v in values if v and len(v) >= 6))
+    try:
+        yield
+    finally:
+        _masked_here.reset(old)
+
+
+def register_own(value):
+    """A secret typed or stored by a user: masked until this web request ends, and everywhere when it looks like a key."""
+    from flask import g, has_request_context
+    if value and _KEY_LIKE.fullmatch(value) and len(_own_everywhere) < MAX_OWN:
+        _own_everywhere.add(value)
+        register_secret(value)
+    if value and len(value) >= 6 and has_request_context():
+        g.setdefault("rv_masked", set()).add(value)
+
+
+def _own_values():
+    from flask import g, has_request_context
+    return set(_masked_here.get()) | (g.get("rv_masked", set()) if has_request_context() else set())
+
+
 def register_secret(value):
     if value and len(value) >= 6 and (len(_secret_values) < 5000 or value in _secret_values):
         _secret_values.add(value)
@@ -172,7 +207,7 @@ def register_secret(value):
 
 def redact(text):
     text = str(text or "")
-    for v in sorted(_secret_values, key=len, reverse=True):
+    for v in sorted(_secret_values | _own_values(), key=len, reverse=True):
         text = text.replace(v, "***")
     text = _URL_SECRET.sub(r"\1***", text)
     return _BEARER.sub(r"\1***", text)

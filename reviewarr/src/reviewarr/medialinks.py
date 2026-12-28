@@ -93,6 +93,9 @@ def main_of(owner, links=None):
     return next((s for s in server_order() if s in have), have[0])
 
 
+MAX_ID = 300   # an account's id is kept whole: cut, two people could look like one
+
+
 def _store_link(owner, server, token, account, account_id, server_name, owned):
     with CLAIM:   # looked again and written together: two users who link the same account at once
         from .auth import get_user
@@ -102,11 +105,11 @@ def _store_link(owner, server, token, account, account_id, server_name, owned):
             raise LinkError("This %s account belongs to another user of Reviewarr already." % NAMES[server])
         old = next((x for x in links_of(owner) if x["server"] == server), None)
         key = get_secret(_secret(owner, server)) if old else ""
-        if old and old["account_id"] != account_id[:64]:   # 0.9.8: another account over the first: what came with that one goes, as with Unlink
+        if old and old["account_id"] != account_id[:MAX_ID]:   # 0.9.8: another account over the first: what came with that one goes, as with Unlink
             _clean(owner, old)
         _write_link(owner, server, token, account, account_id, server_name, owned)
     if key and key != token:   # the key of before is of no use any more
-        if old["account_id"] != account_id[:64] or server not in MB or server == NO_KEY:
+        if old["account_id"] != account_id[:MAX_ID] or server not in MB or server == NO_KEY:
             revoke(owner, server, key)
         else:   # the same account again: the server has often closed the first key by itself
             try:
@@ -127,7 +130,7 @@ def _write_link(owner, server, token, account, account_id, server_name, owned):
         c.execute("INSERT INTO media_links (owner, server, account, account_id, server_name, owned, linked) VALUES (?,?,?,?,?,?,?) "
                   "ON CONFLICT(owner, server) DO UPDATE SET account = excluded.account, account_id = excluded.account_id, "
                   "server_name = excluded.server_name, owned = excluded.owned, linked = excluded.linked, read_at = '', read_error = ''",
-                  (owner, server, account[:100], account_id[:64], server_name[:200], 1 if owned else 0, now()))
+                  (owner, server, account[:100], account_id[:MAX_ID], server_name[:200], 1 if owned else 0, now()))
         c.execute("DELETE FROM media_watched WHERE owner = ? AND server = ?", (owner, server))
         c.commit()
     _cache.clear()
@@ -358,6 +361,9 @@ def expire_silo():
         _silo_logout(p.get("token"), jellyfin.device_of(k))
 
 
+PIN_MSG = "This Silo profile has a PIN: open that profile in Silo, approve the code from there, then link it again."
+
+
 def check_silo(owner):
     """Has the code been approved in Silo yet? ('waiting', seconds left), ('choose', [{id, name}]) when the account has
     several profiles, or ('linked', label). Raises LinkError (denied, expired, already linked...)."""
@@ -386,7 +392,15 @@ def check_silo(owner):
         _silo_logout(a["token"], device)
         log("app", "Silo link of %s, profiles: %s" % (owner, describe(e)), "warn")
         raise LinkError("Silo did not list the profiles of this account: %s" % safe_error(e)) from None
-    pick = next((x for x in profs if a["profile_id"] and x["id"] == a["profile_id"]), None) or (profs[0] if len(profs) == 1 else None)
+    pick = next((x for x in profs if a["profile_id"] and x["id"] == a["profile_id"]), None)
+    if not pick:   # 0.9.8: a profile with a PIN only for who approved the code from inside it
+        locked, profs = bool(profs), [x for x in profs if not x.get("pin")]
+        if locked and not profs:
+            with _lock:
+                _silo.pop(k, None)
+            _silo_logout(a["token"], device)
+            raise LinkError(PIN_MSG)
+        pick = profs[0] if len(profs) == 1 else None
     if not pick and profs:
         with _lock:   # the session waits (in memory, a few minutes at most) for the user to pick their profile
             p.update(account=a["user_id"], name=a["name"], admin=a["admin"], profiles=profs, code="", secret="", token=a["token"],
@@ -468,6 +482,8 @@ def _finish_silo(owner, account, name, admin, pick, profs, token="", ptoken="", 
                 owner, describe(e), " - Silo says: " + why if why else ""), "warn")
         finally:
             _silo_logout(token, device)
+    if pick.get("pin") and not secret.startswith("sa_"):   # never read with the admin's key instead
+        raise LinkError("Silo gave no key for this profile, and a profile with a PIN is read only with its own. Turn on personal keys in Silo, then link it again.")
     label = (name or "Silo") + (" · " + pick["name"] if len(profs) > 1 and pick["name"] else "")
     _store_link(owner, "silo", secret, label, account_id, "Silo", admin)
     set_silo_scopes(owner, scopes)
@@ -665,6 +681,8 @@ def read(owner, server, force=False):
                 raise LinkError("%s is no longer set up on this Reviewarr." % NAMES[server])
             if server == NO_KEY:   # 0.8.13: Silo, with the user's own read key, else the admin's ('<account>/<profile>')
                 account, _, profile = str(lk["account_id"]).partition("/")
+                if not token.startswith("sa_") and any(p["id"] == profile and p.get("pin") for p in MB[server].profiles(account)):
+                    raise LinkError(PIN_MSG)   # linked before 0.9.8, or a PIN set since
                 got = MB[server].watched_with_key(token, profile=profile) if token.startswith("sa_") else MB[server].watched(account, profile)
                 rows = [(j, 1 if p else 0, at, u) for j, p, at, u in got]
             else:

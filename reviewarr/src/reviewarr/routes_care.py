@@ -172,13 +172,15 @@ def care_delete():
     known = {e["ref"] for e in ents}
     if any(r not in known for r in refs):
         return jsonify(ok=False, msg="Title not found"), 404
-    if care.guard_needed(len(refs), len(ents)):
+    before = care.by_hand(owner())
+    if care.guard_needed(len(refs) + before, len(ents) + before):
         problem = reauth_problem(b, "delete %d titles at once" % len(refs))
         if problem:
             return jsonify(ok=False, msg=problem, guard=True, count=len(refs)), 403
+        care.confirmed(owner())
     done, errors = care.delete_now(owner(), refs, "Delete now" if not b.get("leaving") else "Leaving soon", exclude=b.get("exclude") is True)
     if errors and not done:
-        return jsonify(ok=False, msg="Radarr / Sonarr refused: nothing was deleted", errors=errors), 502
+        return jsonify(ok=False, msg="Radarr / Sonarr gave an error: look there at what is left of these titles", errors=errors), 502
     return jsonify(ok=True, deleted=done, errors=errors)
 
 

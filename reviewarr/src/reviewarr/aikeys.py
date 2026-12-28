@@ -13,13 +13,14 @@ import threading
 import time
 import urllib.parse
 
-from .db import db, get_prefs, set_prefs
+from .db import change_prefs, db, get_prefs
 from .netguard import is_public, origin
 from .secretbox import get_secret, set_secret
 from .util import now
 
 PROVIDERS = ("anthropic", "openai", "gemini", "compatible")
 MAX_URL = 300
+ASK = "ask"                      # the chosen key was removed: "Generate here" waits for another choice
 READS_PER_MINUTE = 10            # model lists and tests per user: Reviewarr is not a free proxy
 DRAFTS_PER_MINUTE = 6            # "Generate here" per user, whatever the key
 _reads = {}
@@ -88,7 +89,7 @@ def home_origin(url):
         return "The address must start with https:// (or http:// for a server on your home network)", None
     if u.username or u.password:
         return "Put the key in the Key field, not in the address.", None
-    if u.query or u.fragment:
+    if u.query or u.fragment or "?" in url or "#" in url:   # an empty one too: what is added at the end would be lost in it
         return "Use the base address only, for example https://openrouter.ai/api/v1", None
     try:
         ip = ipaddress.ip_address(u.hostname.strip("[]"))
@@ -135,6 +136,11 @@ def ask_admins(owner, home):
     from .logs import log
     from .notify import event
     with db() as c:
+        # 0.9.8: one waiting request for each user, the last one: the address it replaces and its notices go
+        if c.execute("SELECT 1 FROM ai_hosts WHERE owner = ? AND host = ? AND port = ?", (owner, home[0], home[1])).fetchone() is None:
+            c.execute("DELETE FROM ai_hosts WHERE owner = ? AND state = 'waiting'", (owner,))
+            start = "ai-host:%s:" % owner.lower()
+            c.execute("DELETE FROM notices WHERE substr(dkey, 1, ?) = ? AND read = 0", (len(start), start))
         cur = c.execute("INSERT OR IGNORE INTO ai_hosts (owner, host, port, state, asked) VALUES (?, ?, ?, 'waiting', ?)",
                         (owner, home[0], home[1], now()))
         c.commit()
@@ -233,8 +239,6 @@ def save(owner, provider, key=None, url=None, model=None):
     """key: None keeps the stored one, a string replaces it. Returns an error message or None."""
     if provider not in PROVIDERS:
         return "Unknown provider"
-    prefs = get_prefs(owner)
-    conf = prefs.get("ai_keys") if isinstance(prefs.get("ai_keys"), dict) else {}
     e = _entry(owner, provider)
     if url is not None and provider == "compatible":
         url = url.strip().rstrip("/")
@@ -248,22 +252,30 @@ def save(owner, provider, key=None, url=None, model=None):
         e["model"] = model
     if key:
         set_secret(_secret(owner, provider), key)
-    conf[provider] = {"model": e["model"], "url": e["url"] if provider == "compatible" else ""}
-    prefs["ai_keys"] = conf
-    set_prefs(owner, prefs)
+
+    def change(prefs):
+        conf = prefs.get("ai_keys") if isinstance(prefs.get("ai_keys"), dict) else {}
+        prefs["ai_keys"] = dict(conf, **{provider: {"model": e["model"], "url": e["url"] if provider == "compatible" else ""}})
+    change_prefs(owner, change)
     return None
 
 
 def remove(owner, provider):
+    """Returns False when there was nothing. 0.9.8: when "Generate here" was set on this key, no other one takes its place
+    by itself (an admin's shared key belongs to somebody else): the user chooses again."""
+    had = bool(stored_key(owner, provider)) or provider in _conf(owner)
+    if not had:
+        return False
     set_secret(_secret(owner, provider), "")
-    prefs = get_prefs(owner)
-    conf = prefs.get("ai_keys") if isinstance(prefs.get("ai_keys"), dict) else {}
-    conf.pop(provider, None)
-    prefs["ai_keys"] = conf
-    ai = prefs.get("ai")
-    if isinstance(ai, dict) and ai.get("api") == "own:" + provider:
-        ai["api"] = ""
-    set_prefs(owner, prefs)
+
+    def change(prefs):
+        conf = prefs.get("ai_keys") if isinstance(prefs.get("ai_keys"), dict) else {}
+        prefs["ai_keys"] = {k: v for k, v in conf.items() if k != provider}
+        ai = prefs.get("ai")
+        if isinstance(ai, dict) and ai.get("api") == "own:" + provider:
+            ai["api"] = ASK
+    change_prefs(owner, change)
+    return True
 
 
 def forget(owner):

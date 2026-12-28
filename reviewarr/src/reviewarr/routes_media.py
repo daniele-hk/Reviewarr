@@ -6,9 +6,9 @@ from urllib.parse import quote
 
 from flask import Blueprint, jsonify, request
 
-from . import colls, mal, reviewlinks
+from . import colls, mal, netguard, reviewlinks
 from .auth import admin_required, is_admin, outbound, outbound_slot, owner, too_often
-from .db import get_prefs, set_prefs
+from .db import change_prefs, get_prefs
 from .library import lib
 from .logs import log
 from .util import json_body, write_file
@@ -369,11 +369,12 @@ def my_feeds():
 @outbound   # looks up the name of every new address
 def my_feeds_set():
     from . import feeds
+    if too_often("feeds-save", 20, 60):
+        return jsonify(ok=False, msg="Too many changes at once: wait a minute"), 429
     try:
         rows = feeds.save_user_feeds(owner(), body(), is_admin())
     except feeds.FeedError as e:
         return jsonify(ok=False, msg=str(e)), 400
-    threading.Thread(target=feeds.tick, kwargs={"force": True}, daemon=True).start()
     return jsonify(ok=True, items=[{k: f[k] for k in ("id", "name", "url", "lang", "on", "builtin", "ok", "error", "checked", "topic")} for f in rows])
 
 
@@ -543,7 +544,7 @@ def headlines_read():
 def headlines_img():
     """The picture stored with a headline (the browser only sends the headline id, never an address)."""
     from flask import Response
-    from . import feeds, netguard
+    from . import feeds
     gid = request.args.get("id") or ""
     feed = feeds.visible(owner(), gid) if re.fullmatch(r"[0-9a-f]{24}", gid) else None
     if not feed:
@@ -760,16 +761,22 @@ def discover_sets_save():
     from . import dsclist
     b = json_body()
     who = owner()
-    p = get_prefs(who)
     args = b.get("filters") if isinstance(b.get("filters"), dict) else {}
+    args, sets = {k: str(v)[:200] for k, v in list(args.items())[:30] if isinstance(k, str)}, None
+
+    def change(p):
+        nonlocal sets
+        sets = dsclist.save_set(p, b.get("name"), b.get("kind"), args)
+        if sets is None:
+            return False
+        p["dsc_sets"] = sets
+        return True
     try:
-        sets = dsclist.save_set(p, b.get("name"), b.get("kind"), {k: str(v)[:200] for k, v in list(args.items())[:30] if isinstance(k, str)})
+        change_prefs(who, change)
     except ValueError:
         return jsonify(ok=False, msg="Give the filter a name"), 400
     if sets is None:
         return jsonify(ok=False, msg="You can keep %d filters: delete one first" % dsclist.MAX_SETS), 400
-    p["dsc_sets"] = sets
-    set_prefs(who, p)
     return jsonify(ok=True, sets=sets)
 
 
@@ -778,10 +785,8 @@ def discover_sets_delete():
     from . import dsclist
     b = json_body()
     who = owner()
-    p = get_prefs(who)
     name = str(b.get("name") or "").strip().lower()
-    p["dsc_sets"] = [s for s in dsclist.sets_of(p) if s.get("name", "").lower() != name]
-    set_prefs(who, p)
+    p = change_prefs(who, lambda p: p.update(dsc_sets=[s for s in dsclist.sets_of(p) if s.get("name", "").lower() != name]))
     return jsonify(ok=True, sets=p["dsc_sets"])
 
 
@@ -908,6 +913,7 @@ def person_filmography():
     from concurrent.futures import ThreadPoolExecutor
 
     from . import arr, extras
+    netguard.waits()
     with ThreadPoolExecutor(max_workers=1) as pool:   # 0.6.5: Radarr's list is read while TMDB answers, not after
         radarr = pool.submit(arr.radarr_tmdb_ids) if arr.configured("radarr") else None
         p = extras.person_full((request.args.get("name") or "").strip()[:120])
@@ -959,7 +965,7 @@ def go_imdb():
             imdb = tmdb.movie_info(tid).get("imdb") or ""
         else:
             imdb = tmdb.tv_imdb(tid)
-    except Exception:  # noqa: BLE001
+    except (Exception, netguard.Busy):  # noqa: BLE001  a page of its own: TMDB's rather than "busy"
         imdb = ""
     if re.fullmatch(r"tt\d{5,12}", imdb or ""):
         return redirect("https://www.imdb.com/title/%s/" % imdb)
@@ -1042,10 +1048,9 @@ def review_buttons_get():
 @bp.post("/api/me/review-buttons")
 def review_buttons_set():
     who = owner()
-    p = get_prefs(who)
+    data = body()
     try:
-        p = reviewlinks.save(p, body())
+        p = change_prefs(who, lambda p: reviewlinks.save(p, data))
     except ValueError as e:
         return jsonify(ok=False, msg=str(e)), 400
-    set_prefs(who, p)
     return jsonify(ok=True, **reviewlinks.prefs(p))

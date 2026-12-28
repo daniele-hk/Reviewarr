@@ -5,6 +5,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from . import netguard
 from .util import urlopen as _urlopen
 from datetime import datetime, timedelta, timezone
 
@@ -173,6 +174,7 @@ def ahead(jobs, workers=6):
     from concurrent.futures import ThreadPoolExecutor
     if len(jobs) < 2:   # one alone gains nothing
         return
+    netguard.waits()
     with ThreadPoolExecutor(max_workers=min(workers, len(jobs))) as pool:
         for fn, arg in jobs:
             pool.submit(fn, arg)
@@ -690,7 +692,19 @@ def _genre_map():
     return _genres["map"]
 
 
+# the countries of Settings (app.js, COUNTRIES): any two letters used to start a list of their own
+COUNTRIES = frozenset("IT US GB DE FR ES CH AT NL BE PT IE SE NO DK FI PL CZ GR CA MX BR AR AU NZ JP KR IN ZA".split())
+THEATERS_KEPT = 12        # lists in memory
+_theaters_turn = threading.Lock()
+
+
 def _build_theaters(region):
+    """One country at a time, whoever asks."""
+    with _theaters_turn:
+        _read_theaters(region)
+
+
+def _read_theaters(region):
     from concurrent.futures import ThreadPoolExecutor
     today = datetime.now().date()
     end = today + timedelta(days=92)
@@ -739,12 +753,15 @@ def _build_theaters(region):
 def theaters(region):
     """{'items': [...], 'building': bool, 'error': str}. Starts a rebuild when the list is older than 6 hours."""
     region = (region or "").upper()
+    region = region if region in COUNTRIES else ""
     if not key():
         return {"items": [], "building": False, "error": "", "enabled": False}
     with _theaters_lock:
         cur = _theaters.get(region)
         stale = not cur or _time.time() - cur["at"] > 6 * 3600
         if stale and not (cur and cur.get("building")):
+            for old in sorted((r for r, t in _theaters.items() if r != region and not t.get("building")), key=lambda r: _theaters[r]["at"])[:max(0, len(_theaters) + 1 - THEATERS_KEPT)]:
+                del _theaters[old]
             _theaters[region] = dict(cur or {"at": 0, "items": [], "error": ""}, building=True)
             threading.Thread(target=_build_theaters, args=(region,), daemon=True).start()
         cur = dict(_theaters[region])

@@ -15,6 +15,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
+from .room import Share
 from .secretbox import get_secret
 from .util import DATA, listing, mapping, now, read_json, safe_error, text, urlopen, write_json
 
@@ -186,6 +187,7 @@ def interval(item, entry, today):
 _asked = {}   # IMDb id -> when it was asked
 _asked_lock = threading.Lock()
 ASKED_MAX = 50
+_outside = Share(DAY_CAP)
 ASKED_AGAIN = timedelta(days=7)
 
 
@@ -206,7 +208,7 @@ def ask(item):
     if time.time() < state["until"] or not left():
         return False
     with _asked_lock:
-        if imdb not in _asked and len(_asked) >= ASKED_MAX:
+        if imdb not in _asked and (len(_asked) >= ASKED_MAX or not _outside.take()):
             return False
         _asked.setdefault(imdb, time.time())
     if not lock.locked():
@@ -235,21 +237,22 @@ def todo(at=None):
     with _asked_lock:
         asked = sorted(_asked, key=_asked.get)
     new, again, seen = [], [], set(asked)
-    for i in list(lib["items"].values()) + everyone():
+    mine = len(lib["items"])
+    for n, i in enumerate(list(lib["items"].values()) + everyone()):   # the library first, then what the users added by hand
         imdb = i.get("imdb") or ""
         if i["level"] not in ("movie", "show") or imdb in seen or not re.fullmatch(r"tt\d{5,12}", imdb):
             continue
         seen.add(imdb)
         e = state["items"].get(imdb)
         if not e or not e.get("f"):
-            new.append((str(_released(i) or ""), imdb))
+            new.append((n < mine, str(_released(i) or ""), imdb))
             continue
         try:
             if at - datetime.fromisoformat(e["f"]) >= interval(i, e, at.date()):
                 again.append((e["f"], imdb))
         except (TypeError, ValueError):
             again.append(("", imdb))
-    return asked + [x for _, x in sorted(new, reverse=True)] + [x for _, x in sorted(again)]
+    return asked + [x for _, _, x in sorted(new, reverse=True)] + [x for _, x in sorted(again)]
 
 
 def left(at=None):

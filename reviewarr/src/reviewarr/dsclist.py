@@ -11,7 +11,7 @@ import time
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 
-from . import discover, mal, tmdb
+from . import discover, mal, netguard, tmdb
 
 LIST_KINDS = ("movie", "show", "anime", "all")
 SORTS = ("popularity", "date", "rating", "title")
@@ -359,6 +359,7 @@ def _recs(s):
 def _rank(picks):
     score, seen = {}, {}
     mine = {(x[0], x[1]) for x in picks}
+    netguard.waits()
     with ThreadPoolExecutor(max_workers=4) as pool:
         for (kind, tid, rating), items in pool.map(_recs, picks):
             for n, it in enumerate(items):

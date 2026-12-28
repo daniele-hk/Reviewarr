@@ -122,6 +122,28 @@ def wants_secure():
     return is_https() or (request.headers.get("X-Forwarded-Proto") or "").lower() == "https"
 
 
+def secure_cookies():
+    return os.environ.get("COOKIE_SECURE") == "1" or wants_secure()
+
+
+def cookie_name(name):
+    """0.9.8: over HTTPS the names start with __Host-: the browser takes such a cookie only from this very address over
+    HTTPS, so another app on the same host cannot plant one. The develop container has names of its own: two Reviewarr
+    on one host (cookies do not know ports) signed each other out."""
+    from . import CHANNEL
+    return ("__Host-" if secure_cookies() else "") + name + ("_develop" if CHANNEL == "develop" else "")
+
+
+def sent_cookie(name):
+    """The cookie of the browser. One without the prefix is ignored over HTTPS, where another app could have planted it. Only
+    behind a proxy that TRUSTED_PROXIES does not name (is it HTTPS? only a header says so) it still counts, when the other
+    is not there: nobody is locked out by a proxy half set up."""
+    got = request.cookies.get(cookie_name(name))
+    if got is None and secure_cookies() and not is_https():
+        got = request.cookies.get(cookie_name(name).removeprefix("__Host-"))
+    return got or ""
+
+
 def public_base():
     """The address of this page for a link sent to somebody else (invites): the one an admin wrote in Settings › Users,
     else the one in use. Behind a proxy the web server itself sees plain http: the scheme comes from what the proxy says
@@ -149,6 +171,21 @@ def home_only(base):
         return not netguard.is_public(ip) and not (ip.version == 4 and ip in ipaddress.ip_network("100.64.0.0/10"))
     except ValueError:
         return "." not in host or host.endswith(HOME_NAMES)
+
+
+def home_name():
+    """Whether this page was opened by a name nobody outside can own: an address in numbers, a name of a home network, or one
+    the container was told (ALLOWED_HOSTS). A page of the internet can make its own name lead here (DNS rebinding), never
+    one of these."""
+    import urllib.parse
+    host = (urllib.parse.urlsplit(request.host_url).hostname or "").lower()
+    try:
+        ipaddress.ip_address(host)
+        return True
+    except ValueError:
+        pass
+    allowed = {h.strip().strip("[]").lower() for h in os.environ.get("ALLOWED_HOSTS", "").split(",") if h.strip()}
+    return bool(host) and (home_only(request.host_url) or host in allowed)
 
 
 def _this_computer(base):
@@ -222,7 +259,7 @@ def _dev_hash(token):
 
 def known_device(user):
     """The id of this browser when it already signed in to this account successfully (device cookie), else None."""
-    tok, u = request.cookies.get(DEVICE_COOKIE) or "", (user or "").strip()
+    tok, u = sent_cookie(DEVICE_COOKIE), (user or "").strip()
     if not tok or not u or len(tok) > 100:
         return None
     h = _dev_hash(tok)
@@ -258,7 +295,7 @@ def _device_of_session(username):
 
 def remember_device(username):
     """After a full sign-in: this browser becomes a known device of the account (the cookie is set after the request)."""
-    old = request.cookies.get(DEVICE_COOKIE) or ""
+    old = sent_cookie(DEVICE_COOKIE)
     tok = secrets.token_urlsafe(32)   # always a new one: a cookie planted in this browser is never adopted (audit 0.7.0)
     h = _dev_hash(tok)
     with db() as c:
@@ -407,12 +444,42 @@ BUSY_MSG = "Reviewarr is waiting for other sites on too many requests right now.
 def outbound_slot():
     """A place among the requests that wait for another site (netguard.lane), counted for the signed-in user."""
     from . import netguard
-    return netguard.lane(owner().lower() or "ip:" + client_ip())
+    return _Slot(netguard.lane(owner().lower() or "ip:" + client_ip()), netguard.ticket())
+
+
+class _Slot:
+    """The place, once for the whole request: what goes out inside it takes no second one."""
+
+    def __init__(self, place, ticket):
+        self.place, self.ticket = None if ticket and (ticket.held or ticket.inside) else place, ticket
+
+    def __enter__(self):
+        if self.place:
+            self.place.__enter__()
+        if self.ticket:
+            self.ticket.inside += 1
+        return self
+
+    def __exit__(self, *exc):
+        if self.ticket:
+            self.ticket.inside -= 1
+        if self.place:
+            self.place.__exit__()
+        return False
+
+
+def busy():
+    """No place now: the page asks again by itself (Retry-After: app.js, imgretry.js)."""
+    resp = jsonify(ok=False, msg=BUSY_MSG)
+    resp.status_code = 429
+    resp.headers["Retry-After"] = "1"
+    return resp
 
 
 def outbound(fn):
     """For routes that wait for another site while the browser waits: refused at once (429) when too many already do,
-    so slow sites can never hold every worker thread (0.8.13, hardening)."""
+    so slow sites can never hold every worker thread (0.8.13, hardening). Since 0.9.8 every request to another site takes
+    a place anyway (netguard.Ticket): this one is for the routes that change something, refused before they start."""
     from . import netguard
 
     @wraps(fn)
@@ -421,7 +488,7 @@ def outbound(fn):
             with outbound_slot():
                 return fn(*a, **kw)
         except netguard.Busy:
-            return jsonify(ok=False, msg=BUSY_MSG), 429
+            return busy()
     return wrap
 
 
@@ -503,7 +570,7 @@ def current_user():
                         c.execute("UPDATE users SET last_seen = ? WHERE username = ?", (now(), u["username"]))   # 0.7.4
                         c.commit()
     g.rv_user = u
-    if u and "rv_device" not in g and (not request.cookies.get(DEVICE_COOKIE) or (stale and not known_device(u["username"]))):
+    if u and "rv_device" not in g and (not sent_cookie(DEVICE_COOKIE) or (stale and not known_device(u["username"]))):
         _device_of_session(u["username"])
     return u
 
@@ -555,13 +622,13 @@ def login_session(u):
 def _device_cookie(resp):
     tok = g.pop("rv_device", None)
     if tok:
-        resp.set_cookie(DEVICE_COOKIE, tok, max_age=DEVICE_DAYS * 86400, httponly=True, samesite="Lax",
-                        secure=os.environ.get("COOKIE_SECURE") == "1" or wants_secure())
+        resp.set_cookie(cookie_name(DEVICE_COOKIE), tok, max_age=DEVICE_DAYS * 86400, httponly=True, samesite="Lax",
+                        secure=secure_cookies())
     return resp
 
 
 def _this_device():
-    tok = request.cookies.get(DEVICE_COOKIE) or ""
+    tok = sent_cookie(DEVICE_COOKIE)
     return _dev_hash(tok) if tok and len(tok) <= 100 else ""
 
 
@@ -896,11 +963,12 @@ def auth_status():
     u = None if setup else current_user()
     sec = load_settings()["security"]
     onboard = bool(u and u["role"] == "admin" and not sec.get("acknowledged"))
-    left = setup_left() if setup else 0
+    at_home = home_name()
+    left = setup_left() if setup and at_home else 0
     # version, channel and commit only after sign-in: they would tell a stranger which known bugs apply (audit 0.7.0)
     ver = dict(version=VERSION, channel=CHANNEL, commit=COMMIT) if u else dict(version=None, channel=None, commit=None)
     return jsonify(required=True, setup=setup, setup_open=bool(left), setup_minutes=-(-left // 300) * 5 if left else 0,
-                   code_only=bool(setup and has_data()),
+                   code_only=bool(setup and (has_data() or not at_home)), code_name=bool(setup and not at_home and not has_data()),
                    user=u["username"] if u else None,
                    csrf=csrf_token(), **ver, role=u["role"] if u else None, mfa=bool(u and u["mfa_enabled"]),
                    onboard=onboard, must_change=bool(u and u.get("must_change")))
@@ -1066,14 +1134,15 @@ def users_create():
     if first:
         # the first admin: in the first 15 minutes after start, or with the setup code from the container log
         code = _norm_setup(b.get("setup_code"))
-        if not setup_left():
+        at_home = home_name()   # else always the code
+        if not setup_left() or not at_home:
             wait = throttled("(setup)")   # only when a code is checked
             if wait:
                 return jsonify(ok=False, msg=wait), 429
             good = _norm_setup(setup_code())
             if not code or not good or not hmac.compare_digest(code, good):
                 failed("(setup)", "setup code")
-                msg = ("Enter the setup code from the container log" if has_data() else
+                msg = ("Enter the setup code from the container log" if has_data() or not at_home else
                        "The 15 minutes to create the first admin are over: restart the container, or enter the setup code")
                 return jsonify(ok=False, msg=msg, setup_closed=True), 403
     elif not is_admin():

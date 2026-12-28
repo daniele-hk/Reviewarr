@@ -15,6 +15,7 @@ CATS = ("security", "app")
 LEVELS = ("info", "warn", "error")
 _lock = threading.Lock()
 _count = [0]
+KEEP = 50000   # events kept of each category
 
 
 def _conn():
@@ -49,10 +50,14 @@ def log(cat, msg, level="info", user=None, ip=None):
             if _count[0] % 500 == 1:
                 limit = (datetime.now(timezone.utc) - timedelta(days=90)).isoformat(timespec="seconds")
                 c.execute("DELETE FROM events WHERE at < ?", (limit,))
-                # each category keeps its own 50,000: app events (errors anyone can cause) never push out the security ones
+                # each category keeps its own KEEP: app events (errors anyone can cause) never push out the security ones
+                # nor do the events of one account push out everybody else's: at most half of the places are theirs
                 for k in CATS:
+                    for (who,) in c.execute("SELECT user FROM events WHERE cat = ? GROUP BY user HAVING COUNT(*) > ?", (k, KEEP // 2)).fetchall():
+                        c.execute("""DELETE FROM events WHERE cat = ? AND user = ? AND id < (SELECT id FROM events WHERE cat = ? AND user = ?
+                                     ORDER BY id DESC LIMIT 1 OFFSET ?)""", (k, who, k, who, KEEP // 2 - 1))
                     c.execute("""DELETE FROM events WHERE cat = ? AND id < (SELECT id FROM events WHERE cat = ?
-                                 ORDER BY id DESC LIMIT 1 OFFSET 49999)""", (k, k))
+                                 ORDER BY id DESC LIMIT 1 OFFSET ?)""", (k, k, KEEP - 1))
             c.commit()
     except Exception:  # noqa: BLE001
         pass

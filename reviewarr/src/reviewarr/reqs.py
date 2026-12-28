@@ -193,6 +193,31 @@ def _arr_id(item, kind):
     return "sonarr", int(tvdb) if tvdb.isdigit() else None
 
 
+def same_title(item, kind, ext_id, app, arr_id):
+    """0.9.8: every (kind, id) this title is known by. An anime has two pages, the TMDB one and one for each MyAnimeList
+    season: what an admin blocked or Library care removed under one of them counts for the others."""
+    out, tid = {(kind, ext_id)}, str(item.get("tmdb") or "")
+    if tid.isdigit():
+        out.add(("movie" if app == "radarr" else "show", int(tid)))
+    try:
+        from . import mal
+        ids = mal.load_ids(download=False)
+        if app == "sonarr" and arr_id:
+            out |= {("anime", m) for m, t in (ids.get("mal2tvdb") or {}).items() if t == arr_id}
+        elif app == "radarr" and item.get("imdb") and (ids.get("imdb") or {}).get(item["imdb"]):
+            out.add(("anime", int(ids["imdb"][item["imdb"]])))
+    except (OSError, ValueError, TypeError, AttributeError):   # no table yet: the ids of the page alone
+        pass
+    return out
+
+
+def permission_of(item, same):
+    """Which permission it needs, by what the title is and not by the page it was asked from."""
+    if item.get("anime") or any(k == "anime" for k, _ in same):
+        return "anime"
+    return "movie" if item.get("level") == "movie" else "show"
+
+
 def in_arr(app, arr_id):
     from . import arr
     if not arr_id:
@@ -217,6 +242,11 @@ def _released(item):
 def _blocked(kind, ext_id):
     with db() as c:
         return bool(c.execute("SELECT 1 FROM discover_blocklist WHERE kind = ? AND ext_id = ?", (kind, ext_id)).fetchone())
+
+
+def _blocked_any(kind, ext_id, same):
+    """Whether an admin blocked the title under any of its numbers (same_title)."""
+    return any(_blocked(k, i) for k, i in {(kind, ext_id)} | same)
 
 
 # ---------------------------------------------------------------- rows
@@ -298,9 +328,10 @@ def state_for(who, item, p):
         return out
     if p["admin"]:
         return out                      # admins add straight away (the Add button), no request
-    if _blocked(kind, ext_id):
+    same = same_title(item, kind, ext_id, app, arr_id)
+    if _blocked_any(kind, ext_id, same):
         return out
-    if may_request(p, kind) and not (p["released_only"] and not _released(item)):
+    if may_request(p, permission_of(item, same)) and not (p["released_only"] and not _released(item)):
         out["can"] = True
     elif p["paused"]:
         out["paused"] = True
@@ -324,14 +355,15 @@ def create(who, item, seasons, p, source=""):
     kind, ext_id = k
     if p["admin"]:
         raise Refused("Admins add titles straight to Radarr / Sonarr", 400)
-    if not may_request(p, kind):
+    target = "movie" if (kind == "movie" or (kind == "anime" and item.get("level") == "movie")) else "show"
+    app, arr_id = _arr_id(item, kind if target == "show" else "movie")
+    same = same_title(item, kind, ext_id, app, arr_id)
+    if not may_request(p, permission_of(item, same)):
         raise Refused("Requests are paused for your account" if p["paused"] else "Your account cannot request this", 403)
     if p["released_only"] and not _released(item):
         raise Refused("You can request this once it is out", 403)
-    if _blocked(kind, ext_id):
+    if _blocked_any(kind, ext_id, same):
         raise Refused("This title cannot be requested", 403)
-    target = "movie" if (kind == "movie" or (kind == "anime" and item.get("level") == "movie")) else "show"
-    app, arr_id = _arr_id(item, kind if target == "show" else "movie")
     if app == "radarr" and not arr_id:
         raise Refused("This movie cannot be requested (no TMDB id)", 400)
     from . import arr
@@ -369,7 +401,7 @@ def create(who, item, seasons, p, source=""):
         raise Refused("Already requested: press Me too instead", 409)
     auto = p["auto_movie"] if target == "movie" else p["auto_show"]
     from .care import removed_before
-    gone = removed_before(kind, ext_id)   # 0.8.9: asked again after Library care removed it: an admin decides
+    gone = removed_before(kind, ext_id) or next((x for x in (removed_before(k, i) for k, i in sorted(same)) if x), None)   # 0.8.9: asked again after Library care removed it: an admin decides
     if auto and not gone:
         try:
             approve("auto", rid, auto=True)
@@ -396,7 +428,10 @@ def add_direct(by, item, opts, source=""):
     app, arr_id = _arr_id(item, kind if target == "show" else "movie")
     if not arr.configured(app):
         raise Refused("%s is not set up" % ("Radarr" if app == "radarr" else "Sonarr"), 400)
-    if (app == "radarr" and not arr_id) or in_arr(app, arr_id) or _blocked(kind, ext_id):
+    if (app == "radarr" and not arr_id) or in_arr(app, arr_id):
+        return False
+    same = same_title(item, kind, ext_id, app, arr_id)
+    if _blocked_any(kind, ext_id, same):
         return False
     q = (opts or {}).get("movie" if target == "movie" else kind) or {}
     dprof, droot = quality(by, "movie" if target == "movie" else kind)
@@ -407,7 +442,7 @@ def add_direct(by, item, opts, source=""):
         if r["state"] != "pending":
             return False
         from .care import removed_before
-        if removed_before(kind, ext_id):   # 0.8.13 (hardening): as create(): removed by Library care before, an admin decides
+        if removed_before(kind, ext_id) or any(removed_before(k, i) for k, i in same):   # 0.8.13 (hardening): as create(): removed by Library care before, an admin decides
             return False
         approve(by, r["id"], prof, root)
         return True
@@ -455,6 +490,19 @@ def cancel(who, rid):
         c.execute("DELETE FROM requests WHERE id = ?", (rid,))
         c.execute("DELETE FROM request_votes WHERE req_id = ?", (rid,))
         c.commit()
+
+
+PAGE = {"movie": "tmdb:movie:%d", "show": "tmdb:tv:%d", "anime": "mal:%d"}   # the title page of a request
+
+
+def may_vote(who, rid, p, page):
+    """page: the title page it is pressed on. Who may not see the others' requests reaches one only from its title:
+    the same 404 for a request that is not there."""
+    if may_manage(p) or p["see_others"]:
+        return
+    r = get(rid)
+    if not r or (r["owner"].lower() != who.lower() and page != PAGE[r["kind"]] % r["ext_id"]):
+        raise Refused("Request not found", 404)
 
 
 def vote(who, rid, on):

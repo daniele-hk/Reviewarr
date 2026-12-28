@@ -33,6 +33,10 @@ _cache = {}            # owner -> {key: record}: rebuilt after every change of t
 _lock = threading.Lock()
 
 
+MAX_TITLES = 20000   # added by hand, per user: also by an import
+FULL = "You already added %d titles: remove some first" % MAX_TITLES
+
+
 def _forget(who):
     with _lock:
         _cache.pop((who or "").lower(), None)
@@ -202,6 +206,9 @@ def add(who, kind, tmdb_id, watched_at):
         return None, "Unknown date"
     if not tmdb.key():
         return None, "TMDB is not set up (Settings › Integrations)"
+    with db() as c:
+        if c.execute("SELECT COUNT(*) FROM manual_titles WHERE owner = ?", (who,)).fetchone()[0] >= MAX_TITLES:
+            return None, FULL
     if kind == "movie":
         d = tmdb.movie_info(tmdb_id)
         if not d.get("title"):

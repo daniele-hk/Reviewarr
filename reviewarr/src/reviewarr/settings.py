@@ -22,6 +22,7 @@ DEFAULTS = {
     # 0.8.13 the viewing history Reviewarr records itself (playlog.py): on at first; where the servers' own history was read up to
     "history": {"record": True, "plex_after": 0, "silo_after": "", "silo_rev": 0},
     "people": {"reviews": True},   # 0.9.7: users can share reviews with each other (shared.py); every review starts private
+    "siloserver": {"at": "", "since": ""},   # 0.9.8: the address the Silo links and plays belong to (siloserver.py)
     "plexserver": {"at": "", "id": "", "other": ""},   # 0.9.8: the id the Plex server at this address gave first (plex.same_server)
     "updates": {"check": True},   # 0.9.0: asks GitHub once a day whether a newer version is out (updates.py)
     "logs": {"verbose": False},   # 0.8.13: detailed event log (every refused outgoing request, with its reason)

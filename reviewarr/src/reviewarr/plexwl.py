@@ -45,15 +45,17 @@ def kept(owner):
 
 
 def _set_kept(owner, on):
-    from .db import get_prefs, set_prefs
-    p = get_prefs(owner)
-    if bool(p.get(KEEP)) == bool(on):
-        return   # nothing to change (a deleted user's prefs are never written again)
-    if on:
-        p[KEEP] = True
-    else:
-        p.pop(KEEP, None)
-    set_prefs(owner, p)
+    from .db import change_prefs
+
+    def change(p):
+        if bool(p.get(KEEP)) == bool(on):
+            return False   # nothing to change (a deleted user's prefs are never written again)
+        if on:
+            p[KEEP] = True
+        else:
+            p.pop(KEEP, None)
+        return True
+    change_prefs(owner, change)
 
 
 def has_watchlist(owner):

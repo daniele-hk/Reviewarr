@@ -7,7 +7,8 @@ import urllib.request
 
 from .util import urlopen as _urlopen
 
-from .db import get_prefs, review_rows, set_prefs
+from . import netguard
+from .db import change_prefs, get_prefs, review_rows
 from .secretbox import get_secret, secret_source
 from .settings import integ, load_settings
 from .util import safe_error, text, whole
@@ -76,12 +77,10 @@ def save_ai_prefs(owner, b):
             p["dislike_upto"], p["like_from"] = lo, hi
     if "api" in b:   # a key the admin shares ("openai") or the user's own one ("own:openai", 0.7.4)
         v = text(b["api"])
-        p["api"] = v if v in API or (v.startswith("own:") and v[4:] in API) else ""
+        p["api"] = v if v in API or v == "ask" or (v.startswith("own:") and v[4:] in API) else ""
     if errors:
         return None, errors[0]
-    prefs = get_prefs(owner)
-    prefs["ai"] = p
-    set_prefs(owner, prefs)
+    change_prefs(owner, lambda prefs: prefs.update(ai=p))
     return p, None
 
 
@@ -273,6 +272,10 @@ def choices(owner):
     return ["own:" + p for p in aikeys.ready(owner)] + api_available()
 
 
+class NotAnswered(RuntimeError):
+    """The provider did not write anything (not set up, unreachable, refused the request): the draft is not counted."""
+
+
 def _creds(choice, owner):
     """(provider, key, model, base url, own origins) for a choice; own origins None = the admin's integration."""
     if choice.startswith("own:"):
@@ -280,10 +283,10 @@ def _creds(choice, owner):
         provider = choice[4:]
         c = aikeys.creds(owner, provider)
         if not c:
-            raise RuntimeError("Your own %s key is not ready. Check it in Account › Review assistant." % API.get(provider, "AI"))
+            raise NotAnswered("Your own %s key is not ready. Check it in Account › Review assistant." % API.get(provider, "AI"))
         return provider, c["key"], c["model"], c["url"], c["own"]
     if choice not in api_available():
-        raise RuntimeError("This AI provider is not configured. An admin can set it up in Settings › Integrations.")
+        raise NotAnswered("This AI provider is not configured. An admin can set it up in Settings › Integrations.")
     return choice, get_secret(choice + "_key"), integ(choice + "_model"), integ("compatible_url") if choice == "compatible" else "", None
 
 
@@ -307,12 +310,14 @@ def draft_via_api(choice, prompt, owner=None):
         elif provider in ("openai", "compatible"):
             base = "https://api.openai.com/v1" if provider == "openai" else base
             d = _post(base.rstrip("/") + "/chat/completions",
-                      {"model": model, "messages": [{"role": "user", "content": prompt}]},
+                      # an answer has a maximum length with every provider (the name of the setting changed at OpenAI)
+                      {"model": model, "messages": [{"role": "user", "content": prompt}],
+                       "max_completion_tokens" if provider == "openai" else "max_tokens": ANTHROPIC_MAX_TOKENS},
                       {"Authorization": "Bearer " + key} if key else {}, **kw)
             text = ((d.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
         else:
             d = _post("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent" % urllib.parse.quote(model),
-                      {"contents": [{"parts": [{"text": prompt}]}]}, {"x-goog-api-key": key}, **kw)
+                      {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"maxOutputTokens": ANTHROPIC_MAX_TOKENS}}, {"x-goog-api-key": key}, **kw)
             parts = (((d.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [])
             text = "".join(x.get("text", "") for x in parts)
     except urllib.error.HTTPError as e:
@@ -321,9 +326,15 @@ def draft_via_api(choice, prompt, owner=None):
             detail = (body.get("error") or {}).get("message", "") if isinstance(body.get("error"), dict) else str(body.get("error") or "")
         except Exception:  # noqa: BLE001
             detail = ""
-        raise RuntimeError(safe_error(detail or e.reason, "AI provider error %s: " % e.code)) from None
-    except (urllib.error.URLError, TimeoutError, ValueError, OSError) as e:
-        raise RuntimeError(safe_error(e, "Could not reach the AI provider: ")) from None
+        raise NotAnswered(safe_error(detail or e.reason, "AI provider error %s: " % e.code)) from None
+    except netguard.NetError as e:
+        if str(e).startswith("The answer is too"):   # it did answer
+            raise RuntimeError(safe_error(e, "The AI provider: ")) from None
+        raise NotAnswered(safe_error(e, "Could not reach the AI provider: ")) from None
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        raise NotAnswered(safe_error(e, "Could not reach the AI provider: ")) from None
+    except (ValueError, TypeError, AttributeError, KeyError, IndexError):   # it answered, and may have billed it
+        raise RuntimeError("The AI provider sent an answer that cannot be read") from None
     title, body = parse_draft(text)
     if not body:
         raise RuntimeError("The answer was empty")
@@ -334,14 +345,10 @@ def migrate_legacy(owner, legacy):
     """Old versions stored one assistant config for everybody: becomes the first user's."""
     if not legacy:
         return
-    prefs = get_prefs(owner)
-    if prefs.get("ai"):
-        return
     p = dict(DEFAULT_AI)
     p["language"] = legacy.get("language") or p["language"]
     if legacy.get("style"):
         p["instructions"] = legacy["style"]
     if legacy.get("project_url"):
         p["link"] = legacy["project_url"]
-    prefs["ai"] = p
-    set_prefs(owner, prefs)
+    change_prefs(owner, lambda prefs: False if prefs.get("ai") else prefs.update(ai=p))

@@ -21,6 +21,7 @@ DDL = """CREATE TABLE IF NOT EXISTS review_comments (id INTEGER PRIMARY KEY AUTO
          spoiler INTEGER NOT NULL DEFAULT 0, parent INTEGER NOT NULL DEFAULT 0)"""
 MAX_TEXT = 1000
 MAX_ON_REVIEW = 500    # a ceiling against a script, not a quota
+MAX_BY_ONE = 100       # of them, by the same person: nobody can take all the places
 EXCERPT = 200          # how much of a comment a notice shows
 LINK = "#/review/"
 COVERED = "Contains spoilers: open it to read."
@@ -158,6 +159,8 @@ def add(sid, me, text, spoiler=False, parent=0):
     with db() as c:
         if c.execute("SELECT COUNT(*) FROM review_comments WHERE sid = ?", (sid,)).fetchone()[0] >= MAX_ON_REVIEW:
             raise Refused("This review has too many comments")
+        if c.execute("SELECT COUNT(*) FROM review_comments WHERE sid = ? AND owner = ?", (sid, me)).fetchone()[0] >= MAX_BY_ONE:
+            raise Refused("You already wrote %d comments under this review" % MAX_BY_ONE)
         if parent:
             up = c.execute("SELECT u.username FROM review_comments k JOIN users u ON u.username = k.owner WHERE k.id = ? AND k.sid = ?", (parent, sid)).fetchone()
             if not up:

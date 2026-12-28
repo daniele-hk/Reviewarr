@@ -3,6 +3,7 @@ import contextlib
 import gzip
 import mimetypes
 import os
+import re
 import secrets
 import sys
 import time
@@ -14,10 +15,11 @@ from datetime import timedelta
 from flask import Flask, Response, g, has_request_context, jsonify, request, send_from_directory
 from flask.json.provider import DefaultJSONProvider
 from flask.sessions import SecureCookieSessionInterface
+from itsdangerous import BadSignature
 from werkzeug.exceptions import HTTPException
 from werkzeug.routing import IntegerConverter
 
-from reviewarr import VERSION, ai, auth, intake, routes, routes_admin, routes_care, routes_diary, routes_library, routes_me, routes_media, routes_notify, routes_recap, routes_requests, routes_security, routes_shared, routes_tools, routes_tracearr, secretbox, system
+from reviewarr import VERSION, ai, auth, backups, intake, netguard, routes, routes_admin, routes_care, routes_diary, routes_library, routes_me, routes_media, routes_notify, routes_recap, routes_requests, routes_security, routes_shared, routes_tools, routes_tracearr, secretbox, system
 from reviewarr.logs import log
 from reviewarr.db import db, init_db
 from reviewarr.library import load_lib
@@ -54,7 +56,19 @@ class _Sessions(SecureCookieSessionInterface):
     """The cookie only carries the random session id and the CSRF token; it is marked Secure by itself on HTTPS
     (directly or through a trusted reverse proxy), or always with COOKIE_SECURE=1."""
     def get_cookie_secure(self, app_):
-        return os.environ.get("COOKIE_SECURE") == "1" or (has_request_context() and auth.wants_secure())
+        return has_request_context() and auth.secure_cookies()
+
+    def get_cookie_name(self, app_):
+        name = super().get_cookie_name(app_)
+        return auth.cookie_name(name) if has_request_context() else name
+
+    def open_session(self, app_, request_):
+        """Flask's own, with the name the browser sent (auth.sent_cookie)."""
+        val = auth.sent_cookie(app_.config["SESSION_COOKIE_NAME"])
+        try:
+            return self.session_class(self.get_signing_serializer(app_).loads(val, max_age=int(app_.permanent_session_lifetime.total_seconds())) if val else None)
+        except BadSignature:
+            return self.session_class()
 
 
 prefer_ipv4()   # IPv6 announced but broken in the container must not slow every outgoing call
@@ -121,7 +135,7 @@ CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';
 
 
 _hits = {}          # client address -> [minute, requests in that minute]
-UPLOADS = {"/api/backups/import": 60 * 1024 * 1024, "/api/tools/upload": 21 * 1024 * 1024, "/api/import/read": 21 * 1024 * 1024, "/api/me/avatar": 3 * 1024 * 1024,
+UPLOADS = {"/api/backups/import": backups.IMPORT_MAX, "/api/tools/upload": 21 * 1024 * 1024, "/api/import/read": 21 * 1024 * 1024, "/api/me/avatar": 3 * 1024 * 1024,
            "/api/notify/channels/icon": 2 * 1024 * 1024}   # every other request: at most SMALL_BODY
 SMALL_BODY = 256 * 1024
 OPEN_BODY = 16 * 1024   # before signing in: a name, a password, a code
@@ -138,9 +152,15 @@ def _host_name(host):
 API_PER_MINUTE = 1500   # generous (a page loads many pictures): only stops floods and scripted guessing
 
 
+# the routes that send a picture: their waits for other sites are counted apart (netguard.PICS_MAX)
+PICTURES = re.compile(r"/api/(img/.+|cast-img/.+|person-img|headlines/img|arr-img|mal-img|tmdb-img)")
+
+
 @app.before_request
 def _guard():
     g._t0 = time.perf_counter()
+    netguard.set_ticket(netguard.Ticket(lambda: auth.owner().lower() or "ip:" + auth.client_ip(),
+                                        pictures=PICTURES.fullmatch(request.path) is not None, refuse=request.method in ("GET", "HEAD")))
     if request.path.startswith("/api/"):
         g._together = system.enter()   # developer measurements: how many requests run at the same time
         if ALLOWED_HOSTS and _host_name(request.host) not in ALLOWED_HOSTS:
@@ -161,6 +181,8 @@ def _guard():
         if h[1] > API_PER_MINUTE:
             return jsonify(ok=False, msg="Too many requests. Wait a minute."), 429
         limit = UPLOADS.get(request.path, SMALL_BODY)
+        if limit > UPLOADS["/api/tools/upload"] and not auth.is_admin():   # only an admin restores a backup
+            limit = SMALL_BODY
         if (request.content_length or 0) > (OPEN_BODY if request.path in auth.OPEN_API else limit):   # no big bodies where none is expected
             return jsonify(ok=False, msg="The request is too large"), 413
         request.max_content_length = limit   # also for a body sent without Content-Length (chunked): audit 0.7.0
@@ -212,8 +234,20 @@ def _headers(resp):
     return resp
 
 
+def _dispatch(*a, **kw):
+    """The page asked for, or "busy" when it needs another site and every place is taken (netguard.Busy)."""
+    try:
+        return Flask.dispatch_request(app, *a, **kw)
+    except netguard.Busy:
+        return auth.busy()
+
+
+app.dispatch_request = _dispatch
+
+
 @app.teardown_request
 def _done(_exc):
+    netguard.set_ticket(None)   # its place among the requests that wait for other sites is free again
     if getattr(g, "_together", None) is not None:   # 0.8.14: the request counted by _guard ends (even on an error)
         system.leave()
 

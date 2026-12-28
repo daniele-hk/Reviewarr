@@ -10,7 +10,7 @@ import time
 import urllib.parse
 import urllib.request
 
-from . import tmdb
+from . import netguard, tmdb
 from .util import urlopen
 
 UA = "Reviewarr/0.5 (self-hosted review journal)"
@@ -304,6 +304,7 @@ def _warm(item):
     if len(jobs) < 2:
         return
     from concurrent.futures import ThreadPoolExecutor
+    netguard.waits()
     with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
         for fn, arg in jobs:
             pool.submit(fn, arg)

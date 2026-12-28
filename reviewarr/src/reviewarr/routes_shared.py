@@ -5,7 +5,7 @@ from flask import Blueprint, Response, jsonify, request
 
 from . import comments, shared
 from .auth import admin_required, is_admin, owner, too_often
-from .db import get_prefs, set_prefs
+from .db import change_prefs
 from .logs import log
 from .settings import update_section
 from .util import json_body
@@ -112,9 +112,7 @@ def share_new():
     v = json_body().get("on")
     if not isinstance(v, bool):
         return jsonify(ok=False, msg="Say on or off"), 400
-    p = get_prefs(owner())
-    p["share_new"] = v
-    set_prefs(owner(), p)
+    change_prefs(owner(), lambda p: p.update(share_new=v))
     return jsonify(ok=True, share_new=v)
 
 
@@ -124,9 +122,7 @@ def share_ratings():
     v = json_body().get("on")
     if not isinstance(v, bool):
         return jsonify(ok=False, msg="Say on or off"), 400
-    p = get_prefs(owner())
-    p["share_ratings"] = v
-    set_prefs(owner(), p)
+    change_prefs(owner(), lambda p: p.update(share_ratings=v))
     return jsonify(ok=True, share_ratings=v)
 
 

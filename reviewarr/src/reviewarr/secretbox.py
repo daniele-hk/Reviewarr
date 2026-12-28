@@ -11,7 +11,7 @@ import secrets as pysecrets
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from .db import db
-from .util import DATA, MASTER_PATH, now, register_secret
+from .util import DATA, MASTER_PATH, now, register_own, register_secret
 
 # name -> container variable used as a fallback (so existing templates keep working)
 SECRET_ENV = {
@@ -188,11 +188,18 @@ def set_secret(name, value):
             c.execute("DELETE FROM secrets WHERE name = ?", (name,))
         c.commit()
     _cache.pop(name, None)
-    register_secret(value)
+    _mask(name, value)
+
+
+def _mask(name, value):
+    """Never in a log line: a user's own AI key in what their requests write, the others everywhere (util.register_own)."""
+    (register_own if name.startswith("aikey:") else register_secret)(value)
 
 
 def _stored(name):
     if name in _cache:
+        if name.startswith("aikey:"):
+            register_own(_cache[name])
         return _cache[name]
     with db() as c:
         r = c.execute("SELECT value FROM secrets WHERE name = ?", (name,)).fetchone()
@@ -203,7 +210,7 @@ def _stored(name):
         except Exception:  # noqa: BLE001  wrong master key, or a value moved here from another row: behave as if not set
             val = ""
     _cache[name] = val
-    register_secret(val)
+    _mask(name, val)
     return val
 
 

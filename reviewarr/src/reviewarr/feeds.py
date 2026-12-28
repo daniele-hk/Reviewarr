@@ -20,13 +20,16 @@ from html.parser import HTMLParser
 from defusedxml import ElementTree as ET
 
 from . import netguard
-from .db import db, get_prefs, set_prefs
+from .db import change_prefs, db, get_prefs
 from .netguard import NetError as FeedError
 from .util import listing, mapping, now, safe_error
 
 UA = "Reviewarr/0.5 (self-hosted review journal; feed reader)"
 MAX_BYTES = 2 * 1024 * 1024
 MAX_CUSTOM = 20
+MAX_ROUND = 60     # addresses read in one round, the ones waiting longest first
+MAX_KEPT = 1500    # headlines kept of one feed, the newest
+MAX_ALERTS = 8     # "In the news" notices one feed can give a user in a day
 KEEP_DAYS = 7      # headlines kept (for "About you" and the In the news notifications)
 SHOW_DAYS = 3      # headlines looked at for the notifications (the page goes back as far as they are kept)
 DEFAULT_FEEDS = [
@@ -40,6 +43,8 @@ DEFAULT_FEEDS = [
 ]
 _state = {"at": 0.0, "feeds": {}}   # url → {"ok", "error", "at", "count", "title"}
 _lock = threading.Lock()
+_wanted, _wanted_lock = set(), threading.Lock()   # addresses just added by somebody: read at once
+_ahead_lock = threading.Lock()                    # one read-ahead at a time
 _match_cache = {}
 
 
@@ -224,10 +229,9 @@ def user_feeds(who):
 
 
 def save_user_feeds(who, data, admin=False):
-    p = get_prefs(who)
-    cur = p.get("feeds") or {}
+    cur, new = get_prefs(who).get("feeds") or {}, {}
     if "off" in data:
-        cur["off"] = [x for x in listing(data["off"]) if isinstance(x, str) and any(f["id"] == x for f in DEFAULT_FEEDS)]
+        new["off"] = [x for x in listing(data["off"]) if isinstance(x, str) and any(f["id"] == x for f in DEFAULT_FEEDS)]
     if "custom" in data:
         custom = []
         had = {c.get("url"): c for c in cur.get("custom") or []}
@@ -249,24 +253,29 @@ def save_user_feeds(who, data, admin=False):
             if not re.fullmatch(r"[a-z]{2}", lang):
                 lang = "en"
             custom.append({"id": "c" + fid(url), "name": name, "url": url, "lang": lang, "on": bool(c.get("on", True)), "local": local})
-        cur["custom"] = custom
-    p["feeds"] = cur
-    set_prefs(who, p)
+        new["custom"] = custom
+
+    def change(p):   # the names were looked up before: meanwhile another choice may have been saved
+        p["feeds"] = dict(p.get("feeds") or {}, **new)
+    change_prefs(who, change)
+    soon({c["url"] for c in new.get("custom") or [] if c["on"] and c["url"] not in _state["feeds"]})
     return user_feeds(who)
 
 
 # --------------------------------------------------------------------------
 # Background fetch
 # --------------------------------------------------------------------------
-def _all_urls():
+def _all_urls(off=False):
+    """Every feed somebody reads (off: also the ones switched off), the one read longest ago first: with many users
+    everyone's turn comes, whoever is first in the list."""
     from .auth import users_list
     urls = {}
     whos = [u["username"] for u in users_list()] or [""]
     for who in whos:
         for f in user_feeds(who):
-            if f["on"]:
+            if f["on"] or off:
                 urls[f["url"]] = f
-    return urls
+    return dict(sorted(urls.items(), key=lambda x: _state["feeds"].get(x[0], {}).get("at", "")))
 
 
 def _when(at):
@@ -283,7 +292,64 @@ def store(url, items):
             if i.get("image"):
                 c.execute("UPDATE feed_items SET image = ? WHERE feed = ? AND guid = ? AND image = ''", (i["image"], fid(url), g))
         c.execute("DELETE FROM feed_items WHERE at < ?", ((datetime.now(timezone.utc) - timedelta(days=KEEP_DAYS)).isoformat(timespec="seconds"),))
+        c.execute("DELETE FROM feed_items WHERE feed = ? AND guid NOT IN (SELECT guid FROM feed_items WHERE feed = ? ORDER BY at DESC LIMIT ?)",
+                  (fid(url), fid(url), MAX_KEPT))
         c.commit()
+
+
+def _sweep():
+    """The headlines of a feed nobody has any more go with it, and so does what is remembered of it."""
+    urls = _all_urls(off=True)
+    ids = [fid(u) for u in urls]
+    with db() as c:
+        c.execute("DELETE FROM feed_items WHERE feed NOT IN (%s)" % ",".join("?" * len(ids)), ids)  # nosec B608 (placeholders)
+        c.commit()
+    for u in [u for u in list(_state["feeds"]) if u not in urls]:
+        _state["feeds"].pop(u, None)
+
+
+def _read_feed(url, local):
+    try:
+        d = parse(fetch(url, allow_local=_local_host(fid(url), local)))
+        store(url, d["items"])
+        _state["feeds"][url] = {"ok": True, "error": "", "at": now(), "count": len(d["items"]), "title": d["title"]}
+        return 1
+    except Exception as e:  # noqa: BLE001   the page shows a plain reason; the details stay in the log
+        _state["feeds"][url] = {"ok": False, "error": "not a feed" if "not an RSS" in str(e) else "not reachable", "at": now()}
+        return 0
+
+
+def _read_wanted():
+    """The feeds just added, while the lock is held. How many answered."""
+    n = 0
+    while True:
+        with _wanted_lock:
+            url = _wanted.pop() if _wanted else None
+        if url is None:
+            return n
+        n += _read_feed(url, local_feeds())
+
+
+def soon(urls):
+    """0.9.8: a feed just added is read at once, only that one (every save used to read everybody's feeds again). A
+    round going on reads it at its end."""
+    with _wanted_lock:
+        _wanted.update(list(urls)[:max(0, MAX_ROUND - len(_wanted))])
+        if not _wanted:
+            return
+    threading.Thread(target=_soon, daemon=True, name="feeds").start()
+
+
+def _soon():
+    if not _lock.acquire(blocking=False):
+        return
+    try:
+        if _read_wanted():
+            _match_cache.clear()
+    finally:
+        _lock.release()
+    if _wanted:   # added while this one was ending
+        soon(())
 
 
 def tick(force=False):
@@ -293,22 +359,18 @@ def tick(force=False):
         return 0
     try:
         _state["at"] = time.time()
-        n = 0
+        _sweep()
         local = local_feeds()
-        for url, f in list(_all_urls().items())[:60]:
-            try:
-                d = parse(fetch(url, allow_local=_local_host(fid(url), local)))
-                store(url, d["items"])
-                _state["feeds"][url] = {"ok": True, "error": "", "at": now(), "count": len(d["items"]), "title": d["title"]}
-                n += 1
-            except Exception as e:  # noqa: BLE001   the page shows a plain reason; the details stay in the log
-                _state["feeds"][url] = {"ok": False, "error": "not a feed" if "not an RSS" in str(e) else "not reachable", "at": now()}
+        n = sum(_read_feed(url, local) for url in list(_all_urls())[:MAX_ROUND])
+        n += _read_wanted()
         _match_cache.clear()
         alert_all()
         threading.Thread(target=_prefetch, daemon=True).start()   # the newest pictures and articles are ready before anyone opens them
-        return n
     finally:
         _lock.release()
+    if _wanted:
+        soon(())
+    return n
 
 
 # --------------------------------------------------------------------------
@@ -452,7 +514,7 @@ def page(who, lang="", mine=False, before="", limit=60, days=KEEP_DAYS):
         ab = about(who, title + " " + summary)
         if mine and not ab:
             continue
-        out.append({"id": guid, "title": title, "link": link, "at": at, "summary": summary[:260], "source": f["name"], "lang": f["lang"],
+        out.append({"id": guid, "feed": feed, "title": title, "link": link, "at": at, "summary": summary[:260], "source": f["name"], "lang": f["lang"],
                     "topic": f.get("topic") or "", "about": ab, "image": bool(image)})
         if len(out) >= limit:
             break
@@ -767,8 +829,13 @@ def _safe_image(guid, feed):
 
 
 def _prefetch():
-    preimages()
-    preread()
+    if not _ahead_lock.acquire(blocking=False):   # the one before is still at work
+        return
+    try:
+        preimages()
+        preread()
+    finally:
+        _ahead_lock.release()
 
 
 def image_bytes(guid, feed):
@@ -787,6 +854,14 @@ def image_bytes(guid, feed):
     return data, ctype
 
 
+def _told(who):
+    """{feed: "In the news" notices of the last day}."""
+    day = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat(timespec="seconds")
+    with db() as c:
+        return dict(c.execute("""SELECT f.feed, COUNT(*) FROM notices n JOIN feed_items f ON f.guid = substr(n.dkey, 10)
+                                 WHERE n.owner = ? AND n.kind = 'headlines' AND n.at > ? GROUP BY f.feed""", (who, day)).fetchall())
+
+
 def alert_all():
     """A notification for headlines that name a title or a person you follow (rule 'In the news')."""
     from .auth import users_list
@@ -798,14 +873,14 @@ def alert_all():
             rule = r.get("headlines") or {}
             if not rule.get("on") or not notify.follows(who):
                 continue
-            chans = notify.channels(who)
+            chans, told = notify.channels(who), _told(who)
             for h in headlines(who, mine=True, limit=60):
                 if h["at"] < since:
                     continue
                 fol = [a for a in h["about"] if a["followed"]]
-                if not fol:
+                if not fol or told.get(h["feed"], 0) >= MAX_ALERTS:   # the feed decides how many headlines there are
                     continue
-                notify.add_notice(who, "headlines", "In the news: %s" % fol[0]["name"], "%s (%s)" % (h["title"], h["source"]), h["link"],
+                told[h["feed"]] = told.get(h["feed"], 0) + notify.add_notice(who, "headlines", "In the news: %s" % fol[0]["name"], "%s (%s)" % (h["title"], h["source"]), h["link"],
                                   "headline:%s" % h["id"], notify._targets(rule, chans), app=rule.get("app", True))
         except Exception:  # noqa: BLE001
             continue

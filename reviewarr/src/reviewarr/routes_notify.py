@@ -63,6 +63,8 @@ def notify_test():
 @outbound   # looks up the name of the user's ntfy or mail server
 def notify_channel_add():
     who, b = owner(), body()
+    if too_often("notify-channel", 10, 60):
+        return jsonify(ok=False, msg="Too many changes at once: wait a minute"), 429
     try:
         cid = notify.add_channel(who, text(b.get("kind"), 20), text(b.get("name"), 100), mapping(b.get("fields")), is_admin())
     except notify.ChannelError as e:
@@ -81,6 +83,7 @@ def notify_channel_delete():
 
 
 @bp.post("/api/notify/channels/icon")
+@outbound
 def notify_channel_icon():
     """multipart with a file (Discord: the webhook picture) or JSON {id, url} (the icon address)."""
     who = owner()
@@ -259,6 +262,7 @@ def person_follow_get():
 
 
 @bp.post("/api/person/follow")
+@outbound
 def person_follow():
     """Follow a director or an actor: told when TMDB lists a new movie of theirs."""
     b = body()
@@ -366,6 +370,7 @@ def arr_lookup(app):
 
 
 @bp.post("/api/<any(radarr,sonarr):app>/add")
+@outbound
 def arr_add(app):
     if not can_add(app):
         return _refused(app)

@@ -105,6 +105,10 @@ def settings_integrations():
         problem = reauth_problem(b, "send a stored key to a new address")
         if problem:
             return jsonify(ok=False, msg=problem, reauth=True), 403
+    if vals.get("silo_url") and not isinstance(b.get("silo_same"), bool):
+        from . import siloserver
+        if siloserver.must_ask(vals["silo_url"]):
+            return jsonify(ok=False, need="silo_same", msg="Say whether the new address is the same Silo server"), 409
     cleared = [k for k in listing(b.get("clear")) if isinstance(k, str) and k in SECRET_ENV]
     try:
         for k, v in secrets.items():
@@ -119,6 +123,9 @@ def settings_integrations():
         from .auth import owner
         plex.confirm_server()
         log("security", "The server now at the Plex address was confirmed by %s" % owner(), "warn")
+    if "silo_url" in vals:
+        from . import siloserver
+        siloserver.moved(vals["silo_url"], b.get("silo_same"))
     if vals:
         old = load_settings()["integrations"]
         update_section("integrations", **vals)
@@ -628,6 +635,11 @@ def backups_export():
         backups.record("full", False, "The full backup could not be made (the log has the details).")
         return jsonify(ok=False, msg="The full backup could not be made (the log has the details)"), 400
     name = "reviewarr-full-%s.rvbk" % local_now().strftime("%Y%m%d-%H%M")
+    if len(blob) > backups.IMPORT_MAX:   # said now, not on the day it is needed
+        log("security", "Full backup not made: %d MB, more than the %d MB the page can restore" % (len(blob) >> 20, backups.IMPORT_MAX >> 20), "error")
+        backups.record("full", False, "Too big to be restored from the page.")
+        return jsonify(ok=False, msg="This full backup would be %d MB, and the page can restore at most %d MB. Keep a copy of the data folder instead." % (
+            len(blob) >> 20, backups.IMPORT_MAX >> 20)), 400
     log("security", "Full encrypted backup downloaded", "warn")
     backups.record("full", True, name)   # prepared and sent: the file is saved by the browser, not on the server
     return Response(blob, mimetype="application/octet-stream", headers={"Content-Disposition": "attachment; filename=" + name})

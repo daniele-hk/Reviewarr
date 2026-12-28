@@ -16,7 +16,7 @@ import unicodedata
 import urllib.error
 from concurrent.futures import ThreadPoolExecutor
 
-from . import emby, jellyfin, plex, silo
+from . import emby, jellyfin, netguard, plex, silo
 from .db import db
 from .logs import log
 from .util import describe, now, safe_error
@@ -122,6 +122,7 @@ def read(admin):
     from .history import owners
     rows, notes = [], []
     servers = [s for s in READERS if CONFIGURED[s]()]
+    netguard.waits()
     with ThreadPoolExecutor(max_workers=len(READERS)) as pool:   # together: a server that is down makes nobody wait for the others
         asked = {s: pool.submit(READERS[s]) for s in servers}
     for s in servers:
