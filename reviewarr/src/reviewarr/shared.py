@@ -89,6 +89,22 @@ def taken_back(b, share, was):
     return bool(share and share[0] and b.get("was_shared") is True and was is not None and not was)
 
 
+def uncovers(b, share, was):
+    """The same for the answer about spoilers: a draft or a page of before still says "no", and since then its author has
+    said yes. was_spoilers: the answer the page knew; nothing sent (a page opened before this version): not checked."""
+    return bool(share and share[1] == "no" and isinstance(b.get("was_spoilers"), str) and b["was_spoilers"] != "yes" and was == "yes")
+
+
+def answer_now(owner, ref, target=""):
+    """The saved answer of the review a page is about; None when there is none yet."""
+    if target == "again":
+        return None
+    with db() as c:
+        r = c.execute("SELECT spoilers FROM review_older WHERE owner = ? AND ref = ? AND id = ?", (owner, ref, int(target))).fetchone() if target else \
+            c.execute("SELECT spoilers FROM reviews WHERE owner = ? AND ref = ?", (owner, ref)).fetchone()
+    return (r[0] or "") if r else None
+
+
 def shared_now(owner, ref, target=""):
     """The saved mark of the review a page is about (reviewstack.target_of); None when there is none yet."""
     with db() as c:
@@ -126,6 +142,9 @@ def answer(owner, refs, sp):
     with db() as c:
         c.executemany("UPDATE reviews SET spoilers = ? WHERE owner = ? AND ref = ?", [(sp, owner, r) for r in refs])
         c.executemany("UPDATE review_older SET spoilers = ? WHERE owner = ? AND ref = ? AND (? = 'yes' OR spoilers != 'yes')", [(sp, owner, r, sp) for r in refs])
+        if sp == "yes":   # 0.9.8: a draft does not bring the old answer back
+            for t in ("drafts", "draft_more"):
+                c.executemany("UPDATE %s SET spoilers = 'yes' WHERE owner = ? AND ref = ? AND shared IS NOT NULL" % t, [(owner, r) for r in refs])  # nosec B608
         c.commit()
 
 
@@ -136,6 +155,8 @@ def unanswered(owner):
             "SELECT r.ref FROM %s r WHERE r.owner = ? AND r.shared = 1 AND r.spoilers = '' AND %s" % (t, _WORDS), (owner,))}  # nosec B608
 
 
+# the addresses of the reviews the others can read: shared, and with words
+READ = " UNION ".join("SELECT sid FROM %s WHERE shared = 1 AND sid != '' AND (COALESCE(title, '') != '' OR COALESCE(body, '') != '')" % t for t in TABLES)  # nosec B608
 # the author must still be a user (their name as they write it); a rating alone is not a review
 _SELECT = """
     SELECT u.username, r.ref, r.created, r.label, r.level, r.plex_key, r.title, r.body, r.rating, r.updated, r.spoilers, r.sid

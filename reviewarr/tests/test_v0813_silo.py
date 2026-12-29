@@ -70,7 +70,7 @@ def fake_silo(monkeypatch, calls=None, web="", scoped=True):
             calls.append((req.get_method(), req.full_url, head, req.data))
         if u.path.startswith("/api/v2/artwork/"):
             assert "Authorization" not in head
-            return Answer(b"\xff\xd8jpeg", "image/jpeg")
+            return Answer(b"\xff\xd8\xffjpeg", "image/jpeg")
         assert u.path.startswith("/api/v2/"), u.path
         path = u.path[len("/api/v2"):]
         if path == "/auth/device/start":

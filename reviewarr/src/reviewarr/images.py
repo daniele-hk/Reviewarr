@@ -111,6 +111,16 @@ def _tmdb_ids(item):
     return kind, top.get("tmdb") or "", top.get("imdb") or "", season
 
 
+def type_of(f):
+    """The kind of a kept picture, from its own first bytes."""
+    from .feeds import picture_type
+    try:
+        with open(f, "rb") as h:
+            return picture_type(h.read(16)) or "image/jpeg"
+    except OSError:
+        return "image/jpeg"
+
+
 def _store(f, data):
     from .util import write_file
     write_file(f, data)

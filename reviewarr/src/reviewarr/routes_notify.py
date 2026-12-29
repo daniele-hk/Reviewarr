@@ -417,6 +417,7 @@ def tmdb_img():
     path, size = request.args.get("p") or "", request.args.get("s") or "w342"
     if not re.fullmatch(r"/[A-Za-z0-9_\-]+\.(jpg|jpeg|png|webp)", path) or size not in ("w342", "w780", "w1280"):   # w1280: the wide banners of collections
         return Response(status=404)
+    from .images import type_of
     os.makedirs(IMG_DIR, exist_ok=True)
     f = os.path.join(IMG_DIR, hashlib.sha256((size + path).encode()).hexdigest() + ".img")
     if not os.path.exists(f):
@@ -433,6 +434,6 @@ def tmdb_img():
         except OSError:   # another request is saving the same picture (Windows refuses a swap over an open file)
             if not os.path.exists(f):
                 return Response(status=404)
-    resp = send_file(f, mimetype="image/png" if path.endswith(".png") else "image/jpeg", max_age=30 * 86400)
+    resp = send_file(f, mimetype=type_of(f), max_age=30 * 86400)
     resp.headers["Cache-Control"] = "private, max-age=%d" % (30 * 86400)
     return resp

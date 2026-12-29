@@ -333,9 +333,11 @@ def api_calendar():
     try:
         start = date.fromisoformat(request.args.get("start") or date.today().isoformat())
         days = min(max(int(request.args.get("days") or 42), 1), 62)
-    except ValueError:
+        end = start + timedelta(days=days - 1)
+        start - timedelta(days=366), end + timedelta(days=366)   # the first and the last year there are: nothing around them
+    except (ValueError, OverflowError):
         return jsonify(ok=False, msg="Invalid date"), 400
-    events = mark_followed(calendar_events(start, start + timedelta(days=days - 1), user_regions(owner())), owner())
+    events = mark_followed(calendar_events(start, end, user_regions(owner())), owner())
     want = request.args.get("trailers") or ""   # the day on screen in the Day view (YYYY-MM-DD)
     pending = calendar_trailers(events, want if re.fullmatch(r"\d{4}-\d{2}-\d{2}", want) else "")
     return jsonify(events=events, trailers_pending=pending,
@@ -801,7 +803,7 @@ def api_img(key, kind):
         resp = Response(status=404)
         resp.headers["Cache-Control"] = "private, max-age=60"
         return resp
-    resp = send_file(f, mimetype="image/jpeg", max_age=7 * 86400)
+    resp = send_file(f, mimetype=images.type_of(f), max_age=7 * 86400)
     # a stand-in (the preferred source is still downloading) must not stay in the browser for long
     resp.headers["Cache-Control"] = "private, max-age=%d" % (30 * 86400 if final else 90)
     return resp
@@ -914,7 +916,7 @@ def api_cast_img(key, n):
     f = images.get_person(cast[n].get("thumb") or "")
     if not f:   # 0.9.0: the server has it no more: TMDB's
         return _tmdb_person_img(str(cast[n].get("name") or ""))
-    resp = send_file(f, mimetype="image/jpeg", max_age=30 * 86400)
+    resp = send_file(f, mimetype=images.type_of(f), max_age=30 * 86400)
     resp.headers["Cache-Control"] = "private, max-age=2592000"
     return resp
 
@@ -989,7 +991,7 @@ def api_person_img():
     f = images.get_person(thumb, 600 if large else 200) if thumb else None
     if not f:
         return _tmdb_person_img(name)
-    resp = send_file(f, mimetype="image/jpeg", max_age=30 * 86400)
+    resp = send_file(f, mimetype=images.type_of(f), max_age=30 * 86400)
     resp.headers["Cache-Control"] = "private, max-age=2592000"
     return resp
 
@@ -1198,11 +1200,13 @@ def api_reviews_save():
     if reviewstack.twice(title, words):
         return jsonify(ok=False, need="title", msg="The title and the review are the same: change one, or leave the title empty"), 400
     try:   # 0.9.7: who can read it. Without words there is nothing to share, and nothing to ask about spoilers
-        share = shared.choice(b) if shared.on() else None
+        share = shared.choice(b)
     except ValueError:
         return jsonify(ok=False, msg="Say who can read it"), 400
-    if share and not (title or words):
-        share = (False, share[1])
+    if share and share[0] and not shared.on():   # 0.9.8: "Only me" counts also while sharing is switched off
+        share = None
+    if not (title or words):
+        share = (False, share[1] if share else "")
     if share and share[0] and not share[1]:
         return jsonify(ok=False, need="spoilers", msg="Say whether the review contains spoilers"), 400
     me = owner()
@@ -1217,6 +1221,8 @@ def api_reviews_save():
         return jsonify(ok=False, msg="Write the new review first"), 400
     if shared.taken_back(b, share, shared.shared_now(me, ref, "again" if again else str(rid or ""))):
         return jsonify(ok=False, need="share", msg="You made this review private from another page. Choose again who can read it, then save."), 409
+    if shared.uncovers(b, share, shared.answer_now(me, ref, "again" if again else str(rid or ""))):
+        return jsonify(ok=False, need="covered", msg="You marked this review as containing spoilers from another page. Check the answer, then save."), 409
     same = reviewstack.same_text(me, ref, words, skip=None if again else (rid or 0))
     if same:
         return jsonify(ok=False, same=same, msg="You already wrote this review of this title (%s): a title never has the same review twice" % (same["created"] or "")[:10]), 409
@@ -1242,6 +1248,7 @@ def api_reviews_save():
     ts = now()
     # "written on": the original date of a review brought over from IMDb or Plex (never in the future)
     first = bool(old and not again and not old["told"] and (title or words))   # 0.9.6: the first words on a title that had only a rating
+    blank = bool(old and not again and not (str(old["title"] or "") + str(old["body"] or "")).strip() and (title or words))   # 0.9.8: this row had no words, whatever an earlier review has
     created = old["created"] if (old and not again and not first) else ts
     w = str(b.get("written") or "")
     if re.fullmatch(r"\d{4}-\d{2}-\d{2}", w):
@@ -1280,7 +1287,7 @@ def api_reviews_save():
             reviewstack.push_down(c, me, ref)
             shared.fresh(c, me, ref)
             reviewstack.drop_draft(c, me, ref, "again")
-        elif first:   # 0.9.8: the address, the comments and the spoiler answer were those of words that are gone
+        elif blank:   # 0.9.8: the address, the comments and the spoiler answer were those of words that are gone
             shared.fresh(c, me, ref)
             comments.sweep(c)
         c.execute(
@@ -1696,7 +1703,7 @@ def _cell(v):
 
 
 FORMULA_START = ("=", "+", "-", "@", "|", "\t", "\r", "＝", "＋", "－", "＠")
-_NEW_CELL = re.compile(r"([;\t][ \t\r\n\"]*)([=+\-@|＝＋－＠])")
+_NEW_CELL = re.compile(r"([;\t\r\n][ \t\r\n\"]*)([=+\-@|＝＋－＠])")   # a new line too: there another country's spreadsheet starts a row
 
 
 def export_rows(rows, fmt):

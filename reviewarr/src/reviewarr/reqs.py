@@ -23,7 +23,7 @@ DDL = """CREATE TABLE IF NOT EXISTS requests (id INTEGER PRIMARY KEY AUTOINCREME
          state TEXT NOT NULL DEFAULT 'pending', decided_by TEXT NOT NULL DEFAULT '', decided_at TEXT NOT NULL DEFAULT '',
          reason TEXT NOT NULL DEFAULT '', profile INTEGER NOT NULL DEFAULT 0, root TEXT NOT NULL DEFAULT '',
          size INTEGER NOT NULL DEFAULT 0, arrived_at TEXT NOT NULL DEFAULT '', error TEXT NOT NULL DEFAULT '', auto INTEGER NOT NULL DEFAULT 0,
-         source TEXT NOT NULL DEFAULT '', in_lib_at TEXT NOT NULL DEFAULT '')"""
+         source TEXT NOT NULL DEFAULT '', in_lib_at TEXT NOT NULL DEFAULT '', perm TEXT NOT NULL DEFAULT '', adding TEXT NOT NULL DEFAULT '')"""
 DDL_VOTES = """CREATE TABLE IF NOT EXISTS request_votes (req_id INTEGER NOT NULL, owner TEXT NOT NULL COLLATE NOCASE, at TEXT NOT NULL,
                PRIMARY KEY (req_id, owner))"""
 DDL_USER = """CREATE TABLE IF NOT EXISTS user_discover (owner TEXT PRIMARY KEY COLLATE NOCASE, data TEXT NOT NULL)"""
@@ -251,7 +251,7 @@ def _blocked_any(kind, ext_id, same):
 
 # ---------------------------------------------------------------- rows
 COLS = ("id", "kind", "ext_id", "title", "year", "poster", "item_key", "app", "arr_id", "seasons", "owner", "at", "state",
-        "decided_by", "decided_at", "reason", "profile", "root", "size", "arrived_at", "error", "auto", "source")
+        "decided_by", "decided_at", "reason", "profile", "root", "size", "arrived_at", "error", "auto", "source", "perm", "adding")
 
 
 def _row(r):
@@ -389,13 +389,13 @@ def create(who, item, seasons, p, source=""):
             raise Refused("Too many requests are waiting", 429)
         prof, root = quality(who, kind)
         poster = item.get("poster_path") or ""
-        cur = c.execute("INSERT INTO requests (kind, ext_id, title, year, poster, item_key, app, arr_id, seasons, owner, at, profile, root, source) "
-                        "SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM requests WHERE state IN ('pending','approved') AND "
+        cur = c.execute("INSERT INTO requests (kind, ext_id, title, year, poster, item_key, app, arr_id, seasons, owner, at, profile, root, source, perm) "
+                        "SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM requests WHERE state IN ('pending','approved') AND "
                         "((kind = ? AND ext_id = ?) OR (app = ? AND arr_id = ? AND arr_id > 0))) "   # two at once, or the same series under another id
                         "AND EXISTS (SELECT 1 FROM users WHERE username = ?)",   # a list still being read when its owner was deleted
                         (kind, ext_id, str(item.get("title") or "")[:300], str(item.get("year") or "")[:4],
                          poster[:300] if poster.startswith("/") else "", str(item.get("key") or "")[:40], app, arr_id,
-                         json.dumps(chosen) if chosen else "", who, now(), prof, root, str(source or "")[:60], kind, ext_id, app, arr_id, who))
+                         json.dumps(chosen) if chosen else "", who, now(), prof, root, str(source or "")[:60], permission_of(item, same), kind, ext_id, app, arr_id, who))
         rid = cur.lastrowid if cur.rowcount == 1 else 0
         c.commit()
     from .auth import get_user
@@ -556,6 +556,24 @@ def _there(r, by, auto):
     return get(r["id"])
 
 
+def _adding(rid, at):
+    with db() as c:
+        c.execute("UPDATE requests SET adding = ? WHERE id = ?", (at, rid))
+        c.commit()
+
+
+def _ours(r, arr_id):
+    """Radarr / Sonarr has the title, and this request had been asking to add it: the answer got lost, and what is there is
+    what it added. Only when it arrived there in those minutes: one an admin added at another time stays the admin's own."""
+    from . import arr
+    try:
+        asked = datetime.fromisoformat(r["adding"])
+        came = arr.added_at(r["app"], arr_id)
+    except Exception:  # noqa: BLE001  never asked, or it does not say when
+        return False
+    return came is not None and -120 <= (came - asked).total_seconds() <= 300
+
+
 _answer_lock = threading.Lock()
 _answering = set()   # requests being added to Radarr / Sonarr right now: nobody else answers or cancels them
 
@@ -597,9 +615,14 @@ def _approve(by, rid, profile=None, root=None, auto=False):
             if len(found) != 1:
                 raise ValueError("Sonarr could not find it by name: add it by hand, then decline the request")
             arr_id = int(found[0]["id"])
-        if arr.has(r["app"], arr_id):
+        there = arr.has(r["app"], arr_id)
+        if there and not _ours(r, arr_id):
             return _there(r, by, auto)
-        if r["app"] == "radarr":
+        if not there:
+            _adding(rid, now())   # before asking: the answer may get lost while the title is added all the same
+        if there:   # it was: this is the answer that got lost
+            pass
+        elif r["app"] == "radarr":
             arr.radarr_add(arr_id, prof, rt, True)
         else:
             arr.sonarr_add(arr_id, prof, rt, True, anime=r["kind"] == "anime", seasons=r["seasons"] or None)
@@ -607,6 +630,8 @@ def _approve(by, rid, profile=None, root=None, auto=False):
         msg = str(e)
         if "already" in msg.lower() and _has(r["app"], arr_id):
             return _there(r, by, auto)
+        if type(e) is ValueError:   # a plain no: nothing was added
+            _adding(rid, "")
         with db() as c:
             c.execute("UPDATE requests SET error = ? WHERE id = ?", (msg[:300], rid))
             c.commit()
@@ -619,7 +644,7 @@ def _approve(by, rid, profile=None, root=None, auto=False):
             c.commit()
         raise Refused(msg, 502) from None
     with db() as c:
-        c.execute("UPDATE requests SET state = 'approved', decided_by = ?, decided_at = ?, profile = ?, root = ?, arr_id = ?, error = '', reason = '', auto = ? "
+        c.execute("UPDATE requests SET state = 'approved', decided_by = ?, decided_at = ?, profile = ?, root = ?, arr_id = ?, error = '', reason = '', auto = ?, adding = '' "
                   "WHERE id = ?", ("" if auto else by, now(), prof, rt, arr_id, 1 if auto else 0, rid))
         c.commit()
     if not auto:

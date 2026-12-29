@@ -161,7 +161,7 @@ def test_words_erased_and_written_anew_are_another_review(client):
     _say(g, sid)
     assert _save(client, body="", title="", rating=6).json["ok"]
     r = _save(client, body="Another one.", shared=True, spoilers="yes").json["review"]
-    assert r["sid"] and r["sid"] != sid and _read(g, r["sid"]).json["items"] == []
+    assert r["sid"] and r["sid"] != sid and g.get("/api/shared/%s/comments?open=1" % r["sid"]).json["items"] == []
     with db() as c:
         assert c.execute("SELECT COUNT(*) FROM review_comments").fetchone()[0] == 0
 

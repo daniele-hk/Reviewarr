@@ -6,7 +6,7 @@ from urllib.parse import quote
 
 from flask import Blueprint, jsonify, request
 
-from . import colls, mal, netguard, reviewlinks
+from . import colls, images, mal, netguard, reviewlinks
 from .auth import admin_required, is_admin, outbound, outbound_slot, owner, tmdb_often, too_often
 from .db import change_prefs, get_prefs
 from .library import lib
@@ -1014,7 +1014,7 @@ def arr_img():
             resp = Response(status=404)
             resp.headers["Cache-Control"] = "private, max-age=300"
             return resp
-    resp = send_file(f, mimetype="image/png" if u.endswith(".png") else "image/webp" if u.endswith(".webp") else "image/jpeg", max_age=30 * 86400)
+    resp = send_file(f, mimetype=images.type_of(f), max_age=30 * 86400)
     resp.headers["Cache-Control"] = "private, max-age=%d" % (30 * 86400)
     return resp
 
@@ -1046,7 +1046,7 @@ def mal_img():
             resp = Response(status=404)
             resp.headers["Cache-Control"] = "private, max-age=300"
             return resp
-    resp = send_file(f, mimetype="image/webp" if u.endswith(".webp") else "image/jpeg", max_age=30 * 86400)
+    resp = send_file(f, mimetype=images.type_of(f), max_age=30 * 86400)
     resp.headers["Cache-Control"] = "private, max-age=%d" % (30 * 86400)
     return resp
 

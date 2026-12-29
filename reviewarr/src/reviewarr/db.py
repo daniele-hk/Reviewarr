@@ -164,7 +164,7 @@ def init_db(path=None):
         c.execute(REQ_VOTES)
         c.execute(REQ_USER)
         c.execute("CREATE INDEX IF NOT EXISTS requests_title ON requests (kind, ext_id)")
-        for col in ("source", "in_lib_at"):   # 0.8.7 delivery 2: where a request came from; 0.8.8: when it reached the library
+        for col in ("source", "in_lib_at", "perm", "adding"):   # 0.9.8: the permission it needed; when it was being added   # 0.8.7 delivery 2: where a request came from; 0.8.8: when it reached the library
             try:
                 c.execute("ALTER TABLE requests ADD COLUMN %s TEXT NOT NULL DEFAULT ''" % col)  # nosec B608 (fixed names)
             except Exception:  # noqa: BLE001  already there

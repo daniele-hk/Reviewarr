@@ -602,7 +602,8 @@ class SiloServer(MediaServer):
         with self.mod._urlopen(req, timeout=20) as r:
             ctype = r.headers.get("Content-Type", "")
             data = r.read(6 * 1024 * 1024 + 1)
-        if not ctype.startswith("image/") or len(data) > 6 * 1024 * 1024:
+        from .feeds import picture_type
+        if not ctype.startswith("image/") or not picture_type(data) or len(data) > 6 * 1024 * 1024:
             raise ValueError("not an image")
         return data
 

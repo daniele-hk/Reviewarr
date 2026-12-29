@@ -45,7 +45,7 @@ def shared_photo(name):
 def comments_get(sid):
     """The comments under a shared review: for who can read the review."""
     try:
-        return jsonify(ok=True, items=comments.listing(sid, owner(), is_admin()))
+        return jsonify(ok=True, items=comments.listing(sid, owner(), is_admin(), opened=request.args.get("open") == "1"))
     except comments.Refused as e:
         return jsonify(ok=False, msg=str(e)), e.code
 

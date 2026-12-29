@@ -63,7 +63,7 @@ def parse_ref(provider, text):
         return "%s/%s" % m.groups() if m and not any(set(x) <= {"."} for x in m.groups()) else None   # ".." would be another address
     if provider == "tmdb":
         m = re.fullmatch(r"(?:https?://(?:www\.)?themoviedb\.org/list/)?(\d{1,10})(?:-[A-Za-z0-9-]*)?/?(?:\?.*)?", t)
-        return m.group(1) if m else None
+        return str(int(m.group(1))) if m else None
     if provider == "anilist":
         m = re.fullmatch(r"(?:https?://anilist\.co/user/)?([A-Za-z0-9_]{2,20})(?:/.*)?", t)
         return m.group(1) if m else None
@@ -232,6 +232,11 @@ def _plex_key(who):
     return key_of(who)
 
 
+def _one_ref(provider, ref):
+    """One list, however its name is written: these sites do not tell big letters from small ones."""
+    return str(int(ref)) if provider == "tmdb" and str(ref).isascii() and str(ref).isdigit() else str(ref).lower()
+
+
 def add(who, provider, text, opts=None, name=""):
     if provider not in PROVIDERS:
         raise ValueError("Choose a kind of list")
@@ -246,7 +251,10 @@ def add(who, provider, text, opts=None, name=""):
         raise ValueError("%s needs its key in Settings › Integrations first" % PROVIDERS[provider])
     o = json.dumps(clean_opts(opts)) if _is_admin(who) else ""
     with db() as c:
-        gone = c.execute("SELECT id FROM request_lists WHERE owner = ? AND provider = ? AND ref = ? AND deleted = 1", (who, provider, ref)).fetchone()
+        same = [r for r in c.execute("SELECT id, ref, deleted FROM request_lists WHERE owner = ? AND provider = ?", (who, provider)).fetchall() if _one_ref(provider, r[1]) == _one_ref(provider, ref)]
+        if any(not r[2] for r in same):
+            raise ValueError("This list is already linked")
+        gone = max((r for r in same), default=None)
         if c.execute("SELECT COUNT(*) FROM request_lists WHERE owner = ? AND deleted = 0", (who,)).fetchone()[0] >= MAX_LISTS:
             raise ValueError("At most %d lists per user" % MAX_LISTS)
         if gone:   # a suspended list removed and linked again: it comes back suspended, as it was

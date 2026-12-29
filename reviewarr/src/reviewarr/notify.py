@@ -10,11 +10,11 @@ import re
 import sqlite3
 import threading
 import time
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from .db import change_prefs, db, get_prefs
 from .secretbox import decrypt, encrypt, for_channel
-from .util import DATA, local_now, masking, now, redact, register_own
+from .util import DATA, local_now, masking, now, redact, register_own, write_file
 
 KINDS = ("discord", "telegram", "ntfy", "email", "apprise")
 RULES = ("episodes", "cinema", "digital", "digest", "review", "season", "recap", "headlines",
@@ -227,7 +227,7 @@ def _email_url(f, admin):
     if sec not in MAIL_PORTS:
         raise ChannelError("Choose the security of the connection")
     port = f.get("port") or str(MAIL_PORTS[sec])
-    if not port.isdigit() or not 0 < int(port) < 65536:
+    if not re.fullmatch(r"[0-9]{1,5}", port) or not 0 < int(port) < 65536:
         raise ChannelError("The port must be a number, usually 587 (STARTTLS) or 465 (SSL/TLS)")
     port = int(port)
     user, password = f.get("user", ""), f.get("password", "")
@@ -590,10 +590,8 @@ def upload_discord_icon(who, cid, data):
         log("app", "Discord icon upload failed: %s" % log_error, "warn")
         raise ChannelError("Discord cannot be reached, try again later") from None
     _store_url(who, cid, with_params(ch["url"], avatar="no", avatar_url=None))   # the webhook's own picture from now on
-    os.makedirs(ICON_DIR, exist_ok=True)
     clear_icon(cid)
-    with open(os.path.join(ICON_DIR, "%d.%s" % (cid, mime.split("/")[1])), "wb") as f:   # shown next to the channel
-        f.write(data)
+    write_file(os.path.join(ICON_DIR, "%d.%s" % (cid, mime.split("/")[1])), data)   # shown next to the channel
 
 
 ICON_DIR = os.path.join(DATA, "channel_icons")
@@ -628,9 +626,7 @@ def fetch_discord_avatar(cid, url):
                                             headers={"User-Agent": "Reviewarr"}), timeout=15) as r:
             data = r.read(1024 * 1024 + 1)
         if data.startswith(b"\x89PNG") and len(data) <= 1024 * 1024:
-            os.makedirs(ICON_DIR, exist_ok=True)
-            with open(os.path.join(ICON_DIR, "%d.png" % cid), "wb") as f:
-                f.write(data)
+            write_file(os.path.join(ICON_DIR, "%d.png" % cid), data)
     except Exception:  # noqa: BLE001  no picture, or Discord unreachable: the platform logo stays
         pass
 
@@ -705,7 +701,7 @@ def save_rules(who, data, channel_ids):
             r["days"] = d if d in DAY_CHOICES else r["days"]
         if "channels" in src and isinstance(src["channels"], list):
             r["channels"] = ["*"] if "*" in src["channels"] else [int(x) for x in src["channels"][:MAX_CHANNELS]
-                                                                      if str(x).isdigit() and int(x) in channel_ids]
+                                                                      if re.fullmatch(r"[0-9]{1,15}", str(x)) and int(x) in channel_ids]
         out[k] = r
     q, src = dict(cur["quiet"]), data.get("quiet") if isinstance(data.get("quiet"), dict) else {}
     q["on"] = bool(src.get("on", q["on"]))
@@ -893,12 +889,15 @@ def _targets(rule, chans):
     return [ch["id"] for ch in on] if "*" in sel else [ch["id"] for ch in on if ch["id"] in sel]
 
 
+WAIT_MOST = timedelta(days=1)
+
+
 def deliver(who, at=None):
     """Sends what is waiting, unless it is quiet time for this user."""
     if in_quiet(rules(who)["quiet"], at):
         return 0
     with db() as c:
-        rows = c.execute("SELECT id, title, body, pending, kind, link, dkey FROM notices WHERE owner = ? AND sent_at = '' AND pending != '[]' "
+        rows = c.execute("SELECT id, title, body, pending, kind, link, dkey, at FROM notices WHERE owner = ? AND sent_at = '' AND pending != '[]' "
                          "ORDER BY kind = 'headlines', id LIMIT 500", (who,)).fetchall()
     if not rows:
         return 0
@@ -911,11 +910,11 @@ def deliver(who, at=None):
     adm = (get_user(who) or {}).get("role") == "admin"
     sent, slow = 0, set()
     for group in rows:
-        nids = [r[0] for r in group]
+        nids, oldest = [r[0] for r in group], min(r[7] or "" for r in group)
         if group[0][4] == "comment":   # 0.9.7: it may have waited for the end of the quiet hours
             from .comments import notice_text, readable
             group = [r for r in group if readable(r[6])]   # 0.9.8: gone or private again: its title, with the names, is not sent either
-        _, title, body, pending, kind, link, dkey = group[-1] if group else (0, "", "", "[]", "", "", "")
+        _, title, body, pending, kind, link, dkey, _at = group[-1] if group else (0, "", "", "[]", "", "", "", "")
         if kind == "comment":
             body = body and notice_text(who, link, dkey)
             if len(group) > 1:
@@ -924,9 +923,17 @@ def deliver(who, at=None):
             ids = json.loads(pending or "[]")
         except ValueError:
             ids = []
+        waits = []
         for cid in ids:
             ch = chans.get(cid)
-            if not ch or not ch["enabled"] or not ch["url"] or cid in slow:
+            if not ch or not ch["enabled"] or not ch["url"]:
+                continue
+            if cid in slow:   # 0.9.8: never tried: it waits for the next round, for a day at most
+                if oldest > (datetime.now(timezone.utc) - WAIT_MOST).isoformat(timespec="seconds"):
+                    waits.append(cid)
+                else:
+                    from .logs import log
+                    log("app", "Notification to %s (%s) given up: the channel has not answered for a day" % (ch["name"], who), "warn", user="", ip="")
                 continue
             t0 = time.monotonic()
             ok, msg = send(ch["url"], title, body, local_ok=adm)
@@ -938,7 +945,10 @@ def deliver(who, at=None):
                 log("app", "Notification to %s (%s) failed: %s" % (ch["name"], who, msg), "warn", user="", ip="")
             sent += ok
         with db() as c:
-            c.executemany("UPDATE notices SET sent_at = ? WHERE id = ?", [(now(), n) for n in nids])
+            if waits:
+                c.executemany("UPDATE notices SET pending = ? WHERE id = ?", [(json.dumps(waits), n) for n in nids])
+            else:
+                c.executemany("UPDATE notices SET sent_at = ? WHERE id = ?", [(now(), n) for n in nids])
             c.commit()
     return sent
 
@@ -1138,7 +1148,7 @@ def season_finales(show, today):
     for n, end in (e.get("ends") or {}).items():
         d = _d((end or {}).get("date") if isinstance(end, dict) else "")
         total = (e.get("seasons") or {}).get(str(n))
-        if (not d or not str(n).isdigit() or int(n) < 1 or str(nxt) == str(n) or not isinstance(total, int)
+        if (not d or not re.fullmatch(r"[0-9]{1,6}", str(n)) or int(n) < 1 or str(nxt) == str(n) or not isinstance(total, int)
                 or not isinstance(end.get("ep"), int) or end["ep"] < total):
             continue    # still airing, or not all of its episodes are out yet
         if 0 <= (today - d).days <= SEASON_RECENT_DAYS:

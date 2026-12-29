@@ -72,7 +72,9 @@ async function setLook() {
   $("av-up").onclick = () => $("av-file").click();
   $("av-file").onchange = async () => {
     const f = $("av-file").files[0]; if (!f) return;
-    const fd = new FormData(); fd.append("file", await avatarSquare(f).catch(() => f) || f);   // 0.8.15: a sharp 384 px square
+    const square = await avatarSquare(f).catch(() => null);   // 0.8.15: a sharp 384 px square; never the file as it is
+    if (!square) { toast("This file is not a picture the browser can read", true); return; }
+    const fd = new FormData(); fd.append("file", square);
     const r = await api("/api/me/avatar", fd);
     if (!r.ok) { toast(r.msg || "Upload failed", true); return; }
     HAS_AVATAR = true; setAvatar(); setLook(); toast("Photo updated");
@@ -348,5 +350,5 @@ async function avatarSquare(file) {
   g = out.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(c, 0, 0, N, N);
   const blob = await new Promise(res => out.toBlob(res, "image/webp", 0.92));
   return blob && blob.type === "image/webp" ? new File([blob], "avatar.webp", { type: "image/webp" })
-    : await new Promise(res => out.toBlob(b => res(b ? new File([b], "avatar.jpg", { type: "image/jpeg" }) : file), "image/jpeg", 0.92));
+    : await new Promise(res => out.toBlob(b => res(b ? new File([b], "avatar.jpg", { type: "image/jpeg" }) : null), "image/jpeg", 0.92));
 }

@@ -69,7 +69,7 @@ def fake_jellyfin(monkeypatch, calls=None, web=""):
             start, size = int(q["StartIndex"]), int(q["Limit"])
             body = {"TotalRecordCount": len(got), "Items": got[start:start + size]}
         elif u.path.startswith("/Items/") and "/Images/" in u.path:
-            return Answer(b"\xff\xd8jpeg", "image/jpeg")
+            return Answer(b"\xff\xd8\xffjpeg", "image/jpeg")
         else:
             raise AssertionError(req.full_url)
         return Answer(json.dumps(body).encode())

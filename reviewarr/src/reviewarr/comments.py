@@ -26,8 +26,8 @@ EXCERPT = 200          # how much of a comment a notice shows
 LINK = "#/review/"
 COVERED = "Contains spoilers: open it to read."
 # 0.9.8: a notice (n) about a comment is there only while the comment is and its review is shared
-READABLE = ("EXISTS (SELECT 1 FROM review_comments k WHERE k.owner != '' AND k.id = CAST(substr(n.dkey, 9) AS INTEGER) AND "
-            "(k.sid IN (SELECT sid FROM reviews WHERE shared = 1) OR k.sid IN (SELECT sid FROM review_older WHERE shared = 1)))")
+READABLE = ("EXISTS (SELECT 1 FROM review_comments k WHERE k.owner != '' AND k.id = CAST(substr(n.dkey, 9) AS INTEGER) AND "  # nosec B608 (fixed text)
+            "k.sid IN (" + shared.READ + "))")
 
 
 class Refused(Exception):
@@ -101,8 +101,7 @@ def counts(sids):
 def wrote(name):
     """Whether this user has a comment the others can read: then their photo is shown beside it (shared.seen)."""
     with db() as c:
-        return c.execute("SELECT 1 FROM review_comments WHERE owner = ? AND sid IN (SELECT sid FROM reviews WHERE shared = 1 "
-                         "UNION SELECT sid FROM review_older WHERE shared = 1)", (name,)).fetchone() is not None
+        return c.execute("SELECT 1 FROM review_comments WHERE owner = ? AND sid IN (" + shared.READ + ")", (name,)).fetchone() is not None  # nosec B608 (fixed text)
 
 
 def _review(sid):
@@ -112,11 +111,13 @@ def _review(sid):
     return r
 
 
-def listing(sid, me, admin):
+def listing(sid, me, admin, opened=True):
     """The comments of a shared review, the first written first; the page puts each under the one it answers ("parent").
     0.9.8: the words of a spoiler are sent only to who wrote it; the others ask for them when they uncover it (words())."""
     from .routes_me import has_photo
     r = _review(sid)
+    if not opened and r["spoilers"] != "no" and r["name"].lower() != me.lower():   # they may tell the story too: they come with its words
+        raise Refused("Open the review first: it may contain spoilers", 403)
     with db() as c:
         rows = c.execute("SELECT k.id, COALESCE(u.username, ''), k.body, k.at, k.edited, k.spoiler, k.parent FROM review_comments k LEFT JOIN users u ON u.username = k.owner WHERE k.sid = ? ORDER BY k.id", (sid,)).fetchall()
     author, me, photo = r["name"].lower(), me.lower(), {}

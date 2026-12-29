@@ -138,7 +138,8 @@ def _draft_to_front(c, owner, ref, target):
 def _draft_down(c, owner, ref, rid):
     """The review in front is the earlier one `rid` now: the draft of its changes goes with it."""
     if c.execute("INSERT OR IGNORE INTO draft_more (owner, ref, target, title, body, notes, rating, updated, shared, spoilers) SELECT owner, ref, ?, COALESCE(title, ''), "
-                 "COALESCE(body, ''), COALESCE(notes, ''), rating, COALESCE(updated, ''), shared, spoilers FROM drafts WHERE owner = ? AND ref = ? AND (title != '' OR body != '')",
+                 "COALESCE(body, ''), COALESCE(notes, ''), rating, COALESCE(updated, ''), shared, spoilers FROM drafts WHERE owner = ? AND ref = ? AND "
+                 "(TRIM(COALESCE(title, '') || COALESCE(body, '') || COALESCE(notes, '')) != '' OR rating IS NOT NULL)",   # as save_draft: notes or a rating alone too
                  (str(rid), owner, ref)).rowcount:
         c.execute("DELETE FROM drafts WHERE owner = ? AND ref = ?", (owner, ref))
 
@@ -216,6 +217,7 @@ def delete(owner, ref, rid=0):
             top = c.execute("SELECT id, " + MOVES + " FROM review_older WHERE owner = ? AND ref = ? "  # nosec B608
                             "ORDER BY created DESC, id DESC LIMIT 1", (owner, ref)).fetchone()
             if top:
+                c.execute("DELETE FROM drafts WHERE owner = ? AND ref = ?", (owner, ref))   # 0.9.8: of the review that goes, never of the one that takes its place
                 c.execute("UPDATE reviews SET " + SET + " WHERE owner = ? AND ref = ?", _row(top[1:]) + (owner, ref))  # nosec B608
                 c.execute("DELETE FROM review_older WHERE id = ?", (top[0],))
                 _draft_to_front(c, owner, ref, top[0])

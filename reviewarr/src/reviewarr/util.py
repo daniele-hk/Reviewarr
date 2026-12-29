@@ -5,6 +5,7 @@ import os
 import re
 import tempfile
 import threading
+import unicodedata
 from datetime import datetime, timezone
 
 DATA = os.environ.get("DATA_DIR", "/data")
@@ -186,6 +187,15 @@ def json_body():
 
 
 _HALF = re.compile(rb"\\u[dD][89a-fA-F]")
+
+
+def plain_title(t):
+    """A title to compare: small letters and digits of every alphabet, with single spaces and without accents. "" when
+    nothing is left: such a title is like no other."""
+    t = unicodedata.normalize("NFKD", str(t or "")).casefold()
+    if not t.isascii():   # é is e; the marks of other alphabets (Japanese, Hindi...) make another letter, and stay
+        t = unicodedata.normalize("NFC", re.sub("[\u0300-\u036f]", "", t))
+    return " ".join("".join(ch if unicodedata.category(ch)[0] in "LNM" else " " for ch in t).split())
 
 
 def text(v, n=None):

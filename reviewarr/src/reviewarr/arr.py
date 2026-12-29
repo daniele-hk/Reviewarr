@@ -8,7 +8,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from . import netguard
 from .util import urlopen as _urlopen
@@ -679,6 +679,16 @@ def has(app, ext_id):
     if not there and errors.get(app):
         raise ValueError("%s could not be read: try again in a moment" % APPS[app])
     return there
+
+
+def added_at(app, ext_id):
+    """When the title was added to Radarr (TMDB id) or Sonarr (TVDB id), as they say; None when they do not."""
+    field, path = ("tmdbId", "movie") if app == "radarr" else ("tvdbId", "series")
+    for x in _get(app, path):
+        if isinstance(x, dict) and x.get(field) == ext_id:
+            at = datetime.fromisoformat(str(x.get("added") or "").replace("Z", "+00:00"))
+            return at if at.tzinfo else at.replace(tzinfo=timezone.utc)
+    return None
 
 
 def _gone(app, path):

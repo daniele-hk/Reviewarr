@@ -22,6 +22,7 @@ from datetime import date, datetime, timezone
 
 from .db import db, get_review
 from .logs import log
+from .util import plain_title
 
 MAX_FILE = 20 * 1024 * 1024          # one upload
 MAX_ROWS = 50000                     # rows of one file (or of every CSV of a zip together)
@@ -414,14 +415,14 @@ def guess(header, rows):
 
 
 # ---------------------------------------------------------------- from rows to records
-def norm_title(t):
-    return re.sub(r"[^0-9a-z]+", " ", (t or "").lower()).strip()
+norm_title = plain_title
 
 
 def clean_markup(s):
     """Letterboxd keeps reviews as a little HTML: plain text with its paragraphs."""
     s = re.sub(r"(?i)<br\s{0,9}/?>|</p\s{0,9}>|</blockquote\s{0,9}>", "\n", (s or "")[:BODY_MAX * 2])
     s = re.sub(r"<[^<>]{0,2000}>", "", s)   # a tag never runs into the next "<": quadratic time on a cell full of them
+    s = re.sub(r"&#[xX]?[0-9a-fA-F]{8,}", "&#", s)   # no letter has a number that long, and Python stops at the longest ones
     s = html.unescape(s).replace("\r\n", "\n").replace("\r", "\n")
     return re.sub(r"\n{3,}", "\n\n", s).strip()
 
@@ -509,7 +510,7 @@ def _records(entry, plan=None):
             seen = parse_date(g("watched"), cols["watched"][1]) if "watched" in cols else ""
             if lb and fname == "watched.csv":   # Letterboxd's watched.csv: its Date is the day it was logged as watched
                 seen, day = seen or day, ""
-            key = imdb or ("tmdb:%s:%s" % (kind, tmdb) if tmdb else "t:%s:%s:%s" % (norm_title(title)[:120], year or "", kind))
+            key = imdb or ("tmdb:%s:%s" % (kind, tmdb) if tmdb else "t:%s:%s:%s" % (norm_title(title)[:120] or "=" + title.strip()[:120], year or "", kind))
             rec = index.get(key)
             if rec is None:
                 rec = {"id": "r%d" % len(out), "title": title, "year": year, "imdb": imdb, "tmdb": tmdb, "kind": kind,
@@ -630,7 +631,9 @@ class Local:
                 continue
             if str(i.get("tmdb") or "").isdigit():
                 self.by_tmdb.setdefault((lv, int(i["tmdb"])), i)
-            self.by_title.setdefault(norm_title(i.get("title")), []).append(i)
+            plain = norm_title(i.get("title"))
+            if plain:
+                self.by_title.setdefault(plain, []).append(i)
 
     def find(self, rec):
         if rec["imdb"] and rec["imdb"] in self.by_imdb:
@@ -657,7 +660,7 @@ def plan_of(v):
     out = {}
     if isinstance(v, dict):
         for k, t in list(v.items())[:60]:
-            if str(k).isdigit() and isinstance(t, str) and t in TARGETS:
+            if re.fullmatch(r"[0-9]{1,4}", str(k)) and isinstance(t, str) and t in TARGETS:
                 out[int(k)] = t
     return out
 
@@ -765,7 +768,7 @@ def _tmdb_id(rec):
     if rec["kind"] in ("", "movie"):
         for tid, title, year in tmdb.movie_search(rec["title"], rec["year"]) or tmdb.movie_search(rec["title"]):
             if not rec["year"] or not year or abs(year - rec["year"]) <= 1:
-                if norm_title(title) == norm_title(rec["title"]) or rec["year"]:
+                if (norm_title(title) or title) == (norm_title(rec["title"]) or rec["title"]) or rec["year"]:
                     return "movie", tid
     if rec["kind"] in ("", "show"):
         for x in tmdb.multi_search(rec["title"]):

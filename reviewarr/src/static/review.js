@@ -164,7 +164,7 @@ function renderEditor() {
     resetEditorFromSource(); E.tab = T.review ? "review" : "edit"; renderTitle();
   };
   if ($("e-del")) $("e-del").onclick = async () => {
-    if (!await ask(T.review && !T.review.told ? "Remove your rating from Reviewarr?" : "Delete this review? This cannot be undone (except from a backup).", T.review && !T.review.told ? "Remove" : "Delete", true)) return;
+    if (!await ask(T.review && !T.review.told ? "Remove your rating from Reviewarr?" : "Delete this review" + (rvDraft(E.target) ? " and the draft of its changes" : "") + "? This cannot be undone (except from a backup).", T.review && !T.review.told ? "Remove" : "Delete", true)) return;
     await rvDelete();   // reviewstack.js: the next review of the title comes forward
   };
   if (T.in_library) wireAssistant();
@@ -270,13 +270,21 @@ async function saveReview(ev, noRating) {
   const data = { ref: T.ref, key: T.key, title: E.title, body: E.body, rating: E.rating, push_rating: !!(T.can_push && E.push),
     written: ($("e-date") || {}).value || "", ...shArgs(), ...rvSaveArgs() };
   if ((T.posted_sites || []).length) data.posted = E.posted || [];
-  const e = E;
+  const e = E, t = T, still = pageStill(), here = () => still() && T === t && E === e;
   if (e.saving) return;   // a second click while it is being saved
   e.saving = true;   // no draft of a review that is being saved
   let r = {};
   try { try { await draftSent; } catch (x) { /* the draft failed: the review is saved all the same */ } r = await api("/api/reviews", data); } finally { if (!r.ok) e.saving = false; }
-  if (!r.ok) { if (r.same) rvSame(r, $("e-msg")); else if (r.need === "share") shTakenBack(r.msg); else $("e-msg").textContent = r.msg || "Could not save"; return; }
+  if (!here()) {   // another page is open: the answer is about the title of before, and touches nothing of this one
+    if (r.ok) { toast((r.review && !r.review.told ? "Rating saved" : "Review saved") + (r.push_msg ? " · " + r.push_msg : ""), r.push_msg && !r.pushed); return; }
+    const d = await api("/api/drafts", { ref: data.ref, key: data.key, title: data.title, body: data.body, notes: e.notes, rating: data.rating, shared: data.shared, spoilers: data.spoilers,
+      ...(data.again ? { again: true } : data.older ? { older: data.older } : {}), ...(e.target ? { written: data.written } : {}) });
+    toast("The review of " + (t.label || t.title || "the title before") + " was not saved: " + (r.msg || "no answer") + (d.ok ? " It is kept as a draft." : ""), true);
+    return;
+  }
+  if (!r.ok) { if (r.same) rvSame(r, $("e-msg")); else if (r.need === "share") shTakenBack(r.msg); else if (r.need === "covered") shCovered(r.msg); else $("e-msg").textContent = r.msg || "Could not save"; return; }
   await impKeep(true);   // notes.js
+  if (!here()) { toast("Review saved"); return; }
   const wasDraft = !E.target || E.target.mode === "again";   // the server drops the draft unless an earlier review was edited (after a new one, the draft of the one before went with it)
   rvAfter(r, data.body.trim());   // reviewstack.js
   if (wasDraft) T.draft = null;

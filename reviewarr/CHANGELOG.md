@@ -48,11 +48,12 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **The image** is built only from checked packages, and is tried again after it is published, before *latest* moves to it.
 
 ### Shared reviews
-- **Only me** also counts for drafts and for pages left open: none of them shares the review again.
-- **Spoilers**: the words of a covered review or comment, title included, reach the others only when they uncover it.
+- **Only me** also counts for drafts, for pages left open and while sharing is switched off: none of them shares the review again.
+- **Spoilers**: the words of a covered review, title and comments included, reach the others only when they uncover it. A review marked with spoilers is not uncovered by an old draft or page.
 - **Notices** about a comment go away when the review is private again or deleted.
 - **A new text** in the place of a shared review (an import, or words written again) starts private, without the old comments.
-- **Delete and Share** leave a review alone when it changed after you opened the page.
+- **Delete and Share** leave a review alone when it changed after you opened the page. The draft of a deleted review goes with it.
+- **My reviews, Select** says how many of the chosen reviews the filters are hiding.
 
 ### Deleting titles
 - **Library care** never counts missing or old watch data as "not watched", keeps a show that anybody in the viewing history is still watching, follows *Don't delete* for the whole title, and leaves alone what it cannot find in the library.
@@ -76,6 +77,11 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - The pages open also while the whole viewing history is read from Tautulli or Tracearr, and one odd play no longer stops the others.
 - My reviews, the drafts and Home no longer wait for TMDB or MyAnimeList, one title after the other.
 - *Sign out* says so when the server did not answer.
+- **Imports**: titles in Cyrillic, Japanese, Greek, Arabic and other alphabets are no longer mixed up with each other.
+- A save that ends after you opened another title no longer writes on that one; if it fails, your words are kept as a draft.
+- Notifications left behind by a slow channel are sent later, for up to a day.
+- A request approved twice, because Radarr or Sonarr answered too late, is no longer closed as *Already there*.
+- An animated GIF chosen as the icon of a Discord channel becomes a still picture.
 - You can delete your comment, or make your reviews private, also while sharing is switched off.
 
 ## 0.9.7 · 2026-12-26 · Shared reviews, comments, people from the servers

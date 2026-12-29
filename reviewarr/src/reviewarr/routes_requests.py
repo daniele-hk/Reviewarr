@@ -109,7 +109,7 @@ def requests_vote(rid):
         on = b.get("on") is not False
         reqs.may_vote(who, rid, p, str(b.get("key") or "")[:40])
         r = reqs.get(rid)
-        if on and r and not reqs.may_request(p, r["kind"]):   # paused, or not for this kind of title: as a request of their own
+        if on and r and not reqs.may_request(p, r.get("perm") or r["kind"]):   # paused, or not for this kind of title: as a request of their own
             return jsonify(ok=False, msg="Your account cannot request titles like this one now"), 403
         n = reqs.vote(who, rid, on)
     except reqs.Refused as e:

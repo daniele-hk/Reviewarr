@@ -1539,8 +1539,19 @@ function iconFields(kind, p) {
 document.addEventListener("change", e => {
   if (e.target.id && e.target.id.endsWith("-icon-file")) { const n = $(e.target.id.replace("-file", "-fn")); if (n && e.target.files[0]) n.textContent = e.target.files[0].name; }
 });
+/* a picture is always drawn again before it leaves: only what is seen, none of the data a photo carries (place, camera) */
+async function redraw(file, side, type = "image/png") {
+  try {
+    const b = await createImageBitmap(file), z = Math.min(1, side / Math.max(b.width, b.height)), c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(b.width * z)); c.height = Math.max(1, Math.round(b.height * z));
+    c.getContext("2d").drawImage(b, 0, 0, c.width, c.height);
+    return await new Promise(r => c.toBlob(r, type));
+  } catch (x) { return null; }   // not a picture
+}
 async function uploadIcon(id, file) {
-  const fd = new FormData(); fd.append("id", id); fd.append("file", file);
+  const png = await redraw(file, 512);
+  if (!png) return { ok: false, msg: "This file is not a picture the browser can read" };
+  const fd = new FormData(); fd.append("id", id); fd.append("file", png, "icon.png");
   return api("/api/notify/channels/icon", fd);
 }
 function iconModal(id, kind, name) {

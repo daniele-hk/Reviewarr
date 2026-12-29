@@ -121,9 +121,9 @@ function cmNewClose(force) {
 document.addEventListener("pointerdown", e => { if (!e.target.closest("#cmnew")) cmNewClose(false); });
 
 /* the comments of the review open on this page (the box is there already) */
-async function cmStart(sid, cid) {
+async function cmStart(sid, cid, opened) {   // opened: the review was covered, and has been uncovered here
   const box = $("cmbox"); if (!box) return;
-  const url = "/api/shared/" + encodeURIComponent(sid) + "/comments", r = await api(url);
+  const url = "/api/shared/" + encodeURIComponent(sid) + "/comments", r = await api(url + (opened ? "?open=1" : ""));
   if (!box.isConnected) return;
   if (!r.ok) { box.innerHTML = `<p class="small muted">${esc(r.msg || "The comments could not be loaded.")}</p>`; return; }
   CM = { url, items: r.items, form: {}, flip: new Set(), shut: new Set(), words: new Map() };

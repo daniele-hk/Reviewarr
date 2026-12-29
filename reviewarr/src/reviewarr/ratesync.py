@@ -13,7 +13,7 @@ import threading
 
 from .db import db
 from .logs import log
-from .util import CSV_META_PATH, CSV_PATH, DATA, SKIP_PATH, now, read_json, safe_error
+from .util import CSV_META_PATH, CSV_PATH, DATA, SKIP_PATH, now, plain_title, read_json, safe_error, write_file
 
 MAX_BYTES = 10 * 1024 * 1024
 MAX_ROWS = 50000
@@ -60,8 +60,13 @@ def csv_format(header):
     return ""
 
 
-def norm_title(t):
-    return re.sub(r"[^0-9a-z]+", " ", (t or "").lower()).strip()
+norm_title = plain_title
+
+
+def _own_id(title, year):
+    """The name a row without an IMDb id is remembered by (the skips): the one of before for titles in our letters."""
+    old = re.sub(r"[^0-9a-z]+", " ", (title or "").lower()).strip()
+    return "lb:%s:%s" % ((old if old and all(ord(ch) < 0x250 or not ch.isalnum() for ch in title) else norm_title(title) or title.strip())[:120], year)
 
 
 def _records(f):
@@ -103,7 +108,7 @@ def parse(f, fmt):
         year = year[:4] if re.fullmatch(r"\d{4}", year[:4]) else ""
         if not imdb and not title:
             continue
-        out.append({"id": imdb or "lb:%s:%s" % (norm_title(title)[:120], year), "imdb": imdb, "imdb_rating": rating,
+        out.append({"id": imdb or _own_id(title, year), "imdb": imdb, "imdb_rating": rating,
                     "imdb_title": title[:300], "type": kind[:40], "year": year})
     return out
 
@@ -146,8 +151,7 @@ def check(raw):
 def store(owner, raw, name):
     os.makedirs(DIR, exist_ok=True)
     with _lock:
-        with open(path_of(owner), "wb") as out:
-            out.write(raw)
+        write_file(path_of(owner), raw)
         _cache.pop(owner.lower(), None)
     with db() as c:
         c.execute("INSERT OR REPLACE INTO sync_files (owner, name, at) VALUES (?,?,?)", (owner, name, now()))
@@ -252,7 +256,8 @@ def read_rows(owner):
     by_t = {}
     for i in lib["items"].values():
         if i["level"] == "movie" and i.get("imdb"):
-            by_t.setdefault(norm_title(i["title"]), []).append(i)
+            by_t.setdefault(norm_title(i["title"]) or None, []).append(i)
+    by_t.pop(None, None)
     out = []
     for r in rows:
         cands = by_t.get(norm_title(r["imdb_title"]), [])
