@@ -6,8 +6,10 @@
 let loginStep = 1;
 function showLogin(msg, restart) {
   if (inviteToken()) { showInvite(); return; }   // invite.js (0.8.10): an invite link opened while signed out
-  page.innerHTML = "";   // nothing of the previous account stays behind the sign-in box
-  if (!restart && $("login").hidden) { forgetDevice(); if (!$("modal").hidden) closeModal(); pageNo++; }   // nor on this device, nor in a window left open (a key, a recovery code)
+  if (tabUser && !restart) { startAgain(msg); return; }   // somebody was here: nothing of theirs stays behind the box
+  page.innerHTML = "";
+  if (!restart && $("login").hidden) { forgetDevice(); pageNo++; }
+  try { msg = msg && msg !== "Login required" ? msg : sessionStorage.getItem("rv.said"); sessionStorage.removeItem("rv.said"); } catch (e) { /* storage off */ }
   /* a session that ended by itself: nobody is signed in here any more, so the background requests stop; and the box, once
      open, is left alone by the ones still on their way (they used to empty it and move the cursor while somebody typed) */
   ME = Object.assign({}, ME, { user: "", role: "" });
@@ -70,6 +72,7 @@ function showMustChange() {
   page.innerHTML = "";
   modal(`<h3>Choose your own password</h3><p class="note">You signed in with a temporary password. Pick a new one that only you know before you continue.</p>
     <form id="mc-form" class="form" style="max-width:none"><input type="password" id="mcp-cur" placeholder="Temporary password" autocomplete="current-password">
+    ${ME.mfa ? '<input type="text" id="mcp-code" placeholder="Code from your authenticator app, or a recovery code" autocomplete="one-time-code">' : ""}
     <input type="password" id="mcp-new" placeholder="New password" autocomplete="new-password"><input type="password" id="mcp-new2" placeholder="New password again" autocomplete="new-password">
     <div class="small muted">${PW_HINT}.</div><div class="row"><span style="flex:1"></span><button class="btn-g" type="button" id="mcp-out">Sign out</button><button class="btn-p" type="submit" id="mc-ok">Save</button></div><div class="msg" id="mcp-msg"></div></form>`);
   $("mcp-cur").focus();
@@ -77,7 +80,7 @@ function showMustChange() {
   $("mc-form").onsubmit = async e => {
     e.preventDefault();
     if ($("mcp-new").value !== $("mcp-new2").value) { $("mcp-msg").textContent = "The two passwords are different"; return; }
-    const r = await api("/api/users/password", { current: $("mcp-cur").value, new: $("mcp-new").value });
+    const r = await api("/api/users/password", { current: $("mcp-cur").value, new: $("mcp-new").value, code: $("mcp-code") ? $("mcp-code").value : "" });
     if (!r.ok) { $("mcp-msg").textContent = r.msg || "Could not change it"; return; }
     closeModal(); toast("Password changed"); await refreshAuth(); await loadPrefs(); setAvatar(); poll(); route(); pollNotices(); maybeOnboard();
   };

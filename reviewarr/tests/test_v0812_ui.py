@@ -103,9 +103,9 @@ def test_look_is_per_user(client):
     """Each account keeps its own look; there is no user id in the request to point at someone else."""
     from conftest import new_client, login
     assert post(client, "/api/me/prefs", {"look": {"mode": "light"}}).json["ok"]
-    assert post(client, "/api/users", {"username": "guest", "password": "password123!", "role": "user"}).json["ok"]
+    assert post(client, "/api/users", {"username": "guest", "password": "Guest-word-123!", "role": "user"}).json["ok"]
     other = new_client(client)
-    login(other, "guest", "password123!")
+    login(other, "guest", "Guest-word-123!")
     assert other.get("/api/me/prefs?device=desktop").json["look"]["mode"] == "system"
     assert post(other, "/api/me/prefs", {"look": {"mode": "dark", "dark": "ember"}}).json["ok"]
     assert client.get("/api/me/prefs?device=desktop").json["look"]["mode"] == "light"

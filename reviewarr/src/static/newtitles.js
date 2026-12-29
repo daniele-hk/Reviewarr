@@ -5,7 +5,7 @@
    Uses app.js helpers at call time (api, card, pref, setPref), so it loads before app.js.
    ====================================================================== */
 async function viewNew() {
-  const j = await api("/api/new").catch(() => ({ items: [] }));
+  const j = await pageApi("/api/new").catch(() => ({ items: [] }));
   const items = j.items || [];
   const filter = pref("newFilter", "all");
   const cats = { all: items.length, movie: items.filter(i => i.level === "movie" && !i.anime).length,

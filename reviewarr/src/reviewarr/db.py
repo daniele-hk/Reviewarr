@@ -111,6 +111,8 @@ def init_db(path=None):
                        source TEXT NOT NULL DEFAULT '', at TEXT)""")
         if "device" not in [r[1] for r in c.execute("PRAGMA table_info(sessions)")]:   # 0.8.0: the known device a session made
             c.execute("ALTER TABLE sessions ADD COLUMN device TEXT DEFAULT ''")
+        if "born" not in [r[1] for r in c.execute("PRAGMA table_info(sessions)")]:   # 0.9.8: when the account it belongs to was made
+            c.execute("ALTER TABLE sessions ADD COLUMN born TEXT NOT NULL DEFAULT ''")
         if "sent" not in [r[1] for r in c.execute("PRAGMA table_info(channels)")]:   # 0.4.5: how many notifications went out
             c.execute("ALTER TABLE channels ADD COLUMN sent INTEGER NOT NULL DEFAULT 0")
         fcols = [r[1] for r in c.execute("PRAGMA table_info(follows)")]

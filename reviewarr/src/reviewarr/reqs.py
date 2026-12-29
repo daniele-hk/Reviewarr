@@ -391,12 +391,16 @@ def create(who, item, seasons, p, source=""):
         poster = item.get("poster_path") or ""
         cur = c.execute("INSERT INTO requests (kind, ext_id, title, year, poster, item_key, app, arr_id, seasons, owner, at, profile, root, source) "
                         "SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM requests WHERE state IN ('pending','approved') AND "
-                        "((kind = ? AND ext_id = ?) OR (app = ? AND arr_id = ? AND arr_id > 0)))",   # two at once, or the same series under another id
+                        "((kind = ? AND ext_id = ?) OR (app = ? AND arr_id = ? AND arr_id > 0))) "   # two at once, or the same series under another id
+                        "AND EXISTS (SELECT 1 FROM users WHERE username = ?)",   # a list still being read when its owner was deleted
                         (kind, ext_id, str(item.get("title") or "")[:300], str(item.get("year") or "")[:4],
                          poster[:300] if poster.startswith("/") else "", str(item.get("key") or "")[:40], app, arr_id,
-                         json.dumps(chosen) if chosen else "", who, now(), prof, root, str(source or "")[:60], kind, ext_id, app, arr_id))
+                         json.dumps(chosen) if chosen else "", who, now(), prof, root, str(source or "")[:60], kind, ext_id, app, arr_id, who))
         rid = cur.lastrowid if cur.rowcount == 1 else 0
         c.commit()
+    from .auth import get_user
+    if not rid and not get_user(who):
+        raise Refused("This account is gone", 403)
     if not rid:
         raise Refused("Already requested: press Me too instead", 409)
     auto = p["auto_movie"] if target == "movie" else p["auto_show"]

@@ -20,9 +20,9 @@ def test_made_up_links_from_many_addresses_do_not_stop_the_real_invitee(client):
     real = new_client(client)
     r = _from(real, "/api/auth/invite/check", {"token": token}, "198.51.100.7")
     assert r.status_code == 200 and r.json == {"ok": True, "username": "guest"}
-    r = _from(real, "/api/auth/invite", {"token": token, "password": "New-passw0rd!"}, "198.51.100.7")
+    r = _from(real, "/api/auth/invite", {"token": token, "password": "New-secret-77!"}, "198.51.100.7")
     assert r.json["ok"], r.json
-    assert login(new_client(client), "guest", "New-passw0rd!").json["ok"]
+    assert login(new_client(client), "guest", "New-secret-77!").json["ok"]
 
 
 def test_one_address_guessing_links_is_still_slowed_down(client):

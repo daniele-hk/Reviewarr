@@ -273,9 +273,9 @@ def test_full_backup_and_restore_results_are_recorded(client):
 
 
 def test_backup_routes_stay_reserved(client):
-    assert post(client, "/api/users", {"username": "member", "password": "password123!", "role": "user"}).json["ok"]
+    assert post(client, "/api/users", {"username": "member", "password": "Guest-word-123!", "role": "user"}).json["ok"]
     m = new_client(client)
-    login(m, "member", "password123!")
+    login(m, "member", "Guest-word-123!")
     assert m.get("/api/backups").status_code == 403 and post(m, "/api/backups/run").status_code == 403
     assert new_client(client).get("/api/backups").status_code == 401
 

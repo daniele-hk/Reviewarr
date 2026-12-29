@@ -676,6 +676,12 @@ def word_of_year(reviews):
 _teaser = {}   # {user: (until, (year, today), answer)}: Home is opened often, a year changes slowly
 
 
+def forget(who):
+    """Deleted, or a new account with that name."""
+    for k in [k for k in _teaser if k.lower() == who.lower()]:
+        _teaser.pop(k, None)
+
+
 def home_box(who):
     """The teaser for Home, or None once the user closed it for that year (0.9.6): the year stays in the Diary."""
     y = this_year()

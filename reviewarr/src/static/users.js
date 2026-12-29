@@ -126,7 +126,7 @@ async function setUsers() {
       $("tp-copy").onclick = () => copy(r.password, "Password");
       $("mc-ok").onclick = () => { closeModal(); setUsers(); };
     } else if (d) {
-      if (!await ask("Delete " + d.dataset.del + " and everything of theirs (reviews, drafts, tags, settings, photo)? It cannot be undone, except from a backup.", "Delete", true)) return;
+      if (!await ask("Delete " + d.dataset.del + " and everything of theirs (reviews, drafts, tags, settings, photo)? It cannot be undone, except from a backup. Their name stays in the log for 90 days and in the backups already made.", "Delete", true)) return;
       const c = await confirmAuth("Deleting " + d.dataset.del);
       if (!c) return;
       const r = await api("/api/users/delete", Object.assign({ username: d.dataset.del }, c));

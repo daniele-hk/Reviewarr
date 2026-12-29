@@ -561,6 +561,7 @@ def _prepare(path, old_key):
             pairs = withdrawn.others(live, conn)
         if mine:
             conn.execute("INSERT INTO sessions VALUES (%s)" % ",".join("?" * len(mine)), mine)  # nosec B608 (placeholders only)
+            conn.execute("UPDATE sessions SET born = COALESCE((SELECT created FROM users u WHERE u.username = sessions.username), '')")   # of the account in the backup
         conn.commit()
     if loose:
         from .logs import log

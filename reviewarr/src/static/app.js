@@ -72,7 +72,11 @@ async function api(path, body, opts = {}) {
     return api(path, body, Object.assign({}, opts, { again: (opts.again || 0) + 1 }));
   }
   if (!r.ok && j.ok === undefined) j.ok = false;
-  if (r.status === 401 && j.login) showLogin(j.msg);
+  if (r.ok && typeof j.csrf === "string") CSRF = j.csrf;   // a new session id after a change of password or 2FA
+  if (r.status === 401 && j.login) {   // sent with the session from before such a change: this browser has a new one
+    if (!opts.retried && tabUser) { await refreshAuth(); if (ME.user) return api(path, body, Object.assign({}, opts, { retried: true })); }
+    showLogin(j.msg);
+  }
   if (r.status === 401 && j.setup) showSetup();
   if (r.status === 403 && j.must_change) showMustChange();
   if (r.status === 403 && j.csrf && !opts.retried) { await refreshAuth(); return api(path, body, Object.assign({}, opts, { retried: true })); }
@@ -222,6 +226,16 @@ function forgetSeen() {
 /* an answer that arrives when another page (or nobody) is there is not drawn: const still = pageStill(); await ...; if (!still()) return */
 let pageNo = 0;
 const pageStill = () => { const n = pageNo; return () => n === pageNo && !!ME.user; };
+/* the first reading of a page: when another one was opened meanwhile (or nobody is signed in) it never goes on */
+const pageGone = () => new Promise(() => {});
+async function pageApi(url) { const still = pageStill(), j = await api(url); return still() ? j : pageGone(); }
+/* signed out, here or by itself: the page starts again, so no window, answer or text of the one before stays in memory */
+function startAgain(msg) {
+  forgetDevice();
+  try { sessionStorage.clear(); if (msg && msg !== "Login required") sessionStorage.setItem("rv.said", msg); } catch (e) { /* storage off */ }
+  document.body.classList.add("boot"); page.innerHTML = "";
+  location.reload();
+}
 async function refreshAuth() {
   const a = await api("/api/auth/status");
   CSRF = a.csrf || CSRF; VERSION = a.version || VERSION;
@@ -252,7 +266,7 @@ function setAvatar() {
   else a.textContent = (ME.user || "?").slice(0, 1);
 }
 // the sign-in box, the first admin and the temporary password: signin.js
-async function logout() { const out = await api("/api/auth/logout", {}).catch(() => null); if (!out || (!out.ok && !out.login)) { toast("Not signed out: the server did not answer. Try again.", true); return; } forgetSeen(); impForget(); recentForget(); page.innerHTML = ""; closeModal(); tellTabs(); await refreshAuth(); closeSheet(); showLogin(); }
+async function logout() { const out = await api("/api/auth/logout", {}).catch(() => null); if (!out || (!out.ok && !out.login)) { toast("Not signed out: the server did not answer. Try again.", true); return; } tellTabs(); startAgain(); }
 $("logout").onclick = logout; $("logoutM").onclick = logout;
 /* the account menu: click on your name or photo */
 function closeMeMenu() { $("memenu").hidden = true; }
@@ -625,7 +639,7 @@ function draftCard(d) {
 }
 let homeDay = "";   // reset at every full load, so the page always opens on today
 async function viewHome(soft) {
-  const j = await api("/api/home");
+  const j = await pageApi("/api/home");
   if (j.login) return;
   setQueueCount(j.queue_n);
   if (!soft) { showQuote(); homeDay = ""; }   // opening Home: Coming up starts on today
@@ -724,6 +738,7 @@ function readAhead(j) {
 const hasJournal = j => !j.external || !!(j.dsc && (dscMineOf(j) || (j.dsc.req && j.dsc.req.state === "in_arr")));
 const REQ_CHIP = { pending: "Requested", approved: "Approved", dl: "Downloading", available: "Downloaded" };
 async function viewTitle(q, edit, kids) {
+  const still = pageStill();
   const qs = Object.entries(q).map(([k, v]) => k + "=" + encodeURIComponent(v)).join("&");
   const hit = q.key && Object.keys(q).length === 1 && AHEAD.get(String(q.key));
   let j = hit && Date.now() - hit.at < 60000 ? await hit.p : null;
@@ -731,12 +746,14 @@ async function viewTitle(q, edit, kids) {
   if (!j || !j.found) j = await api("/api/item?" + qs);
   // the page appears with its cover and backdrop ready (at most 0.4 s of waiting): no coloured stand-in or title first
   if (j.found) await Promise.race([Promise.all([j.poster, j.backdrop].filter(Boolean).map(u => new Promise(res => { const im = new Image(); im.onload = im.onerror = res; im.src = u; if (im.decode) im.decode().then(res, res); }))), new Promise(res => setTimeout(res, 400))]);
+  if (!still()) return pageGone();
   if (!j.found) { page.innerHTML = `<div class="empty">This title is not in your library any more. <a class="score" href="#/home">Back home</a></div>`; return; }
   if (q.key && j.key !== q.key && /^m\d/.test(q.key)) { trailMoved(j.key); return; }   // 0.9.1: a title added by hand that is in the library now
   if (j.mine_key) { trailMoved(j.mine_key); return; }   // 0.8.9: you added it: your own page
   T = j;
   recentAdd(j);   // palette.js: the last titles opened
   await loadAssistant();
+  if (!still()) return pageGone();
   const hasKids = j.level === "show" || j.level === "season";
   const startTab = !hasJournal(j) ? (hasKids && j.children.length ? "kids" : "none")   // 0.8.9: nothing to review on a title that is not yours
     : edit ? "edit" : (kids && j.level === "show") || (j.level === "season" && j.children.length) ? "kids" : "review";   // 0.8.2: a season opens on its episodes
@@ -1047,7 +1064,7 @@ function takeHTML(r) {
 async function viewStats() {
   statTimers.forEach(clearInterval); statTimers = [];
   const qs = "period=" + encodeURIComponent(statPeriod) + (statUser ? "&user=" + encodeURIComponent(statUser) : "");
-  const s = await api("/api/stats?" + qs);
+  const s = await pageApi("/api/stats?" + qs);
   if (s.login) return;
   statPeriod = s.period;
   const k = s.kpis;
@@ -1300,7 +1317,7 @@ const countryName = c => (COUNTRIES.find(x => x[0] === c) || [c, c])[1];
 function daysText(n) { return n === 0 ? "Today" : n === 1 ? "Tomorrow" : n < 14 ? "in " + n + " days" : "in " + Math.round(n / 7) + " weeks"; }
 async function viewTheaters() {
   clearTimeout(thTimer);
-  const j = await api("/api/theaters");
+  const j = await pageApi("/api/theaters");
   if (j.login) return;
   const filt = pref("thFilter", "all");
   const items = (j.items || []).filter(m => filt !== "following" || m.followed);

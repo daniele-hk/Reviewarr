@@ -12,7 +12,7 @@ from test_scan import fake_plex  # noqa: F401
 from reviewarr import auth, comments, feeds, importer, integrations, invites, jellyfin, library, logs, medialinks, netguard, notify, plex, secretbox, settings, shared, util
 from reviewarr.db import db
 
-PW = "password123!"
+PW = "Guest-word-123!"
 
 
 def _user(client, name="guest", role="user"):

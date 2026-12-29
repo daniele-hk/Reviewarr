@@ -176,9 +176,9 @@ def test_the_import_window_has_a_limit(client):
 
 
 def test_searches_on_other_sites(client):
-    post(client, "/api/users", {"username": "guest", "password": "password123!", "role": "user"})
+    post(client, "/api/users", {"username": "guest", "password": "Guest-word-123!", "role": "user"})
     g = new_client(client)
-    login(g, "guest", "password123!")
+    login(g, "guest", "Guest-word-123!")
     assert g.get("/api/mal/search?q=frieren").status_code == 403 and new_client(client).get("/api/mal/search?q=frieren").status_code == 401
 
 
@@ -287,7 +287,7 @@ def test_objects_written_under_another_name_are_refused(client, tmp_path, kind):
 
 def test_a_restore_brings_back_no_invite_no_session_and_says_which_admins_change(client):
     from reviewarr import invites
-    assert post(client, "/api/users", {"username": "friend", "password": "password123!", "role": "user"}).json["ok"]
+    assert post(client, "/api/users", {"username": "friend", "password": "Guest-word-123!", "role": "user"}).json["ok"]
     invites.create("friend", OWNER)
     name, _path = _make(client)
     with db() as c:

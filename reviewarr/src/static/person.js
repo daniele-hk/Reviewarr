@@ -76,7 +76,8 @@ function personData(name) {
 })();
 async function viewPerson(name) {
   const memo = personData(name);
-  const p = await memo.p;
+  const still = pageStill(), p = await memo.p;
+  if (!still()) return pageGone();
   if (!p.found) { page.innerHTML = `<div class="empty">Nobody called “${esc(name)}” in your library or on TMDB.</div>`; return; }
   const items = p.titles;
   const libGrid = `<div class="grid">${items.map(t => card(Object.assign({}, t, { my_rating: t.score }), [t.year, t.roles.length > 1 ? "directed and acted" : t.roles[0] === "Director" ? "directed" : "acted"].filter(Boolean).join(" · "))).join("")}</div>`;

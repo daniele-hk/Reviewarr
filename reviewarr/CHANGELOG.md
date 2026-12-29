@@ -10,9 +10,11 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 
 ### Security
 - **Slow or oversized requests**, from outside or from another server, can no longer keep Reviewarr busy.
-- **Sessions**: a change of role, password or account counts at once, also for what is already on its way.
+- **Sessions**: a change of role, password or account counts at once, also for what is already on its way, and gives this browser a new session: a copy of the old one stops working.
+- **Two-factor sign-in**: changing the password asks for a code too, and new recovery codes ask for the password too.
+- **Passwords** that are too easy to guess are refused when you choose a new one.
 - **Password asked again** for the addresses of the invite links, and for a new address of a media server that users have linked.
-- **Invites** not used yet stop working when the admin who made them is no longer an admin.
+- **Invites** not used yet stop working when the admin who made them is no longer an admin; an import of people still running stops too.
 - **Linking an account with a code**: an administrator's account of a server can be linked only by an admin of Reviewarr, and the admins get a notice of each new link.
 - **Plex**: if the server at your address turns out to be another one, the users' keys are not sent to it until an admin confirms it.
 - **Backups**: checked more strictly. The window before a restore also names the admins whose password or two-factor sign-in would change. Old sessions and invites do not come back.
@@ -21,18 +23,19 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **The window before a restore** also names the accounts that come back, the users whose sign-in would change, a name that today is another person's, and the settings that would change.
 - **A restore is all or nothing**: nobody can save while it works, and one that fails leaves everything as it was. A full backup never switches the daily ones off.
 - **Fewer daily backups to keep** asks for the password when older copies would be deleted.
-- **Deleting a user** always gets to the end, and whoever gets the same name later starts from zero.
+- **Deleting a user** always gets to the end, and whoever gets the same name later starts from zero. The name also leaves the histories the others see; it stays in the log for 90 days and in the backups already made.
 - **Linking another account** of the same server removes what came with the first one. When a key could not be closed on its server, Reviewarr tells you where to do it.
 - **Just watched**: *New since the last scan* no longer shows the others what the server account has watched.
-- **First account**: the setup code is always asked when Reviewarr is opened by a public name.
+- **First account**: the setup code is always asked when Reviewarr is opened by a public name or address, or through a proxy.
 - **Sign-in over HTTPS**: the cookie belongs to that address alone. You may have to sign in again once.
 - **Silo**: a profile with a PIN is linked only from inside that profile. When the address of Silo changes, Reviewarr asks whether it is the same server; on another one, links and history start again.
 - **Review assistant**: when you remove the key *Generate here* uses, no other key takes its place until you choose. Every answer has a maximum length.
 - **Requests**: a title blocked, or removed by Library care, is recognised also from its other pages (an anime and its seasons).
 - **Fair shares**: many pictures, feeds, comments, notices, lists, imported files or titles from outside the library of one user no longer slow down the others.
 - **Two settings saved at the same moment** are both kept.
-- **Other tabs** of the same browser start again when somebody else signs in or signs out, and nothing private stays on the device when a session ends.
-- **The last admin**: an admin who was only invited, or whose temporary password has expired, no longer counts as one who can sign in.
+- **Other tabs** of the same browser start again when somebody else signs in or signs out. When a session ends the page starts again, and nothing private stays on the device.
+- **A temporary password** or an invite opens the account at once, also while somebody is trying to guess the old password.
+- **The last admin**: an admin who was only invited, or has not replaced a temporary password yet, no longer counts as one who can sign in.
 - **Review assistant**: the editor says which service *Generate here* uses, and asks before your notes go to a shared one because yours is not ready.
 - **Notifications**: a message is not sent on to another address when the server answers with a redirect.
 - **Photos** are always drawn again before they are sent, so where and how they were taken stays with you.

@@ -6,11 +6,35 @@ fails, or a restart in the middle, is tried again at the start and once a day.
 A restore can make accounts disappear too, and it must stay possible to undo it: there nothing is deleted at once, but
 whoever gets the same name later starts clean (start_clean).
 """
+import json
+
 from .db import db
 from .logs import log
 from .util import describe, now
 
 DDL = "CREATE TABLE IF NOT EXISTS leavers (username TEXT PRIMARY KEY COLLATE NOCASE, at TEXT NOT NULL)"
+
+
+NOBODY = "a deleted user"
+SIGNED = (("care_history", "by"), ("care_plan", "set_by"), ("requests", "decided_by"), ("issues", "fixed_by"), ("request_lists", "suspended_by"),
+          ("ai_hosts", "decided_by"), ("discover_blocklist", "by_user"))
+
+
+def _settings(who):
+    """Who paused a job, or switched on the deletes from title pages."""
+    from .settings import change_section
+    mine = lambda v: isinstance(v, dict) and str(v.get("by") or "").lower() == who.lower()  # noqa: E731
+
+    def paused(s):
+        for k, v in s.items():
+            if mine(v):
+                s[k] = dict(v, by=NOBODY)
+
+    def one(s):
+        if mine(s):
+            s["by"] = NOBODY
+    change_section("paused", paused)
+    change_section("filedelete", one)
 
 
 def drop_rows(c, who):
@@ -31,6 +55,21 @@ def drop_rows(c, who):
     for table in ("requests", "issues", "request_lists"):
         c.execute("DELETE FROM %s WHERE owner = ?" % table, (who,))  # nosec B608 (fixed names)
     c.execute("DELETE FROM sessions WHERE username = ?", (who,))
+    # the name also leaves what stays for the others: who decided, who deleted, who planned (what was done is kept)
+    have = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    for table, col in SIGNED:
+        if table in have:
+            c.execute("UPDATE %s SET %s = ? WHERE %s = ? COLLATE NOCASE" % (table, col, col), (NOBODY, who))  # nosec B608 (fixed names)
+    if "care_history" in have:
+        for hid, owners in c.execute("SELECT id, owners FROM care_history WHERE owners != ''").fetchall():
+            try:
+                was = json.loads(owners)
+                new = [NOBODY if str(o).lower() == who.lower() else o for o in was]
+            except (TypeError, ValueError):
+                continue
+            if new != was:
+                c.execute("UPDATE care_history SET owners = ? WHERE id = ?", (json.dumps(new), hid))
+    c.execute("DELETE FROM notices WHERE dkey LIKE 'care-post:%' AND substr(title, 1, ?) = ? COLLATE NOCASE", (len(who) + 11, who + " postponed "))
     c.execute("INSERT OR REPLACE INTO leavers (username, at) VALUES (?, ?)", (who, now()))
 
 
@@ -41,8 +80,8 @@ def _photo(who):
 
 
 def _steps():
-    from . import aikeys, care, dsclist, feeds, history, importer, manual, medialinks, notify, ratesync, reqs, silowl, watchlists
-    return (("an import", importer.forget_user), ("Library care", care.forget_user), ("Discover", dsclist.forget),
+    from . import aikeys, care, dsclist, feeds, history, importer, manual, medialinks, notify, ratesync, recap, reqs, silowl, watchlists
+    return (("the settings", _settings), ("the year in review", recap.forget), ("an import", importer.forget_user), ("Library care", care.forget_user), ("Discover", dsclist.forget),
             ("feeds", lambda who: feeds._match_cache.clear()), ("the photo", _photo), ("the media server keys", medialinks.forget_keys),
             ("the ratings file", ratesync.forget), ("the AI keys", aikeys.forget), ("the requests", reqs.forget_user),
             ("the plays", history.forget_user), ("titles added by hand", manual._forget), ("the Silo watchlist", silowl.forget),
@@ -72,7 +111,17 @@ def finish(who):
 
 
 def start_clean(who):
-    """A new account has just been made: nothing kept under its name (a photo, plays, keys) belongs to it."""
+    """A new account has just been made: nothing kept under its name (a photo, plays, keys, what a job wrote late for who
+    had it before) belongs to it."""
+    from .auth import USER_TABLES
+    from .comments import leave, sweep
+    with db() as c:
+        leave(c, who)
+        for table in USER_TABLES:
+            c.execute("DELETE FROM %s WHERE owner = ?" % table, (who,))  # nosec B608 (fixed names)
+        sweep(c)
+        drop_rows(c, who)
+        c.commit()
     _clear(who)
     from .invites import forget
     forget(who)
@@ -98,9 +147,9 @@ def tick():
 
 def after_restore():
     """The database is another one: what was read from the old one is forgotten, and an import still running stops."""
-    from . import dsclist, feeds, importer, manual, medialinks, notify, siloserver, silowl, watchlists
+    from . import dsclist, feeds, importer, manual, medialinks, notify, recap, siloserver, silowl, watchlists
     from . import auth, mal
-    for fn in (notify.sweep_icons, siloserver.after_restore, mal.forget_matches, auth._pending.clear, importer.stop_all, manual.forget_all, medialinks._cache.clear, feeds._match_cache.clear, dsclist.forget_all, silowl._cache.clear, watchlists._plex.clear):
+    for fn in (notify.sweep_icons, siloserver.after_restore, mal.forget_matches, auth._pending.clear, importer.stop_all, manual.forget_all, medialinks._cache.clear, recap._teaser.clear, feeds._match_cache.clear, dsclist.forget_all, silowl._cache.clear, watchlists._plex.clear):
         try:
             fn()
         except Exception as e:  # noqa: BLE001

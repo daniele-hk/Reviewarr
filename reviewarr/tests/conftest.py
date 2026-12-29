@@ -111,7 +111,10 @@ def new_client(c):
 
 
 def post(c, path, body=None, **kw):
-    return c.post(path, json=body or {}, headers={"X-CSRF-Token": c.csrf}, **kw)
+    r = c.post(path, json=body or {}, headers={"X-CSRF-Token": c.csrf}, **kw)
+    if path.startswith(("/api/users", "/api/mfa")) and r.is_json and isinstance(r.json, dict) and isinstance(r.json.get("csrf"), str):   # as the page does (app.js, api)
+        c.csrf = r.json["csrf"]
+    return r
 
 
 def login(c, user, pw):

@@ -141,7 +141,7 @@ def test_the_same_title_is_asked_once_also_at_the_same_moment(client, titles, ar
 def new_client_like(g):
     from conftest import login
     o = new_client(g)
-    login(o, "guest", "password123!")
+    login(o, "guest", "Guest-word-123!")
     return o
 
 

@@ -84,8 +84,11 @@ def test_signing_out_forgets_the_impressions_on_the_device():
       %s impForget(); console.log(Object.keys(m).join());""" % fn
     out = subprocess.run([node, "-e", js], capture_output=True, text=True, timeout=30)  # nosec B603
     assert out.stdout.strip() == "rv.look", out.stderr
-    logout = re.search(r"async function logout\(\) \{.*\}", _read("src", "static", "app.js")).group(0)
-    assert logout.index("impForget()") < logout.index("refreshAuth()")
+    app = _read("src", "static", "app.js")
+    logout = re.search(r"async function logout\(\) \{.*\}", app).group(0)
+    again = re.search(r"function startAgain\(.*?\n\}", app, re.S).group(0)
+    assert "startAgain()" in logout and again.index("forgetDevice()") < again.index("location.reload()")
+    assert "impForget()" in re.search(r"function forgetDevice\(\) \{.*\}", app).group(0)
 
 
 # ---------------------------------------------------------------- the nginx example

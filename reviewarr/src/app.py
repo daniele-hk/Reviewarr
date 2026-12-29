@@ -87,7 +87,8 @@ app = Flask(__name__, static_folder=None)
 app.secret_key = load_cookie_secret()
 app.session_interface = _Sessions()
 app.config.update(SESSION_COOKIE_NAME="reviewarr_sid", SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
-                  PERMANENT_SESSION_LIFETIME=timedelta(days=auth.SESSION_DAYS), MAX_CONTENT_LENGTH=60 * 1024 * 1024, JSON_SORT_KEYS=False)
+                  PERMANENT_SESSION_LIFETIME=timedelta(days=auth.SESSION_DAYS), MAX_CONTENT_LENGTH=60 * 1024 * 1024, JSON_SORT_KEYS=False,
+                  SESSION_REFRESH_EACH_REQUEST=False)   # sent again only when it changes: a late answer would bring back the one from before
 
 
 class _Id(IntegerConverter):
@@ -240,6 +241,8 @@ def _headers(resp):
     if auth.is_https():
         h["Strict-Transport-Security"] = "max-age=31536000"
     if resp.mimetype == "application/json":
+        h["Cache-Control"] = "no-store"
+    elif request.path.startswith("/api/") and "Cache-Control" not in h:   # a file with somebody's reviews: kept nowhere
         h["Cache-Control"] = "no-store"
     elif request.path in ("/", "/index.html"):   # the page always asks again: after an update it loads the new app.js / app.css
         h["Cache-Control"] = "no-cache"

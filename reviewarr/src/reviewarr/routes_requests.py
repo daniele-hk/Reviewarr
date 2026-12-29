@@ -3,7 +3,7 @@ approve / decline by admins and users allowed to manage requests, permissions an
 from flask import Blueprint, jsonify, request
 
 from . import reqs
-from .auth import admin_required, get_user, is_admin, outbound, owner, too_often
+from .auth import admin_required, get_user, is_admin, log_refused, outbound, owner, too_often
 from .logs import log
 from .util import json_body
 
@@ -121,7 +121,10 @@ def requests_vote(rid):
 
 def _manager():
     who, p = _me()
-    return (who, p) if reqs.may_manage(p) else (None, None)
+    if reqs.may_manage(p):
+        return who, p
+    log_refused()
+    return None, None
 
 
 @bp.post("/api/requests/<int:rid>/approve")
@@ -506,6 +509,7 @@ def issues_fix(iid):
     from . import issues
     who, p = _me()
     if not reqs.may_manage(p):
+        log_refused()
         return jsonify(ok=False, msg="Not allowed"), 403
     b = json_body()
     try:

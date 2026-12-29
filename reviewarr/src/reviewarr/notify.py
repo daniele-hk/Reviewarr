@@ -807,10 +807,12 @@ def add_notice(who, kind, title, body, link, dkey, chans, app=True):
     app=False: only sent to the channels, never listed under the bell (it is still kept, so it is never sent twice)."""
     with db() as c:
         try:
-            c.execute("INSERT INTO notices (owner, at, kind, title, body, link, dkey, pending, app, read) VALUES (?,?,?,?,?,?,?,?,?,?)",
-                      (who, now(), kind, title[:200], body[:1500], link[:300], dkey[:200], json.dumps(chans), 1 if app else 0, 0 if app else 1))
+            c.execute("INSERT INTO notices (owner, at, kind, title, body, link, dkey, pending, app, read) "
+                      "SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM users WHERE username = ?)",   # not for who was deleted meanwhile
+                      (who, now(), kind, title[:200], body[:1500], link[:300], dkey[:200], json.dumps(chans), 1 if app else 0, 0 if app else 1, who))
+            new = c.execute("SELECT changes()").fetchone()[0] == 1
             c.commit()
-            return True
+            return new
         except sqlite3.IntegrityError:   # already there
             return False
         except sqlite3.Error as e:   # busy, full: lost, but not in silence

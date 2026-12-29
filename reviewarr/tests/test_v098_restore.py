@@ -87,7 +87,7 @@ def test_what_people_closed_since_stays_closed(client):
 def test_on_another_installation_shared_reviews_stay_shared(client):
     sid = _save(client, shared=True, spoilers="no").json["review"]["sid"]
     name = _backup()
-    _sql(("DELETE FROM reviews",), ("UPDATE users SET created = '2020-01-01T00:00:00+00:00'",))   # the same name, another account
+    _sql(("DELETE FROM reviews",), ("UPDATE users SET created = '2020-01-01T00:00:00+00:00'",), ("UPDATE sessions SET born = '2020-01-01T00:00:00+00:00'",))   # the same name, another account
     _restore(client, name)
     assert shared.one(sid)
 

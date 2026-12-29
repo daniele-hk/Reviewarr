@@ -3,7 +3,7 @@
    quick notes. Uses app.js helpers at call time (api, card, listRow, bannerCard, pref...), so it loads before app.js.
    ====================================================================== */
 async function viewQueue() {
-  const j = await api("/api/queue");
+  const j = await pageApi("/api/queue");
   const items = j.items || [];
   setQueueCount(items.length);
   const rated = items.filter(i => i.rated).length;   // 0.9.6: a rating (saved, or only in a draft) and no review yet

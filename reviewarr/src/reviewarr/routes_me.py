@@ -471,7 +471,7 @@ def _link_by_password(server):
     except LinkError as e:
         if getattr(e, "wrong_password", False):
             failed(counter, "%s link" % NAMES[server])
-            failed(account_counter, "%s link" % NAMES[server])
+            failed(account_counter, "%s link" % NAMES[server], say=False)
         return jsonify(ok=False, msg=str(e)), 400
     succeeded(account_counter)   # not the user's own counter: their account must not reopen the guesses on others
     return jsonify(ok=True, account=account)

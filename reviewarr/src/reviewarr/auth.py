@@ -55,7 +55,7 @@ OLD_SETUP_PATH = os.path.join(DATA, "setup-code.txt")   # written by 0.6.0 / 0.6
 _setup = {"code": None}
 
 
-def password_problem(pw):
+def password_problem(pw, user=""):
     """None when the password is acceptable, otherwise what is missing."""
     pw = pw or ""
     if len(pw) < MIN_PASSWORD:
@@ -66,7 +66,24 @@ def password_problem(pw):
         return "Password must contain at least one number"
     if not re.search(r"[^A-Za-z0-9]", pw):
         return "Password must contain at least one special character (for example ! ? # @)"
+    bare = _bare(pw)
+    if bare in COMMON or (user and bare == _bare(user)):
+        return "This password is too easy to guess: choose another one"
     return None
+
+
+# the words most used as a password, whatever number and sign they are dressed with (P@ssw0rd1!, Welcome2026!)
+COMMON = frozenset("""password passwort passwords passw mypassword newpassword qwerty qwertyuiop azerty asdf asdfgh asdfghjkl zxcvbn zxcvbnm welcome
+ welcomeback letmein admin administrator administrador root user guest test testing login changeme change default secret master iloveyou monkey dragon
+ football baseball basketball superman batman princess sunshine shadow michael jordan hello helloworld freedom whatever trustno starwars pokemon
+ summer winter spring autumn abc abcd abcdef abcabc aaa aaaa computer internet server plex jellyfin emby silo unraid docker reviewarr radarr
+ sonarr ciao ciaociao amore amoremio juventus inter milan napoli segreto segreta benvenuto benvenuta""".split()) | {""}
+
+
+def _bare(pw):
+    """Only the letters, as a list of common passwords would have them: 0 is o, @ is a, and the numbers and signs around go."""
+    s = re.sub(r"^[^a-z@$]+|[^a-z@$]+$", "", str(pw).lower())
+    return re.sub(r"[^a-z]", "", s.translate(str.maketrans("013457$@", "oleastsa")))
 
 
 # --------------------------------------------------------------------------
@@ -176,14 +193,16 @@ def home_only(base):
 
 
 def home_name():
-    """Whether this page was opened by a name nobody outside can own: an address in numbers, a name of a home network, or one
+    """Whether this page was opened by a name nobody outside can own: an address of a home network in numbers, a name of a home network, or one
     the container was told (ALLOWED_HOSTS). A page of the internet can make its own name lead here (DNS rebinding), never
     one of these."""
     import urllib.parse
+    from . import netguard
     host = (urllib.parse.urlsplit(request.host_url).hostname or "").lower()
+    if any(request.headers.get(h) for h in ("X-Forwarded-For", "X-Real-IP", "Forwarded", "CF-Connecting-IP")):
+        return False   # through a proxy: the name it writes here says nothing about where the page was opened
     try:
-        ipaddress.ip_address(host)
-        return True
+        return not netguard.is_public(ipaddress.ip_address(host))
     except ValueError:
         pass
     allowed = {h.strip().strip("[]").lower() for h in os.environ.get("ALLOWED_HOSTS", "").split(",") if h.strip()}
@@ -400,14 +419,18 @@ def give_back(_exc=None):
 bp.teardown_app_request(give_back)
 
 
-def failed(user="", what="sign-in"):
-    """Counts a wrong secret and writes it in the security log (every time, and once more when a wait starts)."""
+def failed(user="", what="sign-in", say=True):
+    """Counts a wrong secret and writes it in the security log (every time, and once more when a wait starts).
+    say=False: a second counter of the same try, already written."""
     keys, dev = _keys(user)
     who = (user or "").lower()[:64] or "(empty)"
-    if not who.startswith("(") and not get_user(user):   # what was typed there may be a password
+    if ":" in who and owner():   # a counter of Reviewarr's own (jellyfin-link:...): who is trying is the user signed in
+        who = owner().lower()
+    elif not who.startswith("(") and not get_user(user):   # what was typed there may be a password
         who = "an unknown name"
     src = "a known device" if dev else client_ip()
-    log("security", "Failed %s for %s from %s" % (what, who, src), "warn", user=who)
+    if say:
+        log("security", "Failed %s for %s from %s" % (what, who, src), "warn", user=who)
     pend = g.get("rv_att") or []
     mine = next((x for x in pend if x[0] == (user or "").lower()[:64]), None)
     for k, n, w in keys:
@@ -513,6 +536,15 @@ def succeeded(user=""):
                 _att.pop(k, None)
 
 
+def forget_waits(user):
+    """The account has a new secret (a temporary password, an invite used): the wrong tries at the old one no longer make
+    its owner wait. The waits of an address stay."""
+    u = (user or "").lower()[:64]
+    with _att_lock:
+        for k in [k for k in _att if k[0] in ("p", "u") and k[-1] == u]:
+            _att.pop(k, None)
+
+
 # --------------------------------------------------------------------------
 # Users
 # --------------------------------------------------------------------------
@@ -543,20 +575,21 @@ def users_list():
 
 
 INVITED = "invite"   # temp_until of an account whose password nobody chose yet (0.9.8)
-# the admins who can sign in: not one still invited, nor one whose temporary password is over. ?: a name left out, now
+# the admins sure to be able to sign in: not one still invited, nor one with a temporary password, which ends by itself.
+# ?: a name left out
 ABLE = ("(SELECT COUNT(*) FROM users a WHERE a.role = 'admin' AND a.username != ? AND COALESCE(a.temp_until, '') != 'invite' "
-        "AND (a.must_change = 0 OR COALESCE(a.temp_until, '') = '' OR a.temp_until > ?))")
+        "AND COALESCE(a.must_change, 0) = 0)")
 
 
 def admin_count():
     """Admins who can sign in."""
     with db() as c:
-        return c.execute("SELECT " + ABLE, ("", now())).fetchone()[0]
+        return c.execute("SELECT " + ABLE, ("",)).fetchone()[0]
 
 
 def _others_left(u):
     """Whether an admin who can sign in stays when this one goes (checked again in the change itself)."""
-    able = u["role"] == "admin" and u.get("temp_until") != INVITED and not temp_expired(u)
+    able = u["role"] == "admin" and u.get("temp_until") != INVITED and not u.get("must_change")
     return admin_count() > (1 if able else 0)
 
 
@@ -575,13 +608,15 @@ def current_user():
     sid = session.get("sid")
     if sid and isinstance(sid, str):
         with db() as c:
-            r = c.execute("SELECT username, created, seen FROM sessions WHERE sid = ?", (_sid_hash(sid),)).fetchone()
+            r = c.execute("SELECT username, created, seen, born FROM sessions WHERE sid = ?", (_sid_hash(sid),)).fetchone()
             if r:
                 created, u = _ts(r[1]), get_user(r[0])
                 idle = _idle_days()   # looked at before "last seen" is written again: any earlier request would hide the pause
                 idle = idle if idle and _ts(r[2]) and time.time() - _ts(r[2]) > idle * 86400 else 0
-                # older than the account: it belonged to somebody who had the same name before
-                if time.time() - created > SESSION_DAYS * 86400 or not u or created < _ts(u["created"]) or idle:
+                # it belonged to somebody who had the same name before: another account, whatever the clock said (from before
+                # 0.9.8: older than the account)
+                other = u and (r[3] != u["created"] if r[3] else created < _ts(u["created"]))
+                if time.time() - created > SESSION_DAYS * 86400 or not u or other or idle:
                     if u and idle:
                         g.rv_idle = True
                         log("security", "Signed out after %d days without activity" % idle, user=u["username"])
@@ -622,10 +657,11 @@ def login_session(u):
     """A new session for u (the old cookie content is dropped, the CSRF token renewed). u: the account as it was when
     its password was checked. When it changed meanwhile (deleted, another password, role or 2FA) there is no session, and
     the answer is False: those changes end every session, and one opened just after them would have stayed."""
+    _drop_this_session()   # the one this browser had: nobody can use it any more
     session.clear()
     sid = secrets.token_urlsafe(32)
     with db() as c:
-        made = c.execute("""INSERT INTO sessions (sid, username, created, seen, agent, ip) SELECT ?, username, ?, ?, ?, ? FROM users
+        made = c.execute("""INSERT INTO sessions (sid, username, created, seen, agent, ip, born) SELECT ?, username, ?, ?, ?, ?, created FROM users
                             WHERE username = ? AND pw = ? AND epoch = ? AND created = ? AND role = ? AND mfa_enabled = ? AND COALESCE(mfa_secret, '') = ?""",
                          (_sid_hash(sid), now(), now(), (request.headers.get("User-Agent") or "")[:200], client_ip()[:64],
                           u["username"], u["pw"], u["epoch"], u["created"], u["role"], u["mfa_enabled"], u["mfa_secret"] or "")).rowcount
@@ -660,14 +696,20 @@ def _this_device():
 
 def end_sessions(username, keep_current=False):
     """Signs the user out everywhere and forgets their known devices (password, two-factor or role change, temporary
-    password, deletion), except this browser when keep_current."""
+    password, deletion), except this browser when keep_current: its session goes on under another id, with a new CSRF
+    token and a new known device, so a copy of its cookies made before is worth nothing."""
     keep = _sid_hash(session["sid"]) if keep_current and session.get("sid") else ""
     keep_dev = _this_device() if keep_current else ""
     with db() as c:
         c.execute("DELETE FROM sessions WHERE username = ? AND sid != ?", (username, keep))
         c.execute("DELETE FROM devices WHERE username = ? AND hash != ?", (username, keep_dev))
         c.execute("UPDATE users SET epoch = epoch + 1 WHERE username = ?", (username,))
+        sid, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+        moved = c.execute("UPDATE sessions SET sid = ? WHERE sid = ? AND username = ?", (_sid_hash(sid), keep, username)).rowcount if keep else 0
         c.commit()
+    if moved:
+        session["sid"], session["csrf"] = sid, csrf
+        remember_device(username)
     for k in [k for k, v in list(_pending.items()) if v[0].lower() == username.lower()]:   # waiting for their 2FA code
         _pending.pop(k, None)
     g.pop("rv_user", None)
@@ -691,7 +733,7 @@ def is_admin():
 _refused = {}   # user -> last time a refused admin request was logged (bounded)
 
 
-def _log_refused():
+def log_refused():
     """A signed-in user calling an admin route leaves a trace: one line per user every 10 minutes (audit 0.8.0)."""
     u = current_user()
     if not u:
@@ -710,7 +752,7 @@ def admin_required(fn):
     @wraps(fn)
     def wrapper(*a, **kw):
         if not is_admin():
-            _log_refused()
+            log_refused()
             return jsonify(ok=False, msg="Only an admin can do this"), 403
         return fn(*a, **kw)
     wrapper.admin_only = True   # the route list test checks every one of these refuses users
@@ -821,8 +863,7 @@ def guard():
             return None
         return jsonify(ok=False, msg="Create the first admin account", setup=True), 401
     u = current_user()
-    if not u:
-        session.pop("sid", None)
+    if not u:   # the cookie is left as it is: this may be a late request of a browser that has a new session meanwhile
         return jsonify(ok=False, msg="Signed out after a period of inactivity" if g.get("rv_idle") else "Login required", login=True), 401
     if temp_expired(u):   # the temporary password expired while this session was open
         log("security", "Session of an expired temporary password ended", "warn")
@@ -1178,6 +1219,7 @@ def users_create():
                        "The 15 minutes to create the first admin are over: restart the container, or enter the setup code")
                 return jsonify(ok=False, msg=msg, setup_closed=True), 403
     elif not is_admin():
+        log_refused()
         return jsonify(ok=False, msg="Only an admin can do this"), 403
     elif b.get("role") == "admin":   # a new admin: ask the admin's own password (and code) again
         problem = reauth_problem({"password": b.get("admin_password"), "code": b.get("code")}, "create an admin")
@@ -1190,7 +1232,7 @@ def users_create():
     invite = not first and b.get("invite") is True   # 0.9.6: no password from the admin, a link to choose one's own
     if invite:
         pw = secrets.token_urlsafe(32)   # nobody knows it: only the link opens the account
-    problem = None if invite else password_problem(pw)
+    problem = None if invite else password_problem(pw, name)
     if problem:
         return jsonify(ok=False, msg=problem), 400
     if get_user(name):
@@ -1219,8 +1261,10 @@ def users_create():
     log("security", "User %s created (%s%s)" % (name, role, ", invite" if invite else ""))
     if invite:
         from . import invites
-        return jsonify(ok=True, first=False, username=name, hours=invites.HOURS,
-                       links=invite_links(invites.create(name, current_user()["username"])))
+        token = invites.create(name, owner())
+        if not token:   # the role went meanwhile
+            return jsonify(ok=False, msg="Only an admin can do this"), 403
+        return jsonify(ok=True, first=False, username=name, hours=invites.HOURS, links=invite_links(token))
     return jsonify(ok=True, first=False)
 
 
@@ -1273,7 +1317,7 @@ def users_delete():
         # one statement checks and deletes (audit 0.8.0): two deletions at once can never leave no admin or no user
         gone = c.execute("""DELETE FROM users WHERE username = ? AND (SELECT COUNT(*) FROM users) > 1
                             AND (role != 'admin' OR """ + ABLE + " > 0)",  # nosec B608 (fixed text)
-                         (target["username"], target["username"], now())).rowcount
+                         (target["username"], target["username"])).rowcount
         if not gone:
             c.commit()
             return jsonify(ok=False, msg="You cannot delete the last admin who can sign in"), 400
@@ -1282,6 +1326,9 @@ def users_delete():
         c.execute("DELETE FROM invites WHERE username = ? OR by = ? COLLATE NOCASE", (target["username"],) * 2)   # 0.8.10: an unused invite goes too, and those they made
         from .history import ACC_DDL
         c.execute(ACC_DDL)
+        from .history import NAMES_DDL
+        c.execute(NAMES_DDL)
+        c.execute("DELETE FROM server_names WHERE account IN (SELECT account FROM history_accounts WHERE username = ? COLLATE NOCASE)", (target["username"],))
         c.execute("DELETE FROM history_accounts WHERE username = ? COLLATE NOCASE", (target["username"],))   # 0.9.7: a new user with the same name never gets their plays
         from .comments import leave, sweep
         leave(c, target["username"])
@@ -1293,7 +1340,7 @@ def users_delete():
     end_sessions(target["username"])
     leavers.finish(target["username"])   # files, plays, an import still running, what is in memory
     notes = [medialinks.revoke(target["username"], s, k) for s, k in keys.items()]
-    log("security", "User %s deleted with all their data" % target["username"], "warn")
+    log("security", "User %s deleted with everything of theirs in Reviewarr" % target["username"], "warn")
     return jsonify(ok=True, note=" ".join(n for n in notes if n))
 
 
@@ -1313,7 +1360,7 @@ def users_role():
         # one statement checks and demotes (audit 0.8.0): two demotions at once can never leave no admin
         done = c.execute("""UPDATE users SET role = ? WHERE username = ?
                             AND (? = 'admin' OR role != 'admin' OR """ + ABLE + " > 0)",  # nosec B608 (fixed text)
-                         (role, target["username"], role, target["username"], now())).rowcount
+                         (role, target["username"], role, target["username"])).rowcount
         c.commit()
     if not done:
         return jsonify(ok=False, msg="At least one admin who can sign in is needed"), 400
@@ -1321,8 +1368,9 @@ def users_role():
     end_sessions(target["username"], keep_current=me.get("username", "").lower() == target["username"].lower())
     from .invites import forget, forget_by
     n = forget(target["username"]) + (forget_by(target["username"]) if role == "user" else 0)
+    cookie = {"csrf": session["csrf"]} if me.get("username", "").lower() == target["username"].lower() else {}
     log("security", "Role of %s changed to %s%s" % (target["username"], role, " (unused invites cancelled: %d)" % n if n else ""), "warn")
-    return jsonify(ok=True)
+    return jsonify(ok=True, **cookie)
 
 
 @bp.post("/api/users/tautulli")
@@ -1373,30 +1421,51 @@ def users_password():
         failed(me["username"], "password change")
         return jsonify(ok=False, msg="Current password is wrong"), 400
     new = _text(b.get("new"))
-    problem = password_problem(new)
+    problem = password_problem(new, me["username"])
     if problem:
         return jsonify(ok=False, msg=problem), 400
     if check_password_hash(me["pw"], new[:256]):
         return jsonify(ok=False, msg="Choose a password different from the current one"), 400
+    if me["mfa_enabled"] and not verify_second_factor(me, b.get("code")):   # last: a code works once
+        failed(me["username"], "two-factor code to change the password")
+        return jsonify(ok=False, msg=code_problem(me, "Wrong two-factor code"), code=True), 400
     succeeded(me["username"])
-    _new_password(me["username"], new, 0, "")
+    if not _new_password(me["username"], new, 0, "", was=me):
+        return _changed_meanwhile()
     end_sessions(me["username"], keep_current=True)   # this browser stays signed in, the others are signed out
     log("security", "Password changed (other devices signed out)")
-    return jsonify(ok=True)
+    return jsonify(ok=True, csrf=session["csrf"])
 
 
-def _new_password(username, password, must, until, **kw):
+def _as_before(me):
+    """(SQL, values): only while the account and this session are what they were when the request was checked. A password
+    takes a while to check: a session closed meanwhile (a temporary password given by an admin) must not write any more."""
+    return (" AND pw = ? AND epoch = ? AND created = ? AND role = ? AND EXISTS (SELECT 1 FROM sessions s WHERE s.sid = ? AND s.username = users.username)",
+            (me["pw"], me["epoch"], me["created"], me["role"], _sid_hash(session.get("sid") or "")))
+
+
+def _changed_meanwhile():
+    g.pop("rv_user", None)
+    return jsonify(ok=False, msg=GONE_MSG, login=True), 401
+
+
+def _new_password(username, password, must, until, was=None, **kw):
     """0.8.13 (hardening): a password set another way ends an unused invite (a link still around, in a forwarded or
-    shared mailbox, could otherwise set the password again and sign in as that user). 0.9.8: in the same step."""
+    shared mailbox, could otherwise set the password again and sign in as that user). 0.9.8: in the same step.
+    was: the account as it was when its owner was checked (_as_before). False when it is not the same any more."""
     from .invites import _ensure
     hashed = generate_password_hash(password)
+    same, vals = _as_before(was) if was else ("", ())
     with db() as c:
         _ensure(c)
-        c.execute("UPDATE users SET pw = ?, must_change = ?, temp_until = ? WHERE username = ?", (hashed, must, until, username))
+        if not c.execute("UPDATE users SET pw = ?, must_change = ?, temp_until = ? WHERE username = ?" + same, (hashed, must, until, username, *vals)).rowcount:  # nosec B608 (fixed text)
+            c.commit()
+            return False
         n = c.execute("DELETE FROM invites WHERE username = ?", (username,)).rowcount
         c.commit()
     if n:
         log("security", "Unused invite of %s cancelled: the password was set another way" % username, **kw)
+    return True
 
 
 def temporary_password():
@@ -1419,6 +1488,7 @@ def users_set_password():
     temp = temporary_password()
     _new_password(target["username"], temp, 1, _temp_until())
     end_sessions(target["username"])
+    forget_waits(target["username"])   # who tried to guess the old one does not keep them out of the new one
     log("security", "Temporary password set for %s by an admin" % target["username"], "warn")
     return jsonify(ok=True, password=temp, hours=TEMP_HOURS)
 
@@ -1445,7 +1515,7 @@ def users_reset_mfa():
     me = current_user() or {}
     end_sessions(target["username"], keep_current=me.get("username", "").lower() == target["username"].lower())
     log("security", "Two-factor authentication reset for %s by an admin" % target["username"], "warn")
-    return jsonify(ok=True)
+    return jsonify(ok=True, **({"csrf": session["csrf"]} if me.get("username", "").lower() == target["username"].lower() else {}))
 
 
 # --------------------------------------------------------------------------
@@ -1500,14 +1570,17 @@ def mfa_enable():
         failed(me["username"], "two-factor setup")
         return jsonify(ok=False, msg="Wrong code. Check the time on your phone and try again."), 400
     codes, hashes = new_recovery_codes()
+    same, vals = _as_before(me)
     with db() as c:
-        c.execute("UPDATE users SET mfa_secret = ?, mfa_enabled = 1, mfa_last = ?, recovery = ? WHERE username = ?",
-                  (encrypt(secret, name=for_mfa(me["username"])), step, json.dumps(hashes), me["username"]))
+        done = c.execute("UPDATE users SET mfa_secret = ?, mfa_enabled = 1, mfa_last = ?, recovery = ? WHERE username = ? AND mfa_enabled = 0" + same,  # nosec B608 (fixed text)
+                         (encrypt(secret, name=for_mfa(me["username"])), step, json.dumps(hashes), me["username"], *vals)).rowcount
         c.commit()
     _mfa_setup.pop(_mfa_key(), None)
+    if not done:
+        return _changed_meanwhile()
     end_sessions(me["username"], keep_current=True)
     log("security", "Two-factor authentication turned on")
-    return jsonify(ok=True, recovery=codes)
+    return jsonify(ok=True, recovery=codes, csrf=session["csrf"])
 
 
 @bp.post("/api/mfa/disable")
@@ -1524,12 +1597,15 @@ def mfa_disable():
         failed(me["username"], "two-factor change")
         return jsonify(ok=False, msg=code_problem(me, "Wrong password or code") if right else "Wrong password or code"), 400
     succeeded(me["username"])
+    same, vals = _as_before(me)
     with db() as c:
-        c.execute("UPDATE users SET mfa_secret = '', mfa_enabled = 0, recovery = '[]' WHERE username = ?", (me["username"],))
+        done = c.execute("UPDATE users SET mfa_secret = '', mfa_enabled = 0, recovery = '[]' WHERE username = ?" + same, (me["username"], *vals)).rowcount  # nosec B608 (fixed text)
         c.commit()
+    if not done:
+        return _changed_meanwhile()
     end_sessions(me["username"], keep_current=True)
     log("security", "Two-factor authentication turned off", "warn")
-    return jsonify(ok=True)
+    return jsonify(ok=True, csrf=session["csrf"])
 
 
 @bp.post("/api/mfa/recovery")
@@ -1538,17 +1614,16 @@ def mfa_recovery():
     b = json_body()
     if not me or not me["mfa_enabled"]:
         return jsonify(ok=False, msg="Two-factor authentication is off"), 400
-    wait = throttled(me["username"])
-    if wait:
-        return jsonify(ok=False, msg=wait), 429
-    if not verify_second_factor(me, b.get("code")):
-        failed(me["username"], "recovery codes")
-        return jsonify(ok=False, msg=code_problem(me, "Wrong code")), 400
-    succeeded(me["username"])
+    problem = reauth_problem(b, "new recovery codes")
+    if problem:
+        return jsonify(ok=False, msg=problem, reauth=True), 400
     codes, hashes = new_recovery_codes()
+    same, vals = _as_before(me)
     with db() as c:
-        c.execute("UPDATE users SET recovery = ? WHERE username = ?", (json.dumps(hashes), me["username"]))
+        done = c.execute("UPDATE users SET recovery = ? WHERE username = ? AND mfa_enabled = 1" + same, (json.dumps(hashes), me["username"], *vals)).rowcount  # nosec B608 (fixed text)
         c.commit()
+    if not done:
+        return _changed_meanwhile()
     log("security", "New recovery codes made")
     return jsonify(ok=True, recovery=codes)
 
@@ -1566,6 +1641,7 @@ def cli_reset_password(username):
         c.execute("DELETE FROM sessions WHERE username = ?", (u["username"],))
         c.execute("DELETE FROM devices WHERE username = ?", (u["username"],))
         c.commit()
+    forget_waits(u["username"])
     log("security", "Temporary password set for %s from the command line" % u["username"], "warn")
     return temp
 

@@ -5,7 +5,7 @@
 let FOL = null;
 async function viewFollowing() {
   page.innerHTML = `<h1 class="h1">Following</h1><p class="sub">Loading…</p>`;
-  FOL = await api("/api/follows");
+  FOL = await pageApi("/api/follows");
   if (FOL.login) return;
   renderFollowing();
 }

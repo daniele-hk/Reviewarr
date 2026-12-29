@@ -84,7 +84,7 @@ async function viewDiscover(kind) {
   const seq = ++dscSeq, hide = pref("dscHide", false);
   let j = !dscEditing && dscLast && dscLast.kind === kind && Date.now() - dscLast.at < 60000 ? dscLast.j : null;   // the switch redraws without asking again
   if (!j) {
-    try { j = await api("/api/discover?kind=" + encodeURIComponent(kind) + (dscEditing ? "&edit=1" : "")); } catch (e) { j = { ok: false }; }
+    try { j = await pageApi("/api/discover?kind=" + encodeURIComponent(kind) + (dscEditing ? "&edit=1" : "")); } catch (e) { j = { ok: false }; }
     if (j && j.ok && !dscEditing) dscLast = { kind, j, at: Date.now() };
   }
   if (seq !== dscSeq || current.split("/")[0] !== "discover") return;

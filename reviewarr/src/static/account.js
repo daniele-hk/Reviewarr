@@ -214,6 +214,7 @@ async function setSignin() {
       ${srow("Signed in as", "", `<b class="whoami">${esc(u.me)}</b>`)}
       ${srow("Current password", "", '<input type="password" id="p-cur" autocomplete="current-password" class="sinp">')}
       ${srow("New password", esc(PW_HINT) + ". Changing it signs you out on your other devices.", '<input type="password" id="p-new" autocomplete="new-password" class="sinp">')}
+      ${u.mfa ? srow("Two-factor code", "From your authenticator app, or a recovery code.", '<input type="text" id="p-code" autocomplete="one-time-code" class="sinp">') : ""}
       ${srow("", "", '<span class="row" style="gap:12px;align-items:center"><button class="btn-p" id="p-save">Change password</button><span class="msg" id="p-msg"></span></span>')}</div>
     <div class="panel"><h3>Two-factor authentication</h3>
       ${u.mfa ? srow("Status", `Sign-in asks for a code from your authenticator app. Recovery codes left: <b>${esc(u.recovery_left)}</b>.`, '<span class="ok">● On</span>')
@@ -225,9 +226,9 @@ async function setSignin() {
     <div class="panel"><h3>Where you are signed in</h3><p class="note">Every browser or phone signed in to your account. End the ones you do not recognise.</p><div id="sess"></div></div>`;
   renderSessions();
   $("p-save").onclick = async () => {
-    const r = await api("/api/users/password", { current: $("p-cur").value, new: $("p-new").value });
+    const r = await api("/api/users/password", { current: $("p-cur").value, new: $("p-new").value, code: $("p-code") ? $("p-code").value : "" });
     $("p-msg").textContent = r.ok ? "Password changed." : (r.msg || "Could not change it");
-    if (r.ok) { $("p-cur").value = $("p-new").value = ""; }
+    if (r.ok) { $("p-cur").value = $("p-new").value = ""; if ($("p-code")) $("p-code").value = ""; }
   };
   if (u.mfa) {
     $("m-off").onclick = async () => {
@@ -236,7 +237,7 @@ async function setSignin() {
       toast("Two-factor authentication is off"); await refreshAuth(); setSignin();
     };
     $("m-new").onclick = async () => {
-      const r = await api("/api/mfa/recovery", { code: $("m-code").value });
+      const r = await api("/api/mfa/recovery", { password: $("m-pass").value, code: $("m-code").value });
       if (!r.ok) { $("m-msg").textContent = r.msg; return; }
       showCodes(r.recovery);
     };

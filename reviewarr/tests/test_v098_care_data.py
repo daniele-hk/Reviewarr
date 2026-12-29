@@ -47,10 +47,10 @@ def test_a_show_somebody_without_a_link_is_watching_stays(client, world):  # noq
 
 
 def test_who_marked_it_all_as_watched_is_not_watching_it(client, world, monkeypatch):  # noqa: F811
+    _guest(client)
     _link("guest")
     world["overlay"]["guest"] = {"200": (1, "", 4), "201": (1, "", 2), "202": (1, "", 2)}
     monkeypatch.setattr(playlog, "viewer_ids", lambda who, admin=False: ["plex:77"] if who == "guest" else [])
-    _guest(client)
     _play(1, "plex:77", "211", "200", "201")
     assert care.Facts().protected(_show(), {}) == []
 

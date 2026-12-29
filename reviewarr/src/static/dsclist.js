@@ -32,9 +32,10 @@ async function viewDiscoverList(kind, qs) {
   if (dlObs) { dlObs.disconnect(); dlObs = null; }
   const P = dlParams(qs);
   const hide = pref("dscHide", false);
-  const first = await api("/api/discover/list?" + new URLSearchParams(Object.assign({ kind }, P, { page: 1 }))).catch(() => ({ ok: false }));
+  const still = pageStill(), first = await api("/api/discover/list?" + new URLSearchParams(Object.assign({ kind }, P, { page: 1 }))).catch(() => ({ ok: false }));
   const sets = kind === "all" ? { sets: [] } : await api("/api/discover/sets").catch(() => ({ sets: [] }));
   if (seq !== dlSeq || current.split("/")[0] !== "discover") return;
+  if (!still()) return pageGone();
   if (!first.ok) { page.innerHTML = `<div class="crumb"><a href="#/discover/${esc(encodeURIComponent(kind))}">Discover</a></div><div class="empty">${esc(first.msg || "This list could not be loaded.")}</div>`; return; }
   const f = first.filters || {}, src = f.src || "discover";
   const fixed = ["trending", "foryou", "season", "next", "upcoming"].includes(src);   // a row's own list: sort and filters start a new search

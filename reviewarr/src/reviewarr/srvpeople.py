@@ -185,6 +185,9 @@ def _create(admin, groups):
     for g in groups:
         res = {"username": g["link_to"] or g["username"], "ok": False}
         results.append(res)
+        if not invites.still_admin(admin):
+            res["msg"] = invites.NOT_ADMIN
+            continue
         own = owners()   # read again for each: two people may not get the same account
         if any(i not in rows for i in g["accounts"]):
             res["msg"] = "Not in the list read from the servers"
@@ -214,7 +217,11 @@ def _create(admin, groups):
             continue
         log("security", "User %s created from the servers by %s (invite)" % (name, admin))
         _give(name, [rows[i] for i in g["accounts"]], admin)
-        res.update(ok=True, links=invite_links(invites.create(name, admin)))
+        token = invites.create(name, admin)
+        if not token:
+            res["msg"] = invites.NOT_ADMIN
+            continue
+        res.update(ok=True, links=invite_links(token))
     return results
 
 

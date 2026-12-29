@@ -33,15 +33,27 @@ def _hash(token):
 
 
 def create(username, by):
-    """A new invite for this user (the old one stops working); returns the token (shown or sent once, never kept)."""
+    """A new invite for this user (the old one stops working); returns the token (shown or sent once, never kept), "" when
+    the user is gone or who makes it is no longer an admin."""
     token = secrets.token_urlsafe(32)
     with db() as c:
         _ensure(c)
-        c.execute("DELETE FROM invites WHERE username = ?", (username,))
-        n = c.execute("INSERT INTO invites (hash, username, created, expires, by) SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM users WHERE username = ?)",
-                      (_hash(token), username, now(), time.time() + HOURS * 3600, by, username)).rowcount
+        n = c.execute("INSERT INTO invites (hash, username, created, expires, by) SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM users WHERE username = ?) "
+                      "AND EXISTS (SELECT 1 FROM users WHERE username = ? AND role = 'admin')",
+                      (_hash(token), username, now(), time.time() + HOURS * 3600, by, username, by)).rowcount
+        if n:
+            c.execute("DELETE FROM invites WHERE username = ? AND hash != ?", (username, _hash(token)))
         c.commit()
     return token if n else ""   # deleted meanwhile: the link would open the next account of that name
+
+
+def still_admin(name):
+    """Asked again for each person of an import: it takes a while, and the role may have gone meanwhile."""
+    from .auth import get_user
+    return (get_user(name) or {}).get("role") == "admin"
+
+
+NOT_ADMIN = "Not made: you are no longer an admin"
 
 
 def who(token):
@@ -59,11 +71,11 @@ def who(token):
 def accept(token, password):
     """Sets the password of the invited user and uses the invite up. (ok, message or username)."""
     from werkzeug.security import generate_password_hash
-    from .auth import end_sessions, get_user, password_problem
+    from .auth import end_sessions, forget_waits, get_user, password_problem
     name = who(token)
     if not name or not get_user(name):
         return False, "This invite is not valid any more: ask an admin for a new one"
-    problem = password_problem(password)
+    problem = password_problem(password, name)
     if problem:
         return False, problem
     with db() as c:
@@ -74,6 +86,7 @@ def accept(token, password):
         c.execute("UPDATE users SET pw = ?, must_change = 0, temp_until = '' WHERE username = ?", (generate_password_hash(password), name))
         c.commit()
     end_sessions(name)
+    forget_waits(name)
     log("security", "Invite used: %s chose a password" % name, user=name)
     return True, name
 
@@ -212,6 +225,9 @@ def _import(admin, picks, base_url):
         pid = str(p.get("id") or "").lower()
         res = {"id": pid, "username": "", "ok": False}
         results.append(res)
+        if not still_admin(admin):
+            res["msg"] = NOT_ADMIN
+            continue
         if not tracearr.UUID.fullmatch(pid) or pid in linked:
             res["msg"] = "Already linked" if pid in linked else "Unknown person"
             continue
@@ -252,6 +268,9 @@ def _import(admin, picks, base_url):
         onboard.mark_new(name)   # 0.8.18: the light setup at the first sign-in
         linked.add(pid)
         token = create(name, admin)
+        if not token:
+            res["msg"] = NOT_ADMIN
+            continue
         link = base_url.rstrip("/") + "/#/invite/" + token
         log("security", "User %s created from Tracearr by %s (invite)" % (name, admin))
         res.update(ok=True, username=name, link=link, hours=HOURS)

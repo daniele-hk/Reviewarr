@@ -404,7 +404,9 @@ def test_nothing_of_the_user_before_stays_in_the_tab():
     assert "ME.user !== tabUser" in auth and auth.index("location.reload()") < auth.index("tabUser = ME.user || tabUser")
     add = pal[pal.index("function recentAdd"):pal.index("function recentForget")]
     assert add.index("recentForget(recentKey())") < add.index("localStorage.setItem")
-    assert "impForget(); recentForget(); page.innerHTML" in app   # signing out leaves neither
+    out, again, gone = (app[app.index(x):].split("\n", n)[:n] for x, n in (("async function logout()", 1), ("function startAgain(", 7), ("function forgetDevice()", 1)))
+    assert "startAgain()" in out[0] and "forgetDevice()" in "".join(again) and "location.reload()" in "".join(again)   # signing out leaves neither
+    assert "impForget(); recentForget();" in gone[0]
 
 
 def test_an_empty_page_says_what_is_missing(client, monkeypatch):

@@ -10,9 +10,9 @@ ROUTE = "/api/integrations/models"
 def test_models_route_needs_an_admin(client):
     anon = new_client(client)
     assert post(anon, ROUTE, {"service": "anthropic"}).status_code == 401
-    assert post(client, "/api/users", {"username": "guest", "password": "password123!", "role": "user"}).json["ok"]
+    assert post(client, "/api/users", {"username": "guest", "password": "Guest-word-123!", "role": "user"}).json["ok"]
     u = new_client(client)
-    login(u, "guest", "password123!")
+    login(u, "guest", "Guest-word-123!")
     assert post(u, ROUTE, {"service": "anthropic", "secrets": {"anthropic_key": "sk-test-123456"}}).status_code == 403
     assert post(client, ROUTE, {"service": "plex"}).status_code == 400   # only the AI services
 

@@ -31,12 +31,12 @@ let setTab = null, setObs = null;
    tab and drew itself over it. The next tab waits for it; only the last one clicked is drawn. */
 let setChain = Promise.resolve(), setGen = 0;
 async function viewSettings(tab) {
-  const mine = ++setGen, prev = setChain;
+  const mine = ++setGen, prev = setChain, still = pageStill();
   let release;
   setChain = new Promise(r => { release = r; });
   try {
     await Promise.race([prev, new Promise(r => setTimeout(r, 8000))]);   // a tab that never ends blocks nobody
-    if (mine === setGen) await drawSettings(tab);
+    if (mine === setGen && still()) await drawSettings(tab);
   } finally { release(); }
 }
 async function drawSettings(tab) {
