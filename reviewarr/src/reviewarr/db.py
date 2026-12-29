@@ -129,6 +129,8 @@ def init_db(path=None):
                        read_error TEXT NOT NULL DEFAULT '', PRIMARY KEY (owner, server))""")
         if "scopes" not in [r[1] for r in c.execute("PRAGMA table_info(media_links)")]:   # 0.8.13: a Silo key's scopes ('' = unknown)
             c.execute("ALTER TABLE media_links ADD COLUMN scopes TEXT NOT NULL DEFAULT ''")
+        if "server_id" not in [r[1] for r in c.execute("PRAGMA table_info(media_links)")]:   # 0.9.8: the server that gave the key
+            c.execute("ALTER TABLE media_links ADD COLUMN server_id TEXT NOT NULL DEFAULT ''")
         c.execute("""CREATE TABLE IF NOT EXISTS media_watched (owner TEXT NOT NULL COLLATE NOCASE, server TEXT NOT NULL,
                        ext TEXT NOT NULL, watched INTEGER NOT NULL DEFAULT 0, watched_at TEXT NOT NULL DEFAULT '',
                        unplayed INTEGER NOT NULL DEFAULT -1, PRIMARY KEY (owner, server, ext))""")

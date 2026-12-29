@@ -11,7 +11,7 @@ from .auth import admin_required, outbound, reauth_problem, too_often
 from .logs import log
 from .util import describe, json_body, listing, mapping, text, whole
 from .secretbox import SECRET_ENV, MasterKeyError, get_secret, secret_source, set_secret
-from .settings import INTERVALS, integ, load_settings, save_settings, update_section, valid_url
+from .settings import effective, INTERVALS, integ, load_settings, save_settings, update_section, valid_url
 from .tmdb import tmdb_cache, tmdb_refresh
 from .util import SCAN_HISTORY_PATH, local_now, lock, now, read_json, write_json
 
@@ -71,13 +71,13 @@ def _key_to_new_address(vals, secrets, saving=False):
     """True when a stored key would go to an address it was never sent to (a new host or port, or no longer encrypted)
     without the key being typed again, or the keys of the users who linked their account would: that needs the admin's password, like showing a secret."""
     from .medialinks import linked_servers
-    from .netguard import origin
+    from .netguard import elsewhere
     if saving and "plex_url" in vals and load_settings()["plexserver"]["other"]:   # another server answers there: saving confirms it
         return True
     linked = linked_servers() if saving else set()   # 0.9.8: the users' own keys go there too, whatever is typed for the server's
     for u, k in URL_KEY.items():
-        new, old = vals.get(u), integ(u)
-        if not new or (origin(new) == origin(old) and not (str(old).lower().startswith("https:") and new.lower().startswith("http:"))):
+        new, old = effective(u, vals[u]) if u in vals else "", integ(u)   # a field left empty: the container's variable takes its place
+        if not new or not elsewhere(new, old):
             continue
         if u[:-4] in linked or (get_secret(k) and not (secrets.get(k) or "").strip()):
             return True
@@ -105,9 +105,10 @@ def settings_integrations():
         problem = reauth_problem(b, "send a stored key to a new address")
         if problem:
             return jsonify(ok=False, msg=problem, reauth=True), 403
-    if vals.get("silo_url") and not isinstance(b.get("silo_same"), bool):
+    silo_url = effective("silo_url", vals["silo_url"]) if "silo_url" in vals else ""   # also when it goes back to the container's variable
+    if silo_url and not isinstance(b.get("silo_same"), bool):
         from . import siloserver
-        if siloserver.must_ask(vals["silo_url"]):
+        if siloserver.must_ask(silo_url):
             return jsonify(ok=False, need="silo_same", msg="Say whether the new address is the same Silo server"), 409
     cleared = [k for k in listing(b.get("clear")) if isinstance(k, str) and k in SECRET_ENV]
     try:
@@ -125,7 +126,7 @@ def settings_integrations():
         log("security", "The server now at the Plex address was confirmed by %s" % owner(), "warn")
     if "silo_url" in vals:
         from . import siloserver
-        siloserver.moved(vals["silo_url"], b.get("silo_same"))
+        siloserver.moved(silo_url, b.get("silo_same"))
     if vals:
         old = load_settings()["integrations"]
         update_section("integrations", **vals)

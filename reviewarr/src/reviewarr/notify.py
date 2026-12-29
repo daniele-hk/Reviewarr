@@ -160,7 +160,7 @@ def _build_url(kind, f, admin):
             m = re.fullmatch(r"([A-Za-z][A-Za-z0-9+.\-]{1,20})://\S{1,1000}", part)
             if not m or m.group(1).lower() not in APPRISE_SCHEMES:
                 raise ChannelError("Use an Apprise address for a notification service, like pover://user@token")
-            if _FILES.search(part):
+            if _names_file(part):
                 raise ChannelError("This address names a file to read (template, attach, config): that is not allowed here")
             schemes.append(m.group(1).lower())
         if not parts or len(parts) > 5 or len(url) > 1000:
@@ -169,7 +169,22 @@ def _build_url(kind, f, admin):
     raise ChannelError("Unknown kind of channel")
 
 
-_FILES = re.compile(r"(?i)[?&](template|attach|attachment|config|include)=")
+_FILES = {"template", "attach", "attachment", "config", "include"}
+
+
+def _names_file(url):
+    """Whether an Apprise address has a parameter that reads a file, however it is written: Apprise splits at ; too, and
+    reads names with %xx in them."""
+    from urllib.parse import unquote_plus
+    for part in re.split(r"[?&;]", str(url or "").replace("%3f", "?").replace("%3F", "?").replace("%26", "&").replace("%3b", ";").replace("%3B", ";")):
+        name = part.split("=", 1)[0]
+        for _ in range(3):
+            name = unquote_plus(name)
+        if name.strip().lower().lstrip("+-:") in _FILES:
+            return True
+    return False
+
+
 _USUAL = {"mailto": {25, 465, 587}, "mailtos": {25, 465, 587}, "lametric": {8080, 4343}, "lametrics": {8080, 4343}}   # ports of the services that are not a web page
 
 
@@ -424,7 +439,7 @@ def _send(url, title, body, local_ok=True):
         return False, "This address is not understood by Apprise"
     if not local_ok and len(a) != 1:   # another service hidden behind a Discord or Telegram address
         return False, "Paused: only an admin can use this kind of channel"
-    if _FILES.search(url):
+    if _names_file(url):
         return False, "This channel names a file to read: remove it and add it again without that part"
     # 0.8.13 (hardening): Apprise connects through the network guard. Only the servers an admin wrote in the address (as
     # Apprise reads them: host, and port when given) may be on the local network; anything else it reaches (a redirect,
@@ -605,7 +620,7 @@ def fetch_discord_avatar(cid, url):
     _avatar_tried.add(cid)
     try:
         req = urllib.request.Request("https://discord.com/api/webhooks/%s/%s" % m.groups(), headers={"User-Agent": "DiscordBot (https://github.com/reviewarr, 1)"})
-        with urlopen(req, timeout=15) as r:
+        with masking(_secrets(url)), urlopen(req, timeout=15) as r:
             info = json.loads(r.read(100000))
         if not info.get("avatar") or not re.fullmatch(r"(a_)?[0-9a-f]{32}", info["avatar"]):
             return

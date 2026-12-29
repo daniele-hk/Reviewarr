@@ -21,13 +21,13 @@ from itsdangerous import BadSignature
 from werkzeug.exceptions import HTTPException
 from werkzeug.routing import IntegerConverter
 
-from reviewarr import VERSION, ai, auth, backups, intake, netguard, routes, routes_admin, routes_care, routes_diary, routes_library, routes_me, routes_media, routes_notify, routes_recap, routes_requests, routes_security, routes_shared, routes_tools, routes_tracearr, secretbox, system
+from reviewarr import VERSION, ai, auth, backups, care, intake, netguard, notify, routes, routes_admin, routes_care, routes_diary, routes_library, routes_me, routes_media, routes_notify, routes_recap, routes_requests, routes_security, routes_shared, routes_tools, routes_tracearr, secretbox, siloserver, system
 from reviewarr.logs import log
 from reviewarr.db import db, init_db
 from reviewarr.library import load_lib
-from reviewarr.settings import load_settings, save_settings
+from reviewarr.settings import check_file, load_settings, save_settings
 from reviewarr.tmdb import load_tmdb
-from reviewarr.util import DATA, SECRET_PATH, STATIC, prefer_ipv4, redact
+from reviewarr.util import DATA, SECRET_PATH, STATIC, now, prefer_ipv4, redact
 
 
 def load_cookie_secret():
@@ -371,6 +371,14 @@ def version():
 
 def startup():
     init_db()
+    read = check_file()
+    if read:
+        text = "The settings file cannot be read: " + ("the copy of the last good one is used" if read == "copy" else
+                                                       "sharing reviews and recording the viewing history stay off until an admin looks at Settings")
+        log("security", text, "error", user="", ip="")
+        print("Reviewarr: " + text, flush=True)
+        for who in care._admins():
+            notify.add_notice(who, "care", "Check the settings", text + ".", "#/settings/security", "settings-file:" + now(), [])
     backups.sweep_tmp()
     load_lib()
     load_tmdb()
@@ -393,6 +401,7 @@ def startup():
         log("security", text, "error", user="", ip="")
         print("Reviewarr: " + text, flush=True)   # in the container's log too: maybe nobody can sign in
     secretbox.register_all()
+    siloserver.at_start()
     if auth.user_count() == 0:   # only on the server: proof that whoever creates the first admin owns the install
         code = auth.setup_code()
         when = "with this setup code" if auth.has_data() else "in the next 15 minutes, or later with this setup code"

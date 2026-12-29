@@ -5,7 +5,7 @@ import threading
 
 from flask import Blueprint, jsonify, request
 
-from . import secretbox
+from . import netguard, secretbox
 from . import auth
 from .auth import admin_required, current_user, reauth_problem
 from .logs import log, query
@@ -50,12 +50,20 @@ def hardening():
              stuck, "key" if stuck == 1 else "keys") if stuck else ""},
         {"id": "keylen", "ok": _key_long(), "label": "Master key at least 32 characters long", "help": "master-key",
          "tip": "A short key is easier to guess. The update script creates a 64 character one; a key written by hand should be as long."},
+        *([{"id": "keytext", "ok": False, "label": "Master key written as text", "help": "master-key",
+            "tip": "This key file holds bytes that are not text: the key cannot be shown here, nor typed when you restore on another installation.",
+            "hint": "Keep a copy of the file itself in a safe place"}] if secretbox.master_ok() and not secretbox.master_text() else []),
         {"id": "nodatakey", "ok": src != "data", "label": "No master key stored in the data folder", "help": "master-key",
          "tip": "A key kept next to the data it protects is like a key under the doormat."},
         {"id": "https", "ok": auth.is_https() or os.environ.get("COOKIE_SECURE") == "1",
          "label": "This connection uses HTTPS (needed when Reviewarr is reachable from outside your network)",
          "optional": True, "help": "reverse-proxy",
          "tip": "At home or through Tailscale plain HTTP is fine. From the internet, put Reviewarr behind a reverse proxy with HTTPS: the cookie then becomes HTTPS-only by itself."},
+        {"id": "ownaddress", "ok": not netguard.own_state(), "optional": True, "help": "invite-address",
+         "label": "The address of your home on the internet is known",
+         "tip": "With it, what users add (news feeds, notifications) never leads back into your home. Not needed when Reviewarr is not reachable from outside.",
+         "hint": {"missing": "Write the Outside address in Settings › Users", "shared": "Your Outside address goes through a shared proxy: your own address stays unknown",
+                  "error": "The name of your Outside address does not answer now"}.get(netguard.own_state(), "")},
     ]
 
 
@@ -85,9 +93,11 @@ def security_reveal():
         if problem:
             return jsonify(ok=False, msg=problem), 400
         try:
-            raw = secretbox.raw_master().decode("utf-8", "replace")
+            raw = secretbox.master_text()
         except secretbox.MasterKeyError:
             return jsonify(ok=False, msg="The master key cannot be read"), 500
+        if not raw:   # not marked as shown: nothing was
+            return jsonify(ok=False, msg="This master key is not text: it cannot be shown or typed. Keep a copy of the key file itself."), 409
         update_section("security", key_revealed=True, key_revealed_at=now())
     log("security", "Master key shown (this happens only once)", "warn")
     return jsonify(ok=True, key=raw, source=secretbox.master_source())

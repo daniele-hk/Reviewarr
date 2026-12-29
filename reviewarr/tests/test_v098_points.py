@@ -579,7 +579,7 @@ def _sign_in(monkeypatch, profiles, bound="", key="sa_K"):
     monkeypatch.setattr(srv, "personal_key", personal)
     monkeypatch.setattr(medialinks, "read_soon", lambda *a: None)
     monkeypatch.setattr(medialinks, "same_session", lambda p: True)
-    medialinks._silo["guest"] = {"code": "c", "secret": "s", "until": time.time() + 99, "sid": "", "interval": 5}
+    medialinks._silo["guest"] = {"code": "c", "secret": "s", "until": time.time() + 99, "sid": "", "interval": 5, "at": siloserver.here()}
     return out
 
 

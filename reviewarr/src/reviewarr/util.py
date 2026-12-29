@@ -363,10 +363,11 @@ def _verbose_failure(req, url, e):
         import urllib.parse
         from .logs import log
         u = urllib.parse.urlsplit(url)
+        at = u.netloc.rpartition("@")[2]   # never a name and password written in the address
         method = req.get_method() if hasattr(req, "get_method") else "GET"
         code = getattr(e, "code", None)
         what = ("HTTP %s %s" % (code, getattr(e, "reason", "") or "")) if code else describe(e)
-        log("app", "Detail: %s %s%s failed: %s" % (method, u.netloc, u.path[:160], what), "warn")
+        log("app", "Detail: %s %s%s failed: %s" % (method, at, u.path[:160], what), "warn")
     except Exception:  # noqa: BLE001
         pass
 

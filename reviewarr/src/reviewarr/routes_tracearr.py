@@ -46,7 +46,9 @@ def history_import():
         return jsonify(ok=False, msg="Too many imports: try again later"), 429
     by = current_user()["username"]
     try:
-        res = history.run_import(b["map"], by)
+        res = history.run_import(b["map"], by, shared=b.get("shared") is True)
+    except history.Shared as e:
+        return jsonify(ok=False, need="shared", msg=str(e)), 409
     except ValueError as e:
         return jsonify(ok=False, msg=str(e)), 400
     if b.get("stop") is True:

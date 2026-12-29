@@ -16,7 +16,7 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Password asked again** for the addresses of the invite links, and for a new address of a media server that users have linked.
 - **Invites** not used yet stop working when the admin who made them is no longer an admin; an import of people still running stops too.
 - **Linking an account with a code**: an administrator's account of a server can be linked only by an admin of Reviewarr, and the admins get a notice of each new link.
-- **Plex**: if the server at your address turns out to be another one, the users' keys are not sent to it until an admin confirms it.
+- **Plex, Jellyfin and Emby**: if the server at your address turns out to be another one, the users' keys are not sent to it: on Plex until an admin confirms it, on Jellyfin and Emby until each user links again.
 - **Backups**: checked more strictly. The window before a restore also names the admins whose password or two-factor sign-in would change. Old sessions and invites do not come back.
 - **Full backup**: on another installation, what you had closed (sharing reviews, requests, sign out after inactivity) stays closed. The window lists the settings to set again by hand.
 - **After a restore**: a review made private or deleted since then is not shared again, an AI server must be allowed again, and what was switched off or taken away since stays so. *Don't delete* in Library care is kept.
@@ -28,7 +28,11 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Just watched**: *New since the last scan* no longer shows the others what the server account has watched.
 - **First account**: the setup code is always asked when Reviewarr is opened by a public name or address, or through a proxy.
 - **Sign-in over HTTPS**: the cookie belongs to that address alone. You may have to sign in again once.
-- **Silo**: a profile with a PIN is linked only from inside that profile. When the address of Silo changes, Reviewarr asks whether it is the same server; on another one, links and history start again.
+- **Silo**: a profile with a PIN is linked only from inside that profile, and a PIN added later stops the link until it is made again. When the address of Silo changes, also in the container's settings, Reviewarr asks whether it is the same server; on another one, links and history start again.
+- **One person, two users**: giving the same Tautulli or Tracearr person to a second user asks for a confirmation.
+- **Your home network**: *Settings › Security & log* says when the address of your home on the internet is not known, and how to write it.
+- **Settings file**: a copy of the last good one is kept, and used if the file gets damaged.
+- **MDBList**: users can link only public lists.
 - **Review assistant**: when you remove the key *Generate here* uses, no other key takes its place until you choose. Every answer has a maximum length.
 - **Requests**: a title blocked, or removed by Library care, is recognised also from its other pages (an anime and its seasons).
 - **Fair shares**: many pictures, feeds, comments, notices, lists, imported files or titles from outside the library of one user no longer slow down the others.

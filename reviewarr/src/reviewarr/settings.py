@@ -52,13 +52,38 @@ ENV_DEFAULTS = {"plex_url": "PLEX_URL", "plex_web_url": "PLEX_WEB_URL", "jellyfi
 BUILTIN = {"anthropic_model": "claude-sonnet-5-5"}
 
 
+COPY_PATH = SETTINGS_PATH + ".last"   # the last settings that were read or saved well
+# a settings file that cannot be read, and no copy: what can be closed stays closed until an admin opens it again
+CLOSED = {"people": {"reviews": False}, "security": {"key_revealed": True}, "history": {"record": False}}
 _raw = {"hit": (None, None, {}), "gen": 0, "good": {}, "bad": False}   # hit: (generation, file stamp, data) in ONE value; good: the last read that worked
 
 
-def _load_file():
-    with open(SETTINGS_PATH, encoding="utf-8") as f:
+def _load_file(path=""):
+    with open(path or SETTINGS_PATH, encoding="utf-8") as f:
         data = json.load(f)
-    return data if isinstance(data, dict) else {}
+    if not isinstance(data, dict):
+        raise ValueError("not settings")
+    return data
+
+
+def check_file():
+    """At the start: "" when the settings are read, "copy" when only the copy of them is, "closed" when neither."""
+    try:
+        data = _load_file()
+    except FileNotFoundError:
+        return ""   # a new installation
+    except (OSError, ValueError):
+        try:
+            _raw["good"] = _load_file(COPY_PATH)
+            return "copy"
+        except (OSError, ValueError):
+            _raw["good"] = CLOSED
+            return "closed"
+    try:
+        write_json(COPY_PATH, data, private=True)
+    except OSError:
+        pass
+    return ""
 
 
 def _read():
@@ -105,8 +130,13 @@ def save_settings(settings):
                 _load_file()
             except ValueError:   # damaged for good: kept aside, then the last good settings are saved
                 os.replace(SETTINGS_PATH, SETTINGS_PATH + ".damaged")
-        write_json(SETTINGS_PATH, {k: v for k, v in settings.items() if k in DEFAULTS}, private=True)
+        keep = {k: v for k, v in settings.items() if k in DEFAULTS}
+        write_json(SETTINGS_PATH, keep, private=True)
         _raw["gen"] += 1
+        try:
+            write_json(COPY_PATH, keep, private=True)
+        except OSError:   # the copy is only a help
+            pass
 
 
 def update_section(section, **kw):
@@ -129,7 +159,12 @@ def change_section(section, change):
 
 def integ(name):
     """An integration setting: value set in the app, else container variable, else built-in default."""
-    v = (load_settings()["integrations"].get(name) or "").strip()
+    return effective(name, load_settings()["integrations"].get(name))
+
+
+def effective(name, value):
+    """What the setting would be with that value saved in the app ("" leaves it to the container variable)."""
+    v = (value or "").strip()
     if not v and name in ENV_DEFAULTS:
         v = os.environ.get(ENV_DEFAULTS[name], "").strip()
     if not v:
@@ -141,4 +176,5 @@ URL_RE = re.compile(r"^https?://[^\s/$.?#][^\s]*$", re.I)
 
 
 def valid_url(u):
-    return not u or bool(URL_RE.match(u))
+    """http(s), and no name and password written inside: they would be shown and logged with the address."""
+    return not u or bool(URL_RE.match(u) and "@" not in re.split(r"[/?#]", u.split("://", 1)[1], maxsplit=1)[0])

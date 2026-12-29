@@ -24,7 +24,7 @@ from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 
 from . import secretbox, withdrawn
 from .db import init_db
-from .settings import load_settings, save_settings, update_section
+from .settings import effective, load_settings, save_settings, update_section
 from .util import BACKUP_DIR, DATA, DB_PATH, SETTINGS_PATH, local_now, lock, now, read_json
 
 BACKUP_RE = re.compile(r"^reviews-\d{8}-\d{6}(-[a-z]+)?\.db$")
@@ -637,7 +637,7 @@ def _check_members(z):
 def _hostport(url):
     import urllib.parse
     try:
-        return (urllib.parse.urlsplit(url).netloc if isinstance(url, str) and url else "")[:100]
+        return (urllib.parse.urlsplit(url).netloc.rpartition("@")[2] if isinstance(url, str) and url else "")[:100]
     except ValueError:
         return "?"
 
@@ -649,7 +649,7 @@ def _integration_changes(data):
         if not (isinstance(k, str) and k.endswith("_url") and isinstance(v, str) and k in cur and _fits("integrations", k, v)) \
                 or v == cur.get(k):   # only what the restore would really apply
             continue
-        out.append({"key": k[:40], "now": _hostport(cur.get(k)), "then": _hostport(v) if v else "(none)"})
+        out.append({"key": k[:40], "now": _hostport(effective(k, cur.get(k))) or "(none)", "then": _hostport(effective(k, v)) or "(none)"})   # the container's variables too
     for section, label in (("schedule", "Library scan"), ("images", "Artwork")):   # 0.9.8: these change too
         have = load_settings()[section]
         for k, v in sorted(_section(data or {}, section).items()):

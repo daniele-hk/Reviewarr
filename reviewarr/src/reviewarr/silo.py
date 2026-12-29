@@ -638,6 +638,16 @@ def _profile_headers(profile, profile_token=""):
     return h
 
 
+SAID = {"permission_denied": "permission denied", "profile_verification_required": "the profile asks for its PIN", "not_found": "it does not know this title",
+        "rate_limited": "too many requests", "validation_error": "it does not accept this value"}
+
+
+def short_reason(why):
+    """What a user reads of problem_of: one of the reasons known here, never the server's own words (they are in the log)."""
+    said = SAID.get(str(why or "").split(" - ")[0])
+    return " · Silo says: " + said if said else ""
+
+
 def problem_of(e):
     """0.8.13: the short reason in Silo's problem answer of a refused request (the last part of its type, such as
     permission_denied, and its detail), '' when there is none. Read once, at most 4 KB; only letters, digits and plain punctuation."""

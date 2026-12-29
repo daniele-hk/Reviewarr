@@ -457,6 +457,29 @@ def _digits(v):
     return int(v) if v.isdigit() and 0 < len(v) <= 10 else None
 
 
+class _Private(Exception):
+    pass
+
+
+PRIVATE = "This list is not public in MDBList: only public lists can be linked here"
+
+
+def _mdblist_public(ref):
+    """The key is the admin's: MDBList gives it the private lists of that account too, and those are not for the others."""
+    from . import mdblist
+    user, name = ref.split("/", 1)
+    if user.lower() in ("user", "external", "watchlist"):   # not somebody's list: what the account of the key has there
+        raise _Private()
+    if user.lower() == "official":
+        return
+    d = _json(urllib.request.Request("%s/lists/%s/%s?%s" % (mdblist.API, urllib.parse.quote(user), urllib.parse.quote(name),
+                                                          urllib.parse.urlencode({"apikey": mdblist.key()})),
+                                     headers={"Accept": "application/json", "User-Agent": "Reviewarr"}))
+    rows = [x for x in (d if isinstance(d, list) else [d]) if isinstance(x, dict)]
+    if not rows or any(x.get("private") is not False for x in rows):
+        raise _Private()
+
+
 def _mdblist(ref):
     from . import mdblist
     user, name = ref.split("/", 1)
@@ -576,9 +599,14 @@ def run(row, force=False):
         elif row["provider"] == "silo":
             complete, items = _silo_read(row)
         else:
+            if row["provider"] == "mdblist" and not p["admin"]:
+                _mdblist_public(row["ref"])
             items = read(row["provider"], row["ref"])
     except _PlexGone:
         _save(row["id"], row["seen"], error=PLEX_GONE, new=0)
+        return 0
+    except _Private:
+        _save(row["id"], row["seen"], error=PRIVATE, new=0)
         return 0
     except _SiloGone:
         _save(row["id"], row["seen"], error=SILO_GONE, new=0)

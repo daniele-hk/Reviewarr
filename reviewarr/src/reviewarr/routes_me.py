@@ -606,11 +606,11 @@ def _own_ai_body():
 def _own_key_to_new_address(who, provider, key, url):
     """A stored key of this user going to an address it was never sent to, without being typed again."""
     from . import aikeys
-    from .netguard import origin
+    from .netguard import elsewhere
     if provider != "compatible" or url is None or key:
         return False
     stored = aikeys.stored_url(who)
-    return bool(aikeys.stored_key(who, provider)) and bool(stored) and origin(url.strip()) != origin(stored)
+    return bool(aikeys.stored_key(who, provider)) and bool(stored) and elsewhere(url, stored)
 
 
 @bp.post("/api/me/ai/key")

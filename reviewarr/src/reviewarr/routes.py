@@ -539,8 +539,8 @@ def _push_rating(me, item, rating):
         except urllib.error.HTTPError as e:
             why = silo.problem_of(e)   # Silo's own short reason (its problem "code"), when it gives one
             msgs.append("Silo rating not saved: " + ("your link cannot set ratings (link Silo again)" if e.code in (401, 403) else "HTTP %d" % e.code)
-                        + (" · Silo says: " + why if why else ""))
-            log("app", "%s: %s" % (item["label"], msgs[-1]), "warn")
+                        + silo.short_reason(why))
+            log("app", "%s: %s%s" % (item["label"], msgs[-1], " - Silo says: " + why if why else ""), "warn")
         except Exception as e:  # noqa: BLE001
             msgs.append(safe_error(e, "Silo rating not saved: "))
             log("app", "%s: %s" % (item["label"], msgs[-1]), "warn")

@@ -106,23 +106,49 @@ _SHARED = [ipaddress.ip_network(n) for n in (
     "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22", "141.101.64.0/18", "108.162.192.0/18", "190.93.240.0/20",
     "188.114.96.0/20", "197.234.240.0/22", "198.41.128.0/17", "162.158.0.0/15", "104.16.0.0/13", "104.24.0.0/14", "172.64.0.0/13",
     "131.0.72.0/22", "2400:cb00::/32", "2606:4700::/32", "2803:f800::/32", "2405:b500::/32", "2405:8100::/32", "2a06:98c0::/29", "2c0f:f248::/32")]
-_own = {"at": 0.0, "name": "", "nets": [], "ips": set()}
-OWN_AGAIN = 3600
+_own = {"at": 0.0, "name": "", "nets": [], "ips": set(), "state": ""}   # state: "" known, "missing" no address written, "shared" a proxy's, "error"
+OWN_AGAIN, OWN_RETRY = 3600, 60
 own_allowed = contextvars.ContextVar("netguard_own_allowed", default=False)   # a notification server at home, by its public name
 
 
 def is_own(ip):
     """0.9.8: an address of this house that counts as public: the IPv6 of its devices, and the address people open Reviewarr
     at from outside (Settings › Users): from inside, the router may answer there with pages it never shows to the internet."""
+    _read_own()
+    same = {ip, _plain(ip)}
+    return bool(same & _own["ips"]) or any(i.version == n.version and i in n for n in _own["nets"] for i in same)
+
+
+def _plain(ip):
+    """The IPv4 an IPv6 form carries (::ffff:8.8.4.4 is 8.8.4.4), else the address itself."""
+    return (_embedded_v4(ip) if isinstance(ip, ipaddress.IPv6Address) else None) or ip
+
+
+def _read_own():
     from .settings import load_settings
     name = (origin(load_settings()["share"]["address"]) or ("",))[0]
-    if time.monotonic() - _own["at"] > OWN_AGAIN or not _own["at"] or name != _own["name"]:
-        try:
-            ips = {a for _f, a in _addresses(name) if not any(a.version == n.version and a in n for n in _SHARED)} if name else set()
-        except NetError:
-            ips = set()
-        _own.update(at=time.monotonic(), name=name, nets=_own_networks(), ips=ips)
-    return ip in _own["ips"] or any(ip.version == n.version and ip in n for n in _own["nets"])
+    if time.monotonic() - _own["at"] <= OWN_AGAIN and _own["at"] and name == _own["name"]:
+        return
+    at, state = time.monotonic(), "" if name else "missing"
+    try:
+        found = {_plain(a) for _f, a in _addresses(name)} if name else set()
+        ips = {a for a in found if not any(a.version == n.version and a in n for n in _SHARED)}
+        if found and not ips:
+            state = "shared"
+    except NetError:   # the names do not answer now: the addresses of before stay, and it is asked again soon
+        ips, state, at = (_own["ips"] if name == _own["name"] else set()), "error", at - OWN_AGAIN + OWN_RETRY
+    _own.update(at=at, name=name, nets=_own_networks(), ips=ips, state=state)
+
+
+def own_state():
+    """Whether the address of this house on the internet is known: "" yes, else why not (see _own)."""
+    _read_own()
+    return "" if _own["ips"] else _own["state"]
+
+
+def elsewhere(new, old):
+    """A key saved for the address old would go to another place at new: another host or port, or no longer encrypted."""
+    return origin(new) != origin(old) or (str(old or "").strip().lower().startswith("https:") and str(new or "").strip().lower().startswith("http:"))
 
 
 def _local_ok(host, port, allow_local):
@@ -288,6 +314,8 @@ def _opener(allow_local, limit=None):
                 # Authorization...) stay behind; only the harmless ones go on (audit 0.7.0)
                 new.headers = {k: v for k, v in new.headers.items() if k.lower() in _SAFE_HEADERS}
                 new.unredirected_hdrs = {}
+                if own_allowed.get():   # only the server that was chosen may be at home, not where it sends to (the caller puts it back)
+                    own_allowed.set(False)
             if new is not None and fp is not None:
                 fp.close()   # urllib would read the whole body of the 3xx answer, with no size limit (audit 0.8.0)
             return new

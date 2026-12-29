@@ -12,6 +12,7 @@ import re
 from contextlib import closing
 
 from .tautulli import hdb, reset_counts, user_filter
+from .util import now
 
 PAGE = 25
 NOISE = 120   # seconds: a play not finished and shorter than this (started, then stopped at once) is left out
@@ -156,7 +157,7 @@ COPY = ("user", "media_type", "rating_key", "parent_key", "grand_key", "title", 
 QUALITY = ("resolution", "src_res", "vcodec", "scodec", "decision")
 
 
-def run_import(mapping, by):
+def run_import(mapping, by, shared=False):
     """Copy the plays of the people in mapping ({source person id: Reviewarr username}) into Reviewarr's own history.
     Returns {imported, skipped (Reviewarr had them), people}. Run again: only plays not copied yet."""
     from .playlog import SOURCE, _lock, mark_dups
@@ -169,6 +170,9 @@ def run_import(mapping, by):
              if isinstance(v, str) and str(v).lower() in known and re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", str(k))}
     if not pairs:
         raise ValueError("Choose a Reviewarr user for at least one person")
+    if not shared:
+        for pid, user in pairs.items():
+            not_shared(user, "tracearr_user" if src == "tracearr" else "tautulli_user", pid)
     imported = skipped = 0
     cols = ",".join(COPY)
     with _lock, closing(hdb()) as c:
@@ -220,6 +224,8 @@ def _link_people(src, pairs):
             d.execute("UPDATE users SET %s = ? WHERE username = ? AND (%s IS NULL OR %s = '')" % (col, col, col),  # nosec B608 (fixed names)
                       (pid, user))
         d.commit()
+    from .medialinks import _cache
+    _cache.clear()   # their watched marks count from now
 
 
 def undo(by):
@@ -252,6 +258,14 @@ def any_plays():
 
 
 ACC_DDL = "CREATE TABLE IF NOT EXISTS history_accounts (account TEXT PRIMARY KEY, username TEXT NOT NULL)"
+
+
+def accounts_table(c):
+    c.execute(ACC_DDL)
+    if "given" not in [r[1] for r in c.execute("PRAGMA table_info(history_accounts)")]:   # 0.9.8: when it was given ("" = before)
+        c.execute("ALTER TABLE history_accounts ADD COLUMN given TEXT NOT NULL DEFAULT ''")
+
+
 NAMES_DDL = "CREATE TABLE IF NOT EXISTS server_names (account TEXT PRIMARY KEY, name TEXT NOT NULL)"   # 0.9.7: of the imported accounts
 ID_RE = re.compile(r"(?:(?:plex|jellyfin|emby|silo|rv):[A-Za-z0-9._/-]{1,140}|\d{1,20}|[0-9a-f-]{36})")
 
@@ -369,6 +383,36 @@ def accounts_view():
     return {"users": view, "free": free}
 
 
+class Shared(ValueError):
+    """The person or account is another user's already: an admin may still say that they share it."""
+
+
+def not_shared(username, column, person):
+    """Raises Shared when a person of Tautulli or Tracearr (column: tautulli_user, tracearr_user) is another user's already:
+    two people would see one history."""
+    from .auth import get_user
+    mine = {person} | set(extra_ids({column: person, "username": "-"}))
+    for u in _users():
+        full = get_user(u["username"])
+        if full and u["username"].lower() != username.lower() and mine & (set(ids_of(full)) | {str(full.get(column) or "")}):
+            raise Shared("This person's history is already %s's: both would see the same plays" % u["username"])
+
+
+def set_person(username, column, person, shared=False):
+    """Links a person of Tautulli or Tracearr to a user (Settings > Users); "" for nobody."""
+    from .db import db
+    from .medialinks import CLAIM, _cache
+    if column not in ("tautulli_user", "tracearr_user"):
+        raise ValueError("Invalid request")
+    with CLAIM:
+        if person and not shared:
+            not_shared(username, column, person)
+        with db() as c:
+            c.execute("UPDATE users SET %s = ? WHERE username = ?" % column, (person, username))  # nosec B608 (fixed names)
+            c.commit()
+    _cache.clear()   # the watched marks that came with the person of before
+
+
 def add_account(username, account, by):
     """Give an account to a user by hand. Refused when it is not a known history id or belongs to someone already."""
     from .auth import get_user
@@ -385,8 +429,8 @@ def add_account(username, account, by):
         if account not in _labels():
             raise ValueError("No plays for this account")
         with db() as c:
-            c.execute(ACC_DDL)
-            c.execute("INSERT OR REPLACE INTO history_accounts (account, username) VALUES (?, ?)", (account, target["username"]))
+            accounts_table(c)
+            c.execute("INSERT OR REPLACE INTO history_accounts (account, username, given) VALUES (?, ?, ?)", (account, target["username"], now()))
             c.commit()
         from .medialinks import _cache
         _cache.clear()

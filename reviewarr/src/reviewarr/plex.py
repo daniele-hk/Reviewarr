@@ -46,6 +46,10 @@ def _request(path, params=None, method="GET", timeout=30, token=None):
     token: a user's own key for this server (0.7.3), else the server account's."""
     if not configured():
         raise RuntimeError("Plex is not configured. Set it up in Settings › Integrations.")
+    if token:   # a user's own key never goes to another server, once it is known to be one (same_server)
+        from .settings import load_settings
+        if load_settings()["plexserver"]["other"]:
+            raise OtherServer(OTHER)
     url = integ("plex_url").rstrip("/") + path
     if params:
         url += "?" + urllib.parse.urlencode(params)
@@ -92,6 +96,9 @@ class OtherServer(ValueError):
     """The server at the Plex address says it is another server than the one the admin set up."""
 
 
+OTHER = "the server at the Plex address says it is another server. An admin can confirm it by saving its address again in Settings > Integrations"
+
+
 def same_server(machine):
     """Whether the Plex server is still the one the admin set up. Its id is remembered the first time, per address: a
     server that answers there with another id must not get the users' own keys (plex.tv gives a key for the id it says).
@@ -124,7 +131,7 @@ def same_server(machine):
 
 def must_be_same(machine):
     if not same_server(machine):
-        raise OtherServer("the server at the Plex address says it is another server. An admin can confirm it by saving its address again in Settings > Integrations")
+        raise OtherServer(OTHER)
 
 
 def confirm_server():

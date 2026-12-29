@@ -78,8 +78,8 @@ async function setUsers() {
   $("u-addrsave").onclick = saveAddresses;
   sbox().onchange = async e => {
     const s = e.target.closest("[data-role]"), t = e.target.closest("[data-tt]"), tk = e.target.closest("[data-tr]");
-    if (tk) { const r = await api("/api/users/tracearr", { username: tk.dataset.tr, tracearr_user: tk.value }); toast(r.ok ? "Viewing history linked" : r.msg, !r.ok); return; }
-    if (t) { const r = await api("/api/users/tautulli", { username: t.dataset.tt, tautulli_user: t.value }); toast(r.ok ? "Viewing history linked" : r.msg, !r.ok); return; }
+    if (tk) { linkPerson("/api/users/tracearr", { username: tk.dataset.tr, tracearr_user: tk.value }); return; }
+    if (t) { linkPerson("/api/users/tautulli", { username: t.dataset.tt, tautulli_user: t.value }); return; }
     if (!s) return;
     const c = await confirmAuth("Changing the role of " + s.dataset.role);
     if (!c) { setUsers(); return; }
@@ -139,4 +139,14 @@ async function setUsers() {
   };
   sbox().insertAdjacentHTML("beforeend", '<div class="panel udsc" id="udsc"><div class="small muted">Loading Discover…</div></div>');
   udDiscover();   // 0.8.7: the Discover part (requests.js)
+}
+
+/* a person of Tautulli or Tracearr given to a user; one who is another user's already only after a yes */
+async function linkPerson(url, body) {
+  let r = await api(url, body);
+  if (r.need === "shared") {
+    if (!await ask(r.msg + ". Do they share that account?", "They share it")) { setUsers(); return; }
+    r = await api(url, Object.assign({ shared: true }, body));
+  }
+  toast(r.ok ? "Viewing history linked" : r.msg, !r.ok); if (!r.ok) setUsers();
 }

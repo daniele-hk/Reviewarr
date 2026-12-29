@@ -171,6 +171,7 @@ def test_a_list_never_asks_for_its_titles_one_after_the_other(client, movies, mo
 def test_what_is_kept_never_marks_a_title_as_unknown(monkeypatch):
     """Not asked is not "it does not exist": nothing is remembered as missing."""
     monkeypatch.setattr(mal, "enabled", lambda: True)
+    monkeypatch.setitem(mal.state, "error", "")   # another test may have left one
     with netguard.kept_only():
         with pytest.raises(netguard.Busy):
             external.item("mal:987654")

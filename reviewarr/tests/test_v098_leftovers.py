@@ -313,7 +313,7 @@ def test_a_key_that_stays_open_is_told(client, monkeypatch, _servers):
 
 def test_a_silo_sign_in_left_half_way_is_closed(client, monkeypatch, _servers):
     _guest(client)
-    wait = lambda tok, until: medialinks._silo.update(guest={"code": "", "secret": "", "token": tok, "account": "11", "profiles": [], "until": until, "sid": "", "interval": 5})
+    wait = lambda tok, until: medialinks._silo.update(guest={"code": "", "secret": "", "token": tok, "account": "11", "profiles": [], "until": until, "sid": "", "interval": 5, "at": medialinks.siloserver.here()})
     monkeypatch.setattr(silo.SERVER, "device_start", lambda device: {"code": "c", "secret": "s", "expires_in": 600, "interval": 5, "user_code": "AB-CD"})
     monkeypatch.setattr(silo.SERVER, "device_cancel", lambda code, device: None)
     monkeypatch.setattr(medialinks, "session_tag", lambda: "")

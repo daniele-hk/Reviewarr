@@ -1339,7 +1339,7 @@ def users_delete():
         c.commit()
     end_sessions(target["username"])
     leavers.finish(target["username"])   # files, plays, an import still running, what is in memory
-    notes = [medialinks.revoke(target["username"], s, k) for s, k in keys.items()]
+    notes = [medialinks.revoke(target["username"], s, k, at) for s, (k, at) in keys.items()]
     log("security", "User %s deleted with everything of theirs in Reviewarr" % target["username"], "warn")
     return jsonify(ok=True, note=" ".join(n for n in notes if n))
 
@@ -1382,9 +1382,11 @@ def users_tautulli():
     tid = str(b.get("tautulli_user") or "").strip()
     if not target or (tid and not re.fullmatch(r"\d{1,12}", tid)):
         return jsonify(ok=False, msg="Invalid request"), 400
-    with db() as c:
-        c.execute("UPDATE users SET tautulli_user = ? WHERE username = ?", (tid, target["username"]))
-        c.commit()
+    from .history import Shared, set_person
+    try:
+        set_person(target["username"], "tautulli_user", tid, shared=b.get("shared") is True)
+    except Shared as e:
+        return jsonify(ok=False, need="shared", msg=str(e)), 409
     log("security", "Tautulli history of %s set to %s" % (target["username"], tid or "none"))
     return jsonify(ok=True)
 
@@ -1399,9 +1401,11 @@ def users_tracearr():
     tid = str(b.get("tracearr_user") or "").strip().lower()
     if not target or (tid and not UUID.fullmatch(tid)):
         return jsonify(ok=False, msg="Invalid request"), 400
-    with db() as c:
-        c.execute("UPDATE users SET tracearr_user = ? WHERE username = ?", (tid, target["username"]))
-        c.commit()
+    from .history import Shared, set_person
+    try:
+        set_person(target["username"], "tracearr_user", tid, shared=b.get("shared") is True)
+    except Shared as e:
+        return jsonify(ok=False, need="shared", msg=str(e)), 409
     log("security", "Tracearr history of %s set to %s" % (target["username"], tid or "none"))
     return jsonify(ok=True)
 

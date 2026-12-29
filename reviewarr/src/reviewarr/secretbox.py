@@ -55,6 +55,15 @@ def master_source():
     return "data"
 
 
+def master_text():
+    """The master key as text, "" when it is not text: written down with other characters it would open nothing."""
+    try:
+        t = raw_master().decode("utf-8")
+    except UnicodeDecodeError:
+        return ""
+    return t if t.isprintable() else ""
+
+
 def raw_master():
     """The master key as configured (bytes). Never generates one when an external source is configured but unreadable."""
     src = master_source()

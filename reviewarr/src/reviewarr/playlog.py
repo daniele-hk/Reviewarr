@@ -439,12 +439,23 @@ def _ended(c, live, k, kmap):
     return store(c, p, kmap)
 
 
+def _waits(name):
+    """Silo at an address nobody confirmed yet: its account numbers may be other people's."""
+    if name != "silo":
+        return False
+    from . import siloserver
+    if siloserver.held():
+        _note(name, False, siloserver.HELD)
+        return True
+    return False
+
+
 def poll_live(at=None):
     """One look at what every server is playing; the plays that ended since the last look are kept."""
     at = at or time.time()
     new, looks = 0, []
     for name, mod, fetch in LIVE:   # 0.9.8: every server asked first, then the database: it was held while they answered
-        if not mod.configured():
+        if not mod.configured() or _waits(name):
             continue
         try:
             looks.append((name, fetch()))
@@ -571,7 +582,7 @@ def read_history():
     with _lock, closing(hdb()) as c:
         kmap = _keys()
         for name, mod, fn in HISTORY:
-            if not mod.configured():
+            if not mod.configured() or _waits(name):
                 continue
             try:
                 n = fn(c, kmap)
@@ -599,9 +610,11 @@ def tick():
 def viewer_ids(owner, admin=False):
     """The server accounts whose plays are this Reviewarr user's: their links; an admin without a Plex link also
     gets the plays of the account that owns the Plex server (like the watched marks of the scan)."""
-    from .medialinks import links_of
+    from .medialinks import PIN_MSG, links_of
     out, owned = [], False
     for lk in links_of(owner):
+        if lk["server"] == "silo" and lk["read_error"] == PIN_MSG:   # a PIN set on the profile since: the link waits, its history too
+            continue
         a = account_of(lk["server"], lk["account_id"])
         if a:
             out.append(lk["server"] + ":" + a)
