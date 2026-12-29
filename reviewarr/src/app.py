@@ -194,7 +194,14 @@ def _guard():
         if (request.content_length or 0) > (OPEN_BODY if request.path in auth.OPEN_API else limit):   # no big bodies where none is expected
             return jsonify(ok=False, msg="The request is too large"), 413
         request.max_content_length = limit   # also for a body sent without Content-Length (chunked): audit 0.7.0
-    return auth.guard() or _body_in()
+    return auth.guard() or _body_in() or _restoring()
+
+
+def _restoring():
+    """0.9.8: while a backup takes the place of the database nothing is saved: it would be lost without a word."""
+    if request.method not in ("GET", "HEAD", "OPTIONS") and backups.busy():
+        return jsonify(ok=False, msg="A backup is being restored: try again in a moment"), 503
+    return None
 
 
 def _body_in():
@@ -359,6 +366,7 @@ def version():
 
 def startup():
     init_db()
+    backups.sweep_tmp()
     load_lib()
     load_tmdb()
     if not secretbox.master_ok():

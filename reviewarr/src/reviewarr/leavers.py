@@ -89,13 +89,18 @@ def tick():
         names = [r[0] for r in c.execute("SELECT username FROM leavers").fetchall()]
     for who in names:
         finish(who)
+    from .withdrawn import sweep
+    try:
+        sweep()
+    except Exception as e:  # noqa: BLE001
+        log("app", "What restores had put aside could not be cleaned: %s" % describe(e), "warn")
 
 
 def after_restore():
     """The database is another one: what was read from the old one is forgotten, and an import still running stops."""
-    from . import dsclist, feeds, importer, manual, medialinks, siloserver, silowl, watchlists
+    from . import dsclist, feeds, importer, manual, medialinks, notify, siloserver, silowl, watchlists
     from . import auth, mal
-    for fn in (siloserver.after_restore, mal.forget_matches, auth._pending.clear, importer.stop_all, manual.forget_all, medialinks._cache.clear, feeds._match_cache.clear, dsclist.forget_all, silowl._cache.clear, watchlists._plex.clear):
+    for fn in (notify.sweep_icons, siloserver.after_restore, mal.forget_matches, auth._pending.clear, importer.stop_all, manual.forget_all, medialinks._cache.clear, feeds._match_cache.clear, dsclist.forget_all, silowl._cache.clear, watchlists._plex.clear):
         try:
             fn()
         except Exception as e:  # noqa: BLE001

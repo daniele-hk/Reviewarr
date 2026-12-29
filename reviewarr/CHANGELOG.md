@@ -17,7 +17,10 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Plex**: if the server at your address turns out to be another one, the users' keys are not sent to it until an admin confirms it.
 - **Backups**: checked more strictly. The window before a restore also names the admins whose password or two-factor sign-in would change. Old sessions and invites do not come back.
 - **Full backup**: on another installation, what you had closed (sharing reviews, requests, sign out after inactivity) stays closed. The window lists the settings to set again by hand.
-- **After a restore**: a review made private since then stays private, an AI server must be allowed again, and the window names the accounts that come back.
+- **After a restore**: a review made private or deleted since then is not shared again, an AI server must be allowed again, and what was switched off or taken away since stays so. *Don't delete* in Library care is kept.
+- **The window before a restore** also names the accounts that come back, the users whose sign-in would change, a name that today is another person's, and the settings that would change.
+- **A restore is all or nothing**: nobody can save while it works, and one that fails leaves everything as it was. A full backup never switches the daily ones off.
+- **Fewer daily backups to keep** asks for the password when older copies would be deleted.
 - **Deleting a user** always gets to the end, and whoever gets the same name later starts from zero.
 - **Linking another account** of the same server removes what came with the first one. When a key could not be closed on its server, Reviewarr tells you where to do it.
 - **Just watched**: *New since the last scan* no longer shows the others what the server account has watched.

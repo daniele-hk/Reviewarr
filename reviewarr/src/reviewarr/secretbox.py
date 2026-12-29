@@ -179,14 +179,21 @@ def lost_in(conn, key=None):
     return n
 
 
-def drop_loose(conn):
+def drop_loose(conn, key=None):
     """A database made since 0.9.8 holds only values tied to their row. One that has them and also loose ones was
     changed by hand: the loose ones are emptied (a restored key could otherwise be somebody else's, moved there).
-    2FA stays on, as when it cannot be read. Returns how many."""
+    2FA stays on, as when it cannot be read. Returns how many. key: the master key of the backup. A value it does not open
+    is only an old key nobody can read any more (0.9.8): it is no use to anybody, and no sign of a change."""
     rows = [r for r in _stored_rows(conn) if r[3][1]]
     if not any(r[3][1].startswith(BOUND) for r in rows):
         return 0   # an older backup
-    loose = [r for r in rows if not r[3][1].startswith(BOUND)]
+
+    def opens(val, name):
+        try:
+            return decrypt(val, key, name) is not None
+        except Exception:  # noqa: BLE001
+            return False
+    loose = [r for r in rows if not r[3][1].startswith(BOUND) and opens(r[3][1], r[4])]
     for table, keycol, valcol, (k, _val), _name in loose:
         conn.execute("UPDATE %s SET %s = ? WHERE %s = ?" % (table, valcol, keycol), ("v2:refused", k))  # nosec B608 (fixed names)
     return len(loose)
@@ -217,13 +224,21 @@ def _mask(name, value):
 
 
 def _stored(name):
+    if _held["by"]:   # 0.9.8: a full backup is coming back: nobody else gets a key, and none is remembered
+        return "" if _held["by"] != threading.get_ident() else _read(name)
     if name in _cache:
         if name.startswith("aikey:"):
             register_own(_cache[name])
         return _cache[name]
-    if _held["by"] and _held["by"] != threading.get_ident():
-        return ""
     seen = _change["n"]
+    val = _read(name)
+    with _change_lock:
+        if seen == _change["n"]:   # else a key was changed or removed meanwhile: what was read may be the old one
+            _cache[name] = val
+    return val
+
+
+def _read(name):
     with db() as c:
         r = c.execute("SELECT value FROM secrets WHERE name = ?", (name,)).fetchone()
     val = ""
@@ -232,9 +247,6 @@ def _stored(name):
             val = decrypt(r[0], name=for_secret(name))
         except Exception:  # noqa: BLE001  wrong master key, or a value moved here from another row: behave as if not set
             val = ""
-    with _change_lock:
-        if seen == _change["n"]:   # else a key was changed or removed meanwhile: what was read may be the old one
-            _cache[name] = val
     _mask(name, val)
     return val
 
@@ -275,7 +287,9 @@ def secret_source(name):
 
 
 def clear_cache():
-    _cache.clear()
+    with _change_lock:
+        _change["n"] += 1   # 0.9.8: a read that began before does not put the old value back
+        _cache.clear()
 
 
 def _move_key(val, old_key, new_key, name):

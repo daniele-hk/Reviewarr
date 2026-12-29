@@ -20,12 +20,15 @@ function restorePreview(title, s, o = {}) {
       ${s.lost_keys ? `<div class="banner"><b>Keys that cannot be read</b><span class="muted">${esc(plural(s.lost_keys, "stored key") + " in this backup were locked with another master key, not the one of today nor the one in the backup: after the restore they must be typed again, and who had 2FA cannot sign in with the code.")}</span></div>` : ""}
       ${fresh.length ? `<div class="banner"><b>Admins that do not exist today</b><span class="muted">${esc(fresh.join(", ") + ". They get full control of Reviewarr after the restore: go on only if you know them.")}</span></div>` : ""}
       ${Array.isArray(s.changed_admins) && s.changed_admins.length ? `<div class="banner"><b>Admins with another password or 2FA</b><span class="muted">${esc(s.changed_admins.join(", ") + ". After the restore they sign in as when this backup was made: go on only if that is what you expect.")}</span></div>` : ""}
+      ${Array.isArray(s.changed_users) && s.changed_users.length ? `<div class="banner"><b>Users with another password or 2FA</b><span class="muted">${esc(s.changed_users.slice(0, 10).join(", ") + (s.changed_users.length > 10 ? " and more" : "") + ". They sign in again as when this backup was made. Tell them, or give them a new password after the restore.")}</span></div>` : ""}
+      ${Array.isArray(s.other_people) && s.other_people.length ? `<div class="banner"><b>The same name, another account</b><span class="muted">${esc(s.other_people.slice(0, 10).join(", ") + ". Today this name belongs to an account made at another time: the one in the backup comes back in its place, and the photo and files of today's are put aside.")}</span></div>` : ""}
+      ${s.undated ? `<div class="banner"><b>Signed the old way</b><span class="muted">${esc("Its signature is from before 0.9.8 and does not say when it was made or under which name: check below that it is the one you expect.")}</span></div>` : ""}
       ${back.length ? `<div class="banner"><b>Accounts that do not exist today</b><span class="muted">${esc(back.slice(0, 10).join(", ") + (back.length > 10 ? " and more" : "") + ". They can sign in again with the password they had: delete them again after the restore if they must not.")}</span></div>` : ""}
       <p class="note">${esc(o.what || "")}</p>
       <p class="note">${esc(plural(s.users_total || 0, "account") + " (" + plural(s.admins || 0, "admin") + ") · " + plural(s.reviews || 0, "review") + (s.made ? " · made " + fmtWhen(s.made) : ""))}</p>
       ${users.length ? `<div style="max-height:200px;overflow:auto"><table><tbody>${users.map(u => `<tr><td>${esc(u.username)}</td><td class="small ${esc(isNew.has(String(u.username).toLowerCase()) ? "bad" : "dim")}">${esc(u.role === "admin" ? (isNew.has(String(u.username).toLowerCase()) ? "admin · new" : "admin") : isBack.has(String(u.username).toLowerCase()) ? "user · not here today" : "user")}</td></tr>`).join("")}</tbody></table></div>` : ""}
       ${more > 0 ? `<div class="small dim">${esc("and " + plural(more, "more account"))}</div>` : ""}
-      ${integ.length ? `<h4>Integration addresses that change</h4><table><tbody>${integ.map(c => `<tr><td>${esc(c.key)}</td><td class="small">${esc((c.now || "none") + " → " + (c.then || "none"))}</td></tr>`).join("")}</tbody></table>` : ""}
+      ${integ.length ? `<h4>Settings that change</h4><table><tbody>${integ.map(c => `<tr><td>${esc(c.key)}</td><td class="small">${esc((c.now || "none") + " → " + (c.then || "none"))}</td></tr>`).join("")}</tbody></table>` : ""}
       ${left.length ? `<h4>Settings to set again by hand</h4><p class="note">${esc("They stay as they are here: " + left.join(", ") + ".")}</p>` : ""}
       <div class="row" style="margin-top:14px"><span style="flex:1"></span><button type="button" class="btn-g" id="rp-no">Cancel</button><button type="button" class="btn-d" id="rp-ok">Restore</button></div>`);
     modalCancel = () => resolve(false);
@@ -57,8 +60,11 @@ async function setBackups() {
       ${srow("Master key", "Only if the backup comes from another installation.", '<input type="password" id="fi-key" placeholder="Master key" autocomplete="off">')}
       ${srow("Passphrase", "Only for backups made with version 0.2.0.", '<input type="password" id="fi-pass" placeholder="Passphrase" autocomplete="off">')}
       ${srow("Restore", "The current state is saved as a backup first, so a restore can be undone.", '<button id="fi-go">Restore</button>')}<div class="msg" id="fi-msg"></div></div></div>`;
-  $("b-on").onchange = () => $("b-save").click();   // 0.8.17: the switch saves at once
-  $("b-save").onclick = async () => { const r = await api("/api/backups/config", { enabled: $("b-on").checked, keep: Number($("b-keep").value) }); toast(r.ok ? "Saved" : "Could not save", !r.ok); setBackups(); };
+  $("b-on").onchange = () => { $("b-keep").value = cfg.keep || 14; $("b-save").click(); };   // 0.8.17: the switch saves at once (only itself)
+  $("b-save").onclick = async () => { const body = { enabled: $("b-on").checked, keep: Number($("b-keep").value) || null };
+    let r = await api("/api/backups/config", body);
+    if (!r.ok && r.reauth) { const a = await confirmAuth("Deleting " + plural(r.removes || 0, "older backup")); if (a) r = await api("/api/backups/config", Object.assign(body, a)); else { setBackups(); return; } }
+    toast(r.ok ? "Saved" : r.msg || "Could not save", !r.ok); setBackups(); };
   $("b-run").onclick = async () => { $("b-run").disabled = true; const r = await api("/api/backups/run", {}); toast(r.ok ? "Backup saved" : "Backup failed: " + (r.msg || "see the log"), !r.ok); setBackups(); };
   sbox().onclick = async e => {
     const dl = e.target.closest("[data-dl]");

@@ -7,6 +7,7 @@ import os
 import re
 import sqlite3
 import struct
+import sys
 import threading
 import time
 import zipfile
@@ -551,13 +552,19 @@ def test_late_answers_are_dropped():
 # ---------------------------------------------------------------- the files around the app
 def test_every_route_that_asks_a_password_is_limited_by_the_nginx_example():
     nginx = _read("reviewarr", "deploy", "nginx", "reviewarr-locations.conf")
-    limited = [re.compile(r) for r in re.findall(r"location ~ (\S+) \{", nginx)]
-    missing = []
-    for r in appmod.app.url_map.iter_rules():
-        src = inspect.getsource(inspect.unwrap(appmod.app.view_functions[r.endpoint]))
-        if "POST" in r.methods and "reauth_problem" in src and not any(x.search(r.rule) for x in limited):
-            missing.append(r.rule)
-    assert not missing
+    limited = [re.compile(r if op == "~" else "^" + re.escape(r) + "$") for op, r, body in re.findall(r"location (~|=) (\S+) \{(.*?)\n\}", nginx, re.S)
+               if "limit_req zone=" in body]
+
+    def asks(fn, seen=()):   # also through a function of the same module (_confirm, _form, _locked...)
+        src = inspect.getsource(fn)
+        if "reauth_problem(" in src:
+            return True
+        names = {n for n in re.findall(r"\b(_\w+)\(", src) if n not in seen}
+        near = [getattr(sys.modules[fn.__module__], n, None) for n in names]
+        return any(inspect.isfunction(f) and f.__module__ == fn.__module__ and asks(f, (*seen, *names)) for f in near)
+    asking = [r.rule for r in appmod.app.url_map.iter_rules() if "POST" in r.methods and asks(inspect.unwrap(appmod.app.view_functions[r.endpoint]))]
+    assert {"/api/backups/import", "/api/integrations/test", "/api/care/rules"} <= set(asking)
+    assert not [r for r in asking if not any(x.search(r) for x in limited)]
 
 
 def test_every_route_that_waits_for_a_site_has_a_place_to_wait(client):

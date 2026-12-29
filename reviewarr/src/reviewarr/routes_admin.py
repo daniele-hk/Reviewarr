@@ -550,13 +550,18 @@ def backups_run():
 @admin_required
 def backups_config():
     b = body()
-    try:
-        keep = min(max(int(b.get("keep", 14)), 1), 365)
-    except (TypeError, ValueError):
-        keep = 14
+    keep = b.get("keep", load_settings()["backup"].get("keep") or 14)
+    if isinstance(keep, bool) or not isinstance(keep, int) or not 1 <= keep <= 365:   # 0.9.8: an empty field is not "1"
+        return jsonify(ok=False, msg="How many backups to keep? From 1 to 365"), 400
+    gone = backups.pruned(keep) if keep < int(load_settings()["backup"].get("keep") or 14) else 0
+    if gone:
+        problem = reauth_problem(b, "delete %d older backups" % gone)
+        if problem:
+            return jsonify(ok=False, msg=problem, reauth=True, removes=gone), 403
     update_section("backup", enabled=bool(b.get("enabled")), keep=keep)
     backups.prune_backups(keep)
-    log("security", "Daily backups %s, %d kept" % ("on" if b.get("enabled") else "OFF", keep), "info" if b.get("enabled") else "warn")
+    log("security", "Daily backups %s, %d kept%s" % ("on" if b.get("enabled") else "OFF", keep, ", %d older ones deleted" % gone if gone else ""),
+        "info" if b.get("enabled") and not gone else "warn")
     return jsonify(ok=True)
 
 
@@ -613,6 +618,8 @@ def backups_restore():
     except backups.Unsigned as e:
         log("security", "Restore of an unsigned backup stopped for confirmation: %s" % b.get("name"), "warn")
         return jsonify(ok=False, unsigned=True, summary=e.summary, msg=UNSIGNED_MSG), 409
+    except backups.Busy as e:
+        return jsonify(ok=False, msg=str(e)), 409
     except (sqlite3.Error, OSError) as e:
         log("security", "Backup restore failed (%s): %s" % (b.get("name"), describe(e)), "error")
         backups.record("restore", False, "The backup file is damaged or cannot be read (the log has the details).")
@@ -630,10 +637,11 @@ def backups_export():
         return denied
     try:
         blob = backups.export_full()
-    except (ValueError, MasterKeyError) as e:
+    except (ValueError, MasterKeyError, OSError, sqlite3.Error) as e:
         log("security", "Full backup not made: %s" % describe(e), "error")
-        backups.record("full", False, "The full backup could not be made (the log has the details).")
-        return jsonify(ok=False, msg="The full backup could not be made (the log has the details)"), 400
+        msg = "No space left on the disk" if getattr(e, "errno", None) == 28 else "The full backup could not be made (the log has the details)"
+        backups.record("full", False, msg + ".")
+        return jsonify(ok=False, msg=msg), 400
     name = "reviewarr-full-%s.rvbk" % local_now().strftime("%Y%m%d-%H%M")
     if len(blob) > backups.IMPORT_MAX:   # said now, not on the day it is needed
         log("security", "Full backup not made: %d MB, more than the %d MB the page can restore" % (len(blob) >> 20, backups.IMPORT_MAX >> 20), "error")
@@ -667,6 +675,8 @@ def backups_import():
     left = []
     try:
         saved = backups.import_full(f.read(), request.form.get("master_key") or "", request.form.get("passphrase") or "", preview=preview, left=left)
+    except backups.Busy as e:
+        return jsonify(ok=False, msg=str(e)), 409
     except ValueError as e:   # our own plain messages (wrong key, not a backup, incomplete)
         # only the app's own ValueError texts are shown; a library's (bad padding, broken JSON...) stays in the log
         msg = str(e) if type(e) is ValueError else "Restore failed: the backup cannot be read (the log has the details)"
@@ -676,11 +686,18 @@ def backups_import():
         if not preview:
             backups.record("import", False, msg)
         return jsonify(ok=False, msg=msg), 400
-    except (sqlite3.Error, MasterKeyError) as e:
+    except backups.HalfDone as e:
+        log("security", "Full backup restored only in part: %s" % describe(e.__cause__ or e), "error")
+        return jsonify(ok=False, msg=str(e)), 500
+    except (sqlite3.Error, MasterKeyError, OSError) as e:
         log("security", "Full backup %s failed: %s" % ("preview" if preview else "restore", describe(e)), "error")
+        msg = "no space left on the disk. Nothing was changed" if getattr(e, "errno", None) == 28 else "the backup cannot be read, or the disk refused it (the log has the details). Nothing was changed"
         if not preview:
-            backups.record("import", False, "The backup cannot be read (the log has the details).")
-        return jsonify(ok=False, msg="Restore failed: the backup cannot be read (the log has the details)"), 400
+            try:
+                backups.record("import", False, msg[0].upper() + msg[1:] + ".")
+            except OSError:   # the same full disk
+                pass
+        return jsonify(ok=False, msg="Restore failed: " + msg), 400
     if preview:
         return jsonify(ok=True, preview=saved)
     log("security", "Full backup restored (previous state saved as %s)%s" % (saved, ". Not taken from it, to be set by hand: " + ", ".join(left) if left else ""), "warn")

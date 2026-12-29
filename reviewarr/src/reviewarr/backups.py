@@ -1,5 +1,6 @@
 """Daily database backups, and full encrypted backups protected by a passphrase (portable to a new install)."""
 import base64
+import contextlib
 import glob
 import hashlib
 import hmac
@@ -21,7 +22,7 @@ from datetime import datetime, timedelta, timezone
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 
-from . import secretbox
+from . import secretbox, withdrawn
 from .db import init_db
 from .settings import load_settings, save_settings, update_section
 from .util import BACKUP_DIR, DATA, DB_PATH, SETTINGS_PATH, local_now, lock, now, read_json
@@ -29,6 +30,30 @@ from .util import BACKUP_DIR, DATA, DB_PATH, SETTINGS_PATH, local_now, lock, now
 BACKUP_RE = re.compile(r"^reviews-\d{8}-\d{6}(-[a-z]+)?\.db$")
 MAGIC = b"REVIEWARR-BACKUP-1\n"
 MIN_PASSPHRASE = 10
+TMP_PREFIX = ".backup-"   # working copies, in the data folder: /tmp of the container is small, and memory
+
+
+def sweep_tmp():
+    """At the start: what a backup or a restore left when the container was stopped in the middle (whole copies of the
+    database). Only by their exact names, never through a link."""
+    for d, pattern, folder in [(DATA, r"\.backup-[a-z0-9_]{8}", True)] + [(x, r"\.new-[a-z0-9_]{8}\.tmp", False) for x in _dirs()]:
+        try:
+            names = os.listdir(d)
+        except OSError:
+            continue
+        for n in names:
+            p = os.path.join(d, n)
+            if not re.fullmatch(pattern, n) or os.path.islink(p) or os.path.isdir(p) != folder:
+                continue
+            try:
+                shutil.rmtree(p) if folder else os.remove(p)
+            except OSError:
+                pass
+
+
+def pruned(keep):
+    """How many backups of the folder in use would go with this number to keep."""
+    return max(0, len([f for f in backup_files() if not f["old_place"]]) - keep)
 
 
 # --------------------------------------------------------------------------
@@ -139,7 +164,7 @@ def _make_backup(tag):
         name = "reviews-%s-%s.db" % (stamp, (tag or "auto") + "x" * (n - 1))
     # 0.9.8: made and signed in the data folder, then moved: in the backup folder (which others may write to) the file
     # could be swapped before it was signed, and a copy that failed stayed there as an empty backup
-    with tempfile.TemporaryDirectory(dir=DATA, prefix=".backup-") as tmp:
+    with tempfile.TemporaryDirectory(dir=DATA, prefix=TMP_PREFIX) as tmp:
         made = os.path.join(tmp, name)
         with closing(sqlite3.connect(DB_PATH)) as src, closing(sqlite3.connect(made)) as dst:
             src.backup(dst)
@@ -331,6 +356,30 @@ def _check_db(path):
                 raise sqlite3.DatabaseError("unexpected objects in the database")
 
 
+def _shape(c, table):
+    """(columns, primary key, unique columns) of a table: what the app counts on."""
+    rows = c.execute("PRAGMA table_info(%s)" % table).fetchall()
+    uniq = set()
+    for i in c.execute("PRAGMA index_list(%s)" % table).fetchall():
+        if i[2] and i[3] != "pk":
+            uniq.add(tuple(sorted(str(r[2]).lower() for r in c.execute("PRAGMA index_info(%s)" % json.dumps(i[1])))))
+    return {str(r[1]).lower() for r in rows}, tuple(sorted(str(r[1]).lower() for r in rows if r[5])), uniq
+
+
+def _same_shape(path):
+    """0.9.8: the tables of a backup, brought to this version, are the ones Reviewarr makes: every column, the same keys.
+    One without them would break each save later."""
+    with tempfile.TemporaryDirectory(dir=DATA, prefix=TMP_PREFIX) as tmp:
+        empty = os.path.join(tmp, "empty.db")
+        init_db(empty)
+        with closing(sqlite3.connect(path)) as c, closing(sqlite3.connect(empty)) as want:
+            for (t,) in want.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").fetchall():
+                cols, pk, uniq = _shape(want, t)
+                has, has_pk, has_uniq = _shape(c, t)
+                if not cols <= has or pk != has_pk or not uniq <= has_uniq:
+                    raise sqlite3.DatabaseError("the table %s is not as Reviewarr makes it" % t)
+
+
 def _plain(name, secret, key=None):
     try:
         return secretbox.decrypt(secret, key, secretbox.for_mfa(name))
@@ -344,22 +393,14 @@ def ready(path):
     init_db(path)
     with closing(sqlite3.connect(path)) as c:
         have = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-        for table in ("sessions", "devices", "invites", "care_plan"):
+        for table in ("sessions", "devices", "invites"):
             if table in have:
                 c.execute("DELETE FROM %s" % table)  # nosec B608 (fixed names)
+        # Library care: the dates of the past go, the choices of an admin ("Don't delete" first of all) stay
+        c.execute("DELETE FROM care_plan WHERE mode = 'keep'")
+        c.execute("UPDATE care_plan SET due = '', notified = '', why = '', held = '', postponed_by = ''")
         c.commit()
-
-
-def _not_back(live, conn):
-    """0.9.8: what was withdrawn since the backup stays withdrawn: a review made private, and an AI server on the home
-    network whose approval an admin took back (an admin decides again). live: the database in use; conn: the copy."""
-    conn.executemany("UPDATE reviews SET shared = 0 WHERE sid = ?", mine := [(r[0],) for r in live.execute(
-        "SELECT sid FROM reviews WHERE shared = 0 AND sid != '' UNION SELECT sid FROM review_older WHERE shared = 0 AND sid != ''")])
-    conn.executemany("UPDATE review_older SET shared = 0 WHERE sid = ?", mine)
-    ok = {(o.lower(), h, p) for o, h, p in live.execute("SELECT owner, host, port FROM ai_hosts WHERE state = 'allowed'")}
-    for o, h, p in conn.execute("SELECT owner, host, port FROM ai_hosts WHERE state = 'allowed'").fetchall():
-        if (o.lower(), h, p) not in ok:
-            conn.execute("UPDATE ai_hosts SET state = 'waiting', decided = '', decided_by = '' WHERE owner = ? AND host = ? AND port = ?", (o, h, p))
+    _same_shape(path)
 
 
 def summary(path, key=None):
@@ -367,7 +408,7 @@ def summary(path, key=None):
     first), the admins this installation does not have, those whose password or 2FA is not today's, and the number of
     reviews. Names only, never passwords. The file must be ready() first: what is shown is what the restore brings."""
     from .auth import get_user, users_list
-    out = {"lost_keys": 0, "users": [], "users_total": 0, "admins": 0, "new_admins": [], "changed_admins": [], "back": [], "reviews": 0}
+    out = {"lost_keys": 0, "users": [], "users_total": 0, "admins": 0, "new_admins": [], "changed_admins": [], "changed_users": [], "other_people": [], "back": [], "reviews": 0}
     with closing(sqlite3.connect(path)) as c:
         out["lost_keys"] = secretbox.lost_in(c, key)
         rows = c.execute("SELECT username, role FROM users ORDER BY role = 'admin' DESC, username LIMIT 50").fetchall()
@@ -375,14 +416,16 @@ def summary(path, key=None):
         out["users_total"] = c.execute("SELECT COUNT(*) FROM users").fetchone()[0]
         out["admins"] = c.execute("SELECT COUNT(*) FROM users WHERE role = 'admin'").fetchone()[0]
         out["reviews"] = c.execute("SELECT COUNT(*) FROM reviews").fetchone()[0]
-        rows = c.execute("SELECT username, pw, mfa_enabled, mfa_secret FROM users WHERE role = 'admin' LIMIT 200").fetchall()
+        rows = c.execute("SELECT username, pw, mfa_enabled, mfa_secret, role FROM users ORDER BY role != 'admin', username LIMIT 2000").fetchall()
+        with closing(sqlite3.connect(DB_PATH)) as live:   # 0.9.8: the same name, another account today
+            out["other_people"] = [n[:64] for n, _then, _now in withdrawn.others(live, c)][:50]
         names = [str(r[0])[:64] for r in c.execute("SELECT username FROM users WHERE role != 'admin' ORDER BY username LIMIT 2000")]
-    admins_there = [str(r[0])[:64] for r in rows]
-    for name, pw, on, secret in rows:
+    admins_there = [str(r[0])[:64] for r in rows if r[4] == "admin"]
+    for name, pw, on, secret, role in rows:
         me = get_user(name)
         if me and (me["pw"] != pw or bool(me["mfa_enabled"]) != bool(on) or (on and _plain(name, secret, key) != _plain(name, me["mfa_secret"]))):
-            out["changed_admins"].append(str(name)[:64])
-    out["changed_admins"] = out["changed_admins"][:20]
+            out["changed_admins" if role == "admin" else "changed_users"].append(str(name)[:64])
+    out["changed_admins"], out["changed_users"] = out["changed_admins"][:20], out["changed_users"][:50]
     here = {u["username"].lower() for u in users_list()}
     out["back"] = [n for n in names if n.lower() not in here][:50]   # 0.9.8: accounts deleted since (or of another installation)
     admins_here = {u["username"].lower() for u in users_list() if u.get("role") == "admin"}
@@ -404,9 +447,9 @@ def check_local(name):
     path = backup_path(name)
     if not path:
         raise FileNotFoundError("Backup not found")
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(dir=DATA, prefix=TMP_PREFIX) as tmp:
         copy, signed, at = _private_copy(path, tmp)
-        return signed, _look(copy, at)
+        return signed, dict(_look(copy, at), undated=signed and not at)   # 0.9.8: signed before the name and the date were part of it
 
 
 def _look(copy, at=""):
@@ -429,9 +472,74 @@ def _private_copy(path, tmp):
     return (copy, *_signature(copy, sig, os.path.basename(path)))
 
 
+_one = threading.Lock()
+_restoring = {"by": 0}
+
+
+class Busy(ValueError):
+    """Another restore is going on."""
+
+
+class HalfDone(Exception):
+    """The database is the one of the backup, the settings are not, and it could not be undone here."""
+
+    def __init__(self, saved):
+        super().__init__("The accounts and reviews are the ones of the backup, the settings are not. Restore %s from the list to go back" % saved)
+
+
+@contextlib.contextmanager
+def restoring():
+    """0.9.8: one restore at a time; while it lasts the page saves nothing (app._guard asks busy())."""
+    if not _one.acquire(blocking=False):
+        raise Busy("Another restore is going on: wait for it to end")
+    _restoring["by"] = threading.get_ident()
+    try:
+        yield
+    finally:
+        _restoring["by"] = 0
+        _one.release()
+
+
+def busy():
+    """A restore is replacing the database, and not in this request."""
+    return bool(_restoring["by"]) and _restoring["by"] != threading.get_ident()
+
+
 def _restore_db_from(path, old_key=None):
-    """Copy a database file over the live one (after checking it and saving the current state)."""
+    """Copy a database file over the live one (after checking it and saving the current state). 0.9.8: nothing is written to
+    the live one between its safety copy and the swap: who saves in that moment waits."""
     _check_db(path)
+    with closing(sqlite3.connect(DB_PATH, timeout=15, isolation_level=None)) as still:
+        still.execute("BEGIN IMMEDIATE")
+        saved, pairs = _prepare(path, old_key)
+        with closing(sqlite3.connect(path)) as src:
+            still.execute("ROLLBACK")
+            src.backup(still)
+    try:   # 0.8.13: a backup made before the move to server-neutral keys gets the new keys
+        from .keys import catch_up_db
+        catch_up_db()
+    except Exception as e:  # noqa: BLE001  the old keys still open their pages through the aliases
+        from .logs import log
+        log("app", "Restored database: old library keys not moved (%s)" % type(e).__name__, "warn")
+    secretbox.clear_cache()
+    from .leavers import after_restore
+    after_restore()
+    withdrawn.swap_people(pairs)
+    return saved
+
+
+def _put_back(saved):
+    """The safety copy becomes the database again: the restore did not get to its end."""
+    path = backup_path(saved)
+    with closing(sqlite3.connect(path)) as src, closing(sqlite3.connect(DB_PATH, timeout=15)) as dst:
+        src.backup(dst)
+    secretbox.clear_cache()
+    from .leavers import after_restore
+    after_restore()
+
+
+def _prepare(path, old_key):
+    """The safety copy of today, then the backup made ready: (name of the copy, accounts whose name is another person's)."""
     saved = make_backup("prerestore")
     with closing(sqlite3.connect(DB_PATH)) as live:   # the session of whoever restores (the backup's sessions must not come back)
         try:
@@ -444,30 +552,20 @@ def _restore_db_from(path, old_key=None):
     # everything is done on the private copy: when something fails the live database has not been touched
     ready(path)
     with closing(sqlite3.connect(path)) as conn:
-        loose = secretbox.drop_loose(conn)
+        loose = secretbox.drop_loose(conn, old_key)
         if old_key is not None:
             secretbox.reencrypt_db(conn, old_key, secretbox.master_key())
         secretbox.upgrade_v1(conn)
         with closing(sqlite3.connect(DB_PATH)) as live:
-            _not_back(live, conn)
+            withdrawn.keep(live, conn)
+            pairs = withdrawn.others(live, conn)
         if mine:
             conn.execute("INSERT INTO sessions VALUES (%s)" % ",".join("?" * len(mine)), mine)  # nosec B608 (placeholders only)
         conn.commit()
     if loose:
         from .logs import log
         log("security", "The restored backup had %d stored keys out of their place: it was changed by hand. They were left out" % loose, "warn")
-    with closing(sqlite3.connect(path)) as src, closing(sqlite3.connect(DB_PATH)) as dst:
-        src.backup(dst)
-    try:   # 0.8.13: a backup made before the move to server-neutral keys gets the new keys
-        from .keys import catch_up_db
-        catch_up_db()
-    except Exception as e:  # noqa: BLE001  the old keys still open their pages through the aliases
-        from .logs import log
-        log("app", "Restored database: old library keys not moved (%s)" % type(e).__name__, "warn")
-    secretbox.clear_cache()
-    from .leavers import after_restore
-    after_restore()
-    return saved
+    return saved, pairs
 
 
 def restore_local(name, allow_unsigned=False, expect=""):
@@ -477,7 +575,7 @@ def restore_local(name, allow_unsigned=False, expect=""):
     path = backup_path(name)
     if not path:
         raise FileNotFoundError("Backup not found")
-    with tempfile.TemporaryDirectory() as tmp:
+    with restoring(), tempfile.TemporaryDirectory(dir=DATA, prefix=TMP_PREFIX) as tmp:
         copy, signed, _at = _private_copy(path, tmp)
         if not signed:
             fp = _fingerprint(copy)
@@ -508,7 +606,7 @@ IMPORT_MAX = 150 * 1024 * 1024   # (deploy/nginx has it too) the largest full ba
 
 def export_full():
     buf = io.BytesIO()
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(dir=DATA, prefix=TMP_PREFIX) as tmp:
         copy = os.path.join(tmp, "reviews.db")
         with closing(sqlite3.connect(DB_PATH)) as src, closing(sqlite3.connect(copy)) as dst:
             src.backup(dst)
@@ -551,7 +649,16 @@ def _integration_changes(data):
                 or v == cur.get(k):   # only what the restore would really apply
             continue
         out.append({"key": k[:40], "now": _hostport(cur.get(k)), "then": _hostport(v) if v else "(none)"})
-    return out[:20]
+    for section, label in (("schedule", "Library scan"), ("images", "Artwork")):   # 0.9.8: these change too
+        have = load_settings()[section]
+        for k, v in sorted(_section(data or {}, section).items()):
+            if k in have and v != have[k] and _fits(section, k, v):
+                out.append({"key": "%s: %s" % (label, k.replace("_", " ")), "now": _short(have[k]), "then": _short(v)})
+    return out[:40]
+
+
+def _short(v):
+    return ("on" if v else "off") if isinstance(v, bool) else (", ".join(str(x) for x in v) if isinstance(v, list) else str(v if v is not None else ""))[:60] or "(none)"
 
 
 # 0.9.8 the other settings of a full backup. What limits people comes back, and never loosens what is set here now; what
@@ -579,8 +686,12 @@ def _take_settings(cur, data):
     """Puts the settings of a full backup into cur (a copy of the ones in use). Returns the names of what stays different."""
     from .reqs import DEFAULT_PERMS, PERMS
     from .routes_security import IDLE_CHOICES
-    for section in ("integrations", "schedule", "backup", "images"):
+    for section in ("integrations", "schedule", "images"):
         cur[section].update({k: v for k, v in _section(data, section).items() if k in cur[section] and _fits(section, k, v)})
+    then = _section(data, "backup")   # 0.9.8: never switched off, never fewer copies: the one that undoes this is among them
+    cur["backup"]["enabled"] = bool(cur["backup"].get("enabled")) or then.get("enabled") is True
+    if _fits("backup", "keep", then.get("keep")):
+        cur["backup"]["keep"] = max(int(cur["backup"].get("keep") or 0), min(then["keep"], 365))
     for section, names in (("tautulli", ("user_id", "scan_on_new")), ("tracearr", ("user_id", "scan_on_new", "alerts_notify", "new_notify"))):
         cur[section].update({k: v for k, v in _section(data, section).items() if k in names and _fits(section, k, v)})
     if _section(data, "logs").get("verbose") is True:
@@ -638,7 +749,7 @@ def import_full(blob, master_text="", passphrase="", preview=False, left=None):
                          "full backup there")
     else:
         raise ValueError("This is not a Reviewarr full backup")
-    with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(io.BytesIO(plain)) as z:
+    with contextlib.nullcontext() if preview else restoring(), tempfile.TemporaryDirectory(dir=DATA, prefix=TMP_PREFIX) as tmp, zipfile.ZipFile(io.BytesIO(plain)) as z:
         _check_members(z)
         names = set(z.namelist())
         if "reviews.db" not in names:
@@ -677,9 +788,18 @@ def import_full(blob, master_text="", passphrase="", preview=False, left=None):
             saved = _restore_db_from(path, old_key=old_key)
             if cur:
                 from . import siloserver
-                silo_was = siloserver._before()
-                cur = load_settings()   # the backup made just now wrote its date there
-                _take_settings(cur, data)
-                save_settings(cur)
-                siloserver.restored(silo_was)
+                today = load_settings()
+                try:
+                    silo_was = siloserver._before()
+                    cur = load_settings()   # the backup made just now wrote its date there
+                    _take_settings(cur, data)
+                    save_settings(cur)
+                    siloserver.restored(silo_was)
+                except Exception as e:   # 0.9.8: never the database of the backup with the settings of today
+                    try:
+                        _put_back(saved)
+                        save_settings(today)
+                    except Exception:  # noqa: BLE001
+                        raise HalfDone(saved) from e
+                    raise
     return saved

@@ -501,7 +501,8 @@ def add_channel(who, kind, name, fields, admin):
         cur = c.execute("INSERT INTO channels (owner, kind, name, secret, hint, created) VALUES (?,?,?,?,?,?)",
                         (who, kind, name, encrypt(url, name=for_channel(who)), hint, now()))
         c.commit()
-        return cur.lastrowid
+    clear_icon(cur.lastrowid)   # 0.9.8: after a restore a number can come round again: never with somebody else's picture
+    return cur.lastrowid
 
 
 def channel_url(who, cid):
