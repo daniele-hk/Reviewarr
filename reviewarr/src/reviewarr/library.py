@@ -1187,6 +1187,12 @@ def scan(include_episodes=True, trigger="manual", fresh=False):
         give_back()
 
 
+def _half(what, e):
+    """A last step of the scan that broke: the titles are saved, the log says what is missing."""
+    from .scheduler import failed
+    failed("scan, " + what, e)
+
+
 def _scan(include_episodes, trigger, fresh):
     started = time.time()
 
@@ -1287,16 +1293,16 @@ def _scan(include_episodes, trigger, fresh):
             try:   # 0.8.3: titles added by hand that reached the library move there
                 from . import manual
                 manual.absorb(items)
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as e:  # noqa: BLE001
+                _half("titles added by hand", e)
             try:
                 backfill_review_genres()
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as e:  # noqa: BLE001
+                _half("genres of the reviews", e)
             try:
                 add_history(history_entry(trigger, started, True, len(items), diff, jf=jf_stats, em=em_stats, si=si_stats, px=px_stats))
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as e:  # noqa: BLE001
+                _half("history of the scans", e)
             scan_state.update(status="done", msg=msg)
             scan_state["total"] = max(scan_state["total"], scan_state["done"])
         _log("%s (%s, %.0f s)" % (msg, trigger, time.time() - started))

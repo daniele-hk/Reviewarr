@@ -43,7 +43,8 @@ def _fresh():
     auth._pending.clear()
     auth._uses.clear()
     auth._csrf_logged.clear()
-    from reviewarr import reqs
+    from reviewarr import aikeys, reqs
+    aikeys._reads.clear()   # drafts asked by an earlier test in the same minute
     reqs._progress.clear()
     auth._csrf_budget.update(minute=0, n=0)
     auth._refused.clear()

@@ -50,8 +50,8 @@ def test_a_request_is_carried_out_with_the_rights_its_sender_has_now(client, mon
             c.commit()
         return out
     monkeypatch.setattr(auth, "guard", demoted_meanwhile)
-    r = post(g, "/api/users", {"username": "third", "password": PW, "role": "admin"})
-    assert r.status_code == 403 and not auth.get_user("third")
+    r = post(g, "/api/users", {"username": "third", "password": PW, "role": "admin", "admin_password": PW})   # with the right password: only the role is missing
+    assert r.status_code == 403 and "password" not in r.json["msg"].lower() and not auth.get_user("third")
 
 
 def test_a_session_has_one_known_device_and_its_failures(client):

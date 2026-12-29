@@ -87,7 +87,10 @@ def tools_upload():
 
 @bp.post("/api/tools/remove")
 def tools_remove():
-    ratesync.remove(owner())
+    try:
+        ratesync.remove(owner())
+    except OSError:
+        return jsonify(ok=False, msg="The file could not be removed: check the data folder"), 500
     return jsonify(ok=True)
 
 

@@ -174,5 +174,5 @@ def delete(item, by, seasons=None, exclude=False, tell=True, expect=None):
         c.commit()
     care._status_cache["val"] = None
     log("security", "%s deleted by hand from its page by %s (%s%s, with the files)" % (_s(top.get("title"), 120), by, "Radarr" if app == "radarr" else "Sonarr",
-                                                                                     (", seasons " + ", ".join(map(str, seasons))) if seasons else ""), "warning")
+                                                                                     (", seasons " + ", ".join(map(str, seasons))) if seasons else ""), "warn")
     return True, "Deleted"

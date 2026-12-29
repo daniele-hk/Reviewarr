@@ -17,8 +17,9 @@ on:
 permissions:
   contents: read
 
-concurrency:   # one publication at a time: an older run never finishes after a newer one and takes its place
-  group: ${{ github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/develop') && 'publish' || github.run_id }}
+concurrency:   # one publication at a time in each channel: an older run never finishes after a newer one and takes its place,
+  # and a push to develop never takes the place of a release that is waiting (GitHub keeps only the last one that waits)
+  group: ${{ github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') && 'publish-stable' || github.ref == 'refs/heads/develop' && 'publish-develop') || github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -35,13 +36,12 @@ jobs:
         with:
           python-version: "3.15"
           cache: pip
-          cache-dependency-path: reviewarr/src/requirements.txt
+          cache-dependency-path: |
+            reviewarr/src/requirements.txt
+            reviewarr/tests/requirements.txt
       - name: Install
-        # check tools pinned: a new release cannot change the checks (or run unreviewed code) without a commit
-        run: |
-          python -m pip install --upgrade pip
-          pip install --require-hashes -r src/requirements.txt
-          pip install pytest==9.2.0 bandit==1.9.4 pip-audit==2.10.1
+        # check tools pinned with all they need, pip too: a new release cannot change the checks (or run unreviewed code) without a commit
+        run: python -m pip install --require-hashes -r src/requirements.txt -r tests/requirements.txt
       - name: Tests
         run: python -m pytest -q tests
       - name: Memory with a large library
@@ -139,7 +139,7 @@ jobs:
           platforms: linux/amd64
           load: true
           tags: reviewarr:try-amd64
-          cache-from: type=gha
+          cache-from: ${{ github.ref == 'refs/heads/develop' && 'type=gha' || '' }}   # a release is built from nothing: no older run has a part in it
       - name: Build the ARM64 image to try it
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
         with:
@@ -147,7 +147,7 @@ jobs:
           platforms: linux/arm64
           load: true
           tags: reviewarr:try-arm64
-          cache-from: type=gha
+          cache-from: ${{ github.ref == 'refs/heads/develop' && 'type=gha' || '' }}
       - name: A new installation starts (amd64 and ARM64)
         # the steps of the README with the published compose file, on an empty folder: an image that cannot be
         # installed from scratch is never published
@@ -163,8 +163,8 @@ jobs:
           build-args: |
             CHANNEL=${{ startsWith(github.ref, 'refs/tags/v') && 'stable' || 'develop' }}
             COMMIT=${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: ${{ github.ref == 'refs/heads/develop' && 'type=gha' || '' }}
+          cache-to: ${{ github.ref == 'refs/heads/develop' && 'type=gha,mode=max' || '' }}
       - name: Sign the published image
         # by its digest, so for amd64 and ARM64 and for every tag; check it with "gh attestation verify" (README, Update)
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2

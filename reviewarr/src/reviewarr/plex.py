@@ -115,7 +115,7 @@ def same_server(machine):
             if s["other"] != machine:
                 update_section("plexserver", other=machine)
                 log("security", "The Plex server at the saved address says it is another server: the users' links to it are not read "
-                    "until an admin saves its address again (Settings > Integrations)", "warning")
+                    "until an admin saves its address again (Settings > Integrations)", "warn")
             return False
         if s["other"]:
             update_section("plexserver", other="")

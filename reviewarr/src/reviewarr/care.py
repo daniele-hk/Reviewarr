@@ -1030,7 +1030,7 @@ def _run(preview):
             _notify(a, "Library care stopped a big batch", "%d titles (%d%% of %d) were due at once. Nothing was deleted: look at them in "
                     "Library care › Leaving soon." % (len(due), 100 * len(due) // max(1, len(ents)), len(ents)),
                     "#/discover/requests/care-soon", "care-guard:" + today)
-        log("security", "Library care held %d titles due at once (guard %d%%)" % (len(due), int(s.get("guard_pct") or 20)), "warning", user="")
+        log("security", "Library care held %d titles due at once (guard %d%%)" % (len(due), int(s.get("guard_pct") or 20)), "warn", user="")
     elif due and s.get("ask_first", True):
         for e in due:
             _put_plan(e["ref"], held="ask")
@@ -1056,7 +1056,7 @@ def _run(preview):
                 result["size_deleted"] += e["size"]
             except Exception as ex:  # noqa: BLE001
                 from .util import safe_error
-                log("app", "Library care could not delete %s: %s" % (e["title"], safe_error(ex)), "warning", user="")
+                log("app", "Library care could not delete %s: %s" % (e["title"], safe_error(ex)), "warn", user="")
     _save(last_result=result)
     if result["deleted"] or result["planned"] or result["held"]:
         for a in _admins():
@@ -1102,7 +1102,7 @@ def delete(e, by, why, exclude=False, tell=True):
             c.execute("DELETE FROM care_plan WHERE ref = ?", (ref,))
         c.commit()
     log("security", "Library care deleted %s (%s, %s) in %s: %s, by %s" % (_label(e), gb(e["size"]), _owners_text(e),
-        "Radarr" if e["app"] == "radarr" else "Sonarr", why or "Delete now", by), "warning", user=by if by != "daily run" else "")
+        "Radarr" if e["app"] == "radarr" else "Sonarr", why or "Delete now", by), "warn", user=by if by != "daily run" else "")
     for who in (e["owners"] if tell else []):   # 0.8.10: a delete by hand may leave who asked untold
         _notify(who, "%s was removed" % _label(e), "To free space%s. You can request it again." % ((" (%s)" % why) if why else ""),
                 "#/discover/requests", "care-gone:%s" % e["ref"])
@@ -1348,10 +1348,12 @@ def move_date(by, ref, day):
         return "Choose a date"
     if d <= date.today() or d > date.today() + timedelta(days=MAX_DAYS):
         return "Choose a date after today"
-    ps = plans()
-    if not ps.get(ref, {}).get("due") or not find(ref):
+    ps, e = plans(), find(ref)
+    was = ps.get(ref, {}).get("due")
+    if not was or not e:
         return "Title not found"
     _put_plan(ref, due=d.isoformat(), held="", set_by=by, set_at=now())
+    log("app", "Library care: %s leaves on %s instead of %s (by %s)" % (_label(e), d.isoformat(), was, by))
     return None
 
 

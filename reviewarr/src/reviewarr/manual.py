@@ -350,7 +350,7 @@ def _work():
         try:
             fetch_seasons(who, tid)
         except Exception as e:  # noqa: BLE001 (one show that fails never stops the others)
-            log("library", "Titles added by hand: seasons of %s not read (%s)" % (tid, type(e).__name__), "warning")
+            log("library", "Titles added by hand: seasons of %s not read (%s)" % (tid, type(e).__name__), "warn")
 
 
 def fetch_seasons(who, tid):

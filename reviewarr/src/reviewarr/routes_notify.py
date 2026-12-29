@@ -408,6 +408,7 @@ def arr_add_settings(app):
            "profile": _int(b.get("profile", cur["profile"])), "root": str(b.get("root", cur["root"]))[:300],
            "search": bool(b.get("search", cur["search"]))}
     update_section(app + "_add", **new)
+    log("app", "%s: what is added by default changed (profile %s, folder %s, search %s)" % (ARR_NAMES[app], new["profile"], new["root"], "on" if new["search"] else "off"))
     return jsonify(ok=True, **new)
 
 

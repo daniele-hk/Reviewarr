@@ -45,7 +45,11 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Photos** are always drawn again before they are sent, so where and how they were taken stays with you.
 - **Restore**: the window says when a backup holds keys that cannot be read any more.
 - **Behind a proxy**: the examples and the guide give the same, stricter advice. If `TRUSTED_PROXIES` holds a whole network, put the address of the proxy instead.
-- **The image** is built only from checked packages, and is tried again after it is published, before *latest* moves to it.
+- **The image** is built only from checked packages, and is tried again after it is published, before *latest* moves to it. Every week the published one is checked for problems found since.
+- **The log** says when a job in the background does not finish, and who changed the scans, the date of a deletion and the defaults of Radarr and Sonarr. Deletions are among the warnings. It no longer names the titles somebody marks as watched.
+- **Databases** made by older versions can no longer be read by the other accounts of the server.
+- **The performance report** never holds the name of a person, a list or a title.
+- **`docker-egress.sh`**: a wrong address is refused before anything changes, and the filter in use stays until the new one is complete.
 
 ### Shared reviews
 - **Only me** also counts for drafts, for pages left open and while sharing is switched off: none of them shares the review again.
@@ -77,6 +81,8 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - The pages open also while the whole viewing history is read from Tautulli or Tracearr, and one odd play no longer stops the others.
 - My reviews, the drafts and Home no longer wait for TMDB or MyAnimeList, one title after the other.
 - *Sign out* says so when the server did not answer.
+- A develop build that is very far behind is no longer shown as *Up to date*.
+- *Edit words* in the Diary shows its pencil again.
 - **Imports**: titles in Cyrillic, Japanese, Greek, Arabic and other alphabets are no longer mixed up with each other.
 - A save that ends after you opened another title no longer writes on that one; if it fails, your words are kept as a draft.
 - Notifications left behind by a slow channel are sent later, for up to a day.

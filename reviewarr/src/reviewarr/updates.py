@@ -27,6 +27,11 @@ MAX_NEWER = 10           # releases or commits told
 MAX_NOTES = 12000        # characters of notes of one version
 VER = re.compile(r"(\d{1,4})\.(\d{1,4})\.(\d{1,4})(?:\.(\d{1,4}))?")   # a fourth number is accepted too: 0.9.8.1
 SHA = re.compile(r"[0-9a-f]{40}")
+PAGES = 6                # of 50 commits each, read only until this build is found
+
+
+class Lost(Exception):
+    """This build is not among the last changes: how far behind it is cannot be told."""
 _started = time.time()
 _lock = threading.Lock()
 
@@ -75,15 +80,19 @@ def _develop():
     if not SHA.fullmatch(head) or not COMMIT or head.startswith(COMMIT):
         return [], 0
     out = []
-    for c in listing(_get("/commits?sha=%s&per_page=50" % head)):
-        c = mapping(c)
-        sha, info = text(c.get("sha")), mapping(c.get("commit"))
-        if not SHA.fullmatch(sha):
-            continue
-        if sha.startswith(COMMIT):
-            return out[:MAX_NEWER], len(out)
-        out.append({"id": sha[:7], "name": text(info.get("message")).split("\n")[0][:300], "at": text(mapping(info.get("committer")).get("date"), 25), "notes": ""})
-    return [], 0   # this commit is not behind that build (a build of one's own, or a newer one still being checked)
+    for page in range(1, PAGES + 1):
+        got = listing(_get("/commits?sha=%s&per_page=50%s" % (head, "&page=%d" % page if page > 1 else "")))
+        for c in got:
+            c = mapping(c)
+            sha, info = text(c.get("sha")), mapping(c.get("commit"))
+            if not SHA.fullmatch(sha):
+                continue
+            if sha.startswith(COMMIT):
+                return out[:MAX_NEWER], len(out)
+            out.append({"id": sha[:7], "name": text(info.get("message")).split("\n")[0][:300], "at": text(mapping(info.get("committer")).get("date"), 25), "notes": ""})
+        if len(got) < 50:
+            break
+    raise Lost   # never "up to date": this build is very old, or one of somebody's own
 
 
 def _saved():
@@ -105,6 +114,8 @@ def check():
         except urllib.error.HTTPError as e:
             newer, count = None, 0
             err = {404: "The project's releases are not public yet", 403: "GitHub asks to wait before another check", 429: "GitHub asks to wait before another check"}.get(e.code, "GitHub answered with an error")
+        except Lost:
+            newer, count, err = None, 0, "This build is not among the last %d changes: update it, unless you made it yourself" % (PAGES * 50)
         except Exception:  # noqa: BLE001  no network, a broken answer
             newer, count, err = None, 0, "GitHub could not be reached"
         was = _saved()

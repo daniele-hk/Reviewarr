@@ -642,7 +642,7 @@ def discover_get():
     try:
         rows = rows + dscrows.extra_rows(kind, who, discover._have(), reg.get("cinema", ""), reg.get("digital") or reg.get("cinema") or "")
     except Exception as e:  # noqa: BLE001  extra rows never break the page
-        log("discover", "Discover extra rows not read (%s)" % type(e).__name__, "warning")
+        log("discover", "Discover extra rows not read (%s)" % type(e).__name__, "warn")
     editing = request.args.get("edit") == "1" and is_admin()
     rows = dscrows.arrange(kind, rows, editing)
     blocked = dschide.blocked_ids()
@@ -673,7 +673,7 @@ def discover_more():
     try:
         return jsonify(ok=True, what=what, q=q, page=page, **dscrows.more(what, owner(), q, page))
     except Exception as e:  # noqa: BLE001
-        log("discover", "Discover more not read (%s)" % type(e).__name__, "warning")
+        log("discover", "Discover more not read (%s)" % type(e).__name__, "warn")
         return jsonify(ok=False, msg="TMDB did not answer. Try again in a moment."), 502
 
 
@@ -734,7 +734,7 @@ def discover_list():
         else:
             items, pages, total = dsclist.grid(kind, f, page, reg.get("cinema", ""), reg.get("digital") or reg.get("cinema") or "")
     except Exception as e:  # noqa: BLE001
-        log("discover", "Discover list not read (%s)" % type(e).__name__, "warning")
+        log("discover", "Discover list not read (%s)" % type(e).__name__, "warn")
         return jsonify(ok=False, msg="TMDB or AniList did not answer. Try again in a moment."), 502
     have = discover._have()
     mine, blocked = dschide.hidden_ids(who), dschide.blocked_ids()

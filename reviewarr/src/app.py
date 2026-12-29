@@ -5,6 +5,7 @@ import mimetypes
 import os
 import re
 import secrets
+import stat
 import sys
 import time
 import warnings
@@ -22,7 +23,7 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.routing import IntegerConverter
 
 from reviewarr import VERSION, ai, auth, backups, care, intake, netguard, notify, routes, routes_admin, routes_care, routes_diary, routes_library, routes_me, routes_media, routes_notify, routes_recap, routes_requests, routes_security, routes_shared, routes_tools, routes_tracearr, secretbox, siloserver, system
-from reviewarr.logs import log
+from reviewarr.logs import log, one_line
 from reviewarr.db import db, init_db
 from reviewarr.library import load_lib
 from reviewarr.settings import check_file, load_settings, save_settings
@@ -293,7 +294,7 @@ def _what(e):
         said = "%s in a text" % (getattr(e, "reason", "") or "characters not allowed")
     else:
         said = str(e)
-    return "%s: %s (%s)" % (type(e).__name__, redact(said[:2000])[:200], " < ".join("%s:%s" % (os.path.basename(f.filename), f.lineno) for f in reversed(at)))
+    return "%s: %s (%s)" % (type(e).__name__, one_line(redact(said[:2000]))[:200], " < ".join("%s:%s" % (os.path.basename(f.filename), f.lineno) for f in reversed(at)))
 
 
 _err_seen = {}   # client address -> [minute, errors logged in it]
@@ -369,8 +370,22 @@ def version():
     return jsonify(ok=True, version=VERSION if auth.current_user() else None)
 
 
+def _for_the_app_alone():
+    """0.9.8: databases made by older versions could be read by every account of the server: they become like new ones."""
+    for name in ("reviews.db", "history.db", "logs.db"):
+        for end in ("", "-journal", "-wal", "-shm"):
+            path = os.path.join(DATA, name + end)
+            try:
+                mode = os.lstat(path).st_mode
+                if stat.S_ISREG(mode) and mode & 0o007:
+                    os.chmod(path, stat.S_IMODE(mode) & ~0o007)
+            except OSError:   # not there, or a disk without permissions
+                pass
+
+
 def startup():
     init_db()
+    _for_the_app_alone()
     read = check_file()
     if read:
         text = "The settings file cannot be read: " + ("the copy of the last good one is used" if read == "copy" else

@@ -167,9 +167,9 @@ def test_a_play_from_plex_history_never_doubles_another_copy_but_a_rewatch_count
 
 def test_plex_accounts_get_their_names_from_tautulli_or_tracearr(client):
     from reviewarr import settings
-    settings.update_section("tautulli", users=[{"id": "11014370", "name": "Hakihiko"}])
+    settings.update_section("tautulli", users=[{"id": "10000001", "name": "Longname"}])
     settings.update_section("tracearr", users=[{"id": P1, "name": "Haki", "plex": "555", "accounts": []}])
-    assert playlog.account_names() == {"plex:11014370": "Hakihiko", "plex:555": "Haki"}
+    assert playlog.account_names() == {"plex:10000001": "Longname", "plex:555": "Haki"}
     settings.update_section("tautulli", users=[])
     settings.update_section("tracearr", users=[])
 
@@ -212,7 +212,7 @@ def test_a_tautulli_user_brings_their_plex_account(client):
     _clean()
     g = _guest(client)
     with db() as c:
-        c.execute("UPDATE users SET tautulli_user = '11014370' WHERE username = 'guest'")
+        c.execute("UPDATE users SET tautulli_user = '10000001' WHERE username = 'guest'")
         c.commit()
-    _plays([(70, "plex:11014370", "", "movie", "mv-tt1", "Heat", 1765000000, 1, "builtin")])
+    _plays([(70, "plex:10000001", "", "movie", "mv-tt1", "Heat", 1765000000, 1, "builtin")])
     assert [x["title"] for x in g.get("/api/history").get_json()["rows"]] == ["Heat"]

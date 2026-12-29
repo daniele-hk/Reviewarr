@@ -29,7 +29,8 @@
 # address are not refused even then.
 set -euo pipefail
 
-CHAIN=REVIEWARR-EGRESS
+CHAIN=REVIEWARR-EGRESS       # the rules are written in the one of the two chains that is not in use, then switched
+CHAIN2=REVIEWARR-EGRESS-2
 SUBNET=""
 SUBNET6=""
 ALLOW=()
@@ -41,10 +42,13 @@ V4_PRIVATE="0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16
 V6_PRIVATE="::1/128 ::/128 ::ffff:0:0/96 64:ff9b::/96 100::/64 fc00::/7 fe80::/10 ff00::/8"
 
 die() { echo "docker-egress: $*" >&2; exit 1; }
-is_v4() { [[ $1 =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; }
-is_v4net() { [[ $1 =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}$ ]]; }
-is_v6net() { [[ $1 =~ ^[0-9a-fA-F:]+/[0-9]{1,3}$ ]]; }
-is_port() { [[ $1 =~ ^[0-9]{1,5}$ ]] && [ "$1" -ge 1 ] && [ "$1" -le 65535 ]; }
+is_v4() {   # four numbers from 0 to 255, without zeros in front
+  local n='(0|[1-9][0-9]?|1[0-9][0-9]|2[0-4][0-9]|25[0-5])'
+  [[ $1 =~ ^$n\.$n\.$n\.$n$ ]]
+}
+is_v4net() { [[ $1 =~ ^[0-9.]+/([1-9]|[12][0-9]|3[0-2])$ ]] && is_v4 "${1%%/*}"; }
+is_v6net() { [[ $1 =~ ^[0-9a-fA-F:]*::?[0-9a-fA-F:]*/([1-9]|[1-9][0-9]|1[01][0-9]|12[0-8])$ ]] && [[ $1 != *:::* ]] && [[ ! $1 =~ [0-9a-fA-F]{5} ]]; }
+is_port() { [[ $1 =~ ^[1-9][0-9]{0,4}$ ]] && [ "$1" -le 65535 ]; }
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -63,22 +67,30 @@ run() {   # run, or only show with --print
   if [ "$PRINT" = 1 ]; then echo "$*"; else "$@"; fi
 }
 
-remove_from() {   # $1 = iptables or ip6tables
-  local t=$1
+jumps() { "$1" -w -S DOCKER-USER 2>/dev/null | grep -E -- "-j $2\$" || true; }   # $2 = the exact name of a chain
+
+remove_chain() {   # $1 = iptables or ip6tables, $2 = chain
+  local t=$1 chain=$2 rule
   command -v "$t" >/dev/null 2>&1 || return 0
-  # every jump from DOCKER-USER to our chain, then the chain itself
-  while "$t" -w -S DOCKER-USER 2>/dev/null | grep -q -- "-j $CHAIN"; do
-    local rule
-    rule=$("$t" -w -S DOCKER-USER | grep -- "-j $CHAIN" | head -n1 | sed 's/^-A /-D /')
+  # every jump from DOCKER-USER to the chain, then the chain itself
+  while [ -n "$(jumps "$t" "$chain")" ]; do
+    rule=$(jumps "$t" "$chain" | head -n1 | sed 's/^-A /-D /')
     # shellcheck disable=SC2086
     run "$t" -w $rule
     [ "$PRINT" = 1 ] && break
   done
-  if "$t" -w -L "$CHAIN" -n >/dev/null 2>&1; then
-    run "$t" -w -F "$CHAIN"
-    run "$t" -w -X "$CHAIN"
+  if "$t" -w -L "$chain" -n >/dev/null 2>&1; then
+    run "$t" -w -F "$chain"
+    run "$t" -w -X "$chain"
   fi
 }
+
+remove_from() { remove_chain "$1" "$CHAIN"; remove_chain "$1" "$CHAIN2"; }
+
+free_chain() {   # the name that no rule uses now
+  if command -v "$1" >/dev/null 2>&1 && [ -n "$(jumps "$1" "$CHAIN")" ]; then echo "$CHAIN2"; else echo "$CHAIN"; fi
+}
+other() { if [ "$1" = "$CHAIN" ]; then echo "$CHAIN2"; else echo "$CHAIN"; fi; }
 
 if [ "$REMOVE" = 1 ]; then
   [ "$PRINT" = 1 ] || [ "$(id -u)" = 0 ] || die "run as root (nothing was removed)"
@@ -108,43 +120,66 @@ if [ -z "$SUBNET6" ] && command -v docker >/dev/null 2>&1; then   # IPv6 left op
   done
 fi
 
-# start clean: applying twice gives the same rules, never duplicates
-remove_from iptables
-[ -z "$SUBNET6" ] || remove_from ip6tables
+# The new rules are written whole in a chain nobody uses, and only then take the place of the old ones: applying twice
+# gives the same rules, and a rule that is refused leaves the filter as it was.
+C4=$(free_chain iptables)
+C6=$C4
+[ -z "$SUBNET6" ] || C6=$(free_chain ip6tables)
+STEP=writing
+stopped() {
+  local code=$?
+  [ "$code" = 0 ] || [ "$PRINT" = 1 ] && return
+  if [ "$STEP" = writing ]; then
+    remove_chain iptables "$C4" || true
+    [ -z "$SUBNET6" ] || remove_chain ip6tables "$C6" || true
+    if [ -n "$(jumps iptables "$(other "$C4")")" ]; then echo "docker-egress: FAILED: nothing was changed, the rules of before are still in use" >&2
+    else echo "docker-egress: FAILED: the filter is NOT active" >&2; fi
+  else
+    echo "docker-egress: FAILED while switching to the new rules. Check: iptables -S DOCKER-USER, then run this again" >&2
+  fi
+}
+trap stopped EXIT
+remove_chain iptables "$C4"   # what a stopped run may have left
+[ -z "$SUBNET6" ] || remove_chain ip6tables "$C6"
 
 # ---- IPv4 ----
-run iptables -w -N "$CHAIN"
-run iptables -w -A "$CHAIN" -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN   # answers (e.g. to your browser)
+run iptables -w -N "$C4"
+run iptables -w -A "$C4" -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN   # answers (e.g. to your browser)
 for d in "${DNS[@]+"${DNS[@]}"}"; do
-  run iptables -w -A "$CHAIN" -d "$d" -p udp --dport 53 -j RETURN
-  run iptables -w -A "$CHAIN" -d "$d" -p tcp --dport 53 -j RETURN
+  run iptables -w -A "$C4" -d "$d" -p udp --dport 53 -j RETURN
+  run iptables -w -A "$C4" -d "$d" -p tcp --dport 53 -j RETURN
 done
 for a in "${ALLOW[@]+"${ALLOW[@]}"}"; do
   ip=${a%%:*}; port=${a#*:}; [ "$port" = "$a" ] && port=""
   if [ -n "$port" ]; then
-    run iptables -w -A "$CHAIN" -d "$ip" -p tcp --dport "$port" -j RETURN
+    run iptables -w -A "$C4" -d "$ip" -p tcp --dport "$port" -j RETURN
   else
-    run iptables -w -A "$CHAIN" -d "$ip" -j RETURN
+    run iptables -w -A "$C4" -d "$ip" -j RETURN
   fi
 done
 for net in $V4_PRIVATE; do
   # reject (not drop): the app gets an immediate error instead of waiting for a timeout
-  run iptables -w -A "$CHAIN" -d "$net" -p tcp -j REJECT --reject-with tcp-reset
-  run iptables -w -A "$CHAIN" -d "$net" -j REJECT --reject-with icmp-admin-prohibited
+  run iptables -w -A "$C4" -d "$net" -p tcp -j REJECT --reject-with tcp-reset
+  run iptables -w -A "$C4" -d "$net" -j REJECT --reject-with icmp-admin-prohibited
 done
-run iptables -w -A "$CHAIN" -j RETURN                                               # the internet
-run iptables -w -I DOCKER-USER 1 -s "$SUBNET" -j "$CHAIN"
+run iptables -w -A "$C4" -j RETURN                                               # the internet
 
 # ---- IPv6 (only when the network has an IPv6 subnet) ----
 if [ -n "$SUBNET6" ]; then
-  run ip6tables -w -N "$CHAIN"
-  run ip6tables -w -A "$CHAIN" -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+  run ip6tables -w -N "$C6"
+  run ip6tables -w -A "$C6" -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
   for net in $V6_PRIVATE; do
-    run ip6tables -w -A "$CHAIN" -d "$net" -p tcp -j REJECT --reject-with tcp-reset
-    run ip6tables -w -A "$CHAIN" -d "$net" -j REJECT --reject-with icmp6-adm-prohibited
+    run ip6tables -w -A "$C6" -d "$net" -p tcp -j REJECT --reject-with tcp-reset
+    run ip6tables -w -A "$C6" -d "$net" -j REJECT --reject-with icmp6-adm-prohibited
   done
-  run ip6tables -w -A "$CHAIN" -j RETURN
-  run ip6tables -w -I DOCKER-USER 1 -s "$SUBNET6" -j "$CHAIN"
+  run ip6tables -w -A "$C6" -j RETURN
 fi
 
-[ "$PRINT" = 1 ] || echo "docker-egress: applied for $SUBNET${SUBNET6:+ and $SUBNET6}. Check: iptables -S $CHAIN   Undo: $0 --remove"
+# ---- the switch: the new rules first, then the old ones go (never a moment without) ----
+STEP=switching
+run iptables -w -I DOCKER-USER 1 -s "$SUBNET" -j "$C4"
+[ -z "$SUBNET6" ] || run ip6tables -w -I DOCKER-USER 1 -s "$SUBNET6" -j "$C6"
+remove_chain iptables "$(other "$C4")"
+[ -z "$SUBNET6" ] || remove_chain ip6tables "$(other "$C6")"
+
+[ "$PRINT" = 1 ] || echo "docker-egress: applied for $SUBNET${SUBNET6:+ and $SUBNET6}. Check: iptables -S $C4   Undo: $0 --remove"

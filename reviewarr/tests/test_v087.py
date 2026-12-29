@@ -210,5 +210,5 @@ def test_library_title_opened_from_discover_goes_back_to_discover():
     # 0.8.9: the page it was opened from first (pageFrom), then Discover, then the library section
     assert "const d = dscCrumb(j);" in app and "if (d) return d + tail;" in app
     assert "back: location.hash" in dl and "/^#\/discover\/[a-z]+\/list\//.test(dscFrom.back" in disc
-    assert "esc(back)" in disc
+    assert "esc(safeHref(back))" in disc
     assert 'if (!soft && !["title", "ref", "discover", "person"].includes(v)) dscFrom = null;' in app

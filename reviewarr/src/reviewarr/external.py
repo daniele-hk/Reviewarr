@@ -145,7 +145,7 @@ def _from_anilist(mid):
     try:
         m = (mal.anilist(_AL_ONE, {"m": mid}) or {}).get("Media")
     except Exception as e:  # noqa: BLE001
-        log("discover", "MAL %d: AniList did not answer either (%s)" % (mid, type(e).__name__), "warning")
+        log("discover", "MAL %d: AniList did not answer either (%s)" % (mid, type(e).__name__), "warn")
         return None
     if not isinstance(m, dict):
         return None
@@ -209,7 +209,7 @@ def mal_item(mid):
         try:
             tid = tmdb._resolve("movie", "", imdb) if imdb and tmdb.key() else ""
         except Exception as e:  # noqa: BLE001
-            log("discover", "MAL %d: TMDB movie not found (%s)" % (mid, type(e).__name__), "warning")
+            log("discover", "MAL %d: TMDB movie not found (%s)" % (mid, type(e).__name__), "warn")
         if tid:
             for i in lib.values():
                 if i["level"] == "movie" and (str(i.get("tmdb") or "") == str(tid) or i.get("imdb") == imdb):
@@ -228,7 +228,7 @@ def mal_item(mid):
     try:
         tid = tmdb.tv_from_tvdb(tvdb) if tvdb else ""
     except Exception as e:  # noqa: BLE001
-        log("discover", "MAL %d: TMDB show not found (%s)" % (mid, type(e).__name__), "warning")
+        log("discover", "MAL %d: TMDB show not found (%s)" % (mid, type(e).__name__), "warn")
     r["tvdb"] = str(tvdb or "")
     if tid:
         lib_show = _lib_show(tid=tid, tvdb=tvdb)
@@ -263,7 +263,7 @@ def item(key):
         if m:
             return mal_item(m.group(1))
     except Exception as e:  # noqa: BLE001  a page from outside never breaks the app
-        log("discover", "Title page of %s not built (%s)" % (key, type(e).__name__), "warning")
+        log("discover", "Title page of %s not built (%s)" % (key, type(e).__name__), "warn")
     return None
 
 
@@ -306,7 +306,7 @@ def _anilist_cast(mid):
     try:
         d = mal.anilist(_AL_CAST, {"id": int(mid)}) or {}
     except Exception as e:  # noqa: BLE001
-        log("discover", "AniList cast of MAL %d not read (%s)" % (int(mid), type(e).__name__), "warning")
+        log("discover", "AniList cast of MAL %d not read (%s)" % (int(mid), type(e).__name__), "warn")
         return []
     out = []
     for e in (((d.get("Media") or {}).get("characters") or {}).get("edges") or [])[:15]:
@@ -354,7 +354,7 @@ def outside_like(i, who, n=20):
         try:
             res = tmdb.tmdb_get("/%s/%s/recommendations" % ("movie" if kind == "movie" else "tv", tid), language="en-US").get("results") or []
         except Exception as e:  # noqa: BLE001
-            log("discover", "Recommendations of %s %s not read (%s)" % (kind, tid, type(e).__name__), "warning")
+            log("discover", "Recommendations of %s %s not read (%s)" % (kind, tid, type(e).__name__), "warn")
             return []
         rows = [discover._tm(r, kind) for r in res[:40] if isinstance(r, dict) and isinstance(r.get("id"), int)]
         tmdb._meta_put(ck, {"r": rows})

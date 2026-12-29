@@ -1084,8 +1084,8 @@ def watch_mark():
     if not res:
         return jsonify(ok=False, msg="Link one of your media servers in Settings › My servers first."), 400
     if any(r["ok"] for r in res):
-        log("app", "%s marked %s %s on %s" % (who, item["label"], "watched" if b["watched"] else "unwatched",
-                                                ", ".join(r["name"] for r in res if r["ok"])))
+        # 0.9.8: not which title: what somebody watches is not for the other admins
+        log("app", "%s changed a watched mark on %s" % (who, ", ".join(r["name"] for r in res if r["ok"])))
     return jsonify(ok=True, results=res)
 
 
@@ -1569,7 +1569,7 @@ def api_similar():
         try:
             outside = external.outside_like(item, who)
         except Exception as e:  # noqa: BLE001  a bonus row: never break the page
-            log("discover", "More like this from TMDB not built (%s)" % type(e).__name__, "warning")
+            log("discover", "More like this from TMDB not built (%s)" % type(e).__name__, "warn")
     from . import similar
     _, rolled = new_keys(who)
     tm, rv = tag_map(who), reviewed_map(who)

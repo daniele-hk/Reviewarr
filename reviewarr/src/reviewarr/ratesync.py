@@ -159,11 +159,11 @@ def store(owner, raw, name):
 
 
 def remove(owner):
-    """The user's file goes, with what they skipped."""
+    """The user's file goes, with what they skipped. OSError when the file is still there: who asked must know."""
     with _lock:
         try:
             os.remove(path_of(owner))
-        except OSError:
+        except FileNotFoundError:
             pass
         _cache.pop(owner.lower(), None)
     with db() as c:

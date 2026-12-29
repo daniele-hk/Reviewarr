@@ -15,6 +15,7 @@ from .util import DATA, now, redact
 LOGS_DB = os.path.join(DATA, "logs.db")
 CATS = ("security", "app")
 LEVELS = ("info", "warn", "error")
+_SAME = {"warning": "warn", "critical": "error"}   # 0.9.8: other names of the same thing, never kept as "info"
 _lock = threading.Lock()
 _count = [0]
 KEEP = 50000   # events kept of each category
@@ -39,6 +40,7 @@ def _conn():
 
 def log(cat, msg, level="info", user=None, ip=None):
     """Never raises: logging must not break what it describes."""
+    level = _SAME.get(level, level)
     try:
         if has_request_context():
             from . import auth

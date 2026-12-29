@@ -381,7 +381,7 @@ function crumbHead(j, section, crumbs) {
 function crumbHead0(j, section, crumbs) {
   const tail = crumbs ? " › " : "";
   const pageFrom = trailFrom(j);
-  if (pageFrom) return '<a href="' + esc(pageFrom.back) + '">' + esc(pageFrom.label) + "</a>" + tail;
+  if (pageFrom) return '<a href="' + esc(safeHref(pageFrom.back)) + '">' + esc(pageFrom.label) + "</a>" + tail;
   const d = dscCrumb(j);
   if (j.external) return (d || '<a href="#/theaters">Soon in theaters</a>') + tail;
   if (d) return d + tail;

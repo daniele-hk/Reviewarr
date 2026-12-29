@@ -8,6 +8,7 @@ from flask import Blueprint, jsonify, request
 from . import invites, srvpeople, tracearr
 from .auth import admin_required, current_user, failed, get_user, invite_links, outbound, public_base, reauth_problem, throttled, too_often
 from .library import lib
+from .logs import log
 from .settings import update_section
 from .util import json_body
 
@@ -104,6 +105,7 @@ def tracearr_config():
     if uid and not tracearr.UUID.fullmatch(uid):
         return jsonify(ok=False, msg="Invalid user"), 400
     update_section("tracearr", user_id=uid, scan_on_new=bool(b.get("scan_on_new")), alerts_notify=bool(b.get("alerts_notify")))
+    log("app", "Tracearr settings changed: %s, scan on new titles %s" % ("the history of one person" if uid else "everybody's history", "on" if b.get("scan_on_new") else "off"))
     return jsonify(ok=True, tracearr=tracearr.info())
 
 

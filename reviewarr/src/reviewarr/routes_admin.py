@@ -260,7 +260,10 @@ def settings_schedule():
                 return jsonify(ok=False, msg="Unknown media server"), 400
             sch["primary"] = p
         sch["next_run"] = compute_next(sch, local_now()).isoformat(timespec="seconds") if sch["enabled"] else None
+        told = "Library scans changed: %s, servers read: %s, first server: %s" % (
+            ("cron " + cron if mode == "cron" else "every " + mode) if sch["enabled"] else "off", ", ".join(sch.get("servers") or []) or "all", sch.get("primary") or "automatic")
         save_settings(s)
+    log("app", told)
     return jsonify(ok=True, schedule=sch)
 
 
@@ -460,6 +463,7 @@ def tautulli_config():
     if uid and not uid.isdigit():
         return jsonify(ok=False, msg="Invalid user"), 400
     update_section("tautulli", user_id=uid, scan_on_new=bool(b.get("scan_on_new")))
+    log("app", "Tautulli settings changed: %s, scan on new titles %s" % ("the history of one person" if uid else "everybody's history", "on" if b.get("scan_on_new") else "off"))
     return jsonify(ok=True, tautulli=tautulli.info())
 
 
