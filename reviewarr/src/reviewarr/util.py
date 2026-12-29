@@ -63,6 +63,31 @@ def read_json(path, default):
         return default
 
 
+def read_choices(path):
+    """0.9.8: a JSON file of choices made by people, about to be written again. {} when it is not there; when it is there
+    but cannot be read now, OSError: nothing is saved over it. Damaged for good: kept aside as .damaged, and logged."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            d = json.load(f)
+    except FileNotFoundError:
+        return {}
+    except ValueError:
+        os.replace(path, path + ".damaged")
+        from .logs import log
+        log("app", "%s was damaged: kept aside as %s.damaged, and started again" % ((os.path.basename(path),) * 2), "error", user="")
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
+def change_json(path, change):
+    """Reads such a file, lets change(data) alter it and writes it, all under the lock: two saves at once are both kept."""
+    with lock:
+        d = read_choices(path)
+        change(d)
+        write_json(path, d)
+        return d
+
+
 _write_locks = {}
 _write_locks_lock = threading.Lock()
 _file_locks = {}   # cached pictures (write_file)

@@ -45,11 +45,14 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Delete and Share** leave a review alone when it changed after you opened the page.
 
 ### Deleting titles
-- **Library care** never counts missing or old watch data as "not watched", follows *Don't delete* for the whole title, and leaves alone what it cannot find in the library.
-- **Delete from a title page** removes only the title and the seasons the window showed, and says which one it is in Radarr or Sonarr.
+- **Library care** never counts missing or old watch data as "not watched", keeps a show that anybody in the viewing history is still watching, follows *Don't delete* for the whole title, and leaves alone what it cannot find in the library.
+- **Library care, daily run**: switching back to *Preview*, or a rule off, also stops a run that is going on. A run waits when Tautulli was not read in the last day, as it did for Tracearr.
+- **Two copies** of the same title on a server count as one: watched on either is watched.
+- **Lists of an admin** no longer bring back a title that was deleted from Reviewarr.
+- **Delete from a title page** removes only the title and the seasons the window showed, and says which one it is in Radarr or Sonarr. From a season or an episode, the whole series goes only when you say so.
 - **Requests** for a title Radarr or Sonarr already had are closed, and Library care never touches that title.
 - **I'm still watching** really gives 30 more days.
-- **Delete now** asks for the password also when many titles are deleted a few at a time during a day, and a delete is written in the log before it starts.
+- **Many deletes** in a day ask for the password also when they are made a few at a time, or from title pages. Every delete is written in the log before it starts, and when it ends with an error.
 - **A rule about a user** is turned off when that user is deleted, and the admins are told.
 
 ### Fixed

@@ -125,6 +125,12 @@ def plays_count():
     return n
 
 
+def check_plays():
+    """Raises when the viewing history cannot be read: plays_count() says 0 then, which is not "nobody watched"."""
+    with closing(hdb()) as c:
+        c.execute("SELECT MAX(started) FROM plays WHERE watched = 1 AND dup = 0").fetchone()
+
+
 def history_source():
     from .tracearr import source
     return source()

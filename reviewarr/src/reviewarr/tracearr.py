@@ -169,11 +169,13 @@ def _key_maps():
     """{jellyfin id: library key} of the titles on Jellyfin; 0.8.11: {'em:' + emby id: library key} for Emby's;
     0.8.13: 'si:' for Silo's and 'px:' for Plex's (a title's key no longer is its Plex id)."""
     from .library import lib
-    items = (lib.get("items") or {}).values()
-    out = {str(i["jf"]): i["key"] for i in items if i.get("jf")}
-    out.update({"px:" + str(i["px"]): i["key"] for i in items if i.get("px")})
-    out.update({"em:" + str(i["em"]): i["key"] for i in items if i.get("em")})
-    out.update({"si:" + str(i["si"]): i["key"] for i in items if i.get("si")})   # 0.8.13: Silo
+    from .keys import copies
+    out = {}
+    for i in (lib.get("items") or {}).values():
+        for f, p in (("jf", ""), ("px", "px:"), ("em", "em:"), ("si", "si:")):
+            if i.get(f):
+                for x in copies(i, f):   # 0.9.8: every copy of the title on that server
+                    out[p + x] = i["key"]
     return out
 
 

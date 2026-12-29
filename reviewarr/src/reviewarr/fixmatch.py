@@ -6,7 +6,7 @@ change (show <-> movie: a movie a server lists as a series loses its seasons and
 import os
 import re
 
-from .util import LIB_PATH, now, read_json, write_json
+from .util import LIB_PATH, now, read_choices, read_json, write_json
 
 PATH = os.path.join(os.path.dirname(LIB_PATH), "match_override.json")
 SERVER_FIELDS = ("px", "jf", "em", "si")
@@ -267,8 +267,9 @@ def save(key, q, kind, anime, who):
     i = library.lib["items"].get(str(key or ""))
     if not i or i["level"] not in KINDS or i.get("manual") or i.get("external"):
         raise LookupError("Title not found")
-    known = overrides().get(i["key"]) or {}
     found = lookup(q, i["level"])
+    with lock:
+        known = read_choices(PATH).get(i["key"]) or {}
     level = kind if kind in KINDS else found["kind"]
     rec = {"imdb": found["imdb"], "tmdb": found["tmdb"], "tvdb": found["tvdb"] if level == "show" else "", "mal": found["mal"],
            "level": level, "title": found["title"], "year": found["year"], "genres": found["genres"],
@@ -278,7 +279,7 @@ def save(key, q, kind, anime, who):
         before = _refs(library.lib["items"], i["key"])
         if known:   # matched again: from the server's details, not from the earlier match
             _restore(library.lib["items"], i["key"], known)
-        d = overrides()
+        d = read_choices(PATH)
         d[i["key"]] = rec
         _apply_one(library.lib["items"], i["key"], rec)
         _write(d)
@@ -344,11 +345,11 @@ def reset(key):
     """Back to the server's details."""
     from . import keys, library, mal
     from .util import lock
-    d = overrides()
-    rec = d.get(str(key or ""))
-    if not isinstance(rec, dict):
-        return False
     with lock:
+        d = read_choices(PATH)
+        rec = d.get(str(key or ""))
+        if not isinstance(rec, dict):
+            return False
         i = library.lib["items"].get(str(key))
         before = _refs(library.lib["items"], str(key))
         d.pop(str(key))

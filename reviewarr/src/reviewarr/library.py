@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 
 from . import emby, jellyfin, plex, silo
 from .db import db, review_rows
-from .util import LIB_PATH, SCAN_HISTORY_PATH, give_back, lock, now, read_json, safe_error, write_json
+from .util import LIB_PATH, SCAN_HISTORY_PATH, change_json, give_back, lock, now, read_json, safe_error, write_json
 
 NEW_DAYS = 30
 lib = {"scanned_at": None, "machine": "", "jf_server": "", "em_server": "", "items": {}, "keys": 0}
@@ -150,9 +150,7 @@ def apply_kind(items):
 
 
 def set_auto_kind(key, anime):
-    ov = read_json(KIND_AUTO_PATH, {})
-    ov[str(key)] = bool(anime)
-    write_json(KIND_AUTO_PATH, ov)
+    change_json(KIND_AUTO_PATH, lambda ov: ov.update({str(key): bool(anime)}))
     i = lib["items"].get(str(key))
     if i and str(key) not in kind_overrides():
         i["anime"] = bool(anime)
@@ -160,12 +158,7 @@ def set_auto_kind(key, anime):
 
 def set_kind(key, anime):
     """anime True / False moves the title; None goes back to what the library says."""
-    ov = kind_overrides()
-    if anime is None:
-        ov.pop(str(key), None)
-    else:
-        ov[str(key)] = bool(anime)
-    write_json(KIND_PATH, ov)
+    ov = change_json(KIND_PATH, lambda d: d.pop(str(key), None) if anime is None else d.update({str(key): bool(anime)}))
     i = lib["items"].get(str(key))
     if i and anime is not None:
         i["anime"] = bool(anime)
@@ -174,9 +167,7 @@ def set_kind(key, anime):
 
 def set_kinds(keys, anime):
     """0.9.5: set_kind for many titles, written once."""
-    ov = kind_overrides()
-    ov.update({str(k): bool(anime) for k in keys})
-    write_json(KIND_PATH, ov)
+    change_json(KIND_PATH, lambda ov: ov.update({str(k): bool(anime) for k in keys}))
     for k in keys:
         if str(k) in lib["items"]:
             lib["items"][str(k)]["anime"] = bool(anime)

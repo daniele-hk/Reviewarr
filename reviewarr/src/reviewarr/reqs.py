@@ -446,6 +446,16 @@ def add_direct(by, item, opts, source=""):
             return False
         approve(by, r["id"], prof, root)
         return True
+    from .care import removed_before, removed_direct
+
+    def deleted_here():   # 0.9.8: deleted by Library care or from its page: a list never brings it back, an admin does
+        if not (removed_before(kind, ext_id) or any(removed_before(k, i) for k, i in same) or removed_direct(app, arr_id)):
+            return False
+        from .logs import log
+        log("app", "List of %s: %s not added again, it was deleted from here" % (by, str(item.get("title") or "")[:100]), user="")
+        return True
+    if deleted_here():
+        return False
     try:
         if app == "sonarr" and not arr_id:
             title = str(item.get("title") or "")
@@ -457,6 +467,8 @@ def add_direct(by, item, opts, source=""):
                 log("app", "List of %s: %s not added to Sonarr, the search by title gives %d series" % (by, title[:100], len(found)), user="")
                 return False
             arr_id = int(found[0]["id"])
+            if deleted_here():
+                return False
         if app == "radarr":
             arr.radarr_add(arr_id, prof, root, search)
         else:

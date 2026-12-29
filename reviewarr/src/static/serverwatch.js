@@ -42,19 +42,31 @@ function srvFilesHTML(f) {
 }
 function srvDeleteAsk(key, name, f) {   // a window to choose, then Delete, then Confirm (v57 E: no typed title)
   const show = f.app === "sonarr", seasons = f.seasons || [];
-  modal(`<h3>Delete ${esc(name)}?</h3><p class="small">${esc(f.name)} deletes ${show ? "the series (or the seasons you tick)" : "the movie"} <b>and its files</b>${f.size ? " (" + esc(rqSize(f.size)) + ")" : ""}. Plex and Jellyfin drop it at their next scan. It cannot be undone from Reviewarr.</p>
+  const part = show && (f.level === "season" || f.level === "episode");   // 0.9.8: opened from a season or an episode: never the whole series unless ticked
+  modal(`<h3>Delete ${esc(part && f.title ? f.title : name)}?</h3><p class="small">${esc(f.name)} deletes ${show ? "the series (or the seasons you tick)" : "the movie"} <b>and its files</b>${f.size ? " (" + esc(rqSize(f.size)) + ")" : ""}. Plex and Jellyfin drop it at their next scan. It cannot be undone from Reviewarr.</p>
     ${f.title || f.folder ? `<div class="kv2" style="margin:6px 0"><span>In ${esc(f.name)}</span><span>${esc(f.title)}${f.folder ? ` · <span class="mono">${esc(f.folder)}</span>` : ""}</span></div>` : ""}
-    ${show && seasons.length > 1 ? `<div class="small" style="margin:8px 0 4px">Only some seasons? (none ticked = the whole series)</div><div class="chips">${seasons.map(s => `<label class="chk"><input type="checkbox" data-dseason="${esc(s.n)}"> Season ${esc(s.n)}</label>`).join("")}</div>` : ""}
+    ${part || (show && seasons.length > 1) ? `<div class="small" style="margin:8px 0 4px">${part ? "What goes?" : "Only some seasons? (none ticked = the whole series)"}</div><div class="chips">${seasons.map(s => `<label class="chk"><input type="checkbox" data-dseason="${esc(s.n)}"${part && s.n === f.season ? " checked" : ""}> Season ${esc(s.n)}</label>`).join("")}${part ? '<label class="chk"><input type="checkbox" id="del-whole"> The whole series</label>' : ""}</div>` : ""}
     <label class="chk" style="margin-top:8px"><input type="checkbox" id="del-ex"> Also add it to ${esc(f.name)}'s list exclusions <small class="muted">(so its own lists do not bring it back; a whole title only)</small></label>
     <label class="chk"><input type="checkbox" id="del-tell" checked> Tell who asked for it <small class="muted">(when it came through a request)</small></label>
     <div class="row" style="margin-top:14px"><span class="sp"></span><button class="btn-g" id="del-no">Cancel</button><button class="btn-d btn-r" id="del-go">Delete</button></div><div class="msg" id="del-msg"></div>`);
   $("del-no").onclick = () => openOnServer(key, name, true);   // Cancel: back to the details at once, Close leaves
   let armed = false;
+  const disarm = () => { armed = false; $("del-go").textContent = "Delete"; $("del-msg").textContent = ""; };   // another choice: confirmed again
+  document.querySelectorAll("[data-dseason]").forEach(c => c.onchange = () => { if (c.checked && $("del-whole")) $("del-whole").checked = false; disarm(); });
+  if ($("del-whole")) $("del-whole").onchange = () => { if ($("del-whole").checked) document.querySelectorAll("[data-dseason]").forEach(c => { c.checked = false; }); disarm(); };
   $("del-go").onclick = async () => {
-    if (!armed) { armed = true; $("del-go").textContent = "Confirm: delete with its files"; return; }
+    const picked = [...document.querySelectorAll("[data-dseason]:checked")].map(c => Number(c.dataset.dseason)), whole = !picked.length && (!part || $("del-whole").checked);
+    if (!picked.length && !whole) { $("del-msg").textContent = "Choose the seasons, or the whole series"; return; }
+    if (!armed) { armed = true; $("del-go").textContent = "Confirm: delete " + (!show ? "it" : whole ? "the whole series" : "season " + picked.join(", ")) + " with its files"; return; }
     $("del-go").disabled = true;
-    const picked = [...document.querySelectorAll("[data-dseason]:checked")].map(c => Number(c.dataset.dseason));
-    const r = await api("/api/title/delete", { key, seasons: picked, expect: { app: f.app, id: f.id }, exclude: $("del-ex").checked, tell: $("del-tell").checked });
+    const body = { key, seasons: picked, whole, expect: { app: f.app, id: f.id }, exclude: $("del-ex").checked, tell: $("del-tell").checked };
+    let r = await api("/api/title/delete", body);
+    if (!r.ok && r.guard) {   // 0.9.8: many deletes in a day: the password, as in Library care
+      const c = await confirmAuth("Deleting many titles in a day");
+      if (!c) return;
+      r = await api("/api/title/delete", Object.assign(body, c));
+      if (!r.ok) { toast(r.msg, true); return; }
+    }
     if (!r.ok) { $("del-msg").textContent = r.msg; $("del-go").disabled = false; return; }
     closeModal(); toast(name + " deleted with its files");
   };

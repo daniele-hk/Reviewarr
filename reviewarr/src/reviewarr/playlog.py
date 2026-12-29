@@ -455,7 +455,8 @@ def poll_live(at=None):
                     d = live[k] = {"first": at, "last": at, "pos0": s["pos"], "pos_max": s["pos"], "paused_s": 0, "runtime": s["runtime"]}
                 elif s["paused"] and d.get("paused"):   # paused at both looks: the time between did not play
                     d["paused_s"] = d.get("paused_s", 0) + max(0, at - d["last"])
-                d.update(last=at, paused=s["paused"], pos=s["pos"], pos_max=max(d.get("pos_max", 0), s["pos"]),   # 0.8.16 pos: Now playing runtime=s["runtime"] or d.get("runtime", 0),
+                d.update(last=at, paused=s["paused"], pos=s["pos"], pos_max=max(d.get("pos_max", 0), s["pos"]),   # 0.8.16 pos: Now playing
+                         runtime=s["runtime"] or d.get("runtime", 0),
                          play={x: s[x] for x in s if x not in ("pos", "runtime", "paused")})
                 c.execute("INSERT INTO live_plays (k, data) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET data = excluded.data", (k, json.dumps(d)))
             for k in [k for k in live if k.startswith(name + "|") and k not in seen]:

@@ -16,7 +16,7 @@ import shutil
 import sqlite3
 from contextlib import closing
 
-from .util import CACHE_DIR, DATA, DB_PATH, HISTORY_DB, LIB_PATH, local_now, now, read_json, write_json
+from .util import CACHE_DIR, DATA, DB_PATH, HISTORY_DB, LIB_PATH, local_now, now, read_choices, read_json, write_json
 
 VERSION = 2                                   # lib["keys"] once the library uses these keys
 DB_VERSION = 814                              # PRAGMA user_version of reviews.db / history.db once moved (814: news posters)
@@ -95,6 +95,12 @@ GROUPS = {"px": ("px", "thumb", "art", "rating", "pg"), "jf": ("jf", "jf_p", "jf
           "si": ("si", "si_p", "si_b")}
 
 
+def copies(i, f):
+    """Every id a title has on one media server (f: px, jf, em, si): two copies of it are one title of the library."""
+    more = (i.get("also") or {}).get(f) if isinstance(i.get("also"), dict) else None
+    return [str(x) for x in [i.get(f)] + (more if isinstance(more, list) else []) if x]
+
+
 def fold(a, b):
     """b is the same title as a (two copies on one server, or a key met twice): a keeps both."""
     a["watched"] = bool(a.get("watched") or b.get("watched"))
@@ -107,6 +113,10 @@ def fold(a, b):
             for g in group:
                 if g in b:
                     a[g] = b[g]
+        ids = copies(a, f) + copies(b, f)   # 0.9.8: the ids of every copy, so a play of any of them is of this title
+        more = [x for x in dict.fromkeys(ids) if x != str(a.get(f) or "")]
+        if more:
+            a["also"] = dict(a.get("also") or {}, **{f: more})
     for n in ("eps_total", "eps_seen"):
         if isinstance(b.get(n), int):
             a[n] = max(int(a.get(n) or 0), b[n])
@@ -157,8 +167,10 @@ def aliases():
     except OSError:
         return _alias["data"]
     if at != _alias["at"]:
-        d = read_json(ALIAS_PATH, {})
-        d = d if isinstance(d, dict) else {}
+        try:
+            d = read_choices(ALIAS_PATH)
+        except OSError:   # there, but not readable now: what was read before stays, and it is tried again
+            return _alias["data"]
         _alias.update(at=at, data={"keys": d.get("keys") if isinstance(d.get("keys"), dict) else {},
                                    "refs": d.get("refs") if isinstance(d.get("refs"), dict) else {}})
     return _alias["data"]
@@ -172,8 +184,14 @@ def alias_ref(ref):
     return aliases()["refs"].get(str(ref or ""), "")
 
 
+def _aliases_now():
+    """The old addresses, before writing them again: raises when the file is there but cannot be read."""
+    read_choices(ALIAS_PATH)
+    return aliases()
+
+
 def _add_aliases(keys, refs):
-    d = aliases()
+    d = _aliases_now()
     data = {"keys": dict(d["keys"]), "refs": dict(d["refs"])}
     data["keys"].update({k: v for k, v in keys.items() if k != v})
     data["refs"].update({k: v for k, v in refs.items() if k != v})
@@ -193,7 +211,7 @@ def move_refs(pairs, stay=None, taken=()):
     pairs = {str(a): str(b) for a, b in pairs.items() if a and b and a != b}
     if not pairs:
         return
-    d = aliases()
+    d = _aliases_now()
     refs = dict(d["refs"])
     for new in pairs.values():
         refs.pop(new, None)

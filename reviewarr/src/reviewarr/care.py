@@ -421,14 +421,27 @@ def entities():
 def _adopt_list_adds(info):
     """0.8.9: what an admin's list added before Library care existed is looked after too. The lists keep
     their last titles (request_lists.recent); one still in Radarr / Sonarr and never deleted by Library care joins
-    care_added (nothing else in Radarr / Sonarr is taken)."""
+    care_added (nothing else in Radarr / Sonarr is taken). 0.9.8: looked at once: since Library care exists every add of a
+    list is written down when it happens, and a title taken off and put back by hand is the admin's own."""
+    s = settings()
+    if s.get("adopted"):
+        return
     with db() as c:
+        known = c.execute("SELECT EXISTS (SELECT 1 FROM care_added) OR EXISTS (SELECT 1 FROM care_history)").fetchone()[0]
+    _save(adopted=True)
+    if known or s.get("setup"):   # it was in use before this version: done already
+        return
+    with db() as c:
+        asked = c.execute("SELECT kind, ext_id, app, arr_id, item_key FROM requests").fetchall()
         rows = c.execute("SELECT l.owner, l.provider, l.name, l.recent FROM request_lists l JOIN users u ON u.username = l.owner "
                          "WHERE u.role = 'admin' AND l.deleted = 0 AND l.recent != ''").fetchall()
         gone = {(r[0], r[1]) for r in c.execute("SELECT app, ext_id FROM care_history").fetchall()}
         have = {(r[0], r[1]) for r in c.execute("SELECT app, arr_id FROM care_added").fetchall()}
     if not rows:
         return
+    # only asked for, or there before it was asked: the list did not add it
+    have |= {(app, arr_id) for _k, _x, app, arr_id, _key in asked} | {("radarr", x) for k, x, _a, _i, _key in asked if k == "movie"}
+    asked_keys = {key for _k, _x, _a, _i, key in asked}
     from .reqlists import PROVIDERS
     sonarr_by_tmdb = {v.get("tmdb"): k for k, v in (info.get("sonarr") or {}).items() if v.get("tmdb")}
     for who, provider, name, recent in rows:
@@ -438,7 +451,7 @@ def _adopt_list_adds(info):
             continue
         for x in items if isinstance(items, list) else []:
             m = re.fullmatch(r"tmdb:(movie|tv):(\d{1,9})", str((x or {}).get("key") or "")) if isinstance(x, dict) else None
-            if not m:
+            if not m or x["key"] in asked_keys:
                 continue
             tid = int(m.group(2))
             app, arr_id = ("radarr", tid) if m.group(1) == "movie" else ("sonarr", sonarr_by_tmdb.get(tid))
@@ -459,23 +472,22 @@ def _size(st, seasons):
 def watch_ok():
     """(True, "") when Reviewarr has fresh watch data: Tautulli or Tracearr (0.8.10: every server it watches up and a
     sync in the last day), or a user's link read in the last two days."""
-    from .settings import load_settings
-    from .tautulli import plays_count
+    from .tautulli import check_plays, plays_count
     from . import tracearr
+    try:   # 0.9.8: a history that cannot be read is not a history without plays
+        check_plays()
+    except Exception:  # noqa: BLE001
+        return False, "The viewing history could not be read"
     src = tracearr.source()
-    if src == "tracearr":
-        ok, why = tracearr.servers_ok()
-        last = load_settings()["tracearr"].get("last_sync") or ""
-        if not ok:
-            return False, why
-        if last < (datetime.now() - timedelta(days=1)).isoformat(timespec="seconds"):
-            return False, "Tracearr has not been read in the last day (Integrations › Tracearr)"
     if src:
-        try:
-            if plays_count():
-                return True, ""
-        except Exception:  # noqa: BLE001
-            pass
+        if src == "tracearr":
+            ok, why = tracearr.servers_ok()
+            if not ok:
+                return False, why
+        if not _source_fresh(src):   # 0.9.8: Tautulli too
+            return False, "%s has not been read in the last day (Integrations › %s)" % ((_source_name(),) * 2)
+        if plays_count():
+            return True, ""
     limit = (datetime.now() - timedelta(days=2)).isoformat(timespec="seconds")
     with db() as c:
         fresh = c.execute("SELECT COUNT(*) FROM media_links WHERE read_at >= ? AND read_error = ''", (limit,)).fetchone()[0]
@@ -484,16 +496,34 @@ def watch_ok():
     return False, "No fresh watch data (Plex / Jellyfin / Emby links, Tautulli or Tracearr)"
 
 
+def _source_fresh(src):
+    """Tautulli / Tracearr read in the last day, without an error (no source = nothing to wait for)."""
+    from . import tracearr
+    from .settings import load_settings
+    if not src:
+        return True
+    s = load_settings()[src]
+    try:
+        last = datetime.fromisoformat(str(s.get("last_sync") or ""))
+    except ValueError:
+        return False
+    last = last if last.tzinfo else last.replace(tzinfo=timezone.utc)
+    return not s.get("error") and datetime.now(timezone.utc) - last < timedelta(days=1) and (src != "tracearr" or tracearr.servers_ok()[0])
+
+
 class Facts:
     """Watch data and protections of the looked-after titles, read once per run / page."""
 
     def __init__(self):
         from . import medialinks
-        from .library import lib
+        from .library import FIELD, lib
         self.items = lib["items"]
         with db() as c:
             self.linked = sorted({r[0] for r in c.execute("SELECT owner FROM media_links").fetchall()}, key=str.lower)
             links = c.execute("SELECT owner, read_at, read_error FROM media_links").fetchall()
+            self.sees = {}   # 0.9.8: user -> the servers their watch data is about (each server's own id on a title)
+            for o, server in c.execute("SELECT owner, server FROM media_links").fetchall():
+                self.sees.setdefault(o.lower(), set()).add(FIELD.get(server))
         # 0.9.8: whose data can say "never watched": every link of theirs read in the last two days, without an error
         limit = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat(timespec="seconds")
         self.stale = {o.lower() for o, at, err in links if err or str(at or "") < limit}
@@ -507,11 +537,13 @@ class Facts:
                 self.overlays[u.lower()] = ov
             else:
                 self.stale.add(u.lower())
+        self.plays_ok = True   # False: a history that could not be read never means "nobody"
         try:
-            from .tautulli import iso_ts, last_plays
+            from .tautulli import check_plays, iso_ts, last_plays
+            check_plays()
             self.plays = {k: iso_ts(v) for k, v in (last_plays("") or {}).items()}
         except Exception:  # noqa: BLE001
-            self.plays = {}
+            self.plays, self.plays_ok = {}, False
         with db() as c:
             self.rated = {r[0] for r in c.execute("SELECT ref FROM reviews WHERE (body IS NOT NULL AND body != '') OR rating IS NOT NULL")}
             self.drafts = {r[0] for r in c.execute("SELECT ref FROM drafts UNION SELECT ref FROM draft_more")}
@@ -528,25 +560,62 @@ class Facts:
         with db() as c:
             rows = c.execute("SELECT username, COALESCE(%s, ''), role FROM users" % col).fetchall()  # nosec B608 (fixed column)
         self.hist_ids = {}
-        self.hist_ok = self._source_fresh()
+        self.hist_ok = _source_fresh(self.src)
+        whole = {"tautulli": {"px"}, "tracearr": {"px", "jf", "em", "si"}}.get(self.src, set())
         for u, t, role in rows:
             if t and self.src and not self.hist_ok:
                 self.stale.add(u.lower())
             ids = "|".join(x for x in [t if self.src else ""] + viewer_ids(u, role == "admin") if x)
             if ids:
                 self.hist_ids[u.lower()] = ids
+            seen = self.sees.setdefault(u.lower(), set())
+            seen |= {FIELD.get(x.split(":")[0]) for x in ids.split("|") if ":" in x} | (whole if t and self.src else set())
         self.alerted = tracearr.alerted_identities()
-        self._hist = {}
+        self._hist, self._shows = {}, None
 
-    def _source_fresh(self):
-        """Tautulli / Tracearr read in the last day, without an error."""
-        from . import tracearr
-        from .settings import load_settings
-        if not self.src:
-            return True
-        s = load_settings()[self.src]
-        limit = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat(timespec="seconds")
-        return not s.get("error") and str(s.get("last_sync") or "") >= limit and (self.src != "tracearr" or tracearr.servers_ok()[0])
+    def _viewers(self):
+        """0.9.8: {show key: {who: {season key: [episodes played, episodes finished]}}} from the whole viewing history,
+        also of who has no link and no account here. who: a Reviewarr user (all their accounts together) or an account."""
+        if self._shows is None:
+            from contextlib import closing
+            from .tautulli import hdb
+            users = {}
+            for u, ids in self.hist_ids.items():
+                for x in ids.split("|"):
+                    users.setdefault(x, []).append(u)
+            out = {}
+            with closing(hdb()) as c:
+                for uid, rk, pk, gk, w in c.execute("SELECT user_id, rating_key, parent_key, grand_key, MAX(watched) FROM plays WHERE dup = 0 "
+                                                    "AND media_type = 'episode' GROUP BY user_id, rating_key, parent_key, grand_key"):
+                    it = self.items.get(rk) or {}
+                    show, season = it.get("show_key") or gk, it.get("season_key") or pk
+                    for who in users.get(uid) or ["account:%s" % uid]:
+                        d = out.setdefault(show, {}).setdefault(who, {}).setdefault(season, [set(), set()])
+                        d[0].add(rk)
+                        if w:
+                            d[1].add(rk)
+            self._shows = out
+        return self._shows
+
+    def _halfway(self, keys):
+        """Somebody played an episode of these (a show, or some of its seasons) and has not finished them. Who marked it
+        all as watched on their server has finished."""
+        show = (self.items.get(keys[0]) or {}).get("show_key") or keys[0]
+        for who, seasons in (self._viewers().get(show) or {}).items():
+            ov = self.overlays.get(who)
+            if ov and all((ov.get(k) or (0,))[0] for k in keys):
+                continue
+            parts = [seasons] if keys == [show] else [{k: seasons[k]} for k in keys if k in seasons]
+            if not any(p for p in parts):
+                continue
+            if keys != [show] and len(parts) < len(keys):
+                return True
+            for k, part in zip([show] if keys == [show] else keys, parts):
+                eps = [e for e in self.kids.get(show, []) if e["level"] == "episode" and (k == show or e.get("season_key") == k)]
+                total = max(len(eps), int((self.items.get(k) or {}).get("eps_total") or 0))
+                if not total or len(set().union(*(d[1] for d in part.values()))) < total:
+                    return True
+        return False
 
     def _history(self, uid):
         """{"watched": keys of movies / episodes finished, "seen": every key touched} of one history user (cached)."""
@@ -617,6 +686,9 @@ class Facts:
         rank = {"no_data": 0, "never": 0, "started": 1, "watched": 2}
         if hist and rank[hist[0]] > rank[best]:
             best = hist[0]
+        there = {n for k in keys for n in ("px", "jf", "em", "si") if self.items[k].get(n)}
+        if best == "never" and not there & self.sees.get(str(who).lower(), set()):
+            return "no_data", at   # 0.9.8: it is only on a server their watch data says nothing about
         if best == "never" and (str(who).lower() in self.stale or (hist and hist[0] == "no_data")):
             return "no_data", at
         if best == "watched" and e["seasons"] and len({self.items[k].get("season") for k in keys}) < len(set(e["seasons"])):
@@ -663,6 +735,12 @@ class Facts:
                 if any(x and x[2] for x in s) and not all(x and x[0] for x in s):
                     out.append("someone is watching it")
                     break
+            else:
+                try:
+                    if self._halfway(self.keys_of(e) or [top["key"]]):
+                        out.append("someone is watching it")
+                except Exception:  # noqa: BLE001
+                    out.append("the viewing history could not be read")
         return out
 
 
@@ -712,6 +790,8 @@ def _piece(p, e, f):
     if k == "not_started":
         return _days_since(e["arrived"]) > p["n"] and all(s == "never" for s, _ in people)
     if k == "nobody":
+        if not f.plays_ok or not f.hist_ok:
+            return False                # 0.9.8: a history not read never says that nobody watched
         last = f.last_any(e) or e["arrived"]
         return _days_since(last) > p["n"]
     return False
@@ -958,6 +1038,16 @@ def _run(preview):
             fresh = plans()   # "Don't delete" or "I'm still watching" pressed while the run was going
             if not (fresh.get(e["ref"]) or {}).get("due") or _protected(e, f, fresh):
                 continue
+            s = settings()   # 0.9.8: and the settings: Preview or a rule switched off stops what is not deleted yet
+            if s.get("preview_only", True):
+                log("app", "Library care: back in Preview during the daily run, it stopped after %d of %d" % (result["deleted"], len(due)), user="")
+                break
+            if s.get("ask_first", True):
+                _put_plan(e["ref"], held="ask")
+                result["held"] += 1
+                continue
+            if not _trigger(e, fresh[e["ref"]], f, s["rules"]):
+                continue
             try:
                 delete(e, "daily run", (ps.get(e["ref"]) or {}).get("why") or "")
                 result["deleted"] += 1
@@ -1030,7 +1120,15 @@ def removed_before(kind, ext_id):
     return {"at": r[0], "why": r[1]} if r else None
 
 
+def removed_direct(app, arr_id):
+    """The same for a title no request asked for: added by a list or by hand, then deleted here."""
+    with db() as c:
+        return bool(arr_id) and c.execute("SELECT 1 FROM care_history WHERE app = ? AND ext_id = ? AND ref NOT LIKE 'r%' LIMIT 1", (app, int(arr_id))).fetchone() is not None
+
+
 _asked_at = {}   # user -> when the password was last given for a large delete by hand
+_hand_lock = threading.Lock()
+_under_way = {}  # 0.9.8: user -> titles they are deleting right now, counted before Radarr / Sonarr answer
 
 
 def by_hand(who):
@@ -1038,7 +1136,28 @@ def by_hand(who):
     ones is a large delete."""
     day = max((datetime.now(timezone.utc) - timedelta(days=1)).isoformat(timespec="seconds"), _asked_at.get(who.lower(), ""))
     with db() as c:
-        return c.execute("SELECT COUNT(*) FROM care_history WHERE by = ? COLLATE NOCASE AND at > ?", (who[:64], day)).fetchone()[0]
+        n = c.execute("SELECT COUNT(*) FROM care_history WHERE by = ? COLLATE NOCASE AND at > ?", (who[:64], day)).fetchone()[0]
+    return n + _under_way.get(who.lower(), 0)
+
+
+def start_by_hand(who, n, total, sure=False):
+    """0.9.8: n titles are about to be deleted by hand. False when that makes a large delete and the password was not
+    given (sure): two requests at once count together. After True, end_by_hand() when they are done."""
+    with _hand_lock:
+        before = by_hand(who)
+        if not sure and guard_needed(n + before, total + before):
+            return False
+        _under_way[who.lower()] = _under_way.get(who.lower(), 0) + n
+        return True
+
+
+def end_by_hand(who, n):
+    with _hand_lock:
+        left = _under_way.get(who.lower(), 0) - n
+        if left > 0:
+            _under_way[who.lower()] = left
+        else:
+            _under_way.pop(who.lower(), None)
 
 
 def confirmed(who):
@@ -1273,14 +1392,17 @@ def forget_user(who):
         c.execute("UPDATE care_plan SET postponed_by = '' WHERE postponed_by = ? COLLATE NOCASE", (who,))
         c.execute("UPDATE care_added SET owner = '' WHERE owner = ? COLLATE NOCASE", (who,))
         c.commit()
-    rules, named = settings()["rules"], []
-    for r in rules:   # a rule about their requests would act on those of whoever gets the same name
-        pieces = [p for it in (r.get("spec") or {}).get("items") or [] for p in (it.get("items") or [it])]
-        if r.get("state") != "off" and any(p.get("p") == "asked_by" and str(p.get("v")).lower() == who.lower() for p in pieces):
-            r["state"] = "off"
-            named.append(r["name"])
+    named = []
+
+    def turn_off(s):   # a rule about their requests would act on those of whoever gets the same name
+        for r in s.get("rules") or []:
+            pieces = [p for it in (r.get("spec") or {}).get("items") or [] for p in (it.get("items") or [it])]
+            if r.get("state") != "off" and any(p.get("p") == "asked_by" and str(p.get("v")).lower() == who.lower() for p in pieces):
+                r["state"] = "off"
+                named.append(r["name"])
+    from .settings import change_section
+    change_section("care", turn_off)
     if named:
-        _save(rules=rules)
         for a in _admins():
             _notify(a, "Library care: a rule was turned off", "%s named %s, whose account was deleted." % (", ".join(named)[:200], who),
                     "#/discover/requests/care", "care-rule:%s:%s" % (who.lower(), now()))

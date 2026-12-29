@@ -34,7 +34,7 @@ def sonarr(client, monkeypatch):
 
 
 def _delete(client, **kw):
-    return post(client, "/api/title/delete", dict({"key": "200"}, **kw))
+    return post(client, "/api/title/delete", dict({"key": "200", "expect": {"app": "sonarr", "id": 70}}, **kw))   # what the window showed
 
 
 def test_a_season_sonarr_does_not_have_never_means_the_whole_series(client, sonarr):

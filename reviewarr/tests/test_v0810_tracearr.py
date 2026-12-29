@@ -486,7 +486,7 @@ def test_delete_is_off_until_switched_on_with_the_password(client, radarr):
     assert post(client, "/api/settings/filedelete", {"on": True, "password": "wrong"}).status_code == 403
     assert not filedelete.enabled()
     assert post(client, "/api/settings/filedelete", {"on": True, "password": OWNER_PW}).json["on"]
-    r = post(client, "/api/title/delete", {"key": "101", "exclude": True})
+    r = post(client, "/api/title/delete", {"key": "101", "exclude": True, "expect": {"app": "radarr", "id": 7}})
     assert r.json["ok"] and radarr["deleted"] == [(7, True)]
     with db() as c:
         assert c.execute("SELECT why FROM care_history WHERE ref = 'm'").fetchone()[0].startswith("By hand")

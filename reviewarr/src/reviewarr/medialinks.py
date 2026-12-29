@@ -837,6 +837,7 @@ def _key_rows(owner, items, links):
     """{library key: (watched, watched_at, episodes not watched or -1)} from every link of the user (0.8.13: all of
     them, not only the Main library) and from their viewing history (Tracearr / Tautulli): watched on any of them is
     watched; the latest date wins."""
+    from .keys import copies
     out = {}
 
     def put(k, w, at, u):
@@ -854,11 +855,11 @@ def _key_rows(owner, items, links):
             if not rows:
                 continue
             fid = MB[server].fields[0] if server in MB else "px"   # 0.8.13: each server's own id on the title
-            ext = (lambda i, f=fid: i.get(f))   # noqa: E731
             for k, i in items.items():
-                r = rows.get(ext(i) or "")
-                if r:
-                    put(k, r[0], r[1], r[2])
+                for x in (copies(i, fid) if i.get("also") else [i.get(fid) or ""]):   # 0.9.8: seen on any copy is seen
+                    r = rows.get(x)
+                    if r:
+                        put(k, r[0], r[1], r[2])
     uid = _plays_user(owner)
     if uid:
         from datetime import datetime, timezone

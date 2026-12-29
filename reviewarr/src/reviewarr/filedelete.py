@@ -87,7 +87,8 @@ def details(item):
         return {"ok": False, "msg": safe_error(e, "Radarr / Sonarr could not be read: ")}
     if not x:
         return {"ok": True, "app": "", "delete": False}
-    out = {"ok": True, "app": app, "id": x.get("id"), "title": _s(x.get("title")), "name": "Radarr" if app == "radarr" else "Sonarr", "monitored": bool(x.get("monitored")),
+    out = {"ok": True, "app": app, "id": x.get("id"), "title": _s(x.get("title")), "name": "Radarr" if app == "radarr" else "Sonarr", "level": _s(item.get("level"), 10),
+           "season": item.get("season") if item.get("level") == "season" else None, "monitored": bool(x.get("monitored")),
            "profile": _profile(app, x.get("qualityProfileId")), "folder": _s(x.get("path"), 400), "delete": enabled()}
     if app == "radarr":
         f = x.get("movieFile") if isinstance(x.get("movieFile"), dict) else {}
@@ -154,11 +155,14 @@ def delete(item, by, seasons=None, exclude=False, tell=True, expect=None):
         if e:   # it came through Reviewarr: Library care's own delete (request Removed, history, notices)
             care.delete(dict(e, seasons=[]), by, "By hand from the title page", exclude, tell=tell)
             return True, "Deleted"
+        where = "%s (%s%s)" % (_s(top.get("title"), 120), "Radarr" if app == "radarr" else "Sonarr", (", seasons " + ", ".join(map(str, seasons))) if seasons else "")
+        log("app", "About to delete %s from its page, by %s" % (where, by))   # 0.9.8: written first, as in Library care
         if app == "radarr":
             arr.radarr_delete(x["id"], exclude)
         else:
             arr.sonarr_delete(x["id"], seasons or None, exclude and not seasons)
     except Exception as ex:  # noqa: BLE001
+        log("security", "The delete of %s from its page by %s ended with an error: %s" % (_s(top.get("title"), 120), by, safe_error(ex)), "warn")
         return False, safe_error(ex, "Radarr / Sonarr refused: ")
     kind = "movie" if app == "radarr" else ("anime" if top.get("anime") else "show")
     ext = x.get("tmdbId") if app == "radarr" else x.get("tvdbId")

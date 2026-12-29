@@ -38,7 +38,7 @@ DEFAULTS = {
     "requests": {"defaults": {}, "anime_profile": 0, "anime_root": ""},
     # 0.8.9 Library care (care.py): the daily run, its guard and the rules
     "care": {"hour": 4, "preview_only": True, "ask_first": True, "guard": True, "guard_pct": 20, "rules": [], "setup": False,
-             "last_run": "", "last_result": {}},
+             "last_run": "", "last_result": {}, "adopted": False},   # adopted: what the lists had added before Library care was looked at once
     "images": {"keep_days": 180, "sources": ["plex", "tmdb"], "epoch": 0, "prev_sources": [],
                "local_first": True, "local_off": False},   # 0.8.4: the local artwork folder
     "security": {"idle_days": 0, "key_revealed": False, "key_revealed_at": None, "acknowledged": False},
@@ -115,6 +115,16 @@ def update_section(section, **kw):
         s[section].update(kw)
         save_settings(s)
         return s[section]
+
+
+def change_section(section, change):
+    """0.9.8: change(section as it is now) alters it, under the lock: for a list kept in the settings, so that two admins who
+    save at the same moment both keep what they wrote. Returns what change returned; nothing is saved when it raises."""
+    with lock:
+        s = load_settings()
+        out = change(s[section])
+        save_settings(s)
+        return out
 
 
 def integ(name):
