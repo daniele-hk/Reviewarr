@@ -508,7 +508,9 @@ def _source_fresh(src):
     except ValueError:
         return False
     last = last if last.tzinfo else last.replace(tzinfo=timezone.utc)
-    return not s.get("error") and datetime.now(timezone.utc) - last < timedelta(days=1) and (src != "tracearr" or tracearr.servers_ok()[0])
+    from . import tautulli
+    whole = (s.get("rev") or 0) >= {"tautulli": tautulli.REV, "tracearr": tracearr.REV}.get(src, 0)   # else a reading of everything was cut short
+    return whole and not s.get("error") and datetime.now(timezone.utc) - last < timedelta(days=1) and (src != "tracearr" or tracearr.servers_ok()[0])
 
 
 class Facts:

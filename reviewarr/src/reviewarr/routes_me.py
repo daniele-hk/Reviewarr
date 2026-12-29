@@ -178,6 +178,18 @@ def picture_size(data):
     return None
 
 
+def right_size(data, kind):
+    """What is wrong with the sides of a picture (_kind: its type), or ""."""
+    size = picture_size(data) if kind else None
+    if kind and kind[0] == "png" and data[12:16] != b"IHDR":
+        size = (1, 1)   # no browser draws it: nothing to measure
+    if not size:
+        return "Use a JPG, PNG or WebP image"
+    if not all(0 < n <= PHOTO_SIDE for n in size):
+        return "The image has too many pixels: at most %d on a side" % PHOTO_SIDE
+    return ""
+
+
 PHOTO_SIDE = 4096   # the page sends at most 384: a small file can say it has thousands of pixels, for the browser of who looks
 
 
@@ -201,13 +213,9 @@ def avatar_set():
     if len(data) > MAX_AVATAR:
         return jsonify(ok=False, msg="The image must be 2 MB or smaller"), 400
     kind = _kind(data)
-    size = picture_size(data) if kind else None
-    if kind and kind[0] == "png" and data[12:16] != b"IHDR":
-        size = (1, 1)   # no browser draws it: nothing to measure
-    if not size:
-        return jsonify(ok=False, msg="Use a JPG, PNG or WebP image"), 400
-    if not all(0 < n <= PHOTO_SIDE for n in size):
-        return jsonify(ok=False, msg="The image has too many pixels: at most %d on a side" % PHOTO_SIDE), 400
+    wrong = right_size(data, kind)
+    if wrong:
+        return jsonify(ok=False, msg=wrong), 400
     if too_often("avatar", 20, 60):
         return jsonify(ok=False, msg="Too many photos at once: wait a minute"), 429
     os.makedirs(AVATAR_DIR, exist_ok=True)

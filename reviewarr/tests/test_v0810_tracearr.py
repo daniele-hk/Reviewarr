@@ -267,7 +267,7 @@ def test_library_care_waits_when_a_server_is_down(client, tr):
         c.commit()
     tautulli.reset_counts()
     from reviewarr.util import now
-    update_section("tracearr", last_sync=now(), servers=[{"name": "Jelly", "type": "jellyfin", "status": "down", "historical": False}])
+    update_section("tracearr", last_sync=now(), rev=tracearr.REV, servers=[{"name": "Jelly", "type": "jellyfin", "status": "down", "historical": False}])
     ok, why = care.watch_ok()
     assert not ok and "Jelly" in why
     update_section("tracearr", servers=[{"name": "Jelly", "type": "jellyfin", "status": "up", "historical": False}])

@@ -26,7 +26,7 @@ from datetime import datetime, timezone
 
 from . import emby, jellyfin, plex, silo
 from .settings import load_settings, update_section
-from .util import now, safe_error
+from .util import finite, now, safe_error
 
 SOURCE = "builtin"
 POLL = 45                 # seconds between two looks at what is playing
@@ -52,7 +52,7 @@ def _str(v, n=200):
 
 
 def _num(v):
-    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+    return finite(v)
 
 
 def _ts(iso):
@@ -412,10 +412,20 @@ LIVE = (("plex", plex, plex_sessions), ("jellyfin", jellyfin, lambda: mb_session
 
 
 def _finish(c, live, k, kmap):
-    """A play that ended (or was not seen for a long time) goes to the table."""
+    """A play that ended (or was not seen for a long time) goes to the table. One that cannot be read is left out: it
+    stopped the others, at every look."""
+    try:
+        return _ended(c, live, k, kmap)
+    except (ArithmeticError, KeyError, TypeError, ValueError) as e:
+        from .logs import log
+        log("app", "A play of %s could not be recorded (%s)" % (k.split("|")[0], type(e).__name__), "warn", user="", ip="")
+        return False
+
+
+def _ended(c, live, k, kmap):
     d = live.pop(k)
     c.execute("DELETE FROM live_plays WHERE k = ?", (k,))
-    runtime = d.get("runtime") or 0
+    runtime = finite(d.get("runtime")) or 0
     secs = max(0, int(d["last"] - d["first"] - d.get("paused_s", 0)))
     if runtime:
         secs = min(secs, int(runtime))

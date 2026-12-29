@@ -17,8 +17,10 @@ from .util import CSV_META_PATH, CSV_PATH, DATA, SKIP_PATH, now, read_json, safe
 
 MAX_BYTES = 10 * 1024 * 1024
 MAX_ROWS = 50000
+MAX_COLS = 100     # the known exports have fewer than 20
 SOURCES = {"imdb": "IMDb", "letterboxd": "Letterboxd", "trakt": "Trakt"}
 TRAKT_RATING = ("rating", "my_rating", "user_rating", "your_rating")
+WANTED = {"const", "title", "title type", "year", "your rating", "name", "rating", "type", "imdb_id", "imdb", *TRAKT_RATING}   # the columns read
 DIR = os.path.join(DATA, "ratingsync")
 SERVERS = ("plex", "silo", "jellyfin", "emby")
 FIELD = {"plex": "px", "silo": "si", "jellyfin": "jf", "emby": "em"}
@@ -62,12 +64,24 @@ def norm_title(t):
     return re.sub(r"[^0-9a-z]+", " ", (t or "").lower()).strip()
 
 
+def _records(f):
+    """{column: value} of each row, only the columns used here. Not csv.DictReader: it fills every missing column of
+    every row, so a small file with a very wide first row took minutes."""
+    rows = csv.reader(f)
+    head = next(rows, [])
+    if len(head) > MAX_COLS:
+        return
+    cols = {h.strip().lower(): n for n, h in enumerate(head) if h.strip().lower() in WANTED}
+    for row in rows:
+        if row:
+            yield {h: row[n].strip() for h, n in cols.items() if n < len(row)}
+
+
 def parse(f, fmt):
     out = []
-    for n, r in enumerate(csv.DictReader(f)):
+    for n, r in enumerate(_records(f)):
         if n >= MAX_ROWS:
             break
-        r = {str(k or "").strip().lower(): v.strip() if isinstance(v, str) else "" for k, v in r.items()}
         try:
             if fmt == "imdb":
                 rating = int(float(r["your rating"]))
@@ -119,7 +133,9 @@ def check(raw):
     if not csv_format(io.StringIO(text, newline="").readline()):
         return None, "This does not look like a ratings export from IMDb, Letterboxd or Trakt (unknown columns in the first row)"
     try:   # the whole file is read before it is kept: real records (a review over several lines is one row), no broken cells
-        for n, _ in enumerate(csv.reader(io.StringIO(text, newline="")), 1):
+        for n, row in enumerate(csv.reader(io.StringIO(text, newline="")), 1):
+            if n == 1 and len(row) > MAX_COLS:
+                return None, "Too many columns (at most %d)" % MAX_COLS
             if n > MAX_ROWS + 1:
                 return None, "Too many rows (at most %s)" % format(MAX_ROWS, ",")
     except csv.Error:

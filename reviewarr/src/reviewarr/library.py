@@ -777,6 +777,45 @@ EXT_RE = re.compile(r"tmdb:movie:(\d{1,10})")
 
 
 def external_item(key):
+    """A title from outside the library (_external_item). 0.9.8: whatever route asks for it, a web request is answered from
+    what is kept when it can; a new title is one of the 60 a minute of its user, and waits only in a place of its own.
+    A request that saves something never needs the title read again: the page it comes from has just read it."""
+    from flask import has_request_context, request
+    from . import netguard
+    if not has_request_context():
+        return _external_item(key)
+    item = None
+    with netguard.kept_only() as k:
+        try:
+            item = _external_item(key)
+            if not k.stale or (item and request.method not in ("GET", "HEAD")):
+                return item
+        except netguard.Busy:
+            pass
+    from .auth import outbound_slot, too_often
+    if too_often("item-ext", 60, 60):
+        if item:
+            return item
+        raise netguard.Busy("Too many pages at once: wait a minute")
+    if request.method in ("GET", "HEAD"):
+        return _external_item(key) or item
+    with outbound_slot():   # refused at once when there is no place: nothing was saved yet
+        return _external_item(key) or item
+
+
+def kept_item(key):
+    """An outside title for a list of many: only what is kept. The others are read in the background, for the next time."""
+    from . import netguard
+    from .diary import _ask
+    try:
+        with netguard.kept_only():
+            return _external_item(key)
+    except netguard.Busy:
+        _ask(str(key))
+        return None
+
+
+def _external_item(key):
     """A movie that is not in the media server (for example only in Radarr), described by TMDB.
     It looks like a library item, so its page, review and draft work the same way. key: 'tmdb:movie:<id>'."""
     m = EXT_RE.fullmatch(str(key or ""))
@@ -833,14 +872,16 @@ def any_item(key):
     return item
 
 
-def find(key=None, ref=None):
+def find(key=None, ref=None, listed=False):
+    """listed: one of many titles of a list (kept_item)."""
+    external_item = kept_item if listed else globals()["external_item"]
     item = any_item(key) if key else None
     if item is None and key and str(key).startswith(("tmdb:", "mal:")):
         item = external_item(key)
     if item is None and ref:
         from .keys import alias_ref
         item = by_ref().get(ref) or by_ref().get(alias_ref(ref))
-    if item is None and ref and str(ref).startswith(("tmdb:", "mal:")):
+    if item is None and ref and ref != key and str(ref).startswith(("tmdb:", "mal:")):
         item = external_item(ref)
     if item is None and ref:
         from . import manual

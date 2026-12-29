@@ -26,7 +26,10 @@ from .logs import log
 MAX_FILE = 20 * 1024 * 1024          # one upload
 MAX_ROWS = 50000                     # rows of one file (or of every CSV of a zip together)
 ZIP_ENTRIES = 200                    # entries of a zip, folders included
-ZIP_TOTAL = 60 * 1024 * 1024         # uncompressed bytes of the entries read
+ZIP_TOTAL = 40 * 1024 * 1024         # uncompressed bytes of the entries read
+ZIP_INDEX = 256 * 1024               # bytes of a zip's list of files, looked at before it is read
+MAX_CELLS = 1500000                  # cells with something in them, of one file: each takes memory of its own
+KEPT_ALL = 60 * 1024 * 1024          # bytes of the pending files of every user together
 ZIP_RATIO = 100                      # uncompressed / compressed for one entry (a zip bomb is far above this)
 KEEP_FOR = 3600                      # seconds a pending file stays in memory
 MAX_PENDING = 8                      # pending files of every user together (memory)
@@ -84,14 +87,19 @@ def _table(raw, name):
     first = text[:4096].split("\n", 1)[0]
     delim = max(",;\t|", key=first.count) if any(first.count(d) for d in ",;\t|") else ","
     try:
-        rows = []
+        rows, cells = [], 0
         reader = csv.reader(io.StringIO(text, newline=""), delimiter=delim)
         header = [h.strip().lstrip("﻿")[:100] for h in next(reader, [])][:60]
         for row in reader:
             if len(rows) >= MAX_ROWS:
                 raise Refused("Too many rows (at most %s)" % format(MAX_ROWS, ","))
-            if any(c.strip() for c in row):
-                rows.append([c.strip() for c in row[:len(header)]] + [""] * (len(header) - len(row)))
+            kept = [c.strip() for c in row[:len(header)]]
+            full = sum(1 for c in kept if c)
+            cells += full
+            if cells > MAX_CELLS:
+                raise Refused("The file holds too much: split it in two")
+            if full:
+                rows.append(kept + [""] * (len(header) - len(row)))
     except csv.Error:
         raise Refused("%s is not a valid CSV file (a cell is too long or a quote is not closed)" % name[:60]) from None
     if not header or not any(header):
@@ -99,11 +107,24 @@ def _table(raw, name):
     return header, rows
 
 
+class _Index(io.BytesIO):
+    """A zip whose list of files is not read when it is too long: Python reads all of it before anybody can count them."""
+    most = ZIP_INDEX
+
+    def read(self, n=-1):
+        if self.most and (n is None or n < 0 or n > self.most):
+            raise Refused("The .zip holds too many files (at most %d)" % ZIP_ENTRIES)
+        return super().read(n)
+
+
 def _zip(raw):
     """The top-level .csv files of a zip, read in memory with limits: {name: bytes}."""
     try:
-        z = zipfile.ZipFile(io.BytesIO(raw))
-        infos = z.infolist()
+        f = _Index(raw)
+        z = zipfile.ZipFile(f)
+        infos, f.most = z.infolist(), 0
+    except Refused:
+        raise
     except (zipfile.BadZipFile, OSError, ValueError, NotImplementedError):
         raise Refused("Not a valid .zip file") from None
     if len(infos) > ZIP_ENTRIES:
@@ -167,15 +188,27 @@ def _fixed(kind, header):
     return out
 
 
+_reading = threading.BoundedSemaphore(2)
+
+
 def read(owner, raw, filename):
     """Reads an upload and keeps it for its owner; returns what the screen needs (see describe)."""
+    if not _reading.acquire(blocking=False):   # each file being read takes memory: two at a time
+        raise Refused("Other files are being read right now: try again in a moment")
+    try:
+        return _read(owner, raw, filename)
+    finally:
+        _reading.release()
+
+
+def _read(owner, raw, filename):
     if len(raw) > MAX_FILE:
         raise Refused("The file is too large (at most 20 MB)")
     name = re.sub(r"[\x00-\x1f\x7f]", "", (filename or "").replace("\\", "/").rsplit("/", 1)[-1])[:100] or "file"
-    tables = []
+    tables, size = [], len(raw)
     if raw[:4] == b"PK\x03\x04":
         files = _zip(raw)
-        rows_n = 0
+        size, rows_n = sum(len(d) for d in files.values()), 0
         for fn in LETTERBOXD:   # a Letterboxd export: its files in a fixed order; any other zip: its CSVs
             if fn in files:
                 h, rows = _table(files[fn], fn)
@@ -191,6 +224,8 @@ def read(owner, raw, filename):
             rows_n += len(t[2])
         if rows_n > MAX_ROWS:
             raise Refused("Too many rows (at most %s)" % format(MAX_ROWS, ","))
+        if sum(1 for t in tables for r in t[2] for c in r if c) > MAX_CELLS:
+            raise Refused("The file holds too much: split it in two")
     else:
         tables.append((name, *_table(raw, name)))
     kinds = {_known(h) for _n, h, _r in tables}
@@ -199,21 +234,23 @@ def read(owner, raw, filename):
         kind = "csv"
     if kind == "csv" and len(tables) > 1:
         raise Refused("This .zip mixes different files: load them one at a time")
-    entry = {"at": time.time(), "name": name, "kind": kind,
+    entry = {"at": time.time(), "size": size, "name": name, "kind": kind,
              "tables": [(n, h, r, _fixed(kind, h) if kind != "csv" else guess(h, r)[0]) for n, h, r in tables]}
     if kind == "csv":
         entry["sure"] = guess(tables[0][1], tables[0][2])[1]
     with _lock:
-        _clean()
+        _pending.pop(owner.lower(), None)
+        _clean(size)
         _pending[owner.lower()] = entry
     return describe(owner)
 
 
-def _clean():
+def _clean(more=0):
+    """The old ones go, and the oldest when there are too many, or too large with one more of that size."""
     t = time.time()
     for k in [k for k, v in _pending.items() if t - v["at"] > KEEP_FOR]:
         _pending.pop(k, None)
-    while len(_pending) >= MAX_PENDING:
+    while len(_pending) >= MAX_PENDING or (_pending and more and sum(v.get("size", 0) for v in _pending.values()) + more > KEPT_ALL):
         _pending.pop(min(_pending, key=lambda k: _pending[k]["at"]), None)
 
 
@@ -391,8 +428,10 @@ def clean_markup(s):
 
 def first_sentence(body):
     """(title, rest) when the body starts with a short sentence followed by more text, else None."""
-    m = re.match(r"\s*([^\n]{2,%d}?)([.!?…]+)(?:\s+|$)" % FIRST_MAX, body or "")
-    line = re.match(r"\s*([^\n]{2,%d})\n+" % FIRST_MAX, body or "")
+    body = (body or "").lstrip()
+    head = body[:FIRST_MAX * 4]   # only its beginning: a text full of full stops was read again from each of its characters
+    m = re.match(r"([^\n]{2,%d}?)([.!?…]+)(?:\s+%s)" % (FIRST_MAX, "" if len(head) < len(body) else "|$"), head)
+    line = re.match(r"([^\n]{2,%d})\n+" % FIRST_MAX, head)
     if line and (not m or len(line.group(0)) <= len(m.group(0))):
         title, rest = line.group(1).strip().rstrip(".:"), body[line.end():].strip()
     elif m:
@@ -491,6 +530,13 @@ def _records(entry, plan=None):
     return out
 
 
+def counted(entry, recs):
+    """counts(recs), kept with the file like its records."""
+    if entry.get("counts", (None,))[0] is not recs:
+        entry["counts"] = (recs, counts(recs))
+    return dict(entry["counts"][1])
+
+
 def counts(recs):
     return {"titles": len(recs), "ratings": sum(1 for r in recs if r["rating"] is not None),
             "reviews": sum(1 for r in recs if r["body"] or r["rtitle"]), "watched": sum(1 for r in recs if r["watched"]),
@@ -549,7 +595,7 @@ def describe(owner):
     if not e:
         return None
     recs = records(e)
-    c = counts(recs)
+    c = counted(e, recs)
     cols = []
     if e["kind"] == "csv":
         _n, header, rows, plan = e["tables"][0]
@@ -675,7 +721,7 @@ def preview(owner, plan, opts):
                          "rating": s[2] if s else None, "rtitle": s[0] if s else "", "body": _excerpt(s[1], 140) if s else "",
                          "watched": r["watched"], "day": s[3] if s else "",
                          "review": bool(opts["reviews"] and (r["body"] or r["rtitle"]))})
-    c = counts(recs)
+    c = counted(e, recs)
     st = {}
     for x in rows:
         st[x["status"]] = st.get(x["status"], 0) + 1

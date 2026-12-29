@@ -26,9 +26,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import VERSION
+from . import VERSION, netguard
 from .jellyfin import MediaServer, _int, _list, _num, _str, iso_of
-from .util import safe_error
+from .util import safe_error, scan_on
 from .util import urlopen as _urlopen  # noqa: F401  (replaced by the tests; used through SERVER.mod)
 
 CID = r"[A-Za-z0-9][A-Za-z0-9._-]{0,159}"
@@ -56,6 +56,7 @@ RATING_SCOPES = ("ratings:write", "watch:write")   # 0.8.13: a personal key's sc
 
 def _pace():
     """At most PER_SECOND requests a second to Silo, whatever thread asks."""
+    netguard.waits()
     with _pace_lock:
         wait = _pace_at[0] + 1.0 / PER_SECOND - time.monotonic()
         if wait > 0:
@@ -144,6 +145,7 @@ class SiloServer(MediaServer):
             batch = _list(d.get("items"))
             yield batch
             seen += len(batch)
+            scan_on(seen)
             page = d.get("page") if isinstance(d.get("page"), dict) else {}
             cursor = _str(page.get("next_cursor"), 8192)
             if not paged or not (page.get("has_more") is True and cursor and batch) or (limit and seen >= limit):

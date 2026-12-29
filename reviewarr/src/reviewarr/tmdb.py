@@ -74,7 +74,13 @@ def _meta_get(k, max_age):
     with _meta_lock:
         v = _meta_load().get(k)
     v = json.loads(v) if v else None
-    if v and _time.time() - v.get("at", 0) < max_age:
+    if not v:
+        return None
+    age, only = _time.time() - v.get("at", 0), netguard.kept()
+    if age < max_age:
+        return v
+    if only and age < 365 * 86400:   # 0.9.8: nobody may be asked now: better old than nothing
+        only.stale = True
         return v
     return None
 
@@ -245,8 +251,9 @@ def _pick_trailer(videos, orig):
 def prefetch(ids, workers=6):
     """Reads the details of several movies at once (a big collection opened for the first time)."""
     from concurrent.futures import ThreadPoolExecutor
-    ids = [i for i in dict.fromkeys(ids) if i]
+    ids = [i for i in dict.fromkeys(ids) if i and not _movie_kept(int(i))] if key() else []
     if len(ids) > 1:
+        netguard.waits()   # the page stands still until they are back
         with ThreadPoolExecutor(max_workers=workers) as ex:
             list(ex.map(movie_info, ids))
 
@@ -261,6 +268,20 @@ def _made(d):
             "companies": [x.get("name") for x in d.get("production_companies") or [] if x.get("name")][:4]}
 
 
+def _movie_kept(tid):
+    """What movie_info keeps of a movie, while it is still good; else None."""
+    hit = _meta_get("movie:%s" % tid, 30 * 86400)
+    if hit and (hit.get("info") or {}).get("v") == 4:   # older entries lack writers, budget, gross, photos (3), certification, countries (4)
+        inf = hit.get("info") or {}
+        old = (inf.get("released") or "9999") < (_dt.date.today() - _dt.timedelta(days=365)).isoformat()
+        if old or _time.time() - (inf.get("at") or 0) < 3 * 86400:
+            return inf
+        if netguard.kept():
+            netguard.kept().stale = True
+            return inf
+    return None
+
+
 def movie_info(tmdb_id):
     """Details of a movie that may not be in the library (title page, Soon in theaters, collections).
     Cached 3 days for recent movies (dates and ratings still move), 30 days for movies out for more than a year."""
@@ -268,12 +289,9 @@ def movie_info(tmdb_id):
         return {}
     tid = int(tmdb_id)
     ck = "movie:%s" % tid
-    hit = _meta_get(ck, 30 * 86400)
-    if hit and (hit.get("info") or {}).get("v") == 4:   # older entries lack writers, budget, gross, photos (3), certification, countries (4)
-        inf = hit.get("info") or {}
-        old = (inf.get("released") or "9999") < (_dt.date.today() - _dt.timedelta(days=365)).isoformat()
-        if old or _time.time() - (inf.get("at") or 0) < 3 * 86400:
-            return inf
+    inf = _movie_kept(tid)
+    if inf:
+        return inf
     try:
         d = tmdb_get("/movie/%s" % tid, language="en-US", append_to_response="release_dates,videos,external_ids,credits",
                      include_video_language="en,null")

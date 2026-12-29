@@ -246,6 +246,15 @@ class Deadline:
         with self._lock:
             self._socks = []
 
+    def end(self):
+        """Everything still open is cut now, and closed."""
+        self._timer.cancel()
+        self._cut()
+        with self._lock:
+            for sk in self._socks:
+                sk.close()
+            self._socks = []
+
 
 def _opener(allow_local, limit=None):
     """limit: the Deadline every connection of the request belongs to (none: no time limit)."""
@@ -395,7 +404,8 @@ _lane_lock = threading.Lock()
 
 class Busy(BaseException):
     """Every place for requests that wait for other sites is taken (for everybody, or for this user). Not an Exception on
-    purpose: "the site did not answer" (`except Exception`, often remembered for hours) must never swallow it."""
+    purpose: "the site did not answer" (`except Exception`, often remembered for hours) must never swallow it.
+    With words of its own (Busy("...")) the page shows them instead of asking again by itself."""
 
 
 class lane:   # noqa: N801  used as `with netguard.lane(who):`
@@ -459,8 +469,35 @@ def set_ticket(t):
     _ticket.set(t)
 
 
+class kept_only:   # noqa: N801  used as `with netguard.kept_only() as k:`
+    """Inside it no other site is asked: what would ask one raises Busy, and the caches answer with what they have,
+    however old (k.stale says it was)."""
+
+    def __init__(self):
+        self.stale = False
+
+    def __enter__(self):
+        self._token = _kept.set(self)
+        return self
+
+    def __exit__(self, *exc):
+        _kept.reset(self._token)
+        return False
+
+
+_kept = contextvars.ContextVar("netguard_kept", default=None)
+
+
+def kept():
+    """The kept_only of now, or None."""
+    return _kept.get()
+
+
 def waits():
-    """Said before the work is given to other threads (a pool): the request of the browser waits for them all the same."""
+    """Said before the work is given to other threads (a pool), and before standing in line for a lock held while a site is
+    asked: the request of the browser waits all the same, so it takes its place first."""
+    if _kept.get():
+        raise Busy()
     t = _ticket.get()
     if t:
         t.take()
@@ -485,6 +522,10 @@ class Refused(OSError):
     """A connection refused by guarded(): an OSError, so a library reports it like any connection that failed."""
 
 
+ANSWER_MAX = 1024 * 1024   # of a notification service: it is only looked at for an error
+SEND_TOTAL = 120           # seconds for the whole message, whatever the service sends meanwhile
+
+
 def _norm_host(host):
     return str(host or "").strip().strip("[]").lower()
 
@@ -494,12 +535,18 @@ def _guarded_connect(address, timeout, g):
     ports = g["hosts"].get(_norm_host(host))
     allow = {(host, port)} if ports is not None and (None in ports or port in ports) else None
     try:
-        return connect(host, port, timeout, allow)
+        sock = connect(host, port, timeout, allow)
     except NetError as e:
         if "cannot be found" in str(e):
             raise socket.gaierror(socket.EAI_NONAME, str(e)) from None
         g["refused"] += 1
         raise Refused(str(e)) from None
+    try:
+        g["limit"].add(sock.dup())   # the same connection under another number: it is cut also once the library made it encrypted
+    except NetError as e:   # the time is over already
+        sock.close()
+        raise OSError(str(e)) from None
+    return sock
 
 
 def _install():
@@ -527,6 +574,22 @@ def _install():
                 sock.setsockopt(*opt)
             return sock
 
+        import requests.adapters
+        orig_send = requests.adapters.HTTPAdapter.send
+
+        def send(self, request, *args, **kwargs):   # the library reads the whole answer, whatever its size: read here, a little of it
+            resp = orig_send(self, request, *args, **kwargs)
+            if _guard.get() is None:
+                return resp
+            said = bytearray()
+            for part in resp.iter_content(16 * 1024):
+                said += part
+                if len(said) > ANSWER_MAX:
+                    resp.close()
+                    raise requests.exceptions.ConnectionError("The answer is too large")
+            resp._content, resp._content_consumed = bytes(said), True
+            return resp
+
         def without_proxies(orig):
             def get_environ_proxies(*args, **kwargs):
                 return {} if _guard.get() is not None else orig(*args, **kwargs)
@@ -534,6 +597,7 @@ def _install():
 
         socket.create_connection = socket_create_connection
         u3c.create_connection = u3_create_connection
+        requests.adapters.HTTPAdapter.send = send
         requests.sessions.get_environ_proxies = without_proxies(requests.sessions.get_environ_proxies)
         requests.utils.get_environ_proxies = without_proxies(requests.utils.get_environ_proxies)
         _patched["done"] = True
@@ -545,9 +609,10 @@ def guarded(hosts=None):
     that may be on the local network (an admin's own servers); empty: everything must be public. Yields a dict whose
     "refused" counts the connections that were stopped."""
     _install()
-    g = {"hosts": {_norm_host(h): set(p) for h, p in (hosts or {}).items() if _norm_host(h)}, "refused": 0}
+    g = {"hosts": {_norm_host(h): set(p) for h, p in (hosts or {}).items() if _norm_host(h)}, "refused": 0, "limit": Deadline(SEND_TOTAL)}
     token = _guard.set(g)
     try:
         yield g
     finally:
         _guard.reset(token)
+        g["limit"].end()   # also a sender the library stopped waiting for: its thread ends too

@@ -29,7 +29,7 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Silo**: a profile with a PIN is linked only from inside that profile. When the address of Silo changes, Reviewarr asks whether it is the same server; on another one, links and history start again.
 - **Review assistant**: when you remove the key *Generate here* uses, no other key takes its place until you choose. Every answer has a maximum length.
 - **Requests**: a title blocked, or removed by Library care, is recognised also from its other pages (an anime and its seasons).
-- **Fair shares**: many pictures, feeds, comments, notices or lists of one user no longer slow down the others.
+- **Fair shares**: many pictures, feeds, comments, notices, lists, imported files or titles from outside the library of one user no longer slow down the others.
 - **Two settings saved at the same moment** are both kept.
 - **Other tabs** of the same browser start again when somebody else signs in or signs out, and nothing private stays on the device when a session ends.
 - **The last admin**: an admin who was only invited, or whose temporary password has expired, no longer counts as one who can sign in.
@@ -66,6 +66,8 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - The sign-in box is no longer emptied while you type.
 - A full backup can be restored up to 150 MB (it was 60); a larger one is refused when it is made, with what to do instead.
 - An error in the anime table no longer marks titles as not found.
+- The pages open also while the whole viewing history is read from Tautulli or Tracearr, and one odd play no longer stops the others.
+- My reviews, the drafts and Home no longer wait for TMDB or MyAnimeList, one title after the other.
 - *Sign out* says so when the server did not answer.
 - You can delete your comment, or make your reviews private, also while sharing is switched off.
 

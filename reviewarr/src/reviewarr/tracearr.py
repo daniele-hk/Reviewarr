@@ -63,8 +63,11 @@ def _str(v, n=200):
     return str(v)[:n] if isinstance(v, (str, int, float)) and not isinstance(v, bool) else ""
 
 
+REV = 2   # of the whole reading: a lower one in the settings = everything is read again
+
+
 def _int(v):
-    return v if isinstance(v, int) and not isinstance(v, bool) else None
+    return v if isinstance(v, int) and not isinstance(v, bool) and abs(v) < 2 ** 53 else None
 
 
 def tr_get(path, params=None, timeout=30, wait_ok=False):
@@ -309,19 +312,24 @@ def sync(full=False):
             last = c.execute("SELECT MAX(started) FROM plays WHERE source != 'builtin'").fetchone()[0]   # 0.8.13: its own plays only
             if c.execute("SELECT COUNT(*) FROM plays WHERE segments IS NULL").fetchone()[0]:
                 full = True   # 0.8.10: plays read before the sittings were kept: read everything again once
-            if (load_settings()["tracearr"].get("rev") or 0) < 2:
+            if (load_settings()["tracearr"].get("rev") or 0) < REV:
                 full = True   # 0.8.13: player, direct play / transcode and quality were not kept before: read everything once
             since = (datetime.fromtimestamp(last, timezone.utc) - timedelta(days=2)).strftime("%Y-%m-%d") if last and not full else ""
+            batch, partial = [], False   # 0.9.8: as in tautulli_sync: nothing stays locked while Tracearr answers
             for kind in ("movie", "episode"):
-                batch = []
                 for r in _pages("/history", {"pageSize": PAGE, "media_type": kind, "since": since}):
                     fetched += 1
                     row = play_row(r)
                     if row:
                         batch.append(row)
                     if len(batch) >= 500:
+                        if not partial:
+                            update_section("tracearr", rev=0)
+                            partial = True
                         n, w = store(c, batch)
+                        c.commit()
                         new, new_watched, batch = new + n, new_watched + w, []
+            if batch:
                 n, w = store(c, batch)
                 new, new_watched = new + n, new_watched + w
             remap(c)
@@ -332,7 +340,7 @@ def sync(full=False):
         idents = [x for x in (identity_row(u) for u in _pages("/users", {"pageSize": PAGE}, limit=50)) if x]
         sv = tr_get("/servers", wait_ok=True) or {}
         servers = [server_row(s) for s in (sv.get("data") or []) if isinstance(s, dict)][:20]
-        update_section("tracearr", last_sync=now(), error="", rev=2, users=idents[:2000], servers=servers, version=_str(sv.get("tracearr_version"), 20))
+        update_section("tracearr", last_sync=now(), error="", rev=REV, users=idents[:2000], servers=servers, version=_str(sv.get("tracearr_version"), 20))
         _autolink(idents)
         _new_people(idents)
         if new or full:

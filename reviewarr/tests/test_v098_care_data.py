@@ -87,6 +87,8 @@ def test_tautulli_not_read_lately_stops_the_run(client, world, monkeypatch):  # 
         assert not real_watch_ok()[0], bad
         assert not care._piece({"p": "nobody", "n": 30}, e, care.Facts()), bad
     update_section("tautulli", last_sync=now(), error="")
+    assert not real_watch_ok()[0]                       # a reading of everything that never got to its end
+    update_section("tautulli", rev=tautulli.REV)
     assert real_watch_ok() == (True, "") and care._piece({"p": "nobody", "n": 30}, e, care.Facts())
 
 

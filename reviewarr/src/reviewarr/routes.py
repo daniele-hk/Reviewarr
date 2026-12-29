@@ -165,7 +165,7 @@ def draft_rows(who):
     for ref, key, label, level, title, text, notes, rating, updated in rows:
         if not (title or text or notes):
             continue   # 0.9.6: only a rating: nothing to go on writing, it is in To review › Rated
-        i = find(key, ref)
+        i = find(key, ref, listed=True)
         out.append({"ref": ref, "key": i["key"] if i else key, "label": i["label"] if i else label, "level": level,
                     "title": title or "", "chars": len(text or ""), "start": _start(text, title, notes), "has_notes": bool(notes), "rating": rating,
                     "updated": updated, "poster": img_url(i) if i else "", "of": ""})
@@ -173,7 +173,7 @@ def draft_rows(who):
         more = c.execute("SELECT d.ref, d.target, d.title, d.body, d.notes, d.rating, d.updated, r.plex_key, r.label, r.level FROM draft_more d "
                          "JOIN reviews r ON r.owner = d.owner AND r.ref = d.ref WHERE d.owner = ? AND (d.title != '' OR d.body != '' OR d.notes != '')", (who,)).fetchall()
     for ref, target, title, text, notes, rating, updated, key, label, level in more:
-        i = find(key, ref)
+        i = find(key, ref, listed=True)
         out.append({"ref": ref, "key": i["key"] if i else key, "label": i["label"] if i else label, "level": level, "title": title, "chars": len(text), "start": _start(text, title, notes),
                     "has_notes": bool(notes), "rating": rating, "updated": updated, "poster": img_url(i) if i else "", "of": "again" if target == "again" else "older"})
     return sorted(out, key=lambda d: d["updated"] or "", reverse=True)
@@ -217,7 +217,7 @@ def api_home():
     lp = last_plays(lp_user)
     recent = []
     for r in sorted((r for r in reviews.values() if r["told"]), key=lambda r: r["updated"] or "", reverse=True)[:7]:   # the featured one + 6
-        i = find(r["plex_key"], r["ref"])
+        i = find(r["plex_key"], r["ref"], listed=True)
         recent.append({"ref": r["ref"], "key": i["key"] if i else "", "label": r["label"], "title": r["title"], "rating": r["rating"],
                        "updated": r["updated"], "poster": img_url(i) if i else "", "level": r["level"],
                        "excerpt": diary.excerpt(r["body"], 240), "backdrop": img_url(i, "backdrop") if i else ""})
@@ -451,7 +451,7 @@ def api_search():
     reviews = []
     for r in (x for x in rv.values() if x["told"]):
         if q in (r["title"] or "").lower() or q in (r["label"] or "").lower() or q in (r["body"] or "").lower():
-            i = find(r["plex_key"], r["ref"])
+            i = find(r["plex_key"], r["ref"], listed=True)
             reviews.append({"ref": r["ref"], "key": i["key"] if i else "", "label": r["label"], "title": r["title"], "rating": r["rating"],
                             "poster": img_url(i) if i else ""})
             if len(reviews) >= 6:
@@ -586,8 +586,6 @@ def _push_key(who):
 @bp.get("/api/item")
 def api_item():
     who = owner()
-    if str(request.args.get("key") or "").startswith(("tmdb:", "mal:")) and too_often("item-ext", 60, 60):   # each one asks other sites
-        return jsonify(found=False, msg="Too many pages at once: wait a minute"), 429
     item = find(request.args.get("key"), request.args.get("ref"))
     review = get_review(item["ref"] if item else request.args.get("ref"), who)
     if item is None and review is None:
@@ -1171,7 +1169,7 @@ def api_reviews():
         r["tags"] = tm.get(r["ref"], [])
         r["count"] = many.get(r["ref"], 1)
         r["covered"] = r["ref"] in asked   # 0.9.7: shared, and no word yet about spoilers
-        i = find(r["plex_key"], r["ref"])
+        i = find(r["plex_key"], r["ref"], listed=True)
         r["key"] = i["key"] if i else ""
         r["poster"] = img_url(i) if i else ""
         r.update(own_backdrop(i))
@@ -1194,7 +1192,7 @@ def api_reviews_save():
         return jsonify(ok=False, msg=str(e) if "between" in str(e) else "Invalid rating"), 400
     if not title and not words and rating is None:   # a rating alone is enough
         return jsonify(ok=False, msg="Pick a rating or write a review first"), 400
-    if words and room.full(owner()):
+    if (title or words) and room.full(owner()):
         return jsonify(ok=False, msg=room.FULL), 400
     from . import reviewstack
     if reviewstack.twice(title, words):
@@ -1431,7 +1429,7 @@ def api_reviews_bulk():
         add_s &= {s["id"] for s in reviewlinks.posted_sites(p)}   # only real sites of the user
         updates = []
         for r in rows:
-            item = find(r["plex_key"], r["ref"])
+            item = find(r["plex_key"], r["ref"], listed=True)
             if item and item["ref"] != r["ref"]:
                 item = None
             show = lib["items"].get(item.get("show_key") or "") if item else None
@@ -1843,6 +1841,10 @@ def review_draft():
     item = find(b.get("key"))
     if not item:
         return jsonify(ok=False, msg="Title not found. Run a scan."), 404
+    try:   # before the draft is counted
+        rating = parse_rating(b.get("rating"))
+    except (TypeError, ValueError):
+        return jsonify(ok=False, msg="Invalid rating"), 400
     p = ai.ai_prefs(who)
     if p["api"] == aikeys.ASK:
         return jsonify(ok=False, msg="You removed the key Generate here used. Choose another one in Settings › Review assistant."), 409
@@ -1856,7 +1858,7 @@ def review_draft():
             return jsonify(ok=False, msg=ai.limit_message(left[1])), 429
         aikeys.count_draft(who, choice)
     try:
-        title, text = ai.draft_via_api(choice, ai.build_prompt(item, who, _with_quick_notes(b, who, item), b.get("rating")), who)
+        title, text = ai.draft_via_api(choice, ai.build_prompt(item, who, _with_quick_notes(b, who, item), rating), who)
     except ai.NotAnswered as e:
         aikeys.uncount_draft(who, choice)   # nothing written: it does not count
         return jsonify(ok=False, msg=str(e)), 502

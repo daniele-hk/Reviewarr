@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from . import VERSION
 from .secretbox import get_secret
 from .settings import integ
-from .util import safe_error
+from .util import finite, safe_error, scan_on
 from .util import urlopen as _urlopen
 
 # Plex's numbers for the kinds of items in a library section
@@ -74,7 +74,7 @@ def _str(v, n=500):
 
 def _num(v):
     """A number from the answer, or None (a string, a bool or an object is not a number)."""
-    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+    return finite(v)
 
 
 def _int(v):
@@ -331,6 +331,7 @@ def scan_items(include_episodes, progress):
                 if KEY.fullmatch(rec["key"]):
                     items[rec["key"]] = rec
             start += len(batch)
+            scan_on(start)
             progress(None, len(batch), None)
             if len(batch) < PAGE:
                 break

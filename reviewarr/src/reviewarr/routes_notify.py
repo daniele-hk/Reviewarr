@@ -87,6 +87,8 @@ def notify_channel_delete():
 def notify_channel_icon():
     """multipart with a file (Discord: the webhook picture) or JSON {id, url} (the icon address)."""
     who = owner()
+    if too_often("notify-channel", 10, 60):
+        return jsonify(ok=False, msg="Too many changes at once: wait a minute"), 429
     try:
         if request.files.get("file"):
             notify.upload_discord_icon(who, _int(request.form.get("id")), request.files["file"].read(1024 * 1024 + 1))

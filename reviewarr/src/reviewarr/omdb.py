@@ -309,6 +309,8 @@ def refresh(only=""):
             done += 1
         for imdb in odd if len(odd) < ODD_MAX else ():   # it waits its turn again; what was known of it stays
             state["items"][imdb] = dict(state["items"].get(imdb) or {"nf": 1}, f=stamp)
+            with _asked_lock:   # that date counts for a page just opened too: it was asked again every 20 seconds
+                _asked.pop(imdb, None)
         before, state["error"] = state["error"], ""
         if problem:
             e = problem[0]

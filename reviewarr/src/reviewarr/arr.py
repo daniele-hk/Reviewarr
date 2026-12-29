@@ -10,6 +10,7 @@ import urllib.request
 
 from datetime import date, datetime, timedelta
 
+from . import netguard
 from .util import urlopen as _urlopen
 
 from .secretbox import get_secret, secret_source
@@ -106,6 +107,13 @@ def _fetch(app, start, end):
         return []
     _keep(key, data)
     return data
+
+
+def _kept(app, start, end):
+    """True when _fetch would answer at once."""
+    with _cache_lock:
+        hit = _cache.get((app, start.isoformat(), end.isoformat()))
+    return bool(hit) and time.time() - hit[0] < STALE
 
 
 def _months(start, end):
@@ -263,6 +271,8 @@ def events(start, end, regions=None, early=False):
     out = []
     shows = {}
     side = None
+    if configured("sonarr") and not _kept("sonarr", *_months(start, end + timedelta(days=1))):
+        netguard.waits()   # this request stands still until Sonarr's thread is back
     if configured("sonarr"):   # 0.8.19: Sonarr is asked while Radarr is (one after the other before)
         def run():
             try:

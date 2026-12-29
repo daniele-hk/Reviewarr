@@ -177,19 +177,34 @@ def people():
 
 
 def import_people(admin, picks, email, base_url):
+    from . import tracearr
     from .medialinks import CLAIM
+    from .notify import EMAIL_RE
     with CLAIM:   # one import at a time, and nobody links an account meanwhile
-        return _import(admin, picks, email, base_url)
+        results = _import(admin, picks, base_url)
+    for res in results if email else ():   # then the emails: a slow mail server kept everybody from linking an account
+        if not res.get("link"):
+            continue
+        try:
+            addr = (tracearr.tr_get("/users/" + res["id"]) or {}).get("email")
+        except tracearr.TracearrError as e:
+            res["mail"] = str(e)
+            continue
+        if isinstance(addr, str) and EMAIL_RE.fullmatch(addr):
+            ok, msg = send(admin, addr, res["username"], res["link"])
+            res["mailed"], res["mail"] = ok, ("Sent to %s" % _mask(addr)) if ok else msg
+        else:
+            res["mailed"], res["mail"] = False, "Tracearr knows no address"
+    return results
 
 
-def _import(admin, picks, email, base_url):
+def _import(admin, picks, base_url):
     """picks: [{id, username, link_to?}] chosen by the admin. Creates the users (or links the existing one the admin
-    ticked), makes an invite for each new one and, with email, sends it. Returns one result per pick."""
+    ticked) and makes an invite for each new one. Returns one result per pick."""
     from werkzeug.security import generate_password_hash
     from . import tracearr
     from .auth import INVITED, USERNAME_RE, get_user
     from .history import _hdb_names, owners
-    from .notify import EMAIL_RE
     results = []
     with db() as c:
         linked = {t for (t,) in c.execute("SELECT tracearr_user FROM users WHERE COALESCE(tracearr_user, '') != ''")}
@@ -240,14 +255,4 @@ def _import(admin, picks, email, base_url):
         link = base_url.rstrip("/") + "/#/invite/" + token
         log("security", "User %s created from Tracearr by %s (invite)" % (name, admin))
         res.update(ok=True, username=name, link=link, hours=HOURS)
-        if email:
-            try:
-                addr = (tracearr.tr_get("/users/" + pid) or {}).get("email")
-            except tracearr.TracearrError as e:
-                addr, res["mail"] = None, str(e)
-            if isinstance(addr, str) and EMAIL_RE.fullmatch(addr):
-                ok, msg = send(admin, addr, name, link)
-                res["mailed"], res["mail"] = ok, ("Sent to %s" % _mask(addr)) if ok else msg
-            elif "mail" not in res:
-                res["mailed"], res["mail"] = False, "Tracearr knows no address"
     return results

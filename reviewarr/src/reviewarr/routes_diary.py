@@ -4,7 +4,7 @@ from flask import Blueprint, Response, jsonify, request
 
 from . import diary, recap
 from .auth import is_admin, owner, too_often
-from .routes_me import _kind
+from .routes_me import _kind, right_size
 from .util import json_body
 
 bp = Blueprint("diary", __name__)
@@ -78,8 +78,9 @@ def diary_sticker_add():
     if len(data) > diary.MAX_STICKER:
         return jsonify(ok=False, msg="The sticker must be 100 KB or smaller"), 400
     kind = _kind(data)
-    if not kind:
-        return jsonify(ok=False, msg="Use a JPG, PNG or WebP image"), 400
+    wrong = right_size(data, kind)
+    if wrong:
+        return jsonify(ok=False, msg=wrong), 400
     if too_often("sticker", 30, 60):
         return jsonify(ok=False, msg="Too many uploads at once. Wait a moment."), 429
     sid, err = diary.add_sticker(owner(), data, kind[1])

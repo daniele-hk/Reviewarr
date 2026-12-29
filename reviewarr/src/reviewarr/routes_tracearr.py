@@ -6,7 +6,7 @@ import threading
 from flask import Blueprint, jsonify, request
 
 from . import invites, srvpeople, tracearr
-from .auth import admin_required, current_user, failed, get_user, invite_links, public_base, reauth_problem, throttled, too_often
+from .auth import admin_required, current_user, failed, get_user, invite_links, outbound, public_base, reauth_problem, throttled, too_often
 from .library import lib
 from .settings import update_section
 from .util import json_body
@@ -107,6 +107,7 @@ def tracearr_config():
 
 @bp.post("/api/tracearr/test")
 @admin_required
+@outbound
 def tracearr_test():
     if not tracearr.tracearr_on():
         return jsonify(ok=False, msg="Set the Tracearr address and API key first"), 400
@@ -243,6 +244,7 @@ def tracearr_people():
 
 @bp.post("/api/users/tracearr-import")
 @admin_required
+@outbound
 def tracearr_import():
     """Creates the people the admin ticked as users (role user) with an invite each. No password, as server_import."""
     b = json_body()

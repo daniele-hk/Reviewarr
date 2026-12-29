@@ -7,7 +7,7 @@ import threading
 from flask import Blueprint, Response, jsonify, request, send_file
 
 from . import ai, arr, backups, emby, images, jellyfin, localart, plex, silo, tautulli, tracearr
-from .auth import admin_required, reauth_problem, too_often
+from .auth import admin_required, outbound, reauth_problem, too_often
 from .logs import log
 from .util import describe, json_body, listing, mapping, text, whole
 from .secretbox import SECRET_ENV, MasterKeyError, get_secret, secret_source, set_secret
@@ -194,6 +194,7 @@ def _form(b, action):
 
 @bp.post("/api/integrations/test")
 @admin_required
+@outbound
 def integrations_test():
     from . import integrations
     b = body()
@@ -205,6 +206,7 @@ def integrations_test():
 
 @bp.post("/api/integrations/models")
 @admin_required
+@outbound
 def integrations_models():
     """0.6.5: the models an AI provider offers now, for the Model menu (names only, never the key)."""
     from . import integrations
@@ -220,6 +222,7 @@ def integrations_models():
 
 @bp.post("/api/arr/test")
 @admin_required
+@outbound
 def arr_test():
     app_name = text(body().get("app"))
     if app_name not in arr.APPS:
@@ -358,6 +361,7 @@ def compute_next(sch, base):
 
 @bp.post("/api/settings/test-plex")
 @admin_required
+@outbound
 def settings_test_plex():
     return jsonify(plex.test())
 
@@ -460,6 +464,7 @@ def tautulli_config():
 
 @bp.post("/api/tautulli/test")
 @admin_required
+@outbound
 def tautulli_test():
     if not tautulli.tautulli_on():
         return jsonify(ok=False, msg="Set the Tautulli address and API key first"), 400

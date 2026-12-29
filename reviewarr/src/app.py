@@ -169,6 +169,8 @@ def _guard():
     g._t0 = time.perf_counter()
     netguard.set_ticket(netguard.Ticket(lambda: auth.owner().lower() or "ip:" + auth.client_ip(),
                                         pictures=PICTURES.fullmatch(request.path) is not None, refuse=request.method in ("GET", "HEAD")))
+    if not request.path.startswith("/api/") and (request.content_length or "chunked" in (request.headers.get("Transfer-Encoding") or "").lower()):
+        return jsonify(ok=False, msg="The request is too large"), 413   # pages and files only: nothing there takes a body, it is not read
     if request.path.startswith("/api/"):
         g._together = system.enter()   # developer measurements: how many requests run at the same time
         if ALLOWED_HOSTS and _host_name(request.host) not in ALLOWED_HOSTS:
@@ -253,8 +255,8 @@ def _dispatch(*a, **kw):
     """The page asked for, or "busy" when it needs another site and every place is taken (netguard.Busy)."""
     try:
         return Flask.dispatch_request(app, *a, **kw)
-    except netguard.Busy:
-        return auth.busy()
+    except netguard.Busy as e:
+        return auth.busy(e)
 
 
 app.dispatch_request = _dispatch

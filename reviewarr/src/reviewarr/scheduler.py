@@ -163,8 +163,14 @@ def _plays_loop():
         started = time.time()
         try:
             playlog.tick()
-        except Exception:  # noqa: BLE001
-            pass
+            playlog.state["loop_error"] = ""
+        except Exception as e:  # noqa: BLE001  said once in the log: the recording may have stopped
+            from .util import safe_error
+            said = safe_error(e)
+            if playlog.state.get("loop_error") != said:
+                playlog.state["loop_error"] = said
+                from .logs import log
+                log("app", "The viewing history was not recorded: %s" % said, "error", user="", ip="")
         time.sleep(max(5.0, playlog.POLL - (time.time() - started)))
 
 

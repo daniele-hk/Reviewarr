@@ -26,6 +26,9 @@ from .util import listing, mapping, now, safe_error
 
 UA = "Reviewarr/0.5 (self-hosted review journal; feed reader)"
 MAX_BYTES = 2 * 1024 * 1024
+# the encodings of web pages; the others Python knows are no web text, and some take minutes on a page made for it
+WEB_TEXT = re.compile(r"(?i)utf-?8|utf-16(le|be)?|(us-)?ascii|iso-8859-(\d|1[013-6])|latin-?1|windows-125\d|cp(874|125\d)|koi8-[ru]|"
+                      r"shift-jis|euc-(jp|kr)|iso-2022-jp|gb2312|gbk|gb18030|big5")
 MAX_CUSTOM = 20
 MAX_ROUND = 60     # addresses read in one round, the ones waiting longest first
 MAX_KEPT = 1500    # headlines kept of one feed, the newest
@@ -568,7 +571,7 @@ class _Article(HTMLParser):
     BLOCK = {"p": "p", "h2": "h", "h3": "h", "h4": "h", "li": "li", "blockquote": "q"}
     JUNK = re.compile(r"related|newsletter|promo|advert|sponsor|share|social|comment|subscribe|recirc|widget|sidebar|outbrain|taboola|"
                       r"display-card|embed|quiz|poll|affiliate|trending|popular|next-article|read-more|breadcrumb|tags", re.I)
-    MAX_DEPTH, MAX_BLOCKS, MAX_TAGS = 200, 2000, 60000   # far above a real article: each block keeps the elements around it
+    MAX_DEPTH, MAX_BLOCKS, MAX_TAGS = 200, 2000, 120000   # far above a real article: each block keeps the elements around it
     KEEP = re.compile(r"article|content|body|entry|post|main|story", re.I)   # "article-with-sidebar" is the article, not a sidebar
 
     def __init__(self):
@@ -607,6 +610,9 @@ class _Article(HTMLParser):
     def handle_endtag(self, tag):
         if tag == "script":
             self.inld = False
+        self.n += 1   # a closing tag counts too: each one is looked for among the open ones
+        if self.n >= self.MAX_TAGS:
+            raise _Enough()
         if not any(t == tag for t, _, _ in self.stack):
             return
         while self.stack:
@@ -693,7 +699,8 @@ def read(guid, feed):
             if "html" not in (r.headers.get("Content-Type") or ""):
                 raise FeedError("not a page")
             raw = r.read(MAX_BYTES)
-            cs = r.headers.get_content_charset() or "utf-8"
+            cs = (r.headers.get_content_charset() or "").replace("_", "-")
+            cs = cs if WEB_TEXT.fullmatch(cs) else "utf-8"
         p = _Article()
         try:
             p.feed(raw.decode(cs, "replace"))
@@ -719,6 +726,7 @@ def read(guid, feed):
             _read_cache.pop(k, None)
     _read_cache[(feed, guid)] = (time.time(), out)
     return out
+
 
 def preread(limit=40):
     """Reads the newest headlines in the background (four at a time), so the reader opens at once."""

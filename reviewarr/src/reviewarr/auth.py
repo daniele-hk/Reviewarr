@@ -477,10 +477,14 @@ class _Slot:
         return False
 
 
-def busy():
-    """No place now: the page asks again by itself (Retry-After: app.js, imgretry.js)."""
-    resp = jsonify(ok=False, msg=BUSY_MSG)
+def busy(why=None):
+    """No place now: the page asks again by itself (Retry-After: app.js, imgretry.js). why: the netguard.Busy; one with
+    words of its own (too many in a minute) is only shown."""
+    said = str(why or "")
+    resp = jsonify(ok=False, msg=said or BUSY_MSG)
     resp.status_code = 429
+    if said:
+        return resp
     resp.headers["Retry-After"] = "1"
     return resp
 
@@ -496,8 +500,8 @@ def outbound(fn):
         try:
             with outbound_slot():
                 return fn(*a, **kw)
-        except netguard.Busy:
-            return busy()
+        except netguard.Busy as e:
+            return busy(e)
     return wrap
 
 

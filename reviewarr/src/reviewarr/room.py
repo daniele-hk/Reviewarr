@@ -12,8 +12,9 @@ from .db import db
 
 MAX_WORDS = 100 * 1000 * 1000
 FULL = "Your account holds too much text: delete something first"
+A_ROW = 200    # characters each text counts at least: a million empty ones fill the disk as well
 COUNTED = 30   # seconds a count is used again: a save must not read everything each time
-_TEXTS = (("reviews", "title", "body"), ("review_older", "title", "body"), ("drafts", "title", "body", "notes"), ("notes", "body"),
+_TEXTS = (("reviews", "title", "body"), ("review_older", "title", "body"), ("drafts", "title", "body", "notes"), ("draft_more", "title", "body", "notes"), ("notes", "body"),
           ("diary_pages", "data"))
 _words, _lock = {}, threading.Lock()
 
@@ -27,8 +28,8 @@ def words(who):
     n = 0
     with db() as c:
         for table, *cols in _TEXTS:
-            n += c.execute("SELECT COALESCE(SUM(%s), 0) FROM %s WHERE owner = ?"  # nosec B608 (fixed names)
-                           % (" + ".join("LENGTH(COALESCE(%s, ''))" % x for x in cols), table), (who,)).fetchone()[0]
+            n += c.execute("SELECT COALESCE(SUM(%s), 0) + COUNT(*) * %d FROM %s WHERE owner = ?"  # nosec B608 (fixed names)
+                           % (" + ".join("LENGTH(COALESCE(%s, ''))" % x for x in cols), A_ROW, table), (who,)).fetchone()[0]
     if len(_words) > 1000:
         _words.clear()
     _words[k] = (time.monotonic(), n)

@@ -14,6 +14,7 @@ import urllib.parse
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
 
+from . import netguard
 from .db import db
 from .secretbox import get_secret
 from .util import CACHE_DIR, now, read_json, safe_error, urlopen, write_json
@@ -54,6 +55,7 @@ def enabled():
 # --------------------------------------------------------------------------
 def _get(url, headers=None):
     """One request at a time; Jikan allows about 3 a second and 60 a minute."""
+    netguard.waits()   # before the line, not at its end: standing in it holds a thread too
     with _net:
         wait = (0.35 if source() == "api" else 1.1) - (time.time() - _pace["at"])
         if wait > 0:
@@ -214,7 +216,10 @@ def get(mal_id, refresh=False):
     """The entry (from cache when fresh enough); None when MAL cannot be reached and nothing is cached."""
     key = str(int(mal_id))
     e = _load().get(key)
-    if e and not refresh and _fresh(e):
+    only = netguard.kept()
+    if e and not refresh and (only or _fresh(e)):
+        if only and not _fresh(e):
+            only.stale = True
         return e["d"]
     try:
         d = fetch(mal_id)
@@ -425,6 +430,7 @@ def anilist(gql, variables=None, max_bytes=2 * 1024 * 1024):
     """0.8.6: one AniList GraphQL query (public API, no key), paced with the other AniList lookups of this module
     (one every two seconds). Returns its "data"; raises when AniList does not answer or reports errors."""
     body = json.dumps({"query": gql, "variables": variables or {}}).encode()
+    netguard.waits()
     with _al["lock"]:
         wait = 2 - (time.time() - _al["last"])
         if wait > 0:
@@ -450,6 +456,7 @@ def _by_anilist(title, year, kind, query=None):
     gql = ("query ($s: String) { Page(perPage: 8) { media(search: $s, type: ANIME) { idMal format episodes "
            "startDate { year } title { romaji english native } synonyms } } }")
     body = json.dumps({"query": gql, "variables": {"s": q}}).encode()
+    netguard.waits()
     with _al["lock"]:
         wait = 2 - (time.time() - _al["last"])
         if wait > 0:
@@ -501,6 +508,7 @@ def aired(mal_id):
         return hit.get("n") or 0
     gql = "query ($id: Int) { Media(idMal: $id, type: ANIME) { episodes nextAiringEpisode { episode } } }"
     n = 0
+    netguard.waits()
     try:
         with _al["lock"]:
             wait = 2 - (time.time() - _al["last"])

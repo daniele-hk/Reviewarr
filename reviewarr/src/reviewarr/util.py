@@ -55,6 +55,20 @@ def give_back():
         _libc["trim"](0)
 
 
+def finite(v):
+    """A number of another server's answer, or None: not a text, not true / false, and not the endless ones JSON lets through."""
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) and abs(v) < 1e15 else None
+
+
+SCAN_MAX = 1000000   # titles of one library: a server that never says "that was the last page" would be read for ever
+
+
+def scan_on(n):
+    """Called with the titles read so far: raises when there are too many (a scan cut short would look like titles removed)."""
+    if n > SCAN_MAX:
+        raise ValueError("the server keeps sending titles without an end")
+
+
 def read_json(path, default):
     try:
         with open(path, encoding="utf-8") as f:

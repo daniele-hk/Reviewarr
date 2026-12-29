@@ -13,7 +13,7 @@ import threading
 import urllib.error
 import urllib.request
 
-from . import tmdb
+from . import netguard, tmdb
 from .logs import log
 from .util import describe, urlopen
 
@@ -110,6 +110,7 @@ def _anilist(mal_id):
     import time
     gql = "query ($m: Int) { Media(idMal: $m, type: ANIME) { trailer { id site } } }"
     body = json.dumps({"query": gql, "variables": {"m": int(mal_id)}}).encode()
+    netguard.waits()
     with _al["lock"]:
         wait = 2 - (time.time() - _al["last"])
         if wait > 0:

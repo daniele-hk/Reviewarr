@@ -299,7 +299,7 @@ def news_get():
         mw = serverstats.most_watched(7)
         items = []
         for x in mw["items"]:
-            it = find(x["key"])
+            it = find(x["key"], listed=True)
             if it:
                 items.append({"title": x["title"], "link": "#/title/" + quote(x["key"], safe=""), "poster": img_url(it),
                               "note": "%d %s · %d %s" % (x["people"], "person" if x["people"] == 1 else "people", x["views"], "view" if x["views"] == 1 else "views"),
@@ -664,6 +664,8 @@ def discover_more():
     q = request.args.get("q") or ""
     if q and too_often("dsc-search", 60, 60):
         return jsonify(ok=False, msg="Too many searches at once: try again in a minute"), 429
+    if too_often("dsc-list", 240, 60):   # far more than a person scrolls
+        return jsonify(ok=False, msg="Too many pages at once: wait a minute"), 429
     try:
         page = min(max(int(request.args.get("page") or 1), 1), 20)
     except ValueError:
@@ -717,6 +719,8 @@ def discover_list():
         return jsonify(ok=False, msg="Unknown list"), 400
     if f["src"] == "search" and too_often("dsc-search", 60, 60):   # 0.8.8: words from Ctrl+K, a new TMDB / AniList query each
         return jsonify(ok=False, msg="Too many searches at once: try again in a minute"), 429
+    if too_often("dsc-list", 240, 60):
+        return jsonify(ok=False, msg="Too many pages at once: wait a minute"), 429
     try:
         page = int(request.args.get("page") or 1)
     except ValueError:
@@ -919,6 +923,8 @@ def person_filmography():
     from concurrent.futures import ThreadPoolExecutor
 
     from . import arr, extras
+    if tmdb_often():
+        return jsonify(found=False, tmdb=True, msg="Too many pages at once: wait a minute"), 429
     netguard.waits()
     with ThreadPoolExecutor(max_workers=1) as pool:   # 0.6.5: Radarr's list is read while TMDB answers, not after
         radarr = pool.submit(arr.radarr_tmdb_ids) if arr.configured("radarr") else None
