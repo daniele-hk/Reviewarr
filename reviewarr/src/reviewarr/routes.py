@@ -1908,7 +1908,7 @@ def api_history():
 def api_stats():
     from .stats import dashboard
     period = request.args.get("period") or ""
-    if period != "all" and not re.fullmatch(r"\d{4}", period):
+    if period != "all" and not re.fullmatch(r"(?:19|20)[0-9]{2}", period):   # a year there can be plays of
         period = ""
     # whose plays: your own; an admin may pick another Tautulli user or "all" (tautulli_user checks the role)
     uid = tautulli_user((request.args.get("user") or "").strip() or None)

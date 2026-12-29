@@ -255,6 +255,12 @@ def _clean(more=0):
         _pending.pop(min(_pending, key=lambda k: _pending[k]["at"]), None)
 
 
+def sweep():
+    """From the scheduler loop: a file nobody went on with does not stay in memory until the next one comes."""
+    with _lock:
+        _clean()
+
+
 def pending(owner):
     with _lock:
         e = _pending.get(owner.lower())

@@ -107,6 +107,8 @@ def tidy_memory():
     if time.time() - _tidied["at"] < 300:
         return
     _tidied["at"] = time.time()
+    from . import importer
+    importer.sweep()
     give_back()
 
 

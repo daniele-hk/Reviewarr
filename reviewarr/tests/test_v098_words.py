@@ -329,6 +329,20 @@ def test_values_of_another_kind_are_no_server_error(client):
         assert client.get("/api/calendar?start=" + day).status_code == 400
 
 
+def test_a_year_that_cannot_be_is_no_server_error(client):
+    for y in ("0000", "9999", "2024"):
+        assert client.get("/api/stats?period=" + y).status_code == 200
+
+
+def test_a_file_left_half_way_does_not_stay_in_memory(client, monkeypatch):
+    from reviewarr import scheduler
+    importer.read(OWNER, b"Title,Year,Rating\nHeat,1995,8\n", "a.csv")
+    importer._pending[OWNER]["at"] -= importer.KEEP_FOR + 60
+    monkeypatch.setitem(scheduler._tidied, "at", 0)
+    scheduler.tidy_memory()
+    assert OWNER not in importer._pending
+
+
 def test_a_line_of_an_exported_review_is_never_a_formula():
     from reviewarr.routes import _cell
     assert _cell("Nice film\n=1+1") == "Nice film\n'=1+1" and _cell("a\r\n  @x") == "a\r\n  '@x" and _cell("two\nlines = fine") == "two\nlines = fine"

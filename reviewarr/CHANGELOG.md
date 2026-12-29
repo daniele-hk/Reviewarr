@@ -60,7 +60,7 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **My reviews, Select** says how many of the chosen reviews the filters are hiding.
 
 ### Deleting titles
-- **Library care** never counts missing or old watch data as "not watched", keeps a show that anybody in the viewing history is still watching, follows *Don't delete* for the whole title, and leaves alone what it cannot find in the library.
+- **Library care** never counts missing or old watch data of who asked for the title, of Tautulli or of Tracearr as "not watched", keeps a show that anybody in the viewing history is still watching, follows *Don't delete* for the whole title, and leaves alone what it cannot find in the library.
 - **Library care, daily run**: switching back to *Preview*, or a rule off, also stops a run that is going on. A run waits when Tautulli was not read in the last day, as it did for Tracearr.
 - **Two copies** of the same title on a server count as one: watched on either is watched.
 - **Lists of an admin** no longer bring back a title that was deleted from Reviewarr.
@@ -81,6 +81,7 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - The pages open also while the whole viewing history is read from Tautulli or Tracearr, and one odd play no longer stops the others.
 - My reviews, the drafts and Home no longer wait for TMDB or MyAnimeList, one title after the other.
 - *Sign out* says so when the server did not answer.
+- The guide says what a full backup does not hold.
 - A develop build that is very far behind is no longer shown as *Up to date*.
 - *Edit words* in the Diary shows its pencil again.
 - **Imports**: titles in Cyrillic, Japanese, Greek, Arabic and other alphabets are no longer mixed up with each other.
