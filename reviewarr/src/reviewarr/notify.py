@@ -210,6 +210,7 @@ def _clean(text):
 
 
 NOT_LOCAL = "This server cannot be used: only ntfy servers on the internet (an admin can use a local one)"
+AT_HOME = "This server is on the home network of Reviewarr: only an admin's channel can use it"
 NOT_LOCAL_MAIL = "This mail server cannot be used: only mail servers on the internet (an admin can use a local one)"
 NOT_LOCAL_APPRISE = ("Stopped: Apprise was sent to an address that is not the server written in the channel "
                      "(a redirect, or a server given elsewhere in the address). Write that server as the address itself.")
@@ -333,7 +334,9 @@ def _send_email(url, title, body, local_ok):
         return False, "The mail server does not offer STARTTLS here: try SSL/TLS on port 465"
     except (smtplib.SMTPRecipientsRefused, smtplib.SMTPSenderRefused):
         return False, "The mail server refused the sender or the recipient"
-    except netguard.NetError:
+    except netguard.NetError as e:
+        if str(e) == netguard.OWN_MSG:
+            return False, AT_HOME
         return False, NOT_LOCAL_MAIL if not local_ok else "Could not connect to the mail server (check the server and the port)"
     except ssl.SSLError:
         return False, "The secure connection failed (check the port and the security: 587 = STARTTLS, 465 = SSL/TLS)"
@@ -371,7 +374,9 @@ def _send_ntfy(url, title, body, local_ok):
         if code == 404:
             return False, "The service does not know this webhook, chat or topic (not found)"
         return False, "The service did not accept the message (check the details)"
-    except netguard.NetError:
+    except netguard.NetError as e:
+        if str(e) == netguard.OWN_MSG:
+            return False, AT_HOME
         return False, NOT_LOCAL if not local_ok else "Could not connect to the service (check the server address and that it is reachable)"
     except (OSError, ValueError):
         return False, "Could not connect to the service (check the server address and that it is reachable)"
@@ -403,7 +408,7 @@ def send(url, title, body, local_ok=True):
     """(ok, message); never raises: a title no service can carry must not stop the queue."""
     from .netguard import own_allowed
     with masking(_secrets(url)):
-        old = own_allowed.set(True)   # an ntfy or mail server at home reached by its public name: nothing of its answer is shown
+        old = own_allowed.set(bool(local_ok))   # a server at home reached by its public name: an admin's channels only
         try:
             ok, msg = _send(url, _LINES.sub(" ", str(title or "")), str(body or ""), local_ok)
             return ok, redact(msg)
@@ -943,6 +948,9 @@ def deliver(who, at=None):
             if not ok:
                 from .logs import log
                 log("app", "Notification to %s (%s) failed: %s" % (ch["name"], who, msg), "warn", user="", ip="")
+                if msg == AT_HOME:   # 0.9.8: made before servers at home were for admins only
+                    add_notice(who, "care", "Your channel %s cannot be used any more" % ch["name"], msg + ". Your notifications stay here, under the bell: "
+                               "add another channel in Settings \u203a Notifications to get them elsewhere too.", "#/settings/notifications", "channel-home:%d" % cid, [])
             sent += ok
         with db() as c:
             if waits:

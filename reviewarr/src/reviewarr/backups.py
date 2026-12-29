@@ -22,7 +22,7 @@ from datetime import datetime, timedelta, timezone
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 
-from . import secretbox, withdrawn
+from . import fullbackup, secretbox, withdrawn
 from .db import init_db
 from .settings import effective, load_settings, save_settings, update_section
 from .util import BACKUP_DIR, DATA, DB_PATH, SETTINGS_PATH, local_now, lock, now, read_json
@@ -605,8 +605,9 @@ def _backup_key(master):
 IMPORT_MAX = 150 * 1024 * 1024   # (deploy/nginx has it too) the largest full backup the page can restore
 
 
-def export_full():
-    buf = io.BytesIO()
+def export_full(left=None):
+    """The file, encrypted. left: a list that gets what was too large to go in (fullbackup.add)."""
+    buf, out = io.BytesIO(), []
     with tempfile.TemporaryDirectory(dir=DATA, prefix=TMP_PREFIX) as tmp:
         copy = os.path.join(tmp, "reviews.db")
         with closing(sqlite3.connect(DB_PATH)) as src, closing(sqlite3.connect(copy)) as dst:
@@ -614,7 +615,10 @@ def export_full():
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
             z.write(copy, "reviews.db")
             z.writestr("settings.json", json.dumps(read_json(SETTINGS_PATH, {})))
-            z.writestr("meta.json", json.dumps({"app": "reviewarr", "format": 2, "at": now()}))
+            out = fullbackup.add(z, tmp, lambda: IMPORT_MAX - buf.tell() - 1024 * 1024)
+            z.writestr("meta.json", json.dumps({"app": "reviewarr", "format": 2, "at": now(), "left_out": out}))
+    if left is not None:
+        left += out
     nonce = secrets.token_bytes(12)
     ct = AESGCM(_backup_key(secretbox.master_key())).encrypt(nonce, buf.getvalue(), MAGIC2)
     return MAGIC2 + nonce + ct
@@ -626,11 +630,10 @@ MEMBER_MAX = {"reviews.db": 2 * 1024 ** 3, "settings.json": 5 * 1024 ** 2, "meta
 def _check_members(z):
     """Only the files a full backup has, each with a size limit and a sane compression ratio (no zip bombs)."""
     infos = z.infolist()
-    if len(infos) > len(MEMBER_MAX):
-        raise ValueError("This is not a Reviewarr full backup")
+    fullbackup.check(infos)
     for i in infos:
-        limit = MEMBER_MAX.get(i.filename)
-        if limit is None or i.file_size > limit or (i.compress_size and i.file_size / i.compress_size > 200):
+        limit = MEMBER_MAX.get(i.filename) or fullbackup.limit_of(i.filename)
+        if not limit or i.file_size > limit or (i.compress_size and i.file_size / i.compress_size > 200):
             raise ValueError("This is not a Reviewarr full backup")
 
 
@@ -769,7 +772,7 @@ def import_full(blob, master_text="", passphrase="", preview=False, left=None):
                 made = json.loads(z.read("meta.json")).get("at") if "meta.json" in names else None
             except (ValueError, AttributeError):
                 made = None
-            return dict(summary(path, old_key), other_key=old_key != secretbox.master_key(),
+            return dict(summary(path, old_key), more=fullbackup.look(z, tmp), other_key=old_key != secretbox.master_key(),
                         integrations=_integration_changes(data if isinstance(data, dict) else {}),
                         left=_take_settings(load_settings(), data if isinstance(data, dict) else {}),
                         made=str(made)[:40] if made else None)
@@ -796,6 +799,7 @@ def import_full(blob, master_text="", passphrase="", preview=False, left=None):
                     _take_settings(cur, data)
                     save_settings(cur)
                     siloserver.restored(silo_was)
+                    fullbackup.put_in(z, tmp)
                 except Exception as e:   # 0.9.8: never the database of the backup with the settings of today
                     try:
                         _put_back(saved)

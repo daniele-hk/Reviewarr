@@ -212,7 +212,7 @@ def test_a_restore_that_fails_at_the_settings_changes_nothing(client, monkeypatc
 
 
 def test_a_full_disk_is_said_when_a_full_backup_is_made(client, monkeypatch):
-    monkeypatch.setattr(backups, "export_full", lambda: (_ for _ in ()).throw(OSError(28, "No space left on device")))
+    monkeypatch.setattr(backups, "export_full", lambda *a: (_ for _ in ()).throw(OSError(28, "No space left on device")))
     r = post(client, "/api/backups/export", {"password": OWNER_PW})
     assert r.status_code == 400 and "space" in r.json["msg"]
     assert settings.load_settings()["backup"]["result"]["ok"] is False

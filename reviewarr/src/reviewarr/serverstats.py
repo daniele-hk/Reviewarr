@@ -217,9 +217,13 @@ def stats(server, days, fresh=False):
     return v
 
 
+ROW_PEOPLE, ROW_EACH, ROW_TITLES = 3, 2, 3   # 0.9.8: who watched something, who finished each title, how many titles
+
+
 def most_watched(days=7, n=12):
     """0.8.17 Spotlight › Most watched on the servers (for everyone): the titles most people finished in
-    the last days, every server together, from Reviewarr's viewing history. Counts only: never who watched."""
+    the last days, every server together, from Reviewarr's viewing history. Counts only: never who watched. 0.9.8: empty
+    unless enough people watched enough of the same titles: with fewer, the row would say what one person watched."""
     k = ("spotlight", days)
     with _lock:
         hit = _cache.get(k)
@@ -227,7 +231,9 @@ def most_watched(days=7, n=12):
         return hit[1]
     try:
         v = from_history("all", days)
-        out = {"people": v.get("people", 0), "items": [x for x in v.get("popular") or [] if x["key"]][:n]}
+        out = {"people": v.get("people", 0), "items": [x for x in v.get("popular") or [] if x["key"] and x["people"] >= ROW_EACH][:n]}
+        if out["people"] < ROW_PEOPLE or len(out["items"]) < ROW_TITLES:
+            out = {"people": 0, "items": []}
     except Exception:  # noqa: BLE001  a bonus row never breaks Spotlight
         out = {"people": 0, "items": []}
     with _lock:

@@ -1240,8 +1240,8 @@ def users_create():
     hashed = generate_password_hash(pw)
     with db() as c:
         try:
-            made = c.execute("INSERT INTO users (username, pw, created, role, temp_until) SELECT ?,?,?,?,? WHERE ? = 0 OR NOT EXISTS (SELECT 1 FROM users)",
-                             (name, hashed, now(), role, INVITED if invite else "", int(first))).rowcount
+            made = c.execute("INSERT INTO users (username, pw, created, role, temp_until, must_change) SELECT ?,?,?,?,?,? WHERE ? = 0 OR NOT EXISTS (SELECT 1 FROM users)",
+                             (name, hashed, now(), role, INVITED if invite else "", int(not first and not invite), int(first))).rowcount   # a password known to an admin opens the door once
         except sqlite3.IntegrityError:
             return jsonify(ok=False, msg="That username already exists"), 409
         if not made:   # two first admins at once: only one is made

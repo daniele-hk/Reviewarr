@@ -646,7 +646,8 @@ def backups_export():
     if denied:
         return denied
     try:
-        blob = backups.export_full()
+        left = []
+        blob = backups.export_full(left)
     except (ValueError, MasterKeyError, OSError, sqlite3.Error) as e:
         log("security", "Full backup not made: %s" % describe(e), "error")
         msg = "No space left on the disk" if getattr(e, "errno", None) == 28 else "The full backup could not be made (the log has the details)"
@@ -658,8 +659,8 @@ def backups_export():
         backups.record("full", False, "Too big to be restored from the page.")
         return jsonify(ok=False, msg="This full backup would be %d MB, and the page can restore at most %d MB. Keep a copy of the data folder instead." % (
             len(blob) >> 20, backups.IMPORT_MAX >> 20)), 400
-    log("security", "Full encrypted backup downloaded", "warn")
-    backups.record("full", True, name)   # prepared and sent: the file is saved by the browser, not on the server
+    log("security", "Full encrypted backup downloaded%s" % (" (without the artwork folder: too large)" if left else ""), "warn")
+    backups.record("full", True, name + (". Your own artwork is too large to go in: copy the folder data/artwork too" if left else ""))   # prepared and sent: the file is saved by the browser, not on the server
     return Response(blob, mimetype="application/octet-stream", headers={"Content-Disposition": "attachment; filename=" + name})
 
 

@@ -30,6 +30,8 @@ def _fresh():
         c.execute("DELETE FROM history_accounts")
         for t in ("users", "sessions", "devices", "reviews", "review_older", "seen", "tags", "drafts", "draft_more", "prefs", "secrets", "channels", "follows", "notices", "review_comments", "mal_match", "media_links", "media_watched", "ai_hosts", "ai_usage", "notes", "manual_titles", "manual_watch", "manual_kept", "discover_hidden", "discover_blocklist", "requests", "request_votes", "user_discover", "request_lists", "issues", "care_added", "care_plan", "care_history", "leavers"):
             c.execute("DELETE FROM %s" % t)
+        if c.execute("SELECT 1 FROM sqlite_master WHERE name = 'invites'").fetchone():
+            c.execute("DELETE FROM invites")
         c.commit()
     secretbox.clear_cache()
     from reviewarr import mal as _mal   # 0.8.15: MAL matches kept in memory
@@ -115,6 +117,10 @@ def post(c, path, body=None, **kw):
     r = c.post(path, json=body or {}, headers={"X-CSRF-Token": c.csrf}, **kw)
     if path.startswith(("/api/users", "/api/mfa")) and r.is_json and isinstance(r.json, dict) and isinstance(r.json.get("csrf"), str):   # as the page does (app.js, api)
         c.csrf = r.json["csrf"]
+    if path == "/api/users" and r.is_json and r.json.get("ok") and (body or {}).get("password") and not r.json.get("first"):
+        with db() as d:   # as if they had already chosen their own password (0.9.8: test_v098_choices.py checks that they must)
+            d.execute("UPDATE users SET must_change = 0 WHERE username = ?", (body["username"].strip(),))
+            d.commit()
     return r
 
 

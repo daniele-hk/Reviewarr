@@ -22,7 +22,7 @@ const NOTIFY_GROUPS = [
     ["reports", "Your reports", "A problem you reported is fixed (with the admin's reply)."]] },
   { id: "admin", name: "For admins", admin: true, rows: [
     ["admin_requests", "Requests to approve", "Someone asks for a title, a list asks for its titles, a removed title is asked again."],
-    ["admin_care", "Library care", "The daily summary, a run that stopped (no watch data, a big batch), someone pressed I'm still watching."],
+    ["admin_care", "Library care", "The daily summary, a run that stopped (no watch data, a big batch), a user's link that no longer works, someone pressed I'm still watching."],
     ["admin_issues", "Reported problems", "A user reports a problem with a title."],
     ["admin_tracearr", "Tracearr", "A new High account alert; new people on your servers."],
     ["admin_ai", "AI servers on your network", "A user asks to use an AI server at home."],

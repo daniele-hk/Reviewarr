@@ -10,6 +10,7 @@ function restorePreview(title, s, o = {}) {
   const users = Array.isArray(s.users) ? s.users : [], fresh = Array.isArray(s.new_admins) ? s.new_admins : [];
   const integ = Array.isArray(s.integrations) ? s.integrations : [];
   const back = Array.isArray(s.back) ? s.back : [], left = Array.isArray(s.left) ? s.left : [];
+  const m = s.more || {};   // a full backup: what comes with the database
   const isBack = new Set(back.map(n => String(n).toLowerCase()));
   const isNew = new Set(fresh.map(n => String(n).toLowerCase()));
   const more = (s.users_total || 0) - users.length;
@@ -26,6 +27,7 @@ function restorePreview(title, s, o = {}) {
       ${back.length ? `<div class="banner"><b>Accounts that do not exist today</b><span class="muted">${esc(back.slice(0, 10).join(", ") + (back.length > 10 ? " and more" : "") + ". They can sign in again with the password they had: delete them again after the restore if they must not.")}</span></div>` : ""}
       <p class="note">${esc(o.what || "")}</p>
       <p class="note">${esc(plural(s.users_total || 0, "account") + " (" + plural(s.admins || 0, "admin") + ") · " + plural(s.reviews || 0, "review") + (s.made ? " · made " + fmtWhen(s.made) : ""))}</p>
+      ${s.more ? `<p class="note">${esc("Also inside: " + plural(m.plays || 0, "play") + " of the viewing history, " + plural(m.corrections || 0, "correction") + " by hand, " + plural(m.photos || 0, "photo") + ", " + plural(m.artwork || 0, "picture") + " of your own artwork. They only add what is missing here.")}</p>` : ""}
       ${users.length ? `<div style="max-height:200px;overflow:auto"><table><tbody>${users.map(u => `<tr><td>${esc(u.username)}</td><td class="small ${esc(isNew.has(String(u.username).toLowerCase()) ? "bad" : "dim")}">${esc(u.role === "admin" ? (isNew.has(String(u.username).toLowerCase()) ? "admin · new" : "admin") : isBack.has(String(u.username).toLowerCase()) ? "user · not here today" : "user")}</td></tr>`).join("")}</tbody></table></div>` : ""}
       ${more > 0 ? `<div class="small dim">${esc("and " + plural(more, "more account"))}</div>` : ""}
       ${integ.length ? `<h4>Settings that change</h4><table><tbody>${integ.map(c => `<tr><td>${esc(c.key)}</td><td class="small">${esc((c.now || "none") + " → " + (c.then || "none"))}</td></tr>`).join("")}</tbody></table>` : ""}
@@ -53,7 +55,7 @@ async function setBackups() {
       ${srow("Back up now", "A copy right away, beside the daily ones.", '<button id="b-run">Back up now</button>')}
       ${list.length ? `<table style="margin-top:12px"><tbody>${list.slice(0, 10).map(f => `<tr><td>${esc(fmtWhen(f.at))}<div class="small dim">${Math.max(1, Math.round(f.size / 1024))} KB${/-(manual|prerestore)/.test(f.name) ? " · " + (f.name.includes("prerestore") ? "before restore" : "manual") : ""}${esc(f.signed ? "" : " · not signed")}</div></td>
         <td style="text-align:right">${f.old_place ? '<span class="small dim" title="Made before the backup folder changed: it stays in data/backups">data folder · </span>' : ""}<button class="btn-s" data-dl="${esc(f.name)}">Download</button> <button class="btn-s" data-restore="${esc(f.name)}">Restore</button></td></tr>`).join("")}</tbody></table>` : ""}</div>
-    <div class="panel"><h3>Full backup (portable)</h3><p class="note">One encrypted file with your reviews, users, settings and stored keys, to move Reviewarr to another server or recover after a disk failure. It is locked with your <b>master key</b>, which is not inside: the file alone is useless to anyone else. Keep the master key in your password manager.</p><p class="note"><b>It is a download:</b> your browser saves the file in its downloads folder, on the computer you are using now. Nothing is kept on the server: move it somewhere safe.</p>
+    <div class="panel"><h3>Full backup (portable)</h3><p class="note">One encrypted file with everything: reviews, users, settings, stored keys, viewing history, corrections by hand, photos, ratings files and your own artwork. Use it to move Reviewarr to another server or to recover after a disk failure. It is locked with your <b>master key</b>, which is not inside: the file alone is useless to anyone else. Keep the master key in your password manager.</p><p class="note"><b>It is a download:</b> your browser saves the file in its downloads folder, on the computer you are using now. Nothing is kept on the server: move it somewhere safe.</p>
       ${srow("Download", "Your browser saves it; nothing stays on the server.", '<button class="btn-p" id="fx-go">Download full backup</button>')}
       <h4>Restore a full backup</h4>
       ${srow("Backup file", "A .rvbk full backup.", '<input type="file" id="fi-file" accept=".rvbk">')}

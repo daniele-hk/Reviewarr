@@ -522,13 +522,14 @@ class Facts:
         self.items = lib["items"]
         with db() as c:
             self.linked = sorted({r[0] for r in c.execute("SELECT owner FROM media_links").fetchall()}, key=str.lower)
-            links = c.execute("SELECT owner, read_at, read_error FROM media_links").fetchall()
+            links = c.execute("SELECT owner, read_at, read_error, server FROM media_links").fetchall()
             self.sees = {}   # 0.9.8: user -> the servers their watch data is about (each server's own id on a title)
             for o, server in c.execute("SELECT owner, server FROM media_links").fetchall():
                 self.sees.setdefault(o.lower(), set()).add(FIELD.get(server))
         # 0.9.8: whose data can say "never watched": every link of theirs read in the last two days, without an error
         limit = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat(timespec="seconds")
-        self.stale = {o.lower() for o, at, err in links if err or str(at or "") < limit}
+        self.stale = {o.lower() for o, at, err, _s in links if err or str(at or "") < limit}
+        self.blind = {FIELD.get(s) for _o, at, err, s in links if err or str(at or "") < limit}   # servers with such a link
         self.overlays = {}
         for u in self.linked:
             try:
@@ -794,6 +795,8 @@ def _piece(p, e, f):
     if k == "nobody":
         if not f.plays_ok or not f.hist_ok:
             return False                # 0.9.8: a history not read never says that nobody watched
+        if any((f.items.get(x) or {}).get(n) for x in f.keys_of(e) for n in f.blind):
+            return False                # nor does a link not read: whose it is may have (the admins are told: tell_links)
         last = f.last_any(e) or e["arrived"]
         return _days_since(last) > p["n"]
     return False
@@ -894,6 +897,35 @@ def _owners_text(e):
 def _notify(who, title, body, link, dkey):
     from .notify import event   # 0.8.10: through the user's What to tell you (bell and channels)
     event(who, "care", title, body, link, dkey)
+
+
+def tell_links():
+    """Once a day: the links to the media servers not read for two days. The admins are told once for each time a link
+    stops; when none of a server's links is read, the server is named instead of its users."""
+    from .medialinks import NAMES
+    from .notify import event
+    limit = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat(timespec="seconds")
+    with db() as c:
+        links = c.execute("SELECT owner, server, read_at, read_error, linked FROM media_links").fetchall()
+    by = {}
+    for o, s, at, err, linked in links:
+        by.setdefault(s, []).append((o, at or "", err or "", str(at or linked or "") < limit))
+    admins = _admins()
+    for s, rows in by.items():
+        old, name = [r for r in rows if r[3]], NAMES.get(s, s)
+        if not old:
+            continue
+        wait = 'Until then Library care never says "nobody watched it" of a title on %s.' % name
+        if len(old) == len(rows) > 1:
+            told = [("links:%s:%s" % (s, max(r[1] for r in old)), "%s: no link has been read for two days" % name,
+                     "Check that %s answers (Settings \u203a Integrations). %s" % (name, wait))]
+        else:
+            told = [("link:%s:%s:stopped:%s" % (s, o.lower(), at), "%s's link to %s has stopped working" % (o, name),
+                     "It has not been read for two days%s. Ask them to link again, or remove the link in Settings \u203a Users if they no longer use it. %s"
+                     % (" (%s)" % err.rstrip(".")[:150] if err else "", wait)) for o, at, err, _old in old]
+        for dkey, title, body in told:
+            for a in admins:
+                event(a, "care", title, body, "#/settings/users", dkey, rule="admin_care")
 
 
 def _admins():

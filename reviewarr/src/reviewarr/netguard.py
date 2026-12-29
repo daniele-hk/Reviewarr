@@ -172,6 +172,9 @@ def is_link_local(ip):
 LINK_LOCAL_MSG = "Link-local addresses (169.254.x.x, fe80::) cannot be used, not even by an admin"
 
 
+OWN_MSG = "Only public internet addresses: this one is of the network Reviewarr is on"
+
+
 def vetted(host, port, allow_local=None):
     """(family, address) to connect to: every address of the host must be public, unless (host, port) is allowed.
     Link-local addresses never: no home server lives there, only things like a cloud's metadata service (0.8.13).
@@ -182,7 +185,7 @@ def vetted(host, port, allow_local=None):
     if not _local_ok(host, port, allow_local) and not all(is_public(ip) for _, ip in addrs):
         raise NetError("Only public internet addresses: the local network is not allowed")
     if not _local_ok(host, port, allow_local) and not own_allowed.get() and any(is_own(ip) for _, ip in addrs):
-        raise NetError("Only public internet addresses: this one is of the network Reviewarr is on")
+        raise NetError(OWN_MSG)
     v4 = [a for a in addrs if a[1].version == 4]   # IPv4 first (as the rest of the app)
     return (v4 or addrs)[0]
 

@@ -81,7 +81,11 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - The pages open also while the whole viewing history is read from Tautulli or Tracearr, and one odd play no longer stops the others.
 - My reviews, the drafts and Home no longer wait for TMDB or MyAnimeList, one title after the other.
 - *Sign out* says so when the server did not answer.
-- The guide says what a full backup does not hold.
+- **A full backup is now complete**: also the viewing history, what you corrected by hand (*Fix match*, the kind of a title), the photos, the ratings files and your own artwork. Coming back, these only add what is missing.
+- **A link that stopped working**: admins get a notice when a user's link to a media server has not been read for two days. Until it works again, or is removed, *Nobody watched it* leaves the titles of that server alone.
+- ***Most watched on the servers*** in Spotlight shows only when at least three people watched something in the week, and only titles that two or more of them finished.
+- **Notification channels on your home network** are for admins only, also the ones made before this version. The user gets a notice under the bell.
+- **A password you give to a new user** is only a first one: they choose their own when they sign in. An invite link still needs none.
 - A develop build that is very far behind is no longer shown as *Up to date*.
 - *Edit words* in the Diary shows its pencil again.
 - **Imports**: titles in Cyrillic, Japanese, Greek, Arabic and other alphabets are no longer mixed up with each other.

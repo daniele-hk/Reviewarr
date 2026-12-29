@@ -87,6 +87,11 @@ def daily_cleanup():
     from . import leavers, notify
     notify.cleanup()
     leavers.tick()
+    try:
+        from .care import tell_links
+        tell_links()
+    except Exception as e:  # noqa: BLE001  the cleanup goes on
+        failed("the check of the links", e)
 
 
 def _ratings():
