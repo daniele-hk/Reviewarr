@@ -2,7 +2,7 @@
 
 Versions 0.x are beta. 1.0.0 will be the first stable release.
 
-## 0.9.8 · Not released yet · Security
+## 0.9.8 · 2026-12-30 · Security
 
 ### Before you update
 - **A security release**, after a full review of the app. Updating is recommended for everybody.
