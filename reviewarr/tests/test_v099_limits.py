@@ -1,10 +1,11 @@
 """0.9.9: texts for the assistant are never cut in silence, the calendar holds only the weeks of its month, broken pictures come back."""
 import os
+import urllib.parse
 
 import pytest
 from conftest import ROOT, post
 
-from reviewarr import ai, notes
+from reviewarr import ai, library, notes
 
 
 def _static(name):
@@ -19,7 +20,7 @@ def test_long_instructions_are_kept_whole(client):
     assert post(client, "/api/me/assistant", {"instructions": long}).json["prefs"]["instructions"] == long
     j = post(client, "/api/review-prompt", {"key": "101", "rating": 7}).json
     assert "THE END" in j["prompt"]
-    assert not j["prefilled"]   # too long for a link: copied, then pasted by hand
+    assert j["prefilled"]   # and all of it is in the link of the chat
 
 
 def test_too_long_instructions_are_refused_and_the_old_ones_stay(client):
@@ -73,3 +74,21 @@ def test_to_review_has_the_panel_of_the_phone_and_one_look_for_switches():
     js, css = _static("queue.js"), _static("app.css")
     assert "lpPanel(" in js and 'lpLine("Cover size", sizeSlider())' in js and 'id="qq"' in js
     assert ".switch.on i{background:var(--accbg);border-color:var(--acc)}" in css and ".tog input:checked+i{background:var(--accbg);border-color:var(--acc)}" in css
+
+
+def test_the_longest_prompt_is_already_in_the_chat(client):
+    """Instructions, impressions and quick notes at their limits, and the two reviews for the voice: all in the link."""
+    words = "Scrivi parole semplici, perché così è più bello da leggere.\n" * 300
+    post(client, "/api/me/assistant", {"instructions": words[:ai.INSTRUCTIONS_MAX - 1] + "Z", "samples": True})
+    for key in ("102", "103"):
+        ref = library.lib["items"][key]["ref"]
+        assert post(client, "/api/reviews", {"ref": ref, "key": key, "title": "Bello", "body": words[:3000], "rating": 7}).json["ok"]
+    item = library.lib["items"]["101"]
+    both = words[:ai.NOTES_MAX] + "\n\nMy notes while watching:\n" + words[:notes.AI_CHARS]
+    prompt = ai.build_prompt(item, "owner", both, 8)
+    assert len(prompt) > 23000 and prompt.count("Bello") == 2
+    url, inside = ai.web_target(ai.ai_prefs("owner"), prompt)
+    assert inside and len(url) <= ai.LINK_MAX
+    assert urllib.parse.unquote(url.split("?q=")[1]) == prompt   # whole
+    p = {"link": "", "provider": "chatgpt"}
+    assert ai.web_target(p, "parole " * 9000) == ("https://chatgpt.com/", False)   # too long for the site: copied and pasted

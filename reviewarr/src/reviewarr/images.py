@@ -292,6 +292,11 @@ def _tmdb_fetch(item, kind):
     return f
 
 
+def busy():
+    """0.9.9: covers are being downloaded now."""
+    return bool(_queued) or art_job["status"] == "running"
+
+
 def recent(since):
     """Images that became available after `since` (the page swaps them in without a reload)."""
     with _qlock:

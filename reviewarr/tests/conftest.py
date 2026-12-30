@@ -34,6 +34,8 @@ def _fresh():
             c.execute("DELETE FROM invites")
         c.commit()
     secretbox.clear_cache()
+    from reviewarr import library as _library
+    _library._marks["hit"] = (None, None)   # a test changes the titles by hand
     from reviewarr import mal as _mal   # 0.8.15: MAL matches kept in memory
     _mal.forget_matches()
     from reviewarr import manual

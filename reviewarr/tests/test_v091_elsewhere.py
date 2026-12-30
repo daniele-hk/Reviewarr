@@ -75,7 +75,7 @@ def test_the_day_is_changed_only_by_its_owner(client, arrived):
 
 # ---------------------------------------------------------------- Stats
 def test_stats_count_the_view_only_in_your_own_history(client, arrived, monkeypatch):
-    monkeypatch.setattr(stats, "collect_plays", lambda uid="": ([], "tautulli"))
+    monkeypatch.setattr(stats, "collect_plays", lambda uid="", since=0: ([], "tautulli"))
     monkeypatch.setattr(diary, "whose", lambda me=None: "plex:1|7")
     d = stats.dashboard(OWNER, "2026", "7|plex:1")
     assert d["kpis"]["movies"] == 1 and any(x["d"] == "2026-12-16" for x in d["heat"]["days"])
@@ -87,7 +87,7 @@ def test_stats_count_the_view_only_in_your_own_history(client, arrived, monkeypa
 def test_stats_know_a_title_still_added_by_hand(client, fake_tmdb, monkeypatch):  # noqa: F811
     key = _add(client, tid=777, watched="2026-12-16").json["key"]
     try:
-        monkeypatch.setattr(stats, "collect_plays", lambda uid="": ([], "tautulli"))
+        monkeypatch.setattr(stats, "collect_plays", lambda uid="", since=0: ([], "tautulli"))
         monkeypatch.setattr(diary, "whose", lambda me=None: "")
         d = stats.dashboard(OWNER, "2026", "")
         assert d["kpis"]["movies"] == 1 and any(g["name"] == "Drama" for g in d["genres"])

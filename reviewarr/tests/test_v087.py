@@ -5,6 +5,7 @@ import os
 
 from conftest import login, new_client, post
 from reviewarr import discover, tmdb
+from reviewarr import library
 from reviewarr.library import lib
 
 STATIC = os.path.join(os.path.dirname(__file__), "..", "src", "static")
@@ -29,6 +30,7 @@ def _arrive(monkeypatch, key, days_ago, new=False):
     if new:
         patch["new_at"] = at
     monkeypatch.setitem(lib["items"], key, dict(lib["items"][key], **patch))
+    library._marks["hit"] = (None, None)
 
 
 def test_new_page_lists_what_arrived_in_30_days_last_first(client, monkeypatch):

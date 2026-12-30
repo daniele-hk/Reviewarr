@@ -57,6 +57,7 @@ def test_tags_and_seen(client):
     assert post(client, "/api/tags", {"ref": ref, "tags": ["rewatch", "Rewatch", "cozy"]}).json["tags"] == ["cozy", "rewatch"]
     assert post(client, "/api/tags", {"ref": ref, "tags": ["<b>"]}).status_code == 400
     library.lib["items"]["104"]["new_at"] = "2025-06-01T00:00:00+00:00"
+    library._marks["hit"] = (None, None)   # changed by hand, not by a scan
     assert client.get("/api/item?key=104").json["new"]
     post(client, "/api/seen", {"key": "104"})
     assert not client.get("/api/item?key=104").json["new"]

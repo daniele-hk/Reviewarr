@@ -6,10 +6,11 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 
 ### Better
 - **Recently added** on Home (it was *New since the last scan*) always shows the last titles that reached the library, the newest first. They no longer leave the row once opened.
-- **Review assistant**: your instructions can be up to 12,000 characters (they were cut at 4,000) and your impressions up to 5,000. A count shows how much you used, and nothing is cut without telling you.
+- **Review assistant**: your instructions can be up to 12,000 characters (they were cut at 4,000) and your impressions up to 5,000. A count shows how much you used, and nothing is cut without telling you. The chat opens with the prompt already written also when it is long.
 - **Calendar**: a month shows only its own weeks, without a last row that belongs to the next month.
 - **To review** on the phone and the tablet has the layout of the Library: a search, the groups in one row, and sorting, views and cover size under *Filters*.
 - **Settings**: every switch has the same look, in the accent colour you chose.
+- **Faster**: Home and the pages with many titles open sooner on a big library, My reviews downloads much less, and an open page asks the server for new covers only when some are on their way.
 - Updated components.
 
 ### Fixed

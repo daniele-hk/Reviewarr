@@ -384,8 +384,10 @@ def tautulli_users_raw():
     return [{"id": uid, "name": names.get(uid) or nm or uid, "plays": n} for uid, nm, n in rows]
 
 
-def plays_rows(uid=""):
+def plays_rows(uid="", since=0):
     where, args = user_filter(uid)
+    if since:
+        where, args = where + " AND started >= ?", args + [int(since)]
     sql = "SELECT %s FROM plays WHERE watched = 1 AND dup = 0%s" % (",".join(REAL if x == "duration" else x for x in PLAY_COLS), where)  # nosec B608 (fixed names, placeholders)
     with closing(hdb()) as c:
         return [dict(zip(PLAY_COLS, r)) for r in c.execute(sql, args)]

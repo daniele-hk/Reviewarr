@@ -538,16 +538,41 @@ def _maybe_watched(i):
         return bool(i.get("watched"))
 
 
+_marks = {"hit": (None, None)}   # (library, lists) in ONE value: two requests never mix them
+
+
+def marks():
+    """0.9.9: what new_keys and arrivals need, read once for each library (these dates change only when a scan puts another
+    library in its place): the titles with a mark, and [(when, key)] of the arrivals, the last first."""
+    items = lib["items"]
+    was, val = _marks["hit"]
+    if was is items:
+        return val
+    marked, when = [], {}   # when: key of a movie / show -> when it (or a part of it) arrived last
+    for k, i in list(items.items()):
+        if i.get("new_at") or i.get("new_seen"):
+            marked.append((k, i))
+        at = str(i.get("added") or "")
+        if not at or i.get("external") or i.get("discover"):
+            continue
+        top = i["key"] if i["level"] in ("movie", "show") else i.get("show_key") or ""
+        if at > when.get(top, "") and top in items and items[top]["level"] in ("movie", "show"):
+            when[top] = at
+    val = (marked, [(when[k], k) for k in sorted(when, key=lambda k: when[k], reverse=True)])
+    _marks["hit"] = (items, val)
+    return val
+
+
 def new_keys(who):
     with db() as c:
         seen = dict(c.execute("SELECT key, at FROM seen WHERE owner = ?", (who,)))
     with viewing_as(who):   # what the server account has just watched is new only to who sees that account's marks
         mine = server_account()
     old = not mine and not lib.get("split")   # a library saved before 0.9.8: new_at was also "just watched"
-    own = {k for k, i in lib["items"].items() if not (old and _maybe_watched(i)) and seen.get(k, "") < max(i.get("new_at") or "", (i.get("new_seen") or "") if mine else "")}
+    own = {k for k, i in marks()[0] if not (old and _maybe_watched(i)) and seen.get(k, "") < max(i.get("new_at") or "", (i.get("new_seen") or "") if mine else "")}
     rolled = set(own)
     for k in own:
-        i = lib["items"][k]
+        i = lib["items"].get(k) or {}
         rolled.update(x for x in (i.get("show_key"), i.get("season_key")) if x)
     return own, rolled
 
@@ -1182,8 +1207,9 @@ def scan(include_episodes=True, trigger="manual", fresh=False):
     try:
         _scan(include_episodes, trigger, fresh)
     finally:
-        by_ref()          # these two would keep the library of before until the next page asks
+        by_ref()          # these would keep the library of before until the next page asks
         by_imdb_index()
+        marks()
         give_back()
 
 

@@ -39,9 +39,10 @@ def _local(ts):
     return datetime.fromtimestamp(ts, timezone.utc).astimezone()
 
 
-def collect_plays(uid=""):
+def collect_plays(uid="", since=0):
     """[{dt, kind (movie|show), top (key of the movie or show), ep, secs}] from the viewing history (0.8.13: the plays
-    Reviewarr recorded itself, and Tracearr's or Tautulli's), else from the library's watched dates."""
+    Reviewarr recorded itself, and Tracearr's or Tautulli's), else from the library's watched dates.
+    since (0.9.9): the plays before that time are not needed (they may be there all the same)."""
     out = []
     try:
         from .playlog import dups_once
@@ -58,7 +59,11 @@ def collect_plays(uid=""):
         key, val = _plays_cache["hit"]
         if ck is not None and key == ck:
             return list(val), "tautulli"
-    rows = plays_rows(uid) if use else []
+    rows = plays_rows(uid, since) if use and since else []   # only a part: not kept for the other pages
+    if rows:
+        ck = None
+    elif use:
+        rows = plays_rows(uid)
     if rows:
         items = lib.get("items") or {}
         for r in rows:
@@ -829,14 +834,15 @@ def merge_curiosities(about, facts):
     return out
 
 
-def month_summary(who, uid=""):
+def month_summary(who, uid="", reviews=None):
     """This month against the previous one, for Home."""
-    reviews = list(review_rows(who))
+    reviews = list(review_rows(who)) if reviews is None else reviews
     from .diary import own_plays
-    plays = own_plays(collect_plays(uid)[0], who, uid)
     today = date.today()
     this_m = (today.year, today.month)
     prev_d = today.replace(day=1) - timedelta(days=1)
+    start = datetime(prev_d.year, prev_d.month, 1).astimezone() - timedelta(days=1)   # 0.9.9: nothing older is counted here
+    plays = own_plays([p for p in collect_plays(uid, start.timestamp())[0] if p["dt"] >= start], who, uid)
     prev_m = (prev_d.year, prev_d.month)
 
     def part(ym, upto=31):

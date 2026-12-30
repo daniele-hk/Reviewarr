@@ -195,6 +195,9 @@ def build_prompt(item, who, notes="", rating=None, kind_override=None):
     return "\n".join(lines)
 
 
+LINK_MAX = 45000   # 0.9.9: characters of the address, once encoded. Tried 2026-12-30: Claude, ChatGPT and Perplexity take 60,000; less here, the sign-in data of the site count too
+
+
 def web_target(p, prompt):
     """URL to open and whether the prompt is already inside it (otherwise the user pastes it)."""
     if p["link"]:
@@ -202,7 +205,7 @@ def web_target(p, prompt):
     url = WEB[p["provider"]]["url"]
     if "{q}" in url:
         full = url.replace("{q}", urllib.parse.quote(prompt))
-        if len(full) < 7500:
+        if len(full) <= LINK_MAX:
             return full, True
         return url.split("?")[0], False
     return url, False

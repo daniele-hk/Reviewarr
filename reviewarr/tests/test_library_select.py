@@ -6,7 +6,7 @@ import io
 import pytest
 
 from conftest import post
-from reviewarr import care, manual, routes_library, watchlists, watchmark
+from reviewarr import care, library, manual, routes_library, watchlists, watchmark
 from reviewarr.db import db
 from reviewarr.library import lib
 from test_v062 import _guest
@@ -67,6 +67,7 @@ def test_new_marks_go_for_the_picked_titles_only(client):
     try:
         for k in keys:
             lib["items"][k]["new_at"] = "2999-01-01T00:00:00+00:00"
+        library._marks["hit"] = (None, None)   # changed by hand, not by a scan
         assert post(client, BULK, {"action": "seen", "keys": keys[:1]}).json["changed"] == 1
         new = {k for k in keys if k in routes_library.new_keys("owner")[0]}
         assert keys[1] in new

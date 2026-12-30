@@ -222,7 +222,7 @@ function wireAssistant() {
     const w = window.open(safeHref(r.url), "_blank", "noopener");
     if (w) { try { w.opener = null; } catch (e) { /* */ } }
     else { msg(""); $("ai-msg").innerHTML = `Prompt copied. <a class="score" href="${esc(safeHref(r.url))}" target="_blank" rel="noopener noreferrer">Open the chat ↗</a>`; return; }
-    msg(r.prefilled ? "The chat opens with the prompt. Paste the answer here." : "Prompt copied: paste it in the chat, then paste the answer here.");
+    msg(r.prefilled ? "The chat opens with the prompt (it is copied too, in case the chat is empty). Paste the answer here." : "Prompt copied: paste it in the chat, then paste the answer here.");
   };
   $("ai-copy").onclick = async () => { const r = await prompt(); if (r.ok) { copy(r.prompt, "Prompt"); impKeep(); } else toast(r.msg, true); };
   if ($("ai-api")) $("ai-api").onclick = async () => {

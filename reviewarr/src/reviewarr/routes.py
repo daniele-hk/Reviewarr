@@ -20,7 +20,7 @@ from .library import is_plex, media_configured, personal, plex_eps_seen, plex_wa
 from .auth import admin_required, is_admin, outbound, outbound_slot, owner, tmdb_often, too_often
 from .logs import log
 from .db import REVIEW_COLS, db, get_review, review_rows, tag_map
-from .library import any_item
+from .library import any_item, marks
 from .library import (brief, children, crumbs_of, find, genres_of, img_url, is_told, lib, links_of, new_keys, own_backdrop, reviewed_map,
                       scan_age, scan_state, stale, start_scan, status_of)
 from .settings import load_settings
@@ -179,19 +179,11 @@ def draft_rows(who):
     return sorted(out, key=lambda d: d["updated"] or "", reverse=True)
 
 
-def arrivals(limit=""):
+def arrivals(limit="", most=None):
     """0.9.9: [(when, movie or show)] that reached the library, the last arrived first; a show also when one of its seasons
-    or episodes did. Opened, watched or not: they stay. limit: only what arrived from then on."""
-    when = {}   # key of a movie / show -> when it (or a part of it) arrived last
+    or episodes did. Opened, watched or not: they stay. limit: only what arrived from then on; most: only the first ones."""
     items = lib["items"]
-    for i in list(items.values()):
-        at = str(i.get("added") or "")
-        if i.get("external") or i.get("discover") or not at or at < limit:
-            continue
-        k = i["key"] if i["level"] in ("movie", "show") else i.get("show_key") or ""
-        if at > when.get(k, "") and k in items and items[k]["level"] in ("movie", "show"):
-            when[k] = at
-    return [(when[k], items[k]) for k in sorted(when, key=lambda k: when[k], reverse=True)]
+    return [(at, items[k]) for at, k in marks()[1][:most] if at >= limit and k in items]
 
 
 @bp.get("/api/new")
@@ -229,8 +221,8 @@ def api_home():
     coming = mark_followed(calendar_events(today, today + timedelta(days=13), user_regions(who)), who)
     return jsonify(queue=[dict(brief(i, rolled, tm, reviews), watched_at=best_watched_at(i, lp)) for i in q[:30]], queue_n=len(q), start="" if q else start_hint(who),
                    drafts=draft_rows(who)[:30], recent=recent, coming=coming[:40], calendar_sources=calendar_sources(),
-                   new=[brief(i, rolled, tm, reviews) for _at, i in arrivals()[:40]], reviews_n=sum(r["told"] for r in reviews.values()), scanned_at=lib["scanned_at"], library_n=len(lib["items"]),
-                   month=month_summary(who, lp_user), recap=home_box(who))
+                   new=[brief(i, rolled, tm, reviews) for _at, i in arrivals(most=40)], reviews_n=sum(r["told"] for r in reviews.values()), scanned_at=lib["scanned_at"], library_n=len(lib["items"]),
+                   month=month_summary(who, lp_user, list(reviews.values())), recap=home_box(who))
 
 
 def calendar_sources():
@@ -785,11 +777,12 @@ def follow_useful(item, who):
 
 @bp.get("/api/art/recent")
 def api_art_recent():
+    busy = images.busy()   # 0.9.9: more covers on their way, so the page asks again soon. Read before the list: none is missed
     try:
         since = float(request.args.get("since") or 0)
     except ValueError:
         since = 0.0
-    return jsonify(now=time.time(), items=[{"key": k, "kind": kind} for k, kind in images.recent(since)], epoch=images.epoch())
+    return jsonify(now=time.time(), items=[{"key": k, "kind": kind} for k, kind in images.recent(since)], busy=busy, epoch=images.epoch())
 
 
 @bp.get("/api/img/<key>/<kind>")
@@ -1159,11 +1152,22 @@ def parse_rating(v):
     return r
 
 
+SHORT = 700   # more than the three lines of a card, or the two of a banner, can hold
+
+
 @bp.get("/api/reviews")
 def api_reviews():
+    """All the user's reviews. 0.9.9: ?short=1 only the start of each text (what the page shows), ?find=words only the refs
+    of the reviews whose texts have these words."""
     who = owner()
-    tm = tag_map(who)
     rows = [r for r in review_rows(who) if r["told"]]   # 0.9.6: a rating alone stays in To review
+    if "find" in request.args:
+        q = request.args["find"][:200].lower()
+        return jsonify(refs=[r["ref"] for r in rows if q in (r["body"] or "").lower()])
+    if request.args.get("short") == "1":
+        for r in rows:
+            r["body"] = (r["body"] or "")[:SHORT]
+    tm = tag_map(who)
     from . import reviewstack
     asked = shared.unanswered(who) if shared.on() else set()
     many = reviewstack.counts(who)   # 0.8.19: My reviews keeps one row per title, with how many reviews it has

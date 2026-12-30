@@ -6,29 +6,38 @@
    ====================================================================== */
 async function viewReviews() {
   const still = pageStill();
-  let j = await api("/api/reviews");
+  let j = await api("/api/reviews?short=1");   // 0.9.9: the start of each text; the search asks the server for the rest
   if (!still()) return;
   let all = j.reviews || [], sites = j.sites || [];
   const kinds = [["all", "All"], ["movie", "Movies"], ["show", "Shows"], ["season", "Seasons"], ["episode", "Episodes"], ["anime", "Anime"]];
   const match = (r, k) => k === "all" || (k === "anime" ? r.anime : r.level === k);
   let people = !!j.people;   // sharedreviews.js: the admin's switch
-  let q = "", selecting = false, sel = new Set(), vis = [];
+  let q = "", inText = new Set(), selecting = false, sel = new Set(), vis = [];
   let onlyCov = false;   // only the shared ones that still need the spoiler answer
   const allIn = () => vis.length > 0 && vis.every(r => sel.has(r.ref));
   const allLabel = () => allIn() ? "Deselect all" : "Select all " + vis.length;
   async function reload() {
-    j = await api("/api/reviews");
+    j = await api("/api/reviews?short=1");
     people = !!j.people; all = j.reviews || []; sites = j.sites || [];
     const have = new Set(all.map(r => r.ref));
     sel = new Set([...sel].filter(x => have.has(x)));
     render();
   }
+  // what the page has is searched at once; the reviews that have the words further on in the text join when the server answers
+  async function findText() {
+    const asked = q; inText = new Set();
+    if (!asked) return;
+    const r = await api("/api/reviews?find=" + encodeURIComponent(asked)).catch(() => null);
+    if (!r || !r.refs || asked !== q || !still() || !$("rq")) return;
+    inText = new Set(r.refs); findDraw();
+  }
+  function findDraw() { const at = document.activeElement === $("rq"); render(); const n = $("rq"); if (at) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }
   function render() {
     const kind = pref("rvKind", "all"), sort = pref("rvSort", "updated"), mode = pref("rvMode", "cards");
     const notPosted = pref("rvNotPosted", false), covered = all.filter(r => r.covered).length;
     if (!covered || !people) onlyCov = false;
     vis = all.filter(r => match(r, kind) && (!notPosted || !(r.posted || []).length) && (!onlyCov || r.covered)
-      && (!q || (r.label + " " + (r.title || "") + " " + (r.body || "")).toLowerCase().includes(q.toLowerCase())));
+      && (!q || inText.has(r.ref) || (r.label + " " + (r.title || "") + " " + (r.body || "")).toLowerCase().includes(q.toLowerCase())));
     const key = sort === "name" ? r => (r.label || "").toLowerCase() : sort === "rating" ? r => (r.rating == null ? -1 : r.rating) : sort === "created" ? r => r.created || "" : r => r.updated || "";
     vis = vis.sort((a, b) => { const x = key(a), y = key(b); return sort === "name" ? (x < y ? -1 : x > y ? 1 : 0) : (x < y ? 1 : x > y ? -1 : 0); });
     nextList("reviews", vis);   // nexttitle.js: Next on the page of a title
@@ -84,7 +93,7 @@ async function viewReviews() {
     lpRedraw("rbody", render);
     $("rnp").onclick = () => { setPref("rvNotPosted", !notPosted); render(); };
     if ($("rcov")) $("rcov").onclick = () => { onlyCov = !onlyCov; render(); };
-    const rq = $("rq"); rq.oninput = debounce(() => { q = rq.value; render(); const n = $("rq"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250);
+    const rq = $("rq"); rq.oninput = debounce(() => { q = rq.value; findText(); findDraw(); }, 250);
     $("rs").onchange = e => { setPref("rvSort", e.target.value); render(); };
     if ($("rmode")) $("rmode").onclick = e => { const m = e.target.closest("[data-m]"); if (m) { setPref("rvMode", m.dataset.m); render(); } };
     if ($("rx")) $("rx").onchange = e => { if (e.target.value) { location.href = "/api/reviews/export?format=" + e.target.value; e.target.value = ""; } };

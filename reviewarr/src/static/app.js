@@ -308,16 +308,21 @@ async function poll() {
   lastScanAt = s.scanned_at || lastScanAt;
   if (artRun) { ["sdot", "sdotM"].forEach(id => { $(id).className = "sdot run"; }); $("progbar").style.width = (art.total ? Math.round(100 * art.done / art.total) : 0) + "%"; }
   if (poll.art && !artRun && art.status === "done") toast("Artwork updated");
+  if (poll.art && !artRun) artWanted = true;   // the last covers of a refresh
   poll.art = artRun;
   artButtons();   // Settings › Library & scans: Stop only while a refresh runs (libsettings.js)
   pollTimer = setTimeout(poll, running || artRun ? 1500 : 30000);
 }
 /* artwork downloaded in the background replaces the stand-in on screen, no reload needed */
-let artSince = 0;
+// 0.9.9: asked every 4 seconds only while covers are on their way (one was just asked for, or the server says so), else once a minute
+let artSince = 0, artWanted = true, artAsked = 0;
+["load", "error"].forEach(ev => addEventListener(ev, e => { if (e.target instanceof HTMLImageElement && (e.target.getAttribute("src") || "").startsWith("/api/img/")) artWanted = true; }, true));
 async function refreshArt() {
-  if (document.hidden || !ME || !ME.user) return;
+  if (document.hidden || !ME || !ME.user || (!artWanted && !poll.art && Date.now() - artAsked < 60000)) return;
+  artWanted = false; artAsked = Date.now();
   const r = await api("/api/art/recent?since=" + artSince);
-  if (!r || r.now === undefined) return;
+  if (!r || r.now === undefined) { artWanted = true; return; }
+  if (r.busy || !artSince) artWanted = true;
   const first = !artSince;
   artSince = r.now;
   if (first) return;

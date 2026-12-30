@@ -165,6 +165,7 @@ def test_recently_added_keeps_what_was_opened(client, monkeypatch):
         monkeypatch.setitem(items, k, dict(items[k], added=_days(n + 1) + "T10:00:00+00:00", new_at=_days(n + 1) + "T11:00:00+00:00"))
     episode = next(k for k, i in items.items() if i["level"] in ("season", "episode") and i.get("show_key") == "300")
     monkeypatch.setitem(items, episode, dict(items[episode], added=TODAY.isoformat() + "T00:00:01+00:00"))
+    library._marks["hit"] = (None, None)
 
     def row():
         return [i["key"] for i in client.get("/api/home").json["new"]]
