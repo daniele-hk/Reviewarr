@@ -4,9 +4,8 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 
 ## 0.9.8 · 2026-12-30 · Security
 
-A security release, after a full review of the app. Updating is recommended for everybody.
-
 ### Before you update
+- A security release, after a full review of the app. Updating is recommended for everybody.
 - **Make a backup first.** Stored keys are locked in a new way: to go back to 0.9.7 you would need that backup, or to type the keys of your services again.
 - You may have to sign in again once.
 
