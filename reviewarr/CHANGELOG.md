@@ -4,97 +4,36 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 
 ## 0.9.8 · 2026-12-30 · Security
 
+A security release, after a full review of the app. Updating is recommended for everybody.
+
 ### Before you update
-- **A security release**, after a full review of the app. Updating is recommended for everybody.
-- **Make a backup first.** Stored keys are locked in a new way: going back to 0.9.7 afterwards means typing the keys of your services again, or restoring that backup.
+- **Make a backup first.** Stored keys are locked in a new way: to go back to 0.9.7 you would need that backup, or to type the keys of your services again.
+- You may have to sign in again once.
 
 ### Security
-- **Slow or oversized requests**, from outside or from another server, can no longer keep Reviewarr busy.
-- **Sessions**: a change of role, password or account counts at once, also for what is already on its way, and gives this browser a new session: a copy of the old one stops working.
-- **Two-factor sign-in**: changing the password asks for a code too, and new recovery codes ask for the password too.
-- **Passwords** that are too easy to guess are refused when you choose a new one.
-- **Password asked again** for the addresses of the invite links, and for a new address of a media server that users have linked.
-- **Invites** not used yet stop working when the admin who made them is no longer an admin; an import of people still running stops too.
-- **Linking an account with a code**: an administrator's account of a server can be linked only by an admin of Reviewarr, and the admins get a notice of each new link.
-- **Plex, Jellyfin and Emby**: if the server at your address turns out to be another one, the users' keys are not sent to it: on Plex until an admin confirms it, on Jellyfin and Emby until each user links again.
-- **Backups**: checked more strictly. The window before a restore also names the admins whose password or two-factor sign-in would change. Old sessions and invites do not come back.
-- **Full backup**: on another installation, what you had closed (sharing reviews, requests, sign out after inactivity) stays closed. The window lists the settings to set again by hand.
-- **After a restore**: a review made private or deleted since then is not shared again, an AI server must be allowed again, and what was switched off or taken away since stays so. *Don't delete* in Library care is kept.
-- **The window before a restore** also names the accounts that come back, the users whose sign-in would change, a name that today is another person's, and the settings that would change.
-- **A restore is all or nothing**: nobody can save while it works, and one that fails leaves everything as it was. A full backup never switches the daily ones off.
-- **Fewer daily backups to keep** asks for the password when older copies would be deleted.
-- **Deleting a user** always gets to the end, and whoever gets the same name later starts from zero. The name also leaves the histories the others see; it stays in the log for 90 days and in the backups already made.
-- **Linking another account** of the same server removes what came with the first one. When a key could not be closed on its server, Reviewarr tells you where to do it.
-- **Just watched**: *New since the last scan* no longer shows the others what the server account has watched.
-- **First account**: the setup code is always asked when Reviewarr is opened by a public name or address, or through a proxy.
-- **Sign-in over HTTPS**: the cookie belongs to that address alone. You may have to sign in again once.
-- **Silo**: a profile with a PIN is linked only from inside that profile, and a PIN added later stops the link until it is made again. When the address of Silo changes, also in the container's settings, Reviewarr asks whether it is the same server; on another one, links and history start again.
-- **One person, two users**: giving the same Tautulli or Tracearr person to a second user asks for a confirmation.
-- **Your home network**: *Settings › Security & log* says when the address of your home on the internet is not known, and how to write it.
-- **Settings file**: a copy of the last good one is kept, and used if the file gets damaged.
-- **MDBList**: users can link only public lists.
-- **Review assistant**: when you remove the key *Generate here* uses, no other key takes its place until you choose. Every answer has a maximum length.
-- **Requests**: a title blocked, or removed by Library care, is recognised also from its other pages (an anime and its seasons).
-- **Fair shares**: many pictures, feeds, comments, notices, lists, imported files or titles from outside the library of one user no longer slow down the others.
-- **Two settings saved at the same moment** are both kept.
-- **Other tabs** of the same browser start again when somebody else signs in or signs out. When a session ends the page starts again, and nothing private stays on the device.
-- **A temporary password** or an invite opens the account at once, also while somebody is trying to guess the old password.
-- **The last admin**: an admin who was only invited, or has not replaced a temporary password yet, no longer counts as one who can sign in.
-- **Review assistant**: the editor says which service *Generate here* uses, and asks before your notes go to a shared one because yours is not ready.
-- **Notifications**: a message is not sent on to another address when the server answers with a redirect.
-- **Photos** are always drawn again before they are sent, so where and how they were taken stays with you.
-- **Restore**: the window says when a backup holds keys that cannot be read any more.
-- **Behind a proxy**: the examples and the guide give the same, stricter advice. If `TRUSTED_PROXIES` holds a whole network, put the address of the proxy instead.
-- **The image** is built only from checked packages, and is tried again after it is published, before *latest* moves to it. Every week the published one is checked for problems found since.
-- **The log** says when a job in the background does not finish, and who changed the scans, the date of a deletion and the defaults of Radarr and Sonarr. Deletions are among the warnings. It no longer names the titles somebody marks as watched.
-- **Databases** made by older versions can no longer be read by the other accounts of the server.
-- **The performance report** never holds the name of a person, a list or a title.
-- **`docker-egress.sh`**: a wrong address is refused before anything changes, and the filter in use stays until the new one is complete.
+- Stronger protection for accounts, stored keys, backups and shared reviews.
+- One user, or a slow server, can no longer slow Reviewarr down for everybody.
+- **Library care** is more careful: when watch data is missing or old, nothing is deleted.
 
-### Shared reviews
-- **Only me** also counts for drafts, for pages left open and while sharing is switched off: none of them shares the review again.
-- **Spoilers**: the words of a covered review, title and comments included, reach the others only when they uncover it. A review marked with spoilers is not uncovered by an old draft or page.
-- **Notices** about a comment go away when the review is private again or deleted.
-- **A new text** in the place of a shared review (an import, or words written again) starts private, without the old comments.
-- **Delete and Share** leave a review alone when it changed after you opened the page. The draft of a deleted review goes with it.
-- **My reviews, Select** says how many of the chosen reviews the filters are hiding.
+### What changes for you
+- **Passwords**: the ones too easy to guess are refused. With two-factor sign-in, changing the password asks for a code too.
+- **New users**: a password you give them is only a first one, they choose their own when they sign in.
+- **Plex, Jellyfin, Emby and Silo**: if another server answers at your address, Reviewarr asks an admin or waits until users link again.
+- **A link that stopped working**: admins get a notice after two days.
+- **Notification channels on your home network** are for admins only.
+- ***Most watched on the servers*** shows only when enough people watched something in the week.
 
-### Deleting titles
-- **Library care** never counts missing or old watch data of who asked for the title, of Tautulli or of Tracearr as "not watched", keeps a show that anybody in the viewing history is still watching, follows *Don't delete* for the whole title, and leaves alone what it cannot find in the library.
-- **Library care, daily run**: switching back to *Preview*, or a rule off, also stops a run that is going on. A run waits when Tautulli was not read in the last day, as it did for Tracearr.
-- **Two copies** of the same title on a server count as one: watched on either is watched.
-- **Lists of an admin** no longer bring back a title that was deleted from Reviewarr.
-- **Delete from a title page** removes only the title and the seasons the window showed, and says which one it is in Radarr or Sonarr. From a season or an episode, the whole series goes only when you say so.
-- **Requests** for a title Radarr or Sonarr already had are closed, and Library care never touches that title.
-- **I'm still watching** really gives 30 more days.
-- **Many deletes** in a day ask for the password also when they are made a few at a time, or from title pages. Every delete is written in the log before it starts, and when it ends with an error.
-- **A rule about a user** is turned off when that user is deleted, and the admins are told.
+### Better
+- **Full backup** now holds everything: also the viewing history, corrections by hand, photos, ratings files and your own artwork. It can be up to 150 MB.
+- **Restoring** shows what will change, and can be undone with the settings too.
 
 ### Fixed
-- **Fix match**: *Back to the server's details* gives back only the reviews it had moved, and the reviews of seasons and episodes follow their show.
-- **Viewing history**: when two people watch the same title at about the same time, both plays count.
-- A settings file or master key that cannot be read for a moment is no longer replaced by a new one.
-- A title with unusual characters no longer stops the notifications.
-- The sign-in box is no longer emptied while you type.
-- A full backup can be restored up to 150 MB (it was 60); a larger one is refused when it is made, with what to do instead.
-- An error in the anime table no longer marks titles as not found.
-- The pages open also while the whole viewing history is read from Tautulli or Tracearr, and one odd play no longer stops the others.
-- My reviews, the drafts and Home no longer wait for TMDB or MyAnimeList, one title after the other.
-- *Sign out* says so when the server did not answer.
-- **A full backup is now complete**: also the viewing history, what you corrected by hand (*Fix match*, the kind of a title), the photos, the ratings files and your own artwork. Coming back, these only add what is missing.
-- **Undoing a full restore** (the copy marked *before restore*) brings back the settings too, server addresses included, not only the database.
-- **A link that stopped working**: admins get a notice when a user's link to a media server has not been read for two days. Until it works again, or is removed, *Nobody watched it* leaves the titles of that server alone.
-- ***Most watched on the servers*** in Spotlight shows only when at least three people watched something in the week, and only titles that two or more of them finished.
-- **Notification channels on your home network** are for admins only, also the ones made before this version. The user gets a notice under the bell.
-- **A password you give to a new user** is only a first one: they choose their own when they sign in. An invite link still needs none.
-- A develop build that is very far behind is no longer shown as *Up to date*.
-- *Edit words* in the Diary shows its pencil again.
-- **Imports**: titles in Cyrillic, Japanese, Greek, Arabic and other alphabets are no longer mixed up with each other.
-- A save that ends after you opened another title no longer writes on that one; if it fails, your words are kept as a draft.
-- Notifications left behind by a slow channel are sent later, for up to a day.
-- A request approved twice, because Radarr or Sonarr answered too late, is no longer closed as *Already there*.
-- An animated GIF chosen as the icon of a Discord channel becomes a still picture.
-- You can delete your comment, or make your reviews private, also while sharing is switched off.
+- Pages open faster while the viewing history is read, and My reviews and Home no longer wait for other sites.
+- Imports no longer mix up titles in Cyrillic, Japanese, Greek, Arabic and other alphabets.
+- Two people watching the same title at the same time both count.
+- Notifications left behind by a slow channel are sent later.
+- *Fix match*, *Back to the server's details* gives back only the reviews it had moved.
+- Text typed in a review or in the sign-in box is no longer lost.
 
 ## 0.9.7 · 2026-12-26 · Shared reviews, comments, people from the servers
 
