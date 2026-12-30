@@ -25,7 +25,7 @@ It reads your media servers, remembers what you watched, and gives you a calm pl
 > [!NOTE]
 > **Reviewarr is a beta.** It works, and it still changes. Keep backups, and please [tell me](https://github.com/daniele-hk/reviewarr/issues/new/choose) what breaks. 1.0.0 will be the first stable release.
 
-https://github.com/user-attachments/assets/46598ee2-7f2a-4c6c-99aa-307beb268349
+https://github.com/user-attachments/assets/c7070f8e-bf17-480c-a363-66357e57b51f
 
 <table>
   <tr>
