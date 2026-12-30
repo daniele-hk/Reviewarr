@@ -1,5 +1,5 @@
 /* ======================================================================
-   NEW SINCE THE LAST SCAN (0.8.7): Home › New since the last scan › See all. Every movie and show that reached
+   RECENTLY ADDED (0.8.7, "New since the last scan" before 0.9.9): Home › Recently added › See all. Every movie and show that reached
    the library in the last 30 days (a show also for a new season or episode), the last arrived first, Movies / Shows
    / Anime; NEW on the ones you have not opened yet. Not in the menu: reached from Home only.
    Uses app.js helpers at call time (api, card, pref, setPref), so it loads before app.js.
@@ -14,7 +14,7 @@ async function viewNew() {
   const added = i => (i.arrived ? "added " + fmtDate(i.arrived) : "");
   const body = vis.length ? `<div class="grid">${vis.map(i => card(i, added(i))).join("")}</div>`
     : `<div class="empty">${esc(items.length ? "Nothing in this group." : "Nothing reached the library in the last " + (j.days || 30) + " days.")}</div>`;
-  page.innerHTML = `<div class="crumb"><a href="#/">Home</a></div><h1 class="h1">New since the last scan</h1>
+  page.innerHTML = `<div class="crumb"><a href="#/">Home</a></div><h1 class="h1">Recently added</h1>
     <p class="sub">${esc(plural(items.length, "title") + " in the last " + (j.days || 30) + " days · the last arrived first")}</p>
     <div class="bar"><div class="chips" id="nwf">${[["all", "All"], ["movie", "Movies"], ["show", "Shows"], ["anime", "Anime"]].map(([k, l]) =>
       `<span class="chip ${esc(filter === k ? "on" : "")}" data-k="${esc(k)}">${esc(l)}<b>${esc(cats[k])}</b></span>`).join("")}</div></div>${body}`;

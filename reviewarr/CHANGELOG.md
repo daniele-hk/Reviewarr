@@ -5,6 +5,7 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 ## 0.9.9 · Not released yet
 
 ### Better
+- **Recently added** on Home (it was *New since the last scan*) always shows the last titles that reached the library, the newest first. They no longer leave the row once opened.
 - Updated components.
 
 ### Fixed

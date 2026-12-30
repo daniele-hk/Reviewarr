@@ -155,6 +155,27 @@ def test_the_message_says_what_to_do(client, monkeypatch):
     assert "link Silo again" not in watchlists._why("silo", no, OWNER, out)   # linking again would not help
 
 
+# ---------------------------------------------------------------- Home › Recently added
+def test_recently_added_keeps_what_was_opened(client, monkeypatch):
+    items = library.lib["items"]
+    for k, i in items.items():
+        monkeypatch.setitem(items, k, dict(i, added=_days(200) + "T10:00:00+00:00"))
+    movies = [k for k, i in items.items() if i["level"] == "movie"][:3]
+    for n, k in enumerate(movies):   # the first is the last arrived
+        monkeypatch.setitem(items, k, dict(items[k], added=_days(n + 1) + "T10:00:00+00:00", new_at=_days(n + 1) + "T11:00:00+00:00"))
+    episode = next(k for k, i in items.items() if i["level"] in ("season", "episode") and i.get("show_key") == "300")
+    monkeypatch.setitem(items, episode, dict(items[episode], added=TODAY.isoformat() + "T00:00:01+00:00"))
+
+    def row():
+        return [i["key"] for i in client.get("/api/home").json["new"]]
+    assert row()[:4] == ["300"] + movies                    # a show comes back with its new episode
+    post(client, "/api/seen", {"key": movies[0]})
+    assert client.get("/api/item?key=" + movies[0]).json["new"] is False
+    assert row()[:4] == ["300"] + movies                    # opened: still there
+    assert len(row()) > 4                                    # older ones follow, also after a month without arrivals
+    assert [i["key"] for i in client.get("/api/new").json["items"]] == ["300"] + movies   # See all: the last 30 days
+
+
 # ---------------------------------------------------------------- the pages
 def test_the_top_bar_and_more_like_this():
     import os

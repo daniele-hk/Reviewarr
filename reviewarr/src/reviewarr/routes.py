@@ -179,31 +179,33 @@ def draft_rows(who):
     return sorted(out, key=lambda d: d["updated"] or "", reverse=True)
 
 
+def arrivals(limit=""):
+    """0.9.9: [(when, movie or show)] that reached the library, the last arrived first; a show also when one of its seasons
+    or episodes did. Opened, watched or not: they stay. limit: only what arrived from then on."""
+    when = {}   # key of a movie / show -> when it (or a part of it) arrived last
+    items = lib["items"]
+    for i in list(items.values()):
+        at = str(i.get("added") or "")
+        if i.get("external") or i.get("discover") or not at or at < limit:
+            continue
+        k = i["key"] if i["level"] in ("movie", "show") else i.get("show_key") or ""
+        if at > when.get(k, "") and k in items and items[k]["level"] in ("movie", "show"):
+            when[k] = at
+    return [(when[k], items[k]) for k in sorted(when, key=lambda k: when[k], reverse=True)]
+
+
 @bp.get("/api/new")
 def api_new():
-    """0.8.7: Home › New since the last scan › See all: every movie and show that reached the library in the last
-    NEW_DAYS days (a show also when one of its seasons or episodes did), the last arrived first; the ones this user
-    has not opened yet carry their NEW mark (brief's "new"). Plus the ones still new for the user (just watched)."""
+    """0.8.7: Home › Recently added › See all: every movie and show that reached the library in the last NEW_DAYS days;
+    the ones this user has not opened yet carry their NEW mark (brief's "new")."""
     from .library import NEW_DAYS
     who = owner()
     reviews = reviewed_map(who)
     _, rolled = new_keys(who)
     tm = tag_map(who)
     limit = (datetime.now(timezone.utc) - timedelta(days=NEW_DAYS)).isoformat(timespec="seconds")
-    when = {}   # key of a movie / show -> when it (or a part of it) arrived last
-    for i in lib["items"].values():
-        at = str(i.get("added") or "")
-        if i.get("external") or i.get("discover") or not at or at < limit:
-            continue
-        k = i["key"] if i["level"] in ("movie", "show") else i.get("show_key") or ""
-        if k in lib["items"] and at > when.get(k, ""):
-            when[k] = at
-    for k in rolled:
-        if k in lib["items"] and lib["items"][k]["level"] in ("movie", "show"):
-            when.setdefault(k, str(lib["items"][k].get("added") or ""))
-    keys = sorted(when, key=lambda k: when[k], reverse=True)
-    items = [dict(brief(lib["items"][k], rolled, tm, reviews), arrived=when[k]) for k in keys if lib["items"][k]["level"] in ("movie", "show")]
-    return jsonify(items=items[:600], total=len(items), days=NEW_DAYS)
+    last = arrivals(limit)
+    return jsonify(items=[dict(brief(i, rolled, tm, reviews), arrived=at) for at, i in last[:600]], total=len(last), days=NEW_DAYS)
 
 
 @bp.get("/api/home")
@@ -223,13 +225,11 @@ def api_home():
                        "excerpt": diary.excerpt(r["body"], 240), "backdrop": img_url(i, "backdrop") if i else ""})
     from .recap import home_box
     from .stats import month_summary
-    new_titles = [i for i in lib["items"].values() if i["level"] in ("movie", "show") and i["key"] in rolled]
-    new_titles.sort(key=lambda i: i.get("added", ""), reverse=True)
     today = date.today()
     coming = mark_followed(calendar_events(today, today + timedelta(days=13), user_regions(who)), who)
     return jsonify(queue=[dict(brief(i, rolled, tm, reviews), watched_at=best_watched_at(i, lp)) for i in q[:30]], queue_n=len(q), start="" if q else start_hint(who),
                    drafts=draft_rows(who)[:30], recent=recent, coming=coming[:40], calendar_sources=calendar_sources(),
-                   new=[brief(i, rolled, tm, reviews) for i in new_titles[:40]], reviews_n=sum(r["told"] for r in reviews.values()), scanned_at=lib["scanned_at"], library_n=len(lib["items"]),
+                   new=[brief(i, rolled, tm, reviews) for _at, i in arrivals()[:40]], reviews_n=sum(r["told"] for r in reviews.values()), scanned_at=lib["scanned_at"], library_n=len(lib["items"]),
                    month=month_summary(who, lp_user), recap=home_box(who))
 
 

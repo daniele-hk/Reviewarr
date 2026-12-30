@@ -2646,7 +2646,7 @@
 "sink: myreviews.js | .href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();": 1,
 "sink: myreviews.js | .innerHTML = `${bar}<div id=\"rbody\" class=\"${selecting ? \"selecting\" : \"\"}\">${body}</div> …3877de12a4": 1,
 "sink: myreviews.js | location.href = \"/api/reviews/export?format=\" + e.target.value; e.target.value = \"\"; } };": 1,
-"sink: newtitles.js | .innerHTML = `<div class=\"crumb\"><a href=\"#/\">Home</a></div><h1 class=\"h1\">New since the last scan</h1> …e3b8c6f2ce": 1,
+"sink: newtitles.js | .innerHTML = `<div class=\"crumb\"><a href=\"#/\">Home</a></div><h1 class=\"h1\">Recently added</h1> …71ac03e7dc": 1,
 "sink: notes.js | .innerHTML = \"\"; }": 1,
 "sink: notes.js | .innerHTML = `<textarea id=\"qnta\" rows=\"3\" maxlength=\"5000\" placeholder=\"A thought while watching…\" aria-label=\"Quick note\">${esc(QN.text)}</textarea> …1b2abeb0fa": 1,
 "sink: notes.js | .innerHTML = ico(\"note\") + \" Note\" + (n ? `<span class=\"cnt\">${esc(n)}</span>` : \"\");": 1,
