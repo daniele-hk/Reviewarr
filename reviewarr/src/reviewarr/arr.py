@@ -8,8 +8,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
+from . import netguard
 from .util import urlopen as _urlopen
 
 from .secretbox import get_secret, secret_source
@@ -108,6 +109,13 @@ def _fetch(app, start, end):
     return data
 
 
+def _kept(app, start, end):
+    """True when _fetch would answer at once."""
+    with _cache_lock:
+        hit = _cache.get((app, start.isoformat(), end.isoformat()))
+    return bool(hit) and time.time() - hit[0] < STALE
+
+
 def _months(start, end):
     """0.8.19: whole months are asked (the events outside the days wanted are left out by the caller): the same copy
     serves Home and every view of the Calendar, and tomorrow too. With the exact days, each day and each view asked again."""
@@ -120,6 +128,8 @@ def forget():
     with _cache_lock:
         _cache.clear()
         _lists.clear()
+    from . import care
+    care._status_cache["val"] = None   # its numbers are the old server's: nothing is deleted with them
 
 
 def _local_time(s):
@@ -261,6 +271,8 @@ def events(start, end, regions=None, early=False):
     out = []
     shows = {}
     side = None
+    if configured("sonarr") and not _kept("sonarr", *_months(start, end + timedelta(days=1))):
+        netguard.waits()   # this request stands still until Sonarr's thread is back
     if configured("sonarr"):   # 0.8.19: Sonarr is asked while Radarr is (one after the other before)
         def run():
             try:
@@ -634,7 +646,8 @@ def care_status(app):
             if m.get("tmdbId"):
                 f = m.get("movieFile") or {}
                 out[m["tmdbId"]] = {"id": m.get("id"), "size": int(m.get("sizeOnDisk") or 0), "has_file": bool(m.get("hasFile")),
-                                    "added": str(f.get("dateAdded") or m.get("added") or "")[:19], "seasons": {}}
+                                    "added": str(f.get("dateAdded") or m.get("added") or "")[:19], "seasons": {},
+                                    "since": str(m.get("added") or "")[:19], "tmdb": m.get("tmdbId"), "imdb": str(m.get("imdbId") or "")}
         return out
     for x in _get("sonarr", "series"):
         if not x.get("tvdbId"):
@@ -646,7 +659,8 @@ def care_status(app):
                 ss = se.get("statistics") or {}
                 seasons[se["seasonNumber"]] = (int(ss.get("sizeOnDisk") or 0), int(ss.get("episodeFileCount") or 0))
         out[x["tvdbId"]] = {"id": x.get("id"), "size": int(st.get("sizeOnDisk") or 0), "has_file": int(st.get("episodeFileCount") or 0) > 0,
-                            "added": str(x.get("added") or "")[:19], "seasons": seasons, "tmdb": x.get("tmdbId")}
+                            "added": str(x.get("added") or "")[:19], "seasons": seasons, "tmdb": x.get("tmdbId"),
+                            "since": str(x.get("added") or "")[:19], "imdb": str(x.get("imdbId") or "")}
     return out
 
 
@@ -656,10 +670,51 @@ def recycle_bin(app):
     return {"path": str(c.get("recycleBin") or "")[:200], "days": int(c.get("recycleBinCleanupDays") or 0)}
 
 
+def has(app, ext_id):
+    """Whether Radarr (TMDB id) or Sonarr (TVDB id) has this title, asked now. Raises when it cannot be read: "I could
+    not look" is never "it is not there"."""
+    _lists.pop("movies" if app == "radarr" else "series", None)
+    errors.pop(app, None)
+    there = ext_id in (radarr_tmdb_ids() if app == "radarr" else {t for t, _ in _series_ids()})
+    if not there and errors.get(app):
+        raise ValueError("%s could not be read: try again in a moment" % APPS[app])
+    return there
+
+
+def added_at(app, ext_id):
+    """When the title was added to Radarr (TMDB id) or Sonarr (TVDB id), as they say; None when they do not."""
+    field, path = ("tmdbId", "movie") if app == "radarr" else ("tvdbId", "series")
+    for x in _get(app, path):
+        if isinstance(x, dict) and x.get(field) == ext_id:
+            at = datetime.fromisoformat(str(x.get("added") or "").replace("Z", "+00:00"))
+            return at if at.tzinfo else at.replace(tzinfo=timezone.utc)
+    return None
+
+
+def _gone(app, path):
+    """After a delete that gave an error (a slow disk, a lost answer): has the title gone all the same?"""
+    try:
+        _get(app, path)
+        return False
+    except urllib.error.HTTPError as e:
+        return e.code == 404
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _delete_whole(app, path, **params):
+    try:
+        _send(app, "DELETE", path, **params)
+    except Exception:
+        if not _gone(app, path):
+            raise
+        _lists.clear()
+
+
 def radarr_delete(movie_id, exclude=False):
     """The movie leaves Radarr with its files. exclude: also on Radarr's list exclusions, so that its own import lists
     never add it again (the admin ticks it in Delete now; off by default)."""
-    _send("radarr", "DELETE", "movie/%d" % int(movie_id), deleteFiles="true", addImportExclusion="true" if exclude else "false")
+    _delete_whole("radarr", "movie/%d" % int(movie_id), deleteFiles="true", addImportExclusion="true" if exclude else "false")
 
 
 def sonarr_delete(series_id, seasons=None, exclude=False):
@@ -668,14 +723,19 @@ def sonarr_delete(series_id, seasons=None, exclude=False):
     exclusions) only counts for a whole series: Sonarr excludes series, not seasons."""
     sid = int(series_id)
     if not seasons:
-        _send("sonarr", "DELETE", "series/%d" % sid, deleteFiles="true", addImportListExclusion="true" if exclude else "false")
+        _delete_whole("sonarr", "series/%d" % sid, deleteFiles="true", addImportListExclusion="true" if exclude else "false")
         return
     want = {int(n) for n in seasons}
     files = [f["id"] for f in _get("sonarr", "episodefile", seriesId=sid) if isinstance(f, dict) and f.get("seasonNumber") in want and f.get("id")]
-    if files:
-        _send("sonarr", "DELETE", "episodefile/bulk", {"episodeFileIds": files})
     ser = _get("sonarr", "series/%d" % sid)
     for se in ser.get("seasons") or []:
         if isinstance(se, dict) and se.get("seasonNumber") in want:
             se["monitored"] = False
-    _send("sonarr", "PUT", "series/%d" % sid, ser)
+    _send("sonarr", "PUT", "series/%d" % sid, ser)   # first: Sonarr must not download again what goes now
+    if files:
+        try:
+            _send("sonarr", "DELETE", "episodefile/bulk", {"episodeFileIds": files})
+        except Exception:   # a slow disk: asked again before saying that it failed
+            left = {f.get("id") for f in _get("sonarr", "episodefile", seriesId=sid) if isinstance(f, dict)}
+            if left & set(files):
+                raise

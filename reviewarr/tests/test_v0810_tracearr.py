@@ -267,7 +267,7 @@ def test_library_care_waits_when_a_server_is_down(client, tr):
         c.commit()
     tautulli.reset_counts()
     from reviewarr.util import now
-    update_section("tracearr", last_sync=now(), servers=[{"name": "Jelly", "type": "jellyfin", "status": "down", "historical": False}])
+    update_section("tracearr", last_sync=now(), rev=tracearr.REV, servers=[{"name": "Jelly", "type": "jellyfin", "status": "down", "historical": False}])
     ok, why = care.watch_ok()
     assert not ok and "Jelly" in why
     update_section("tracearr", servers=[{"name": "Jelly", "type": "jellyfin", "status": "up", "historical": False}])
@@ -310,7 +310,7 @@ def test_invite_and_import_routes_refuse_strangers_and_users(client):
         assert r.status_code == 401, path
     g = _guest(client)
     for m, path in (("get", "/api/users/tracearr-people"), ("post", "/api/users/tracearr-import"), ("post", "/api/users/invite")):
-        r = g.get(path) if m == "get" else post(g, path, {"username": "owner", "people": [{"id": ID1, "username": "x1x"}], "password": "password123!"})
+        r = g.get(path) if m == "get" else post(g, path, {"username": "owner", "people": [{"id": ID1, "username": "x1x"}], "password": "Guest-word-123!"})
         assert r.status_code == 403, path
 
 
@@ -361,10 +361,10 @@ def test_the_invite_link_works_once_and_sets_the_password(client, tr):
     anon = new_client(client)
     assert post(anon, "/api/auth/invite/check", {"token": token}).json == {"ok": True, "username": "owner"}
     assert post(anon, "/api/auth/invite", {"token": token, "password": "short"}).status_code == 400
-    assert post(anon, "/api/auth/invite", {"token": token, "password": "New-passw0rd!"}).json["ok"]
+    assert post(anon, "/api/auth/invite", {"token": token, "password": "New-secret-77!"}).json["ok"]
     assert post(anon, "/api/auth/invite", {"token": token, "password": "Other-passw0rd!"}).status_code == 400
     assert post(anon, "/api/auth/invite/check", {"token": token}).status_code == 404
-    assert login(new_client(client), "owner", "New-passw0rd!").json["ok"]
+    assert login(new_client(client), "owner", "New-secret-77!").json["ok"]
     assert post(anon, "/api/auth/invite/check", {"token": "x" * 43}).status_code == 404
     # expired
     t2 = invites.create("owner", "owner")
@@ -453,7 +453,7 @@ def test_file_routes_refuse_strangers_and_users(client):
         assert r.status_code == 401, path
     g = _guest(client)
     for m, path in FILE_ROUTES:
-        r = g.get(path) if m == "get" else post(g, path, {"key": "101", "on": True, "password": "password123!"})
+        r = g.get(path) if m == "get" else post(g, path, {"key": "101", "on": True, "password": "Guest-word-123!"})
         assert r.status_code == 403, path
 
 
@@ -486,7 +486,7 @@ def test_delete_is_off_until_switched_on_with_the_password(client, radarr):
     assert post(client, "/api/settings/filedelete", {"on": True, "password": "wrong"}).status_code == 403
     assert not filedelete.enabled()
     assert post(client, "/api/settings/filedelete", {"on": True, "password": OWNER_PW}).json["on"]
-    r = post(client, "/api/title/delete", {"key": "101", "exclude": True})
+    r = post(client, "/api/title/delete", {"key": "101", "exclude": True, "expect": {"app": "radarr", "id": 7}})
     assert r.json["ok"] and radarr["deleted"] == [(7, True)]
     with db() as c:
         assert c.execute("SELECT why FROM care_history WHERE ref = 'm'").fetchone()[0].startswith("By hand")

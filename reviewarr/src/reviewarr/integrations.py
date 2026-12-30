@@ -10,7 +10,7 @@ import urllib.request
 from .logs import log
 from .secretbox import get_secret
 from .settings import integ, valid_url
-from .util import redact, urlopen
+from .util import describe, urlopen
 
 SERVICES = {
     "plex": {"name": "Plex", "url": "plex_url", "key": "plex_token", "where": "Plex Web › any item › Get Info › View XML"},
@@ -99,7 +99,7 @@ def run(service, values=None, secrets=None):
         msg = _probe(service, url, key, values)
         return {"ok": True, "msg": msg}
     except Exception as e:  # noqa: BLE001
-        log("app", "Test of %s failed: %s" % (svc["name"], redact(repr(e))[:300]), "warn")
+        log("app", "Test of %s failed: %s" % (svc["name"], describe(e)), "warn")
         return {"ok": False, "msg": friendly(e, svc)}
 
 
@@ -171,7 +171,7 @@ def models(service, values=None, secrets=None):
     try:
         found = clean_models(_model_rows(service, url, key))
     except Exception as e:  # noqa: BLE001
-        log("app", "Model list of %s failed: %s" % (svc["name"], redact(repr(e))[:300]), "warn")
+        log("app", "Model list of %s failed: %s" % (svc["name"], describe(e)), "warn")
         return {"ok": False, "models": [], "msg": friendly(e, svc)}
     if not found:
         return {"ok": False, "models": [], "msg": "%s sent no model that writes text. Type the name of the model." % svc["name"]}
@@ -185,7 +185,7 @@ def own_models(service, url, key, own):
     try:
         found = clean_models(_model_rows(service, url, key, own=frozenset(own)))
     except Exception as e:  # noqa: BLE001
-        log("app", "Model list of %s (own key) failed: %s" % (svc["name"], redact(repr(e))[:300]), "warn")
+        log("app", "Model list of %s (own key) failed: %s" % (svc["name"], describe(e)), "warn")
         return {"ok": False, "models": [], "msg": friendly(e, svc)}
     if not found:
         return {"ok": False, "models": [], "msg": "%s sent no model that writes text. Type the name of the model." % svc["name"]}

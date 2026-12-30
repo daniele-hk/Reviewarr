@@ -12,7 +12,7 @@ def test_a_title_leads_back_to_the_page_it_was_opened_from():
     app = _read("app.js")
     assert 'reviews: "My reviews"' in app and 'theaters: "Soon in theaters"' in app and 'news: "Spotlight"' in app
     assert 'if (p[0] === "discover" && p[1] === "requests") return { label: "Media hub"' in app
-    assert "if (pageFrom) return '<a href=\"' + esc(pageFrom.back) + '\">' + esc(pageFrom.label) + \"</a>\" + tail;" in app
+    assert "if (pageFrom) return '<a href=\"' + esc(safeHref(pageFrom.back)) + '\">' + esc(pageFrom.label) + \"</a>\" + tail;" in app
     # the crumb's address comes from fixed route names (or an encoded person), never from the rest of the hash
     assert '(RC_SUBS.includes(p[2]) ? "/" + p[2] : "")' in app and '"#/person/" + encodeURIComponent(p[1])' in app
     # 0.8.17: the trail (jumpback.js) leads back one step at a time; the same show keeps its way back

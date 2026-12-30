@@ -33,6 +33,10 @@ _cache = {}            # owner -> {key: record}: rebuilt after every change of t
 _lock = threading.Lock()
 
 
+MAX_TITLES = 20000   # added by hand, per user: also by an import
+FULL = "You already added %d titles: remove some first" % MAX_TITLES
+
+
 def _forget(who):
     with _lock:
         _cache.pop((who or "").lower(), None)
@@ -202,6 +206,9 @@ def add(who, kind, tmdb_id, watched_at):
         return None, "Unknown date"
     if not tmdb.key():
         return None, "TMDB is not set up (Settings › Integrations)"
+    with db() as c:
+        if c.execute("SELECT COUNT(*) FROM manual_titles WHERE owner = ?", (who,)).fetchone()[0] >= MAX_TITLES:
+            return None, FULL
     if kind == "movie":
         d = tmdb.movie_info(tmdb_id)
         if not d.get("title"):
@@ -226,10 +233,13 @@ def add(who, kind, tmdb_id, watched_at):
         return None, "Already in your library"
     try:
         with db() as c:
-            cur = c.execute("INSERT INTO manual_titles (owner, kind, tmdb, anime, added, watched_at, data) VALUES (?,?,?,?,?,?,?)",
-                            (who, kind, int(tmdb_id), int(_anime(data["genres"], countries)), now(), watched_at or "", json.dumps(data)))
+            cur = c.execute("INSERT INTO manual_titles (owner, kind, tmdb, anime, added, watched_at, data) SELECT ?,?,?,?,?,?,? "
+                            "WHERE EXISTS (SELECT 1 FROM users WHERE username = ? COLLATE NOCASE)",   # deleted while TMDB was answering
+                            (who, kind, int(tmdb_id), int(_anime(data["genres"], countries)), now(), watched_at or "", json.dumps(data), who))
             c.commit()
             tid = cur.lastrowid
+        if cur.rowcount != 1:
+            return None, "This account does not exist any more"
     except Exception:  # noqa: BLE001 (UNIQUE: added twice)
         return None, "You already added it"
     _forget(who)
@@ -340,7 +350,7 @@ def _work():
         try:
             fetch_seasons(who, tid)
         except Exception as e:  # noqa: BLE001 (one show that fails never stops the others)
-            log("library", "Titles added by hand: seasons of %s not read (%s)" % (tid, type(e).__name__), "warning")
+            log("library", "Titles added by hand: seasons of %s not read (%s)" % (tid, type(e).__name__), "warn")
 
 
 def fetch_seasons(who, tid):

@@ -17,15 +17,20 @@ import re
 import threading
 import time
 import zipfile
+import zlib
 from datetime import date, datetime, timezone
 
 from .db import db, get_review
 from .logs import log
+from .util import plain_title
 
 MAX_FILE = 20 * 1024 * 1024          # one upload
 MAX_ROWS = 50000                     # rows of one file (or of every CSV of a zip together)
 ZIP_ENTRIES = 200                    # entries of a zip, folders included
-ZIP_TOTAL = 60 * 1024 * 1024         # uncompressed bytes of the entries read
+ZIP_TOTAL = 40 * 1024 * 1024         # uncompressed bytes of the entries read
+ZIP_INDEX = 256 * 1024               # bytes of a zip's list of files, looked at before it is read
+MAX_CELLS = 1500000                  # cells with something in them, of one file: each takes memory of its own
+KEPT_ALL = 60 * 1024 * 1024          # bytes of the pending files of every user together
 ZIP_RATIO = 100                      # uncompressed / compressed for one entry (a zip bomb is far above this)
 KEEP_FOR = 3600                      # seconds a pending file stays in memory
 MAX_PENDING = 8                      # pending files of every user together (memory)
@@ -83,14 +88,19 @@ def _table(raw, name):
     first = text[:4096].split("\n", 1)[0]
     delim = max(",;\t|", key=first.count) if any(first.count(d) for d in ",;\t|") else ","
     try:
-        rows = []
+        rows, cells = [], 0
         reader = csv.reader(io.StringIO(text, newline=""), delimiter=delim)
         header = [h.strip().lstrip("﻿")[:100] for h in next(reader, [])][:60]
         for row in reader:
             if len(rows) >= MAX_ROWS:
                 raise Refused("Too many rows (at most %s)" % format(MAX_ROWS, ","))
-            if any(c.strip() for c in row):
-                rows.append([c.strip() for c in row[:len(header)]] + [""] * (len(header) - len(row)))
+            kept = [c.strip() for c in row[:len(header)]]
+            full = sum(1 for c in kept if c)
+            cells += full
+            if cells > MAX_CELLS:
+                raise Refused("The file holds too much: split it in two")
+            if full:
+                rows.append(kept + [""] * (len(header) - len(row)))
     except csv.Error:
         raise Refused("%s is not a valid CSV file (a cell is too long or a quote is not closed)" % name[:60]) from None
     if not header or not any(header):
@@ -98,12 +108,25 @@ def _table(raw, name):
     return header, rows
 
 
+class _Index(io.BytesIO):
+    """A zip whose list of files is not read when it is too long: Python reads all of it before anybody can count them."""
+    most = ZIP_INDEX
+
+    def read(self, n=-1):
+        if self.most and (n is None or n < 0 or n > self.most):
+            raise Refused("The .zip holds too many files (at most %d)" % ZIP_ENTRIES)
+        return super().read(n)
+
+
 def _zip(raw):
     """The top-level .csv files of a zip, read in memory with limits: {name: bytes}."""
     try:
-        z = zipfile.ZipFile(io.BytesIO(raw))
-        infos = z.infolist()
-    except (zipfile.BadZipFile, OSError, ValueError):
+        f = _Index(raw)
+        z = zipfile.ZipFile(f)
+        infos, f.most = z.infolist(), 0
+    except Refused:
+        raise
+    except (zipfile.BadZipFile, OSError, ValueError, NotImplementedError):
         raise Refused("Not a valid .zip file") from None
     if len(infos) > ZIP_ENTRIES:
         raise Refused("The .zip holds too many files (at most %d)" % ZIP_ENTRIES)
@@ -114,6 +137,8 @@ def _zip(raw):
             continue   # folders, files in folders (Letterboxd's deleted/, lists/...) and anything not a CSV
         if i.flag_bits & 0x1:
             raise Refused("The .zip is protected by a password")
+        if i.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):   # what every export uses; Python opens the others whole, whatever size they say
+            raise Refused("Not a valid .zip file")
         if i.file_size > MAX_FILE or i.file_size > max(i.compress_size, 1) * ZIP_RATIO:
             raise Refused("A file in the .zip is too large")
         total += i.file_size
@@ -122,7 +147,7 @@ def _zip(raw):
         try:
             with z.open(i) as f:
                 data = f.read(i.file_size + 1)   # never more than the entry says it holds
-        except (zipfile.BadZipFile, OSError, ValueError, RuntimeError, NotImplementedError, EOFError):
+        except (zipfile.BadZipFile, OSError, ValueError, RuntimeError, NotImplementedError, EOFError, zlib.error):
             raise Refused("Not a valid .zip file") from None
         if len(data) > i.file_size:
             raise Refused("A file in the .zip is too large")
@@ -164,15 +189,27 @@ def _fixed(kind, header):
     return out
 
 
+_reading = threading.BoundedSemaphore(2)
+
+
 def read(owner, raw, filename):
     """Reads an upload and keeps it for its owner; returns what the screen needs (see describe)."""
+    if not _reading.acquire(blocking=False):   # each file being read takes memory: two at a time
+        raise Refused("Other files are being read right now: try again in a moment")
+    try:
+        return _read(owner, raw, filename)
+    finally:
+        _reading.release()
+
+
+def _read(owner, raw, filename):
     if len(raw) > MAX_FILE:
         raise Refused("The file is too large (at most 20 MB)")
     name = re.sub(r"[\x00-\x1f\x7f]", "", (filename or "").replace("\\", "/").rsplit("/", 1)[-1])[:100] or "file"
-    tables = []
+    tables, size = [], len(raw)
     if raw[:4] == b"PK\x03\x04":
         files = _zip(raw)
-        rows_n = 0
+        size, rows_n = sum(len(d) for d in files.values()), 0
         for fn in LETTERBOXD:   # a Letterboxd export: its files in a fixed order; any other zip: its CSVs
             if fn in files:
                 h, rows = _table(files[fn], fn)
@@ -188,6 +225,8 @@ def read(owner, raw, filename):
             rows_n += len(t[2])
         if rows_n > MAX_ROWS:
             raise Refused("Too many rows (at most %s)" % format(MAX_ROWS, ","))
+        if sum(1 for t in tables for r in t[2] for c in r if c) > MAX_CELLS:
+            raise Refused("The file holds too much: split it in two")
     else:
         tables.append((name, *_table(raw, name)))
     kinds = {_known(h) for _n, h, _r in tables}
@@ -196,22 +235,30 @@ def read(owner, raw, filename):
         kind = "csv"
     if kind == "csv" and len(tables) > 1:
         raise Refused("This .zip mixes different files: load them one at a time")
-    entry = {"at": time.time(), "name": name, "kind": kind,
+    entry = {"at": time.time(), "size": size, "name": name, "kind": kind,
              "tables": [(n, h, r, _fixed(kind, h) if kind != "csv" else guess(h, r)[0]) for n, h, r in tables]}
     if kind == "csv":
         entry["sure"] = guess(tables[0][1], tables[0][2])[1]
     with _lock:
-        _clean()
+        _pending.pop(owner.lower(), None)
+        _clean(size)
         _pending[owner.lower()] = entry
     return describe(owner)
 
 
-def _clean():
+def _clean(more=0):
+    """The old ones go, and the oldest when there are too many, or too large with one more of that size."""
     t = time.time()
     for k in [k for k, v in _pending.items() if t - v["at"] > KEEP_FOR]:
         _pending.pop(k, None)
-    while len(_pending) >= MAX_PENDING:
+    while len(_pending) >= MAX_PENDING or (_pending and more and sum(v.get("size", 0) for v in _pending.values()) + more > KEPT_ALL):
         _pending.pop(min(_pending, key=lambda k: _pending[k]["at"]), None)
+
+
+def sweep():
+    """From the scheduler loop: a file nobody went on with does not stay in memory until the next one comes."""
+    with _lock:
+        _clean()
 
 
 def pending(owner):
@@ -291,7 +338,7 @@ def parse_date(v, order="ymd"):
             if not m:
                 return ""
             g = m.groups()
-            if g[0].isdigit():
+            if re.fullmatch(r"[0-9]+", g[0]):
                 d, mo, y = int(g[0]), MONTHS.get(g[1].lower()), int(g[2])
             else:
                 mo, d, y = MONTHS.get(g[0].lower()), int(g[1]), int(g[2])
@@ -374,22 +421,24 @@ def guess(header, rows):
 
 
 # ---------------------------------------------------------------- from rows to records
-def norm_title(t):
-    return re.sub(r"[^0-9a-z]+", " ", (t or "").lower()).strip()
+norm_title = plain_title
 
 
 def clean_markup(s):
     """Letterboxd keeps reviews as a little HTML: plain text with its paragraphs."""
-    s = re.sub(r"(?i)<br\s*/?>|</p\s*>|</blockquote\s*>", "\n", s or "")
-    s = re.sub(r"<[^>]{0,2000}>", "", s)
+    s = re.sub(r"(?i)<br\s{0,9}/?>|</p\s{0,9}>|</blockquote\s{0,9}>", "\n", (s or "")[:BODY_MAX * 2])
+    s = re.sub(r"<[^<>]{0,2000}>", "", s)   # a tag never runs into the next "<": quadratic time on a cell full of them
+    s = re.sub(r"&#[xX]?[0-9a-fA-F]{8,}", "&#", s)   # no letter has a number that long, and Python stops at the longest ones
     s = html.unescape(s).replace("\r\n", "\n").replace("\r", "\n")
     return re.sub(r"\n{3,}", "\n\n", s).strip()
 
 
 def first_sentence(body):
     """(title, rest) when the body starts with a short sentence followed by more text, else None."""
-    m = re.match(r"\s*([^\n]{2,%d}?)([.!?…]+)(?:\s+|$)" % FIRST_MAX, body or "")
-    line = re.match(r"\s*([^\n]{2,%d})\n+" % FIRST_MAX, body or "")
+    body = (body or "").lstrip()
+    head = body[:FIRST_MAX * 4]   # only its beginning: a text full of full stops was read again from each of its characters
+    m = re.match(r"([^\n]{2,%d}?)([.!?…]+)(?:\s+%s)" % (FIRST_MAX, "" if len(head) < len(body) else "|$"), head)
+    line = re.match(r"([^\n]{2,%d})\n+" % FIRST_MAX, head)
     if line and (not m or len(line.group(0)) <= len(m.group(0))):
         title, rest = line.group(1).strip().rstrip(".:"), body[line.end():].strip()
     elif m:
@@ -424,6 +473,15 @@ def _kind(v):
 
 
 def records(entry, plan=None):
+    """The file's titles (see _records), kept with the file: the same columns are not worked out again at every look."""
+    want = tuple(sorted((plan or {}).items())) if plan is not None and entry["kind"] == "csv" else None
+    with entry.setdefault("busy", threading.Lock()):   # several looks at once: one works, the others get its result
+        if entry.get("recs", (0,))[0] != (want,):
+            entry["recs"] = ((want,), _records(entry, plan))
+        return entry["recs"][1]
+
+
+def _records(entry, plan=None):
     """The file's titles, one record each (several rows of one title are merged: the newest review and rating win)."""
     out, index = [], {}
     tables = entry["tables"]
@@ -442,7 +500,7 @@ def records(entry, plan=None):
             imdb_m = IMDB_RE.search(g("imdb"))
             imdb = imdb_m.group(0) if imdb_m else ""
             tm = g("tmdb")
-            tmdb = int(tm) if tm.isdigit() and 0 < int(tm) < 10 ** 9 else None
+            tmdb = int(tm) if re.fullmatch(r"[0-9]{1,9}", tm) and int(tm) else None
             if not title and not imdb and not tmdb:
                 continue
             kind = "movie" if lb else _kind(g("kind"))
@@ -458,7 +516,7 @@ def records(entry, plan=None):
             seen = parse_date(g("watched"), cols["watched"][1]) if "watched" in cols else ""
             if lb and fname == "watched.csv":   # Letterboxd's watched.csv: its Date is the day it was logged as watched
                 seen, day = seen or day, ""
-            key = imdb or ("tmdb:%s:%s" % (kind, tmdb) if tmdb else "t:%s:%s:%s" % (norm_title(title)[:120], year or "", kind))
+            key = imdb or ("tmdb:%s:%s" % (kind, tmdb) if tmdb else "t:%s:%s:%s" % (norm_title(title)[:120] or "=" + title.strip()[:120], year or "", kind))
             rec = index.get(key)
             if rec is None:
                 rec = {"id": "r%d" % len(out), "title": title, "year": year, "imdb": imdb, "tmdb": tmdb, "kind": kind,
@@ -477,6 +535,13 @@ def records(entry, plan=None):
             if seen and seen > rec["watched"]:
                 rec["watched"] = seen
     return out
+
+
+def counted(entry, recs):
+    """counts(recs), kept with the file like its records."""
+    if entry.get("counts", (None,))[0] is not recs:
+        entry["counts"] = (recs, counts(recs))
+    return dict(entry["counts"][1])
 
 
 def counts(recs):
@@ -537,7 +602,7 @@ def describe(owner):
     if not e:
         return None
     recs = records(e)
-    c = counts(recs)
+    c = counted(e, recs)
     cols = []
     if e["kind"] == "csv":
         _n, header, rows, plan = e["tables"][0]
@@ -572,7 +637,9 @@ class Local:
                 continue
             if str(i.get("tmdb") or "").isdigit():
                 self.by_tmdb.setdefault((lv, int(i["tmdb"])), i)
-            self.by_title.setdefault(norm_title(i.get("title")), []).append(i)
+            plain = norm_title(i.get("title"))
+            if plain:
+                self.by_title.setdefault(plain, []).append(i)
 
     def find(self, rec):
         if rec["imdb"] and rec["imdb"] in self.by_imdb:
@@ -599,7 +666,7 @@ def plan_of(v):
     out = {}
     if isinstance(v, dict):
         for k, t in list(v.items())[:60]:
-            if str(k).isdigit() and isinstance(t, str) and t in TARGETS:
+            if re.fullmatch(r"[0-9]{1,4}", str(k)) and isinstance(t, str) and t in TARGETS:
                 out[int(k)] = t
     return out
 
@@ -663,7 +730,7 @@ def preview(owner, plan, opts):
                          "rating": s[2] if s else None, "rtitle": s[0] if s else "", "body": _excerpt(s[1], 140) if s else "",
                          "watched": r["watched"], "day": s[3] if s else "",
                          "review": bool(opts["reviews"] and (r["body"] or r["rtitle"]))})
-    c = counts(recs)
+    c = counted(e, recs)
     st = {}
     for x in rows:
         st[x["status"]] = st.get(x["status"], 0) + 1
@@ -707,7 +774,7 @@ def _tmdb_id(rec):
     if rec["kind"] in ("", "movie"):
         for tid, title, year in tmdb.movie_search(rec["title"], rec["year"]) or tmdb.movie_search(rec["title"]):
             if not rec["year"] or not year or abs(year - rec["year"]) <= 1:
-                if norm_title(title) == norm_title(rec["title"]) or rec["year"]:
+                if (norm_title(title) or title) == (norm_title(rec["title"]) or rec["title"]) or rec["year"]:
                     return "movie", tid
     if rec["kind"] in ("", "show"):
         for x in tmdb.multi_search(rec["title"]):
@@ -732,14 +799,26 @@ def _write(owner, item, s, mine, use_file):
             created = mine["created"] or created
         rating = rating if rating is not None else mine["rating"]
     with db() as c:
+        c.execute("BEGIN IMMEDIATE")
+        there = c.execute("SELECT title, body, rating FROM reviews WHERE owner = ? AND ref = ?", (owner, item["ref"])).fetchone()
+        if (tuple(there) if there else None) != ((mine["title"], mine["body"], mine["rating"]) if mine else None):
+            return "kept"   # written by its author while this one was being prepared
         c.execute("""INSERT INTO reviews (owner, ref, level, label, imdb, plex_key, title, body, rating, created, updated, genres, posted)
                      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
                      ON CONFLICT(owner, ref) DO UPDATE SET title=excluded.title, body=excluded.body, rating=excluded.rating,
                        created=excluded.created, updated=excluded.updated,
-                       shared=CASE WHEN excluded.body != COALESCE(reviews.body, '') OR excluded.title != COALESCE(reviews.title, '') THEN 0 ELSE shared END""",
-                  # 0.9.7: another text is private again until its author shares it
+                       shared=CASE WHEN excluded.body != COALESCE(reviews.body, '') OR excluded.title != COALESCE(reviews.title, '') THEN 0 ELSE shared END,
+                       spoilers=CASE WHEN excluded.body != COALESCE(reviews.body, '') OR excluded.title != COALESCE(reviews.title, '') THEN '' ELSE spoilers END,
+                       sid=CASE WHEN excluded.body != COALESCE(reviews.body, '') OR excluded.title != COALESCE(reviews.title, '') THEN '' ELSE sid END""",
+                  # 0.9.7: another text is private again until its author shares it; 0.9.8: with an address of its own, and
+                  # neither the comments nor the spoiler answer of the text it replaces
                   (owner, item["ref"], item["level"], item.get("label") or item.get("title") or "", item.get("imdb") or "",
                    item["key"], title, body, rating, created, ts, "|".join(genres_of(item)), ""))
+        if mine and mine.get("sid"):
+            from .comments import sweep
+            sweep(c)
+        from . import reviewstack
+        reviewstack.settle(c, owner, item["ref"])   # an earlier review may be the newest one now
         c.commit()
     return "updated" if mine else "new"
 
@@ -773,20 +852,37 @@ def start(owner, plan, opts, policy, choices):
     if not e:
         return False
     k = owner.lower()
+    recs = records(e, plan)   # first: an odd file must not leave an import running for ever
     with _lock:
         if (_jobs.get(k) or {}).get("state") == "running":
             return False
-        job = {"state": "running", "done": 0, "total": 0, "report": None, "cancel": False, "name": e["name"]}
+        job = {"state": "running", "done": 0, "total": len(recs), "report": None, "cancel": False, "name": e["name"]}
         _jobs[k] = job
-    recs = records(e, plan)
-    job["total"] = len(recs)
-    threading.Thread(target=_run, args=(owner, job, recs, opts, policy, choices), daemon=True, name="import").start()
+    threading.Thread(target=_run, args=(owner, job, recs, opts, policy, choices, e), daemon=True, name="import").start()
     return True
 
 
-def _run(owner, job, recs, opts, policy, choices):
-    from . import dsclist, manual, tmdb
-    rep = {"new": 0, "updated": 0, "kept": 0, "same": 0, "both": 0, "dates": 0, "titles": 0, "watched": 0, "empty": 0, "dupes": 0, "not_found": [], "missing": 0}
+def forget_user(owner):
+    """A deleted user: the file they loaded goes, an import still running stops writing."""
+    j = _jobs.pop(owner.lower(), None)
+    if j:
+        j["cancel"] = True
+    drop(owner)
+
+
+def stop_all():
+    """A backup was restored: the imports of the accounts of before end, and their files go."""
+    with _lock:
+        jobs = list(_jobs.values())
+        _jobs.clear()
+        _pending.clear()
+    for j in jobs:
+        j["cancel"] = True
+
+
+def _run(owner, job, recs, opts, policy, choices, entry=None):
+    from . import dsclist, manual, room, tmdb
+    rep = {"new": 0, "updated": 0, "kept": 0, "same": 0, "both": 0, "dates": 0, "titles": 0, "watched": 0, "empty": 0, "dupes": 0, "not_found": [], "missing": 0, "full": ""}
     try:
         local = Local(owner)
         has_tmdb = bool(tmdb.key())
@@ -806,7 +902,8 @@ def _run(owner, job, recs, opts, policy, choices):
                         key = manual.key_for(owner, kind, tid)
                         if not key:
                             seen = r["watched"] if (opts["watched"] and kind == "movie") else ""
-                            key, _err = manual.add(owner, kind, tid, seen)
+                            key, err = manual.add(owner, kind, tid, seen)
+                            rep["full"] = rep["full"] or (err if err == manual.FULL else "")
                             if key:
                                 rep["titles"] += 1
                                 if seen:
@@ -830,6 +927,11 @@ def _run(owner, job, recs, opts, policy, choices):
             if not s:
                 rep["empty"] += 1
                 continue
+            if job["cancel"]:   # stopped (or the user deleted) while the title was looked up
+                break
+            if room.full(owner):
+                rep["full"] = room.FULL
+                break
             mine = get_review(item["ref"], owner)
             pick = choices.get(r["id"], "mine") if policy == "each" else policy
             if mine:   # 0.8.19: the same review is never written twice; Keep both only for a different one
@@ -855,7 +957,9 @@ def _run(owner, job, recs, opts, policy, choices):
         log("app", "Review import stopped: %s" % type(ex).__name__, "error", user=owner)
         job["state"] = "error"
     job["report"] = rep
-    drop(owner)
+    with _lock:
+        if entry is None or _pending.get(owner.lower()) is entry:   # a file loaded meanwhile is for the next import
+            _pending.pop(owner.lower(), None)
 
 
 def status(owner):

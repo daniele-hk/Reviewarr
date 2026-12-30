@@ -34,10 +34,10 @@ def _defaults(client, **kw):
 
 
 def _second(client, name="friend"):
-    assert post(client, "/api/users", {"username": name, "password": "password123!", "role": "user"}).json["ok"]
+    assert post(client, "/api/users", {"username": name, "password": "Guest-word-123!", "role": "user"}).json["ok"]
     from conftest import login
     g = new_client(client)
-    login(g, name, "password123!")
+    login(g, name, "Guest-word-123!")
     return g
 
 

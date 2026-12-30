@@ -223,7 +223,7 @@ def test_csv_export_neutralises_formulas_behind_spaces_and_wide_signs(client):
     text = post(client, "/api/reviews/export", {"refs": [ref], "format": "csv"}).get_data(as_text=True)
     assert "'＝HYPERLINK" in text and "'|cmd" in text
     from reviewarr.routes import _cell
-    assert _cell(" =1+1") == "' =1+1" and _cell("\n=1") == "'\n=1" and _cell("plain") == "plain" and _cell(7) == 7
+    assert _cell(" =1+1") == "' =1+1" and _cell("\n=1") == "\n'=1" and _cell("plain") == "plain" and _cell(7) == 7
 
 
 def test_a_title_not_in_the_library_becomes_one_of_mine(client, monkeypatch):

@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from . import VERSION
 from .secretbox import get_secret
 from .settings import integ
-from .util import safe_error
+from .util import finite, safe_error, scan_on
 from .util import urlopen as _urlopen
 
 # Plex's numbers for the kinds of items in a library section
@@ -46,6 +46,10 @@ def _request(path, params=None, method="GET", timeout=30, token=None):
     token: a user's own key for this server (0.7.3), else the server account's."""
     if not configured():
         raise RuntimeError("Plex is not configured. Set it up in Settings › Integrations.")
+    if token:   # a user's own key never goes to another server, once it is known to be one (same_server)
+        from .settings import load_settings
+        if load_settings()["plexserver"]["other"]:
+            raise OtherServer(OTHER)
     url = integ("plex_url").rstrip("/") + path
     if params:
         url += "?" + urllib.parse.urlencode(params)
@@ -74,7 +78,7 @@ def _str(v, n=500):
 
 def _num(v):
     """A number from the answer, or None (a string, a bool or an object is not a number)."""
-    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+    return finite(v)
 
 
 def _int(v):
@@ -86,6 +90,54 @@ def server_info(timeout=30):
     """Name, version, machine id and account of the server (the root of its API)."""
     mc = _request("/", timeout=timeout)
     return {k: _str(mc.get(k), 200) for k in ("friendlyName", "version", "machineIdentifier", "myPlexUsername")}
+
+
+class OtherServer(ValueError):
+    """The server at the Plex address says it is another server than the one the admin set up."""
+
+
+OTHER = "the server at the Plex address says it is another server. An admin can confirm it by saving its address again in Settings > Integrations"
+
+
+def same_server(machine):
+    """Whether the Plex server is still the one the admin set up. Its id is remembered the first time, per address: a
+    server that answers there with another id must not get the users' own keys (plex.tv gives a key for the id it says).
+    An admin confirms the new one by saving its address again with their password (confirm_server)."""
+    from .logs import log
+    from .netguard import origin
+    from .settings import integ, load_settings, update_section
+    machine = str(machine or "")
+    if not MACHINE.fullmatch(machine):
+        return False
+    s, at = load_settings()["plexserver"], str(origin(integ("plex_url")))
+    if s["at"] == at and s["id"]:
+        if s["id"] != machine:
+            if s["other"] != machine:
+                update_section("plexserver", other=machine)
+                log("security", "The Plex server at the saved address says it is another server: the users' links to it are not read "
+                    "until an admin saves its address again (Settings > Integrations)", "warn")
+            return False
+        if s["other"]:
+            update_section("plexserver", other="")
+        return True
+    if not s["id"]:   # an update from an older version: the server of the last scan
+        from .library import lib
+        if MACHINE.fullmatch(str(lib.get("machine") or "")) and lib["machine"] != machine:
+            update_section("plexserver", at=at, id=lib["machine"])
+            return same_server(machine)
+    update_section("plexserver", at=at, id=machine, other="")
+    return True
+
+
+def must_be_same(machine):
+    if not same_server(machine):
+        raise OtherServer(OTHER)
+
+
+def confirm_server():
+    """An admin saved the Plex address again, with their password: the server that answers there now is the right one."""
+    from .settings import load_settings, update_section
+    update_section("plexserver", id=load_settings()["plexserver"]["other"], other="")
 
 
 def sections(token=None):
@@ -120,10 +172,14 @@ def item(key, timeout=30):
 
 # ---------------------------------------------------------------- reading one item
 
+_IDS = {"imdb": re.compile(r"tt[0-9]{1,12}"), "tmdb": re.compile(r"[0-9]{1,12}"), "tvdb": re.compile(r"[0-9]{1,12}")}
+
+
 def _guid(it, scheme):
+    """An id of another site, only when it looks like one: it goes into addresses."""
     for g in _list(it, "Guid"):
         gid = _str(g.get("id"), 100)
-        if gid.startswith(scheme + "://"):
+        if gid.startswith(scheme + "://") and _IDS[scheme].fullmatch(gid[len(scheme) + 3:]):
             return gid[len(scheme) + 3:]
     return ""
 
@@ -255,6 +311,7 @@ def record(it, level, section_title):
 def scan_items(include_episodes, progress):
     """Read every movie, show, season (and optionally episode). progress(msg, done_inc, total) is called as it goes."""
     machine = server_info(timeout=120).get("machineIdentifier", "")
+    same_server(machine)   # says so in the log when it is another one
     plan = []
     for sec in sections():
         if sec["type"] == "movie":
@@ -281,6 +338,7 @@ def scan_items(include_episodes, progress):
                 if KEY.fullmatch(rec["key"]):
                     items[rec["key"]] = rec
             start += len(batch)
+            scan_on(start)
             progress(None, len(batch), None)
             if len(batch) < PAGE:
                 break
@@ -613,7 +671,8 @@ def fetch_image(path, width, height):
     with _urlopen(req, timeout=20) as r:
         ctype = r.headers.get("Content-Type", "")
         data = r.read(6 * 1024 * 1024 + 1)
-    if not ctype.startswith("image/") or len(data) > 6 * 1024 * 1024:
+    from .feeds import picture_type
+    if not ctype.startswith("image/") or not picture_type(data) or len(data) > 6 * 1024 * 1024:
         raise ValueError("not an image")
     return data
 

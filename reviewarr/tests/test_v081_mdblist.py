@@ -31,9 +31,9 @@ def _clean():
 
 
 def _user(client):
-    assert post(client, "/api/users", {"username": "guest", "password": "password123!", "role": "user"}).json["ok"]
+    assert post(client, "/api/users", {"username": "guest", "password": "Guest-word-123!", "role": "user"}).json["ok"]
     g = new_client(client)
-    login(g, "guest", "password123!")
+    login(g, "guest", "Guest-word-123!")
     return g
 
 

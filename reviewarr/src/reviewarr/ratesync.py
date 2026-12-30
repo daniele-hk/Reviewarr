@@ -13,12 +13,14 @@ import threading
 
 from .db import db
 from .logs import log
-from .util import CSV_META_PATH, CSV_PATH, DATA, SKIP_PATH, now, read_json, safe_error
+from .util import CSV_META_PATH, CSV_PATH, DATA, SKIP_PATH, now, plain_title, read_json, safe_error, write_file
 
 MAX_BYTES = 10 * 1024 * 1024
 MAX_ROWS = 50000
+MAX_COLS = 100     # the known exports have fewer than 20
 SOURCES = {"imdb": "IMDb", "letterboxd": "Letterboxd", "trakt": "Trakt"}
 TRAKT_RATING = ("rating", "my_rating", "user_rating", "your_rating")
+WANTED = {"const", "title", "title type", "year", "your rating", "name", "rating", "type", "imdb_id", "imdb", *TRAKT_RATING}   # the columns read
 DIR = os.path.join(DATA, "ratingsync")
 SERVERS = ("plex", "silo", "jellyfin", "emby")
 FIELD = {"plex": "px", "silo": "si", "jellyfin": "jf", "emby": "em"}
@@ -58,16 +60,33 @@ def csv_format(header):
     return ""
 
 
-def norm_title(t):
-    return re.sub(r"[^0-9a-z]+", " ", (t or "").lower()).strip()
+norm_title = plain_title
+
+
+def _own_id(title, year):
+    """The name a row without an IMDb id is remembered by (the skips): the one of before for titles in our letters."""
+    old = re.sub(r"[^0-9a-z]+", " ", (title or "").lower()).strip()
+    return "lb:%s:%s" % ((old if old and all(ord(ch) < 0x250 or not ch.isalnum() for ch in title) else norm_title(title) or title.strip())[:120], year)
+
+
+def _records(f):
+    """{column: value} of each row, only the columns used here. Not csv.DictReader: it fills every missing column of
+    every row, so a small file with a very wide first row took minutes."""
+    rows = csv.reader(f)
+    head = next(rows, [])
+    if len(head) > MAX_COLS:
+        return
+    cols = {h.strip().lower(): n for n, h in enumerate(head) if h.strip().lower() in WANTED}
+    for row in rows:
+        if row:
+            yield {h: row[n].strip() for h, n in cols.items() if n < len(row)}
 
 
 def parse(f, fmt):
     out = []
-    for n, r in enumerate(csv.DictReader(f)):
+    for n, r in enumerate(_records(f)):
         if n >= MAX_ROWS:
             break
-        r = {str(k or "").strip().lower(): v.strip() if isinstance(v, str) else "" for k, v in r.items()}
         try:
             if fmt == "imdb":
                 rating = int(float(r["your rating"]))
@@ -89,7 +108,7 @@ def parse(f, fmt):
         year = year[:4] if re.fullmatch(r"\d{4}", year[:4]) else ""
         if not imdb and not title:
             continue
-        out.append({"id": imdb or "lb:%s:%s" % (norm_title(title)[:120], year), "imdb": imdb, "imdb_rating": rating,
+        out.append({"id": imdb or _own_id(title, year), "imdb": imdb, "imdb_rating": rating,
                     "imdb_title": title[:300], "type": kind[:40], "year": year})
     return out
 
@@ -119,7 +138,9 @@ def check(raw):
     if not csv_format(io.StringIO(text, newline="").readline()):
         return None, "This does not look like a ratings export from IMDb, Letterboxd or Trakt (unknown columns in the first row)"
     try:   # the whole file is read before it is kept: real records (a review over several lines is one row), no broken cells
-        for n, _ in enumerate(csv.reader(io.StringIO(text, newline="")), 1):
+        for n, row in enumerate(csv.reader(io.StringIO(text, newline="")), 1):
+            if n == 1 and len(row) > MAX_COLS:
+                return None, "Too many columns (at most %d)" % MAX_COLS
             if n > MAX_ROWS + 1:
                 return None, "Too many rows (at most %s)" % format(MAX_ROWS, ",")
     except csv.Error:
@@ -130,8 +151,7 @@ def check(raw):
 def store(owner, raw, name):
     os.makedirs(DIR, exist_ok=True)
     with _lock:
-        with open(path_of(owner), "wb") as out:
-            out.write(raw)
+        write_file(path_of(owner), raw)
         _cache.pop(owner.lower(), None)
     with db() as c:
         c.execute("INSERT OR REPLACE INTO sync_files (owner, name, at) VALUES (?,?,?)", (owner, name, now()))
@@ -139,11 +159,11 @@ def store(owner, raw, name):
 
 
 def remove(owner):
-    """The user's file goes, with what they skipped."""
+    """The user's file goes, with what they skipped. OSError when the file is still there: who asked must know."""
     with _lock:
         try:
             os.remove(path_of(owner))
-        except OSError:
+        except FileNotFoundError:
             pass
         _cache.pop(owner.lower(), None)
     with db() as c:
@@ -236,7 +256,8 @@ def read_rows(owner):
     by_t = {}
     for i in lib["items"].values():
         if i["level"] == "movie" and i.get("imdb"):
-            by_t.setdefault(norm_title(i["title"]), []).append(i)
+            by_t.setdefault(norm_title(i["title"]) or None, []).append(i)
+    by_t.pop(None, None)
     out = []
     for r in rows:
         cands = by_t.get(norm_title(r["imdb_title"]), [])
@@ -291,9 +312,14 @@ def remember(owner, server, ext, value):
         c.commit()
 
 
-def keep_read(owner, server, ratings):
-    """After a read of the user's link: their ratings there ({ext: value})."""
+def keep_read(owner, server, ratings, account=None):
+    """After a read of the user's link: their ratings there ({ext: value}). account: the one that was read; when another one
+    is linked now, or none, these ratings are nobody's."""
     with db() as c:
+        if account is not None:
+            c.execute("BEGIN IMMEDIATE")
+            if c.execute("SELECT account_id, linked FROM media_links WHERE owner = ? AND server = ?", (owner, server)).fetchone() != tuple(account):
+                return
         c.execute("DELETE FROM media_ratings WHERE owner = ? AND server = ?", (owner, server))
         c.executemany("INSERT OR REPLACE INTO media_ratings (owner, server, ext, value) VALUES (?,?,?,?)",
                       [(owner, server, str(k), float(v)) for k, v in ratings.items()])

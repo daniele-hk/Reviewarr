@@ -26,7 +26,7 @@ from datetime import datetime, timezone
 
 from . import emby, jellyfin, plex, silo
 from .settings import load_settings, update_section
-from .util import now, safe_error
+from .util import finite, now, safe_error
 
 SOURCE = "builtin"
 POLL = 45                 # seconds between two looks at what is playing
@@ -52,7 +52,7 @@ def _str(v, n=200):
 
 
 def _num(v):
-    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+    return finite(v)
 
 
 def _ts(iso):
@@ -140,29 +140,31 @@ def mark_dups(c):
     """The same play seen by Reviewarr and by Tracearr or Tautulli (the same title started within 15 minutes) counts
     once. 0.8.13 fix: the other app's copy wins (it is the history the user chose, with its own people), unless only
     Reviewarr's copy was watched to the end. Before, Reviewarr's copy always won: under an account not linked to
-    anybody, or not finished, the play vanished from Stats."""
+    anybody, or not finished, the play vanished from Stats. 0.9.8: never the plays of two different people."""
+    from .history import tell_apart
+    tell_apart(c)
     c.execute("UPDATE plays SET dup = 0 WHERE dup != 0")
     # plays read from Plex's own history before 0.8.13 knew est: no player, device nor decision
     c.execute("UPDATE plays SET est = 1 WHERE est = 0 AND source = ? AND server_type = 'plex' AND player = '' AND device = '' "
               "AND decision = ''", (SOURCE,))
     c.execute("UPDATE plays SET dup = 1 WHERE source = ? AND rating_key != '' AND EXISTS (SELECT 1 FROM plays b WHERE "
-              "b.source != ? AND b.watched >= plays.watched AND b.rating_key = plays.rating_key "
+              "NOT rv_two(b.user_id, plays.user_id) AND b.source != ? AND b.watched >= plays.watched AND b.rating_key = plays.rating_key "
               "AND b.started BETWEEN plays.started - 900 AND plays.started + 900)", (SOURCE, SOURCE))
     c.execute("UPDATE plays SET dup = 1 WHERE source != ? AND rating_key != '' AND EXISTS (SELECT 1 FROM plays b WHERE "
-              "b.source = ? AND b.dup = 0 AND b.watched > plays.watched AND b.rating_key = plays.rating_key "
+              "NOT rv_two(b.user_id, plays.user_id) AND b.source = ? AND b.dup = 0 AND b.watched > plays.watched AND b.rating_key = plays.rating_key "
               "AND b.started BETWEEN plays.started - 900 AND plays.started + 900)", (SOURCE, SOURCE))
     # a play from Plex's own history only knows when it was finished (its start is guessed from the length): it is the
     # same play as any other copy of that title finished within three hours, so it never doubles one (a rewatch is
     # still a play of its own: another day, or more than three hours apart)
     c.execute("UPDATE plays SET dup = 1 WHERE est = 1 AND dup = 0 AND rating_key != '' AND EXISTS (SELECT 1 FROM plays b WHERE "
-              "b.est = 0 AND b.row_id != plays.row_id AND b.rating_key = plays.rating_key "
+              "NOT rv_two(b.user_id, plays.user_id) AND b.est = 0 AND b.row_id != plays.row_id AND b.rating_key = plays.rating_key "
               "AND ABS(b.started + b.duration - plays.stopped) < 10800)")
     # 0.8.16: a title watched to the end on another server (Silo, Jellyfin...) gets its watched mark pushed to Plex, and
     # Plex writes the mark in its history as a play of its own: no player, no live session behind it. It is the same
     # view as that play, finished up to a day before (the push may wait), also when the two servers' copies were not
     # joined into one title (then the same title, kind and show tell it).
     c.execute("UPDATE plays SET dup = 1 WHERE est = 1 AND dup = 0 AND server_type = 'plex' AND EXISTS (SELECT 1 FROM plays b WHERE "
-              "b.est = 0 AND b.dup = 0 AND b.row_id != plays.row_id AND b.server_type NOT IN ('plex', '') AND b.watched = 1 "
+              "NOT rv_two(b.user_id, plays.user_id) AND b.est = 0 AND b.dup = 0 AND b.row_id != plays.row_id AND b.server_type NOT IN ('plex', '') AND b.watched = 1 "
               "AND ((plays.rating_key != '' AND b.rating_key = plays.rating_key) OR (b.title = plays.title AND b.title != '' "
               "AND b.media_type = plays.media_type AND b.show_title = plays.show_title)) "
               "AND b.started + b.duration BETWEEN plays.stopped - 86400 AND plays.stopped + 3600)")
@@ -410,10 +412,20 @@ LIVE = (("plex", plex, plex_sessions), ("jellyfin", jellyfin, lambda: mb_session
 
 
 def _finish(c, live, k, kmap):
-    """A play that ended (or was not seen for a long time) goes to the table."""
+    """A play that ended (or was not seen for a long time) goes to the table. One that cannot be read is left out: it
+    stopped the others, at every look."""
+    try:
+        return _ended(c, live, k, kmap)
+    except (ArithmeticError, KeyError, TypeError, ValueError) as e:
+        from .logs import log
+        log("app", "A play of %s could not be recorded (%s)" % (k.split("|")[0], type(e).__name__), "warn", user="", ip="")
+        return False
+
+
+def _ended(c, live, k, kmap):
     d = live.pop(k)
     c.execute("DELETE FROM live_plays WHERE k = ?", (k,))
-    runtime = d.get("runtime") or 0
+    runtime = finite(d.get("runtime")) or 0
     secs = max(0, int(d["last"] - d["first"] - d.get("paused_s", 0)))
     if runtime:
         secs = min(secs, int(runtime))
@@ -427,22 +439,34 @@ def _finish(c, live, k, kmap):
     return store(c, p, kmap)
 
 
+def _waits(name):
+    """Silo at an address nobody confirmed yet: its account numbers may be other people's."""
+    if name != "silo":
+        return False
+    from . import siloserver
+    if siloserver.held():
+        _note(name, False, siloserver.HELD)
+        return True
+    return False
+
+
 def poll_live(at=None):
     """One look at what every server is playing; the plays that ended since the last look are kept."""
     at = at or time.time()
-    new = 0
+    new, looks = 0, []
+    for name, mod, fetch in LIVE:   # 0.9.8: every server asked first, then the database: it was held while they answered
+        if not mod.configured() or _waits(name):
+            continue
+        try:
+            looks.append((name, fetch()))
+        except Exception as e:  # noqa: BLE001  the plays under way wait: maybe the server is only restarting
+            _note(name, False, safe_error(e))
+            continue
+        _note(name, True)
     with _lock, closing(hdb()) as c:
         live = {k: json.loads(v) for k, v in c.execute("SELECT k, data FROM live_plays")}
         kmap = None
-        for name, mod, fetch in LIVE:
-            if not mod.configured():
-                continue
-            try:
-                now_playing = fetch()
-            except Exception as e:  # noqa: BLE001  the plays under way wait: maybe the server is only restarting
-                _note(name, False, safe_error(e))
-                continue
-            _note(name, True)
+        for name, now_playing in looks:
             seen = set()
             for s in now_playing:
                 k = "%s|%s|%s" % (name, s["sid"], s["raw_key"])
@@ -452,7 +476,8 @@ def poll_live(at=None):
                     d = live[k] = {"first": at, "last": at, "pos0": s["pos"], "pos_max": s["pos"], "paused_s": 0, "runtime": s["runtime"]}
                 elif s["paused"] and d.get("paused"):   # paused at both looks: the time between did not play
                     d["paused_s"] = d.get("paused_s", 0) + max(0, at - d["last"])
-                d.update(last=at, paused=s["paused"], pos=s["pos"], pos_max=max(d.get("pos_max", 0), s["pos"]),   # 0.8.16 pos: Now playing runtime=s["runtime"] or d.get("runtime", 0),
+                d.update(last=at, paused=s["paused"], pos=s["pos"], pos_max=max(d.get("pos_max", 0), s["pos"]),   # 0.8.16 pos: Now playing
+                         runtime=s["runtime"] or d.get("runtime", 0),
                          play={x: s[x] for x in s if x not in ("pos", "runtime", "paused")})
                 c.execute("INSERT INTO live_plays (k, data) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET data = excluded.data", (k, json.dumps(d)))
             for k in [k for k in live if k.startswith(name + "|") and k not in seen]:
@@ -485,7 +510,7 @@ def plex_history(c, kmap):
             hid = re.sub(r"\D", "", _str(h.get("historyKey"), 80))
             uid = _plex_user(h.get("accountID"), owner)
             rk = _str(h.get("ratingKey"), 20)
-            if kind not in ("movie", "episode") or not at or not hid or not uid or not plex.KEY.fullmatch(rk or "x"):
+            if kind not in ("movie", "episode") or not 0 < at < time.time() + 86400 or not hid or not uid or not plex.KEY.fullmatch(rk or "x"):
                 continue
             newest = max(newest, at)
             mins = int((by_px.get(rk) or {}).get("minutes") or 0)
@@ -498,6 +523,7 @@ def plex_history(c, kmap):
                              "title": _str(h.get("title")), "show_title": _str(h.get("grandparentTitle")),
                              "started": at - mins * 60, "stopped": at, "duration": mins * 60, "percent": 100, "watched": True, "est": True,
                              "server_name": "Plex"}, kmap)
+        c.commit()   # not held while the next page arrives
         start += len(rows)
         if len(rows) < 500:
             break
@@ -541,6 +567,7 @@ def silo_history(c, kmap):
                              "decision": {"direct": "direct play", "remux": "direct stream", "transcode": "transcode"}.get(
                                  _str(h.get("video_decision"), 20), _str(h.get("play_method"), 20).replace("_", " ")),
                              "server_name": "Silo"}, kmap, refresh=True)
+        c.commit()
     if (newest and newest != since) or h.get("silo_rev") != SILO_REV:
         update_section("history", silo_after=max(newest, h.get("silo_after") or ""), silo_rev=SILO_REV)
     return new
@@ -555,7 +582,7 @@ def read_history():
     with _lock, closing(hdb()) as c:
         kmap = _keys()
         for name, mod, fn in HISTORY:
-            if not mod.configured():
+            if not mod.configured() or _waits(name):
                 continue
             try:
                 n = fn(c, kmap)
@@ -583,9 +610,11 @@ def tick():
 def viewer_ids(owner, admin=False):
     """The server accounts whose plays are this Reviewarr user's: their links; an admin without a Plex link also
     gets the plays of the account that owns the Plex server (like the watched marks of the scan)."""
-    from .medialinks import links_of
+    from .medialinks import PIN_MSG, links_of
     out, owned = [], False
     for lk in links_of(owner):
+        if lk["server"] == "silo" and lk["read_error"] == PIN_MSG:   # a PIN set on the profile since: the link waits, its history too
+            continue
         a = account_of(lk["server"], lk["account_id"])
         if a:
             out.append(lk["server"] + ":" + a)

@@ -1,7 +1,9 @@
 """Event log: security events (sign-in, users, keys) and app activity (scans, syncs, backups, errors).
 Kept in data/logs.db for 90 days (at most 50,000 events). Messages are redacted before they are stored."""
 import os
+import re
 import sqlite3
+import sys
 import threading
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
@@ -13,8 +15,19 @@ from .util import DATA, now, redact
 LOGS_DB = os.path.join(DATA, "logs.db")
 CATS = ("security", "app")
 LEVELS = ("info", "warn", "error")
+_SAME = {"warning": "warn", "critical": "error"}   # 0.9.8: other names of the same thing, never kept as "info"
 _lock = threading.Lock()
 _count = [0]
+KEEP = 50000   # events kept of each category
+
+
+_LINES = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+")
+_TURNS = re.compile(r"[\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+
+
+def one_line(s):
+    """0.9.8: what other people typed cannot start a line of its own, nor turn the direction of the text."""
+    return _TURNS.sub("", _LINES.sub(" ", str(s or "")))
 
 
 def _conn():
@@ -27,10 +40,17 @@ def _conn():
 
 def log(cat, msg, level="info", user=None, ip=None):
     """Never raises: logging must not break what it describes."""
+    level = _SAME.get(level, level)
     try:
         if has_request_context():
             from . import auth
             if user is None:
+                if "rv_user" not in g and not g.get("rv_who"):   # forgotten on purpose (sessions just ended): asked again
+                    g.rv_who = True
+                    try:
+                        auth.current_user()
+                    finally:
+                        g.rv_who = False
                 u = getattr(g, "rv_user", None) if "rv_user" in g else None
                 user = (u or {}).get("username") or ""
             if ip is None:
@@ -38,18 +58,25 @@ def log(cat, msg, level="info", user=None, ip=None):
         with _lock, closing(_conn()) as c:
             c.execute("INSERT INTO events (at, cat, level, msg, user, ip) VALUES (?,?,?,?,?,?)",
                       (now(), cat if cat in CATS else "app", level if level in LEVELS else "info",
-                       redact(msg)[:600], (user or "")[:40], (ip or "")[:64]))
+                       one_line(redact(msg))[:600], one_line(user)[:40], one_line(ip)[:64]))
             _count[0] += 1
             if _count[0] % 500 == 1:
                 limit = (datetime.now(timezone.utc) - timedelta(days=90)).isoformat(timespec="seconds")
                 c.execute("DELETE FROM events WHERE at < ?", (limit,))
-                # each category keeps its own 50,000: app events (errors anyone can cause) never push out the security ones
+                # each category keeps its own KEEP: app events (errors anyone can cause) never push out the security ones
+                # nor do the events of one account push out everybody else's: at most half of the places are theirs
                 for k in CATS:
+                    for (who,) in c.execute("SELECT user FROM events WHERE cat = ? GROUP BY user HAVING COUNT(*) > ?", (k, KEEP // 2)).fetchall():
+                        c.execute("""DELETE FROM events WHERE cat = ? AND user = ? AND id < (SELECT id FROM events WHERE cat = ? AND user = ?
+                                     ORDER BY id DESC LIMIT 1 OFFSET ?)""", (k, who, k, who, KEEP // 2 - 1))
                     c.execute("""DELETE FROM events WHERE cat = ? AND id < (SELECT id FROM events WHERE cat = ?
-                                 ORDER BY id DESC LIMIT 1 OFFSET 49999)""", (k, k))
+                                 ORDER BY id DESC LIMIT 1 OFFSET ?)""", (k, k, KEEP - 1))
             c.commit()
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as e:  # noqa: BLE001  the container's log, or nobody would know
+        try:
+            print("Reviewarr event not written (%s): %s %s: %s" % (type(e).__name__, cat, level, one_line(redact(msg))[:600]), file=sys.stderr, flush=True)
+        except Exception:  # noqa: BLE001  nosec B110
+            pass
 
 
 def query(cat="", level="", q="", before=None, limit=200):

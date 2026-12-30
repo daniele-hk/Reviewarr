@@ -8,7 +8,7 @@ from datetime import date, timedelta
 from flask import Blueprint, Response, jsonify, request, send_file
 
 from . import arr, notify, tmdb
-from .auth import admin_required, is_admin, outbound, owner, too_often
+from .auth import admin_required, is_admin, outbound, owner, tmdb_often, too_often
 from .library import lib
 from .logs import log
 from .settings import load_settings, update_section
@@ -60,8 +60,11 @@ def notify_test():
 
 
 @bp.post("/api/notify/channels")
+@outbound   # looks up the name of the user's ntfy or mail server
 def notify_channel_add():
     who, b = owner(), body()
+    if too_often("notify-channel", 10, 60):
+        return jsonify(ok=False, msg="Too many changes at once: wait a minute"), 429
     try:
         cid = notify.add_channel(who, text(b.get("kind"), 20), text(b.get("name"), 100), mapping(b.get("fields")), is_admin())
     except notify.ChannelError as e:
@@ -80,9 +83,12 @@ def notify_channel_delete():
 
 
 @bp.post("/api/notify/channels/icon")
+@outbound
 def notify_channel_icon():
     """multipart with a file (Discord: the webhook picture) or JSON {id, url} (the icon address)."""
     who = owner()
+    if too_often("notify-channel", 10, 60):
+        return jsonify(ok=False, msg="Too many changes at once: wait a minute"), 429
     try:
         if request.files.get("file"):
             notify.upload_discord_icon(who, _int(request.form.get("id")), request.files["file"].read(1024 * 1024 + 1))
@@ -251,16 +257,19 @@ def follows_get():
 
 @bp.get("/api/person/follow")
 def person_follow_get():
-    p = tmdb.person_search(request.args.get("name", ""))
+    p = {} if tmdb_often() else tmdb.person_search(request.args.get("name", ""))
     if not p:
         return jsonify(can=False, on=False)
     return jsonify(can=True, on=notify.is_followed(owner(), "person", p["id"], ""), id=p["id"])
 
 
 @bp.post("/api/person/follow")
+@outbound
 def person_follow():
     """Follow a director or an actor: told when TMDB lists a new movie of theirs."""
     b = body()
+    if tmdb_often():
+        return jsonify(ok=False, msg="Too many pages at once: wait a minute"), 429
     p = tmdb.person_search(str(b.get("name") or ""))
     if not p:
         return jsonify(ok=False, msg="TMDB does not know this person (or TMDB is not connected)"), 404
@@ -365,6 +374,7 @@ def arr_lookup(app):
 
 
 @bp.post("/api/<any(radarr,sonarr):app>/add")
+@outbound
 def arr_add(app):
     if not can_add(app):
         return _refused(app)
@@ -394,12 +404,11 @@ def arr_add(app):
 def arr_add_settings(app):
     b = body()
     cur = load_settings()[app + "_add"]
-    new = {"who": b.get("who") if b.get("who") in ("admin", "all") else cur["who"],
+    new = {"who": b.get("who") if b.get("who") in ("admin", "all") else cur["who"],   # kept from before 0.8.7: only admins add (can_add)
            "profile": _int(b.get("profile", cur["profile"])), "root": str(b.get("root", cur["root"]))[:300],
            "search": bool(b.get("search", cur["search"]))}
     update_section(app + "_add", **new)
-    if new["who"] != cur["who"]:
-        log("security", "Adding %s to %s: %s" % (WHAT[app], ARR_NAMES[app], "everyone" if new["who"] == "all" else "admins only"))
+    log("app", "%s: what is added by default changed (profile %s, folder %s, search %s)" % (ARR_NAMES[app], new["profile"], new["root"], "on" if new["search"] else "off"))
     return jsonify(ok=True, **new)
 
 
@@ -409,6 +418,7 @@ def tmdb_img():
     path, size = request.args.get("p") or "", request.args.get("s") or "w342"
     if not re.fullmatch(r"/[A-Za-z0-9_\-]+\.(jpg|jpeg|png|webp)", path) or size not in ("w342", "w780", "w1280"):   # w1280: the wide banners of collections
         return Response(status=404)
+    from .images import type_of
     os.makedirs(IMG_DIR, exist_ok=True)
     f = os.path.join(IMG_DIR, hashlib.sha256((size + path).encode()).hexdigest() + ".img")
     if not os.path.exists(f):
@@ -425,6 +435,6 @@ def tmdb_img():
         except OSError:   # another request is saving the same picture (Windows refuses a swap over an open file)
             if not os.path.exists(f):
                 return Response(status=404)
-    resp = send_file(f, mimetype="image/png" if path.endswith(".png") else "image/jpeg", max_age=30 * 86400)
+    resp = send_file(f, mimetype=type_of(f), max_age=30 * 86400)
     resp.headers["Cache-Control"] = "private, max-age=%d" % (30 * 86400)
     return resp

@@ -87,7 +87,8 @@ def details(item):
         return {"ok": False, "msg": safe_error(e, "Radarr / Sonarr could not be read: ")}
     if not x:
         return {"ok": True, "app": "", "delete": False}
-    out = {"ok": True, "app": app, "name": "Radarr" if app == "radarr" else "Sonarr", "monitored": bool(x.get("monitored")),
+    out = {"ok": True, "app": app, "id": x.get("id"), "title": _s(x.get("title")), "name": "Radarr" if app == "radarr" else "Sonarr", "level": _s(item.get("level"), 10),
+           "season": item.get("season") if item.get("level") == "season" else None, "monitored": bool(x.get("monitored")),
            "profile": _profile(app, x.get("qualityProfileId")), "folder": _s(x.get("path"), 400), "delete": enabled()}
     if app == "radarr":
         f = x.get("movieFile") if isinstance(x.get("movieFile"), dict) else {}
@@ -116,27 +117,52 @@ def details(item):
     return out
 
 
-def delete(item, by, seasons=None, exclude=False, tell=True):
-    """Deletes the title (or those seasons of a show) through Radarr / Sonarr with its files. (ok, message)."""
+CHANGED = "This title is not the one the window showed any more. Close it and open Server details again"
+
+
+def _seasons(v, x):
+    """The seasons ticked, as numbers this series has; None when one of them is not (nothing is deleted then: a list
+    that loses a season would end up meaning the whole series)."""
+    have = {s.get("seasonNumber") for s in x.get("seasons") or [] if isinstance(s, dict)}
+    if not isinstance(v, (list, tuple, set)) or any(isinstance(n, bool) or not isinstance(n, int) or n not in have for n in v):
+        return None
+    return sorted(set(v))
+
+
+def delete(item, by, seasons=None, exclude=False, tell=True, expect=None):
+    """Deletes the title (or those seasons of a show; none = the whole series) through Radarr / Sonarr with its files.
+    expect: {app, id} of the title the window showed; it is deleted only if it is still that one. (ok, message)."""
     from . import care
     if not enabled():
         return False, "Delete from title pages is off (Settings › Library)"
     top = _top(item)
-    ents = care.entities() or []
-    e = next((x for x in ents if x["key"] == top["key"]), None)
-    seasons = sorted({int(n) for n in seasons or [] if isinstance(n, int) and not isinstance(n, bool) and 0 <= n < 1000})
     try:
-        if e and not seasons:   # it came through Reviewarr: Library care's own delete (request Removed, history, notices)
-            care.delete(e, by, "By hand from the title page", exclude, tell=tell)
-            return True, "Deleted"
-        app, x = find(item)
+        app, x = find(item)   # the same search as the window: what it showed is what goes
         if not x:
             return False, "Radarr / Sonarr do not have this title"
+        if expect and (expect.get("app") != app or expect.get("id") != x.get("id")):
+            return False, CHANGED
+        if seasons:
+            seasons = _seasons(seasons, x) if app == "sonarr" else None
+            if not seasons:
+                return False, "Choose the seasons again: one of them is not in Sonarr"
+        else:
+            seasons = []
+        ents = [] if seasons else care.entities()
+        if ents is None:
+            return False, "Radarr or Sonarr does not answer: nothing was deleted, because its request could not be closed. Try again in a moment"
+        e = next((x_ for x_ in ents if x_["app"] == app and x_["arr_key"] == x.get("id")), None)
+        if e:   # it came through Reviewarr: Library care's own delete (request Removed, history, notices)
+            care.delete(dict(e, seasons=[]), by, "By hand from the title page", exclude, tell=tell)
+            return True, "Deleted"
+        where = "%s (%s%s)" % (_s(top.get("title"), 120), "Radarr" if app == "radarr" else "Sonarr", (", seasons " + ", ".join(map(str, seasons))) if seasons else "")
+        log("app", "About to delete %s from its page, by %s" % (where, by))   # 0.9.8: written first, as in Library care
         if app == "radarr":
             arr.radarr_delete(x["id"], exclude)
         else:
             arr.sonarr_delete(x["id"], seasons or None, exclude and not seasons)
     except Exception as ex:  # noqa: BLE001
+        log("security", "The delete of %s from its page by %s ended with an error: %s" % (_s(top.get("title"), 120), by, safe_error(ex)), "warn")
         return False, safe_error(ex, "Radarr / Sonarr refused: ")
     kind = "movie" if app == "radarr" else ("anime" if top.get("anime") else "show")
     ext = x.get("tmdbId") if app == "radarr" else x.get("tvdbId")
@@ -148,5 +174,5 @@ def delete(item, by, seasons=None, exclude=False, tell=True):
         c.commit()
     care._status_cache["val"] = None
     log("security", "%s deleted by hand from its page by %s (%s%s, with the files)" % (_s(top.get("title"), 120), by, "Radarr" if app == "radarr" else "Sonarr",
-                                                                                     (", seasons " + ", ".join(map(str, seasons))) if seasons else ""), "warning")
+                                                                                     (", seasons " + ", ".join(map(str, seasons))) if seasons else ""), "warn")
     return True, "Deleted"

@@ -18,6 +18,7 @@ def _r(i, title, **kw):
 def tm(client, monkeypatch):
     calls = []
     dsclist.clear()
+    discover._cache.clear()
     monkeypatch.setattr(dsclist, "_fy", dsclist.OrderedDict())
     monkeypatch.setitem(tmdb._meta, "data", {})
     monkeypatch.setattr(tmdb, "flush_meta", lambda *a, **k: None)
@@ -67,8 +68,9 @@ def test_movie_grid_with_filters(client, tm):
 
 def test_rows_lists_and_hidden_titles(client, tm):
     assert client.get("/api/discover/list?kind=movie&src=trending").json["title"] == "Trending movies"
-    assert tm[-1][0] == "/trending/movie/week"
-    assert client.get("/api/discover/list?kind=all&src=trending").json["ok"] and tm[-1][0] == "/trending/all/week"
+    last = lambda: [p for p, _ in tm if not p.startswith("/genre/")][-1]   # the names of the genres are read once, whenever they are needed
+    assert last() == "/trending/movie/week"
+    assert client.get("/api/discover/list?kind=all&src=trending").json["ok"] and last() == "/trending/all/week"
     j = client.get("/api/discover/list?kind=show&network=213").json
     p = [c for c in tm if c[0] == "/discover/tv"][-1][1]
     assert j["title"] == "Netflix shows" and p["with_networks"] == "213" and p["without_genres"] == "10763,10767"
@@ -117,6 +119,9 @@ def test_for_you_from_the_best_rated(client, tm, monkeypatch):
     assert [s[:2] for s in dsclist.seeds(OWNER)] == [("movie", 3), ("movie", 4)]
     monkeypatch.setattr(discover, "page", lambda kind, region="": {"ok": True, "kind": kind, "tmdb": True, "region": "", "rows": [
         {"id": "trending", "type": "posters", "title": "Trending", "items": []}, {"id": "movie:popular", "type": "posters", "title": "Popular", "items": []}]})
+    from reviewarr import dscrows
+    monkeypatch.setattr(dscrows, "_people", lambda: [])   # the People row of an earlier test, or of this one, is not what is tried here
+    discover._cache.pop("people", None)
     rows = client.get("/api/discover?kind=all").json["rows"]
     assert [r["id"] for r in rows] == ["trending", "foryou", "movie:popular"]
     assert [i["title"] for i in rows[1]["items"]] == ["Shared", "Rec of 3", "Rec of 4"]   # recommended twice first; the library's left out

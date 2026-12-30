@@ -5,7 +5,7 @@ setup for invited users. Only the signed-in user's own state is kept here, in th
   missing an account older than 0.8.18 (nothing opens by itself; See the introduction again still works).
 The setup saves through the routes that already exist (integrations, master key, scan, import): nothing here writes a
 setting, a key or a review. The facts for the admin's list are yes / no only (never a key, an address or a name)."""
-from .db import db, get_prefs, set_prefs
+from .db import change_prefs, db, get_prefs
 
 SERVICES = ("tautulli_key", "tracearr_key", "radarr_key", "sonarr_key", "mdblist_key", "omdb_key", "trakt_client_id", "anthropic_key",
             "openai_key", "gemini_key", "compatible_key")
@@ -13,9 +13,7 @@ SERVICES = ("tautulli_key", "tracearr_key", "radarr_key", "sonarr_key", "mdblist
 
 def mark_new(username):
     """A new account opens its setup at the first sign-in."""
-    p = get_prefs(username)
-    p["intro"] = {"state": "todo", "gs_closed": False}
-    set_prefs(username, p)
+    change_prefs(username, lambda p: p.update(intro={"state": "todo", "gs_closed": False}))
 
 
 def _intro(p):
@@ -43,16 +41,8 @@ def state(username, admin):
 
 def act(username, action):
     """'done' (setup finished or left for later), 'close' (Getting started closed), 'again' (See the introduction again)."""
-    p = get_prefs(username)
-    it = _intro(p) or {"state": "done", "gs_closed": False}
-    if action == "done":
-        it["state"] = "done"
-    elif action == "close":
-        it.update(state="done", gs_closed=True)
-    elif action == "again":
-        it.update(state="todo", gs_closed=False)
-    else:
+    new = {"done": {"state": "done"}, "close": {"state": "done", "gs_closed": True}, "again": {"state": "todo", "gs_closed": False}}.get(action)
+    if not new:
         return False
-    p["intro"] = it
-    set_prefs(username, p)
+    change_prefs(username, lambda p: p.update(intro=dict(_intro(p) or {"state": "done", "gs_closed": False}, **new)))
     return True

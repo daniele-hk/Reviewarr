@@ -63,8 +63,11 @@ def _str(v, n=200):
     return str(v)[:n] if isinstance(v, (str, int, float)) and not isinstance(v, bool) else ""
 
 
+REV = 2   # of the whole reading: a lower one in the settings = everything is read again
+
+
 def _int(v):
-    return v if isinstance(v, int) and not isinstance(v, bool) else None
+    return v if isinstance(v, int) and not isinstance(v, bool) and abs(v) < 2 ** 53 else None
 
 
 def tr_get(path, params=None, timeout=30, wait_ok=False):
@@ -169,11 +172,13 @@ def _key_maps():
     """{jellyfin id: library key} of the titles on Jellyfin; 0.8.11: {'em:' + emby id: library key} for Emby's;
     0.8.13: 'si:' for Silo's and 'px:' for Plex's (a title's key no longer is its Plex id)."""
     from .library import lib
-    items = (lib.get("items") or {}).values()
-    out = {str(i["jf"]): i["key"] for i in items if i.get("jf")}
-    out.update({"px:" + str(i["px"]): i["key"] for i in items if i.get("px")})
-    out.update({"em:" + str(i["em"]): i["key"] for i in items if i.get("em")})
-    out.update({"si:" + str(i["si"]): i["key"] for i in items if i.get("si")})   # 0.8.13: Silo
+    from .keys import copies
+    out = {}
+    for i in (lib.get("items") or {}).values():
+        for f, p in (("jf", ""), ("px", "px:"), ("em", "em:"), ("si", "si:")):
+            if i.get(f):
+                for x in copies(i, f):   # 0.9.8: every copy of the title on that server
+                    out[p + x] = i["key"]
     return out
 
 
@@ -245,7 +250,8 @@ def identity_row(u):
         return None
     accounts = [{"type": _str(a.get("server_type"), 12), "name": _str(a.get("username"), 80), "removed": bool(a.get("removed_at"))}
                 for a in (u.get("accounts") or []) if isinstance(a, dict)][:20]
-    return {"id": uid, "name": _str(u.get("identity_name") or u.get("username"), 80) or uid[:8],
+    from .srvpeople import plain_name   # of an email only what is before the @
+    return {"id": uid, "name": plain_name(_str(u.get("identity_name") or u.get("username"), 80)) or uid[:8],
             "plex": _str(u.get("plex_account_id"), 20) if re.fullmatch(r"\d{1,20}", str(u.get("plex_account_id") or "")) else "",
             "accounts": accounts}
 
@@ -306,19 +312,24 @@ def sync(full=False):
             last = c.execute("SELECT MAX(started) FROM plays WHERE source != 'builtin'").fetchone()[0]   # 0.8.13: its own plays only
             if c.execute("SELECT COUNT(*) FROM plays WHERE segments IS NULL").fetchone()[0]:
                 full = True   # 0.8.10: plays read before the sittings were kept: read everything again once
-            if (load_settings()["tracearr"].get("rev") or 0) < 2:
+            if (load_settings()["tracearr"].get("rev") or 0) < REV:
                 full = True   # 0.8.13: player, direct play / transcode and quality were not kept before: read everything once
             since = (datetime.fromtimestamp(last, timezone.utc) - timedelta(days=2)).strftime("%Y-%m-%d") if last and not full else ""
+            batch, partial = [], False   # 0.9.8: as in tautulli_sync: nothing stays locked while Tracearr answers
             for kind in ("movie", "episode"):
-                batch = []
                 for r in _pages("/history", {"pageSize": PAGE, "media_type": kind, "since": since}):
                     fetched += 1
                     row = play_row(r)
                     if row:
                         batch.append(row)
                     if len(batch) >= 500:
+                        if not partial:
+                            update_section("tracearr", rev=0)
+                            partial = True
                         n, w = store(c, batch)
+                        c.commit()
                         new, new_watched, batch = new + n, new_watched + w, []
+            if batch:
                 n, w = store(c, batch)
                 new, new_watched = new + n, new_watched + w
             remap(c)
@@ -329,7 +340,7 @@ def sync(full=False):
         idents = [x for x in (identity_row(u) for u in _pages("/users", {"pageSize": PAGE}, limit=50)) if x]
         sv = tr_get("/servers", wait_ok=True) or {}
         servers = [server_row(s) for s in (sv.get("data") or []) if isinstance(s, dict)][:20]
-        update_section("tracearr", last_sync=now(), error="", rev=2, users=idents[:2000], servers=servers, version=_str(sv.get("tracearr_version"), 20))
+        update_section("tracearr", last_sync=now(), error="", rev=REV, users=idents[:2000], servers=servers, version=_str(sv.get("tracearr_version"), 20))
         _autolink(idents)
         _new_people(idents)
         if new or full:

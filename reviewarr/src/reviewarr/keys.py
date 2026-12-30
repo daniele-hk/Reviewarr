@@ -16,7 +16,7 @@ import shutil
 import sqlite3
 from contextlib import closing
 
-from .util import CACHE_DIR, DATA, DB_PATH, HISTORY_DB, LIB_PATH, local_now, now, read_json, write_json
+from .util import CACHE_DIR, DATA, DB_PATH, HISTORY_DB, LIB_PATH, local_now, now, read_choices, read_json, write_json
 
 VERSION = 2                                   # lib["keys"] once the library uses these keys
 DB_VERSION = 814                              # PRAGMA user_version of reviews.db / history.db once moved (814: news posters)
@@ -95,6 +95,12 @@ GROUPS = {"px": ("px", "thumb", "art", "rating", "pg"), "jf": ("jf", "jf_p", "jf
           "si": ("si", "si_p", "si_b")}
 
 
+def copies(i, f):
+    """Every id a title has on one media server (f: px, jf, em, si): two copies of it are one title of the library."""
+    more = (i.get("also") or {}).get(f) if isinstance(i.get("also"), dict) else None
+    return [str(x) for x in [i.get(f)] + (more if isinstance(more, list) else []) if x]
+
+
 def fold(a, b):
     """b is the same title as a (two copies on one server, or a key met twice): a keeps both."""
     a["watched"] = bool(a.get("watched") or b.get("watched"))
@@ -107,6 +113,10 @@ def fold(a, b):
             for g in group:
                 if g in b:
                     a[g] = b[g]
+        ids = copies(a, f) + copies(b, f)   # 0.9.8: the ids of every copy, so a play of any of them is of this title
+        more = [x for x in dict.fromkeys(ids) if x != str(a.get(f) or "")]
+        if more:
+            a["also"] = dict(a.get("also") or {}, **{f: more})
     for n in ("eps_total", "eps_seen"):
         if isinstance(b.get(n), int):
             a[n] = max(int(a.get(n) or 0), b[n])
@@ -157,8 +167,10 @@ def aliases():
     except OSError:
         return _alias["data"]
     if at != _alias["at"]:
-        d = read_json(ALIAS_PATH, {})
-        d = d if isinstance(d, dict) else {}
+        try:
+            d = read_choices(ALIAS_PATH)
+        except OSError:   # there, but not readable now: what was read before stays, and it is tried again
+            return _alias["data"]
         _alias.update(at=at, data={"keys": d.get("keys") if isinstance(d.get("keys"), dict) else {},
                                    "refs": d.get("refs") if isinstance(d.get("refs"), dict) else {}})
     return _alias["data"]
@@ -172,8 +184,14 @@ def alias_ref(ref):
     return aliases()["refs"].get(str(ref or ""), "")
 
 
+def _aliases_now():
+    """The old addresses, before writing them again: raises when the file is there but cannot be read."""
+    read_choices(ALIAS_PATH)
+    return aliases()
+
+
 def _add_aliases(keys, refs):
-    d = aliases()
+    d = _aliases_now()
     data = {"keys": dict(d["keys"]), "refs": dict(d["refs"])}
     data["keys"].update({k: v for k, v in keys.items() if k != v})
     data["refs"].update({k: v for k, v in refs.items() if k != v})
@@ -185,22 +203,26 @@ def _add_aliases(keys, refs):
     _alias["at"] = None
 
 
-def move_ref(old, new):
+def move_refs(pairs, stay=None, taken=()):
     """0.8.13 Fix match: a title's ref changed (an IMDb id given by hand, or taken back): its reviews, drafts, notes and
-    tags follow, and the old ref still opens it. Undoing a move drops the alias that pointed the other way."""
-    old, new = str(old or ""), str(new or "")
-    if not old or not new or old == new:
+    tags follow, and the old ref still opens it. Undoing a move drops the alias that pointed the other way. 0.9.8: pairs
+    {old: new} of the title and of its seasons and episodes. stay: what rows_at() found under the old refs before the title
+    came there: it is of another title and does not move. taken: old refs that are another title's: they never lead here."""
+    pairs = {str(a): str(b) for a, b in pairs.items() if a and b and a != b}
+    if not pairs:
         return
-    d = aliases()
+    d = _aliases_now()
     refs = dict(d["refs"])
-    refs.pop(new, None)
-    refs[old] = new
+    for new in pairs.values():
+        refs.pop(new, None)
     for k, v in list(refs.items()):
-        if v == old:
-            refs[k] = new
+        if v in pairs:
+            refs[k] = pairs[v]
+    refs.update({a: b for a, b in pairs.items() if a not in taken})
+    refs = {a: b for a, b in refs.items() if a != b}
     write_json(ALIAS_PATH, {"keys": dict(d["keys"]), "refs": refs})
     _alias["at"] = None
-    move_db({}, {old: new})
+    move_db({}, pairs, stay=stay)
 
 
 # ---------------------------------------------------------------- moving the data kept under old keys
@@ -209,6 +231,9 @@ KEY_COLS = (("reviews", "plex_key", "key"), ("reviews", "ref", "ref"), ("review_
             ("follows", "item_key", "key"), ("mal_match", "item_key", "key"), ("issues", "item_key", "key"),
             ("requests", "item_key", "key"), ("care_plan", "ref", "ref"), ("care_history", "ref", "ref"),
             ("news", "ref", "key"), ("news", "link", "link"), ("news", "poster", "img"), ("notices", "link", "link"))
+# what tells a row of these tables from the others with the same ref (rows_at)
+ROW_ID = {"reviews": ("owner",), "review_older": ("id",), "drafts": ("owner",), "draft_more": ("owner", "target"), "notes": ("id",),
+          "tags": ("owner", "tag"), "care_plan": ("ref",), "care_history": ("id",)}
 LINK = re.compile(r"#/title/([^/?#]+)(.*)", re.S)
 IMG = re.compile(r"/api/img/([^/?#]+)(/.*)", re.S)   # a picture address kept in a row (Spotlight's Your shows)
 
@@ -229,10 +254,34 @@ def _new_value(kind, v, keys, refs):
     return v
 
 
-def move_db(keys, refs, path=None):
+def _mark(row):
+    return "|".join(str(x).lower() for x in row)
+
+
+def rows_at(refs):
+    """{table: [ref|row]} of everything kept under these refs, and the seasons kept as they are (prefs)."""
+    out, refs = {}, sorted({str(r) for r in refs if r})
+    with closing(sqlite3.connect(DB_PATH, timeout=30)) as c:
+        for table, cols in ROW_ID.items():
+            for r in refs:
+                out.setdefault(table, []).extend(_mark((r,) + x) for x in c.execute("SELECT %s FROM %s WHERE ref = ?" % (", ".join(cols), table), (r,)))  # nosec B608 (fixed names)
+        for owner, data in c.execute("SELECT owner, data FROM prefs"):
+            out.setdefault("prefs", []).extend(_mark((x, owner)) for x in _kept_seasons(data) if x.rsplit("#", 1)[0] in refs)
+    return {t: v for t, v in out.items() if v}
+
+
+def _kept_seasons(data):
+    try:
+        keep = json.loads(data).get("season_keep")
+    except (ValueError, AttributeError):
+        return []
+    return [x for x in keep if isinstance(x, str) and "#" in x] if isinstance(keep, list) else []
+
+
+def move_db(keys, refs, path=None, stay=None):
     """Every key and ref of reviews.db moved to the new ones. A row whose new place is taken (the same title twice)
-    stays where it was: the alias still finds it. Returns {table.column: rows moved}."""
-    done = {}
+    stays where it was: the alias still finds it. stay: rows (rows_at) that do not move. Returns {table.column: rows moved}."""
+    done, stay = {}, {t: set(v) for t, v in (stay or {}).items() if isinstance(v, list)}
     with closing(sqlite3.connect(path or DB_PATH, timeout=30)) as c:
         have = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         for table, col, kind in KEY_COLS:
@@ -240,6 +289,9 @@ def move_db(keys, refs, path=None):
                 continue
             rows = c.execute("SELECT rowid, %s FROM %s" % (col, table)).fetchall()  # nosec B608 (fixed names)
             n = 0
+            if kind == "ref" and stay.get(table):
+                still = {r[0] for r in c.execute("SELECT rowid, ref, %s FROM %s" % (", ".join(ROW_ID[table]), table)) if _mark(r[1:]) in stay[table]}  # nosec B608
+                rows = [r for r in rows if r[0] not in still]
             for rid, v in rows:
                 nv = _new_value(kind, v, keys, refs)
                 if nv != v:
@@ -256,7 +308,7 @@ def move_db(keys, refs, path=None):
                 if not isinstance(keep, list):
                     continue
                 new = [refs.get(x.rsplit("#", 1)[0], x.rsplit("#", 1)[0]) + "#" + x.rsplit("#", 1)[1]
-                       if isinstance(x, str) and "#" in x else x for x in keep]
+                       if isinstance(x, str) and "#" in x and _mark((x, owner)) not in stay.get("prefs", ()) else x for x in keep]
                 if new != keep:
                     p["season_keep"] = new
                     c.execute("UPDATE prefs SET data = ? WHERE owner = ?", (json.dumps(p), owner))

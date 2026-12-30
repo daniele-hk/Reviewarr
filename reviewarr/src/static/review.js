@@ -63,6 +63,11 @@ async function saveDraft() {
   e.savedAt = new Date(); const s = $("e-saved"); if (s) s.textContent = "● Draft saved automatically · " + e.savedAt.toLocaleTimeString();
   rvKeepDraft(t, target, { ...d, updated: r.at });
 }
+/* the service "Generate here" writes with: the one chosen in Settings, else the first that is ready (the user's own come first) */
+function aiWith() {
+  const c = ASSIST.prefs.api || (ASSIST.choices || [])[0] || "", own = c.startsWith("own:"), n = (ASSIST.api_names || {})[c.replace(/^own:/, "")];
+  return n ? (own ? "your own " : "the shared ") + n : "";
+}
 function counterHTML() {
   const p = ASSIST.prefs, n = Array.from(E.body || "").length;
   const cls = !n ? "" : n < p.min_chars ? "lowc" : n > p.max_chars ? "lowc" : "okc";
@@ -104,11 +109,11 @@ function renderEditor() {
     <div class="small muted" id="silorate" hidden></div>`;
   const push = T.can_push ? `<div class="small muted" style="margin-top:8px">${esc(E.push ? "Your rating also goes to the servers as soon as you pick it." : "Your rating stays in Reviewarr.")} <a class="score" href="#/settings/reviews">${esc("Change")}</a></div>` : "";
   const ai = T.in_library ? `<div class="ai">
-      <div class="small muted">Your instructions from Settings, your rating and your notes go into the prompt. The rating only sets the tone: it never appears in the text.</div>
+      <div class="small muted">Your instructions from Settings, your rating and your notes go into the prompt${esc(ASSIST.prefs && ASSIST.prefs.samples ? ", with the start of your last two reviews as voice samples" : "")}.${esc(apiOn && aiWith() ? " Generate here sends it to " + aiWith() + "." : "")} The rating only sets the tone: it never appears in the text.</div>
       <div class="steps">
         <div><div style="font-weight:600;margin-bottom:6px"><span class="n">1</span>Your impressions (optional)</div>
           <textarea id="e-notes" rows="4" placeholder="e.g. slow start, great ending, the lead was wasted">${esc(E.notes)}</textarea>${impSwitchHTML()}${qnAiSwitch()}
-          <div class="row" style="margin-top:8px"><button class="btn-p" id="ai-web">Copy prompt &amp; ${esc(ASSIST.label)} ↗</button>${apiOn ? '<button id="ai-api">Generate here</button>' : ""}<button class="btn-g btn-s" id="ai-copy" title="Only copy the prompt">Copy prompt</button></div></div>
+          <div class="row" style="margin-top:8px"><button class="btn-p" id="ai-web">Copy prompt &amp; ${esc(ASSIST.label)} ↗</button>${apiOn ? `<button id="ai-api">Generate here</button>` : ""}<button class="btn-g btn-s" id="ai-copy" title="Only copy the prompt">Copy prompt</button></div></div>
         <div><div style="font-weight:600;margin-bottom:6px"><span class="n">2</span>Paste the answer</div>
           <textarea id="e-paste" rows="4" placeholder="TITLE: … REVIEW: …  or: first line = title, the rest = review"></textarea>
           <div class="row" style="margin-top:8px"><button id="ai-use">Use as review</button><span class="small muted" id="ai-msg"></span></div></div>
@@ -159,7 +164,7 @@ function renderEditor() {
     resetEditorFromSource(); E.tab = T.review ? "review" : "edit"; renderTitle();
   };
   if ($("e-del")) $("e-del").onclick = async () => {
-    if (!await ask(T.review && !T.review.told ? "Remove your rating from Reviewarr?" : "Delete this review? This cannot be undone (except from a backup).", T.review && !T.review.told ? "Remove" : "Delete", true)) return;
+    if (!await ask(T.review && !T.review.told ? "Remove your rating from Reviewarr?" : "Delete this review" + (rvDraft(E.target) ? " and the draft of its changes" : "") + "? This cannot be undone (except from a backup).", T.review && !T.review.told ? "Remove" : "Delete", true)) return;
     await rvDelete();   // reviewstack.js: the next review of the title comes forward
   };
   if (T.in_library) wireAssistant();
@@ -222,8 +227,14 @@ function wireAssistant() {
   $("ai-copy").onclick = async () => { const r = await prompt(); if (r.ok) { copy(r.prompt, "Prompt"); impKeep(); } else toast(r.msg, true); };
   if ($("ai-api")) $("ai-api").onclick = async () => {
     const b = $("ai-api"); b.disabled = true; msg("Writing…");
-    const r = await api("/api/review-draft", { key: T.key, notes: E.notes, rating: E.rating, quick_notes: E.qnAi === true });
+    const t = T, send = service => api("/api/review-draft", { key: t.key, notes: E.notes, rating: E.rating, quick_notes: E.qnAi === true, service });
+    let r = await send();
+    if (r.service && T === t) {
+      if (!await ask(`Your own AI service is not ready. Send your notes to the shared ${r.name} instead?`, "Send them")) { b.disabled = false; msg(r.msg); return; }
+      r = await send(r.service);
+    }
     b.disabled = false;
+    if (T !== t) return;   // another title is open now: the draft is not of that one
     if (!r.ok) { msg(r.msg || ""); toast(r.msg || "Drafting failed", true); return; }   // 0.7.4: the reason stays under the buttons (monthly limit)
     impKeep();
     if (await useDraft(r.title, r.body)) aiDone("Draft ready: read it, adjust it, then Save.");
@@ -259,13 +270,21 @@ async function saveReview(ev, noRating) {
   const data = { ref: T.ref, key: T.key, title: E.title, body: E.body, rating: E.rating, push_rating: !!(T.can_push && E.push),
     written: ($("e-date") || {}).value || "", ...shArgs(), ...rvSaveArgs() };
   if ((T.posted_sites || []).length) data.posted = E.posted || [];
-  const e = E;
+  const e = E, t = T, still = pageStill(), here = () => still() && T === t && E === e;
   if (e.saving) return;   // a second click while it is being saved
   e.saving = true;   // no draft of a review that is being saved
   let r = {};
   try { try { await draftSent; } catch (x) { /* the draft failed: the review is saved all the same */ } r = await api("/api/reviews", data); } finally { if (!r.ok) e.saving = false; }
-  if (!r.ok) { if (r.same) rvSame(r, $("e-msg")); else $("e-msg").textContent = r.msg || "Could not save"; return; }
+  if (!here()) {   // another page is open: the answer is about the title of before, and touches nothing of this one
+    if (r.ok) { toast((r.review && !r.review.told ? "Rating saved" : "Review saved") + (r.push_msg ? " · " + r.push_msg : ""), r.push_msg && !r.pushed); return; }
+    const d = await api("/api/drafts", { ref: data.ref, key: data.key, title: data.title, body: data.body, notes: e.notes, rating: data.rating, shared: data.shared, spoilers: data.spoilers,
+      ...(data.again ? { again: true } : data.older ? { older: data.older } : {}), ...(e.target ? { written: data.written } : {}) });
+    toast("The review of " + (t.label || t.title || "the title before") + " was not saved: " + (r.msg || "no answer") + (d.ok ? " It is kept as a draft." : ""), true);
+    return;
+  }
+  if (!r.ok) { if (r.same) rvSame(r, $("e-msg")); else if (r.need === "share") shTakenBack(r.msg); else if (r.need === "covered") shCovered(r.msg); else $("e-msg").textContent = r.msg || "Could not save"; return; }
   await impKeep(true);   // notes.js
+  if (!here()) { toast("Review saved"); return; }
   const wasDraft = !E.target || E.target.mode === "again";   // the server drops the draft unless an earlier review was edited (after a new one, the draft of the one before went with it)
   rvAfter(r, data.body.trim());   // reviewstack.js
   if (wasDraft) T.draft = null;

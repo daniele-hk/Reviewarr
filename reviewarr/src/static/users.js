@@ -78,8 +78,8 @@ async function setUsers() {
   $("u-addrsave").onclick = saveAddresses;
   sbox().onchange = async e => {
     const s = e.target.closest("[data-role]"), t = e.target.closest("[data-tt]"), tk = e.target.closest("[data-tr]");
-    if (tk) { const r = await api("/api/users/tracearr", { username: tk.dataset.tr, tracearr_user: tk.value }); toast(r.ok ? "Viewing history linked" : r.msg, !r.ok); return; }
-    if (t) { const r = await api("/api/users/tautulli", { username: t.dataset.tt, tautulli_user: t.value }); toast(r.ok ? "Viewing history linked" : r.msg, !r.ok); return; }
+    if (tk) { linkPerson("/api/users/tracearr", { username: tk.dataset.tr, tracearr_user: tk.value }); return; }
+    if (t) { linkPerson("/api/users/tautulli", { username: t.dataset.tt, tautulli_user: t.value }); return; }
     if (!s) return;
     const c = await confirmAuth("Changing the role of " + s.dataset.role);
     if (!c) { setUsers(); return; }
@@ -108,12 +108,12 @@ async function setUsers() {
       const srv = SERVER_NAMES[ul.dataset.srv] || ul.dataset.srv;
       if (!await ask("Unlink your " + srv + " account? Your watched marks from it disappear from Reviewarr (your reviews stay).", "Unlink", true)) return;
       const r = await api("/api/me/media/unlink", { server: ul.dataset.srv });
-      toast(r.ok ? srv + " unlinked" : r.msg, !r.ok); setUsers();
+      toast(r.ok ? srv + " unlinked" + (r.note ? ". " + r.note : "") : r.msg, !r.ok || !!r.note); setUsers();
     } else if (ul) {   // someone else's link: your password first (an admin acting on another account)
       const who = ul.dataset.unl, srv = SERVER_NAMES[ul.dataset.srv] || ul.dataset.srv, c = await confirmAuth("Unlinking the " + srv + " account of " + who);
       if (!c) return;
       const r = await api("/api/users/media/unlink", Object.assign({ username: who, server: ul.dataset.srv }, c));
-      toast(r.ok ? srv + " account of " + who + " unlinked" : r.msg, !r.ok); setUsers();
+      toast(r.ok ? srv + " account of " + who + " unlinked" + (r.note ? ". " + r.note : "") : r.msg, !r.ok || !!r.note); setUsers();
     } else if (iv) {
       newInviteLink(iv.dataset.inv);
     } else if (tp) {
@@ -126,11 +126,11 @@ async function setUsers() {
       $("tp-copy").onclick = () => copy(r.password, "Password");
       $("mc-ok").onclick = () => { closeModal(); setUsers(); };
     } else if (d) {
-      if (!await ask("Delete " + d.dataset.del + " and everything of theirs (reviews, drafts, tags, settings, photo)? It cannot be undone, except from a backup.", "Delete", true)) return;
+      if (!await ask("Delete " + d.dataset.del + " and everything of theirs (reviews, drafts, tags, settings, photo)? It cannot be undone, except from a backup. Their name stays in the log for 90 days and in the backups already made.", "Delete", true)) return;
       const c = await confirmAuth("Deleting " + d.dataset.del);
       if (!c) return;
       const r = await api("/api/users/delete", Object.assign({ username: d.dataset.del }, c));
-      toast(r.ok ? "User deleted" : r.msg, !r.ok); await refreshAuth(); if (!ME.user) showLogin(); else setUsers();
+      toast(r.ok ? "User deleted" + (r.note ? ". " + r.note : "") : r.msg, !r.ok || !!r.note); await refreshAuth(); if (!ME.user) showLogin(); else setUsers();
     } else if (m) {
       const c = await confirmAuth("Turning off two-factor authentication for " + m.dataset.mfa);
       if (!c) return;
@@ -139,4 +139,14 @@ async function setUsers() {
   };
   sbox().insertAdjacentHTML("beforeend", '<div class="panel udsc" id="udsc"><div class="small muted">Loading Discover…</div></div>');
   udDiscover();   // 0.8.7: the Discover part (requests.js)
+}
+
+/* a person of Tautulli or Tracearr given to a user; one who is another user's already only after a yes */
+async function linkPerson(url, body) {
+  let r = await api(url, body);
+  if (r.need === "shared") {
+    if (!await ask(r.msg + ". Do they share that account?", "They share it")) { setUsers(); return; }
+    r = await api(url, Object.assign({ shared: true }, body));
+  }
+  toast(r.ok ? "Viewing history linked" : r.msg, !r.ok); if (!r.ok) setUsers();
 }

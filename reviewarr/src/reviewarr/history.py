@@ -12,6 +12,7 @@ import re
 from contextlib import closing
 
 from .tautulli import hdb, reset_counts, user_filter
+from .util import now
 
 PAGE = 25
 NOISE = 120   # seconds: a play not finished and shorter than this (started, then stopped at once) is left out
@@ -118,17 +119,34 @@ def _rid(src, row_id):
     return BIT | int(hashlib.sha256(("import:%s:%s" % (src, row_id)).encode()).hexdigest()[:15], 16)
 
 
+def persons():
+    """0.9.8: fn(history id) -> the Reviewarr user it belongs to (lower case), '' when nobody knows."""
+    try:
+        own = {k: v.lower() for k, v in owners().items()}
+    except Exception:  # noqa: BLE001  without the links nobody is known
+        own = {}
+    return lambda uid: own.get(uid or "") or (uid[3:] if (uid or "").startswith("rv:") else "")
+
+
+def tell_apart(c):
+    """For the queries that find the same play in two sources: rv_two(a, b) is 1 when the two ids are of two different
+    people. Somebody nobody knows may be anybody: 0, as before."""
+    who = persons()
+    c.create_function("rv_two", 2, lambda a, b: int(bool(who(a) and who(b) and who(a) != who(b))))
+
+
 SELF = ("SELECT 1 FROM plays b WHERE b.source = 'builtin' AND b.imported = '' AND b.rating_key = p.rating_key "
-        "AND b.rating_key != '' AND b.started BETWEEN p.started - 900 AND p.started + 900")
+        "AND b.rating_key != '' AND b.started BETWEEN p.started - 900 AND p.started + 900 AND NOT rv_two(b.user_id, ?)")   # ?: whose copy it would be
 
 
 def _pending(src, mapping):
     """How many plays of the people in mapping are not imported yet (and not recorded by Reviewarr itself)."""
     n = 0
     with closing(hdb()) as c:
+        tell_apart(c)
         for pid in mapping:
             for (rid,) in c.execute("SELECT row_id FROM plays p WHERE source = ? AND user_id = ? AND NOT EXISTS (" + SELF + ")",  # nosec B608 (fixed)
-                                    (src, pid)):
+                                    (src, pid, mapping[pid])):
                 n += not c.execute("SELECT 1 FROM plays WHERE row_id = ?", (_rid(src, rid),)).fetchone()
     return n
 
@@ -139,7 +157,7 @@ COPY = ("user", "media_type", "rating_key", "parent_key", "grand_key", "title", 
 QUALITY = ("resolution", "src_res", "vcodec", "scodec", "decision")
 
 
-def run_import(mapping, by):
+def run_import(mapping, by, shared=False):
     """Copy the plays of the people in mapping ({source person id: Reviewarr username}) into Reviewarr's own history.
     Returns {imported, skipped (Reviewarr had them), people}. Run again: only plays not copied yet."""
     from .playlog import SOURCE, _lock, mark_dups
@@ -152,12 +170,16 @@ def run_import(mapping, by):
              if isinstance(v, str) and str(v).lower() in known and re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", str(k))}
     if not pairs:
         raise ValueError("Choose a Reviewarr user for at least one person")
+    if not shared:
+        for pid, user in pairs.items():
+            not_shared(user, "tracearr_user" if src == "tracearr" else "tautulli_user", pid)
     imported = skipped = 0
     cols = ",".join(COPY)
     with _lock, closing(hdb()) as c:
+        tell_apart(c)
         for pid, user in pairs.items():
             got = c.execute("SELECT row_id, EXISTS(" + SELF + "), " + cols + " FROM plays p WHERE source = ? AND user_id = ?",  # nosec B608 (fixed names)
-                            (src, pid)).fetchall()
+                            ("rv:" + user.lower(), src, pid)).fetchall()
             for r in got:
                 if r[1]:
                     skipped += 1
@@ -202,6 +224,8 @@ def _link_people(src, pairs):
             d.execute("UPDATE users SET %s = ? WHERE username = ? AND (%s IS NULL OR %s = '')" % (col, col, col),  # nosec B608 (fixed names)
                       (pid, user))
         d.commit()
+    from .medialinks import _cache
+    _cache.clear()   # their watched marks count from now
 
 
 def undo(by):
@@ -218,7 +242,30 @@ def undo(by):
 
 
 # ---------------------------------------------------------------- one person, all their accounts
+def any_plays():
+    """Whether any viewing was ever kept (auth.has_data: an installation without users that is not a new one)."""
+    import os
+    import sqlite3
+    from contextlib import closing
+    from .util import HISTORY_DB
+    if not os.path.exists(HISTORY_DB):
+        return False
+    try:
+        with closing(sqlite3.connect(HISTORY_DB, timeout=15)) as c:
+            return bool(c.execute("SELECT EXISTS(SELECT 1 FROM plays)").fetchone()[0])
+    except sqlite3.OperationalError:   # no such table yet
+        return False
+
+
 ACC_DDL = "CREATE TABLE IF NOT EXISTS history_accounts (account TEXT PRIMARY KEY, username TEXT NOT NULL)"
+
+
+def accounts_table(c):
+    c.execute(ACC_DDL)
+    if "given" not in [r[1] for r in c.execute("PRAGMA table_info(history_accounts)")]:   # 0.9.8: when it was given ("" = before)
+        c.execute("ALTER TABLE history_accounts ADD COLUMN given TEXT NOT NULL DEFAULT ''")
+
+
 NAMES_DDL = "CREATE TABLE IF NOT EXISTS server_names (account TEXT PRIMARY KEY, name TEXT NOT NULL)"   # 0.9.7: of the imported accounts
 ID_RE = re.compile(r"(?:(?:plex|jellyfin|emby|silo|rv):[A-Za-z0-9._/-]{1,140}|\d{1,20}|[0-9a-f-]{36})")
 
@@ -234,7 +281,7 @@ def manual_of(username=None):
     from .db import db
     with db() as c:
         c.execute(ACC_DDL)
-        rows = c.execute("SELECT account, username FROM history_accounts").fetchall()
+        rows = c.execute("SELECT CAST(account AS TEXT), CAST(username AS TEXT) FROM history_accounts").fetchall()
     if username is None:
         return dict(rows)
     return [a for a, u in rows if u.lower() == str(username).lower()]
@@ -336,6 +383,36 @@ def accounts_view():
     return {"users": view, "free": free}
 
 
+class Shared(ValueError):
+    """The person or account is another user's already: an admin may still say that they share it."""
+
+
+def not_shared(username, column, person):
+    """Raises Shared when a person of Tautulli or Tracearr (column: tautulli_user, tracearr_user) is another user's already:
+    two people would see one history."""
+    from .auth import get_user
+    mine = {person} | set(extra_ids({column: person, "username": "-"}))
+    for u in _users():
+        full = get_user(u["username"])
+        if full and u["username"].lower() != username.lower() and mine & (set(ids_of(full)) | {str(full.get(column) or "")}):
+            raise Shared("This person's history is already %s's: both would see the same plays" % u["username"])
+
+
+def set_person(username, column, person, shared=False):
+    """Links a person of Tautulli or Tracearr to a user (Settings > Users); "" for nobody."""
+    from .db import db
+    from .medialinks import CLAIM, _cache
+    if column not in ("tautulli_user", "tracearr_user"):
+        raise ValueError("Invalid request")
+    with CLAIM:
+        if person and not shared:
+            not_shared(username, column, person)
+        with db() as c:
+            c.execute("UPDATE users SET %s = ? WHERE username = ?" % column, (person, username))  # nosec B608 (fixed names)
+            c.commit()
+    _cache.clear()   # the watched marks that came with the person of before
+
+
 def add_account(username, account, by):
     """Give an account to a user by hand. Refused when it is not a known history id or belongs to someone already."""
     from .auth import get_user
@@ -344,15 +421,19 @@ def add_account(username, account, by):
     target = get_user(username)
     if not target or not ID_RE.fullmatch(account or ""):
         raise ValueError("Invalid request")
-    holder = owners().get(account)
-    if holder:
-        raise ValueError("This account already belongs to %s" % holder)
-    if account not in _labels():
-        raise ValueError("No plays for this account")
-    with db() as c:
-        c.execute(ACC_DDL)
-        c.execute("INSERT OR REPLACE INTO history_accounts (account, username) VALUES (?, ?)", (account, target["username"]))
-        c.commit()
+    from .medialinks import CLAIM
+    with CLAIM:
+        holder = owners().get(account)
+        if holder:
+            raise ValueError("This account already belongs to %s" % holder)
+        if account not in _labels():
+            raise ValueError("No plays for this account")
+        with db() as c:
+            accounts_table(c)
+            c.execute("INSERT OR REPLACE INTO history_accounts (account, username, given) VALUES (?, ?, ?)", (account, target["username"], now()))
+            c.commit()
+        from .medialinks import _cache
+        _cache.clear()
     log("security", "Viewing history: account %s given to %s by %s" % (account, target["username"], by))
 
 
@@ -362,7 +443,14 @@ def remove_account(username, account, by):
     with db() as c:
         c.execute(ACC_DDL)
         n = c.execute("DELETE FROM history_accounts WHERE account = ? AND username = ? COLLATE NOCASE", (str(account), str(username))).rowcount
+        if n and str(account).startswith("plex:"):   # 0.9.8: the import from the servers gave the same account there too
+            pid = str(account)[5:]
+            c.execute("UPDATE users SET tautulli_user = '' WHERE username = ? AND tautulli_user = ?", (str(username), pid))
+            for t in [t for t, u in _hdb_names().items() if str(u.get("plex") or "") == pid]:
+                c.execute("UPDATE users SET tracearr_user = '' WHERE username = ? AND tracearr_user = ?", (str(username), t))
         c.commit()
+    from .medialinks import _cache
+    _cache.clear()   # the watched marks that came with it
     if n:
         log("security", "Viewing history: account %s taken from %s by %s" % (account, username, by))
     return n

@@ -134,10 +134,12 @@ function rvSame(r, msgBox) {
   if ($("rv-open")) $("rv-open").onclick = () => { RV_AT = i; E.target = null; resetEditorFromSource(); E.tab = "review"; renderTitle(); };
 }
 async function rvDelete() {
-  const t = E.target;
+  const t = E.target, e = E, page0 = T, still = pageStill();
   const only = T.review && !T.review.told;   // a rating alone
-  const r = await api("/api/reviews/delete", Object.assign({ ref: T.ref }, t && t.mode === "older" ? { older: t.id } : {}));
+  const x = t && t.mode === "older" ? rvList().find(v => v.id === t.id) : T.review;   // the review on the page: the server refuses when it is another by now
+  const r = await api("/api/reviews/delete", Object.assign({ ref: T.ref, seen: (x || {}).updated || "" }, t && t.mode === "older" ? { older: t.id } : {}));
   if (!r.ok) { toast(r.msg || "Could not delete", true); return; }
+  if (!still() || T !== page0 || E !== e) { toast("Review deleted"); return; }   // another page is open
   rvAfter(r, null);
   resetEditorFromSource();
   toast(r.left ? "Review deleted · " + plural(r.left, "review") + " left" : only ? "Rating removed" : "Review deleted");

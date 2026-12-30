@@ -28,8 +28,10 @@ def _fresh():
     with db() as c:
         c.execute(ACC_DDL)
         c.execute("DELETE FROM history_accounts")
-        for t in ("users", "sessions", "devices", "reviews", "review_older", "seen", "tags", "drafts", "draft_more", "prefs", "secrets", "channels", "follows", "notices", "review_comments", "mal_match", "media_links", "media_watched", "ai_hosts", "ai_usage", "notes", "manual_titles", "manual_watch", "manual_kept", "discover_hidden", "discover_blocklist", "requests", "request_votes", "user_discover", "request_lists", "issues", "care_added", "care_plan", "care_history"):
+        for t in ("users", "sessions", "devices", "reviews", "review_older", "seen", "tags", "drafts", "draft_more", "prefs", "secrets", "channels", "follows", "notices", "review_comments", "mal_match", "media_links", "media_watched", "ai_hosts", "ai_usage", "notes", "manual_titles", "manual_watch", "manual_kept", "discover_hidden", "discover_blocklist", "requests", "request_votes", "user_discover", "request_lists", "issues", "care_added", "care_plan", "care_history", "leavers"):
             c.execute("DELETE FROM %s" % t)
+        if c.execute("SELECT 1 FROM sqlite_master WHERE name = 'invites'").fetchone():
+            c.execute("DELETE FROM invites")
         c.commit()
     secretbox.clear_cache()
     from reviewarr import mal as _mal   # 0.8.15: MAL matches kept in memory
@@ -43,12 +45,13 @@ def _fresh():
     auth._pending.clear()
     auth._uses.clear()
     auth._csrf_logged.clear()
-    from reviewarr import reqs
+    from reviewarr import aikeys, reqs
+    aikeys._reads.clear()   # drafts asked by an earlier test in the same minute
     reqs._progress.clear()
     auth._csrf_budget.update(minute=0, n=0)
     auth._refused.clear()
     auth._mfa_setup.clear()
-    auth.STARTED = __import__("time").time()   # the first-run window is open
+    auth.STARTED, auth.BOOT = __import__("time").time(), __import__("time").monotonic()   # the first-run window is open
     auth._setup["code"] = None
     appmod._hits.clear()
     for f in ("settings.json", "key-aliases.json", "match_override.json", "kind_override.json"):
@@ -61,9 +64,17 @@ def _fresh():
     shutil.rmtree(os.path.join(TMP, "scan-servers"), ignore_errors=True)
     shutil.rmtree(os.path.join(TMP, "ratingsync"), ignore_errors=True)   # 0.8.14: each user's Ratings sync file
     with db() as c:
-        for t in ("sync_files", "sync_skips", "media_ratings", "local_marks"):
+        for t in ("sync_files", "sync_skips", "media_ratings", "local_marks", "manual_moved", "diary_pages", "diary_stickers"):
             c.execute("DELETE FROM %s" % t)
         c.commit()
+    # 0.9.8: "no account yet" is a new installation only when nothing of an earlier test is left: backups, viewing history
+    shutil.rmtree(os.path.join(TMP, "backups"), ignore_errors=True)
+    from reviewarr import tautulli
+    with tautulli.hdb() as h:
+        for t in ("plays", "live_plays"):
+            if h.execute("SELECT 1 FROM sqlite_master WHERE name = ?", (t,)).fetchone():
+                h.execute("DELETE FROM %s" % t)
+        h.commit()
     from reviewarr import activity, ratesync, stats
     ratesync._cache.clear()
     activity._memo.clear()   # 0.8.14: counts kept a minute, the sidebar dot 10 seconds, the plays until they change
@@ -103,7 +114,14 @@ def new_client(c):
 
 
 def post(c, path, body=None, **kw):
-    return c.post(path, json=body or {}, headers={"X-CSRF-Token": c.csrf}, **kw)
+    r = c.post(path, json=body or {}, headers={"X-CSRF-Token": c.csrf}, **kw)
+    if path.startswith(("/api/users", "/api/mfa")) and r.is_json and isinstance(r.json, dict) and isinstance(r.json.get("csrf"), str):   # as the page does (app.js, api)
+        c.csrf = r.json["csrf"]
+    if path == "/api/users" and r.is_json and r.json.get("ok") and (body or {}).get("password") and not r.json.get("first"):
+        with db() as d:   # as if they had already chosen their own password (0.9.8: test_v098_choices.py checks that they must)
+            d.execute("UPDATE users SET must_change = 0 WHERE username = ?", (body["username"].strip(),))
+            d.commit()
+    return r
 
 
 def login(c, user, pw):

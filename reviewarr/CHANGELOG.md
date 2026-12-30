@@ -2,6 +2,38 @@
 
 Versions 0.x are beta. 1.0.0 will be the first stable release.
 
+## 0.9.8 · 2026-12-30 · Security
+
+### Before you update
+- A security release, after a full review of the app. Updating is recommended for everybody.
+- **Make a backup first.** Stored keys are locked in a new way: to go back to 0.9.7 you would need that backup, or to type the keys of your services again.
+- You may have to sign in again once.
+
+### Security
+- Stronger protection for accounts, stored keys, backups and shared reviews.
+- One user, or a slow server, can no longer slow Reviewarr down for everybody.
+- **Library care** is more careful: when watch data is missing or old, nothing is deleted.
+
+### What changes for you
+- **Passwords**: the ones too easy to guess are refused. With two-factor sign-in, changing the password asks for a code too.
+- **New users**: a password you give them is only a first one, they choose their own when they sign in.
+- **Plex, Jellyfin, Emby and Silo**: if another server answers at your address, Reviewarr asks an admin or waits until users link again.
+- **A link that stopped working**: admins get a notice after two days.
+- **Notification channels on your home network** are for admins only.
+- ***Most watched on the servers*** shows only when enough people watched something in the week.
+
+### Better
+- **Full backup** now holds everything: also the viewing history, corrections by hand, photos, ratings files and your own artwork. It can be up to 150 MB.
+- **Restoring** shows what will change, and can be undone with the settings too.
+
+### Fixed
+- Pages open faster while the viewing history is read, and My reviews and Home no longer wait for other sites.
+- Imports no longer mix up titles in Cyrillic, Japanese, Greek, Arabic and other alphabets.
+- Two people watching the same title at the same time both count.
+- Notifications left behind by a slow channel are sent later.
+- *Fix match*, *Back to the server's details* gives back only the reviews it had moved.
+- Text typed in a review or in the sign-in box is no longer lost.
+
 ## 0.9.7 · 2026-12-26 · Shared reviews, comments, people from the servers
 
 ### New

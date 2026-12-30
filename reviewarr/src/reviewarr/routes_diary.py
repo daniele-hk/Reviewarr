@@ -4,7 +4,7 @@ from flask import Blueprint, Response, jsonify, request
 
 from . import diary, recap
 from .auth import is_admin, owner, too_often
-from .routes_me import _kind
+from .routes_me import _kind, right_size
 from .util import json_body
 
 bp = Blueprint("diary", __name__)
@@ -22,6 +22,7 @@ def diary_day():
     asked = [diary.parse_day(x) for x in request.args.getlist("d")[:diary.MAX_DAYS]]
     if not asked or None in asked:
         return jsonify(ok=False, msg="Invalid date"), 400
+    asked = list(dict.fromkeys(asked))   # the same day once
     who = owner()
     b = diary.Book(who)
     quiet = {d: q for d, q, _t in b.days()}
@@ -39,7 +40,8 @@ def diary_page():
         return jsonify(ok=False, msg="This page holds too much to be saved"), 400
     if too_often("diary", 240, 60):   # a month of new pages plus some arranging; a script cannot fill the disk
         return jsonify(ok=False, msg="Too many changes at once. Wait a moment."), 429
-    diary.save_page(owner(), day, page)
+    if not diary.save_page(owner(), day, page):
+        return jsonify(ok=False, msg=diary.room.FULL), 400
     return jsonify(ok=True)
 
 
@@ -76,8 +78,9 @@ def diary_sticker_add():
     if len(data) > diary.MAX_STICKER:
         return jsonify(ok=False, msg="The sticker must be 100 KB or smaller"), 400
     kind = _kind(data)
-    if not kind:
-        return jsonify(ok=False, msg="Use a JPG, PNG or WebP image"), 400
+    wrong = right_size(data, kind)
+    if wrong:
+        return jsonify(ok=False, msg=wrong), 400
     if too_often("sticker", 30, 60):
         return jsonify(ok=False, msg="Too many uploads at once. Wait a moment."), 429
     sid, err = diary.add_sticker(owner(), data, kind[1])
@@ -97,8 +100,9 @@ def diary_sticker_delete():
 @bp.get("/api/diary/sticker/<sid>")
 def diary_sticker(sid):
     row = diary.get_sticker(owner(), sid) if diary.STICKER_ID.fullmatch(sid) else None
-    if not row:
+    kind = _kind(bytes(row[1])) if row and isinstance(row[1], bytes) else None   # 0.9.8: told by its bytes, never by what the row says (a restored backup)
+    if not kind:
         return Response(status=404)
-    resp = Response(row[1], mimetype=row[0])
+    resp = Response(row[1], mimetype=kind[1])
     resp.headers["Cache-Control"] = "private, max-age=2592000"
     return resp

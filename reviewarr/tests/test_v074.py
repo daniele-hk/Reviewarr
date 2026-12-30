@@ -196,7 +196,7 @@ def test_the_choice_is_saved_in_the_prefs(client):
     post(anna, "/api/me/assistant", {"api": "own:openai"})
     post(anna, "/api/me/ai/key", {"provider": "openai", "key": KEY_A, "model": "gpt-own"})
     post(anna, "/api/me/ai/remove", {"provider": "openai"})
-    assert anna.get("/api/me/assistant").json["prefs"]["api"] == ""
+    assert anna.get("/api/me/assistant").json["prefs"]["api"] == "ask"   # 0.9.8: no other key takes its place by itself
     assert aikeys.stored_key("anna", "openai") == ""
 
 

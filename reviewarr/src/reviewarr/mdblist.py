@@ -13,6 +13,7 @@ import urllib.error
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
 
+from .room import Share
 from .secretbox import get_secret
 from .util import DATA, mapping, listing, now, read_json, safe_error, text, urlopen, write_json
 
@@ -350,6 +351,7 @@ def _ongoing(item):
 
 
 # 0.8.7: titles outside the library whose page was opened (Discover): asked first, at the next step, when they are due
+_outside = Share(1000)   # requests a day of the free key
 _asked = {}   # cache key -> (request, MAL id or 0, when it was asked)
 _asked_lock = threading.Lock()
 
@@ -362,8 +364,11 @@ def ask(item):
     if not ck:
         return False
     from . import mal
+    e = state["items"].get(ck)
+    if e and not due(e, item, datetime.now(timezone.utc)):   # read lately: nothing to ask, nothing to count
+        return False
     with _asked_lock:
-        if ck not in _asked and len(_asked) >= 50:
+        if ck not in _asked and (len(_asked) >= 50 or not _outside.take()):
             return False
         _asked.setdefault(ck, (req, int(mal.mal_of(item) or 0) if _is_anime(item) else 0,
                                datetime.now(timezone.utc).isoformat(timespec="seconds")))
@@ -436,17 +441,18 @@ def todo(at=None, force=False):
     _ensure()
     at = at or datetime.now(timezone.utc)
     out = []
-    for i in list(lib["items"].values()) + everyone():   # 0.9.1: the titles added by hand too (they were never read again)
+    mine = len(lib["items"])
+    for n, i in enumerate(list(lib["items"].values()) + everyone()):   # 0.9.1: the titles added by hand too (they were never read again)
         if i["level"] not in ("movie", "show") and not (i["level"] == "season" and _is_anime(i)):
             continue
         ck, req = ident(i)
         if ck and (force or due(state["items"].get(ck), i, at, _ongoing(i))):
-            out.append((str(_released(i) or ""), ck, req))
-    out.sort(reverse=True)
+            out.append((n < mine, str(_released(i) or ""), ck, req))   # 0.9.8: the library first
+    out.sort(key=lambda x: x[:3], reverse=True)
     first = _asked_todo()
     seen = {ck for ck, _ in first}
     rest = []
-    for _, ck, req in out:
+    for _, _, ck, req in out:
         if ck not in seen:
             seen.add(ck)
             rest.append((ck, req))

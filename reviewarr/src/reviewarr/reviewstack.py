@@ -138,7 +138,8 @@ def _draft_to_front(c, owner, ref, target):
 def _draft_down(c, owner, ref, rid):
     """The review in front is the earlier one `rid` now: the draft of its changes goes with it."""
     if c.execute("INSERT OR IGNORE INTO draft_more (owner, ref, target, title, body, notes, rating, updated, shared, spoilers) SELECT owner, ref, ?, COALESCE(title, ''), "
-                 "COALESCE(body, ''), COALESCE(notes, ''), rating, COALESCE(updated, ''), shared, spoilers FROM drafts WHERE owner = ? AND ref = ? AND (title != '' OR body != '')",
+                 "COALESCE(body, ''), COALESCE(notes, ''), rating, COALESCE(updated, ''), shared, spoilers FROM drafts WHERE owner = ? AND ref = ? AND "
+                 "(TRIM(COALESCE(title, '') || COALESCE(body, '') || COALESCE(notes, '')) != '' OR rating IS NOT NULL)",   # as save_draft: notes or a rating alone too
                  (str(rid), owner, ref)).rowcount:
         c.execute("DELETE FROM drafts WHERE owner = ? AND ref = ?", (owner, ref))
 
@@ -163,7 +164,14 @@ def settle(c, owner, ref):
         return
     c.execute("UPDATE reviews SET " + SET + " WHERE owner = ? AND ref = ?", _row(top[1:]) + (owner, ref))  # nosec B608
     c.execute("UPDATE review_older SET " + SET + " WHERE id = ? AND owner = ?", _row(cur) + (top[0], owner))  # nosec B608
+    # the drafts change place too: the one of the review that goes in front with it, the one that was in front the other way
+    up = c.execute("SELECT title, body, notes, rating, updated, shared, spoilers FROM draft_more WHERE owner = ? AND ref = ? AND target = ?", (owner, ref, str(top[0]))).fetchone()
+    drop_draft(c, owner, ref, top[0])
     _draft_down(c, owner, ref, top[0])
+    if up:
+        c.execute("DELETE FROM drafts WHERE owner = ? AND ref = ?", (owner, ref))
+        c.execute("INSERT INTO drafts (owner, ref, item_key, label, level, title, body, notes, rating, updated, shared, spoilers) "
+                  "SELECT owner, ref, plex_key, label, level, ?,?,?,?,?,?,? FROM reviews WHERE owner = ? AND ref = ?", tuple(up) + (owner, ref))
 
 
 def edit_older(c, owner, ref, rid, title, body, rating, created, updated):
@@ -171,6 +179,22 @@ def edit_older(c, owner, ref, rid, title, body, rating, created, updated):
     n = c.execute("UPDATE review_older SET title = ?, body = ?, rating = ?, created = ?, updated = ? WHERE id = ? AND owner = ? AND ref = ?",
                   (title, body, rating, created, updated, int(rid), owner, ref)).rowcount
     return n == 1
+
+
+def has_words(c, owner, ref, rid):
+    r = c.execute("SELECT title, body FROM review_older WHERE id = ? AND owner = ? AND ref = ?", (int(rid), owner, ref)).fetchone()
+    return bool(r and ((r[0] or "") + (r[1] or "")).strip())
+
+
+def seen_as(owner, ref, rid, seen):
+    """0.9.8: whether the review a page showed (seen: its last change) is still the one it names. Two reviews of a title may
+    have swapped places, or a new one may be in front, since the page was opened. Nothing sent: not checked."""
+    if not isinstance(seen, str):
+        return True
+    with db() as c:
+        r = c.execute("SELECT updated FROM review_older WHERE owner = ? AND ref = ? AND id = ?", (owner, ref, int(rid))).fetchone() if rid else \
+            c.execute("SELECT updated FROM reviews WHERE owner = ? AND ref = ?", (owner, ref)).fetchone()
+    return not r or (r[0] or "") == seen
 
 
 def created_of(c, owner, ref, rid):
@@ -193,6 +217,7 @@ def delete(owner, ref, rid=0):
             top = c.execute("SELECT id, " + MOVES + " FROM review_older WHERE owner = ? AND ref = ? "  # nosec B608
                             "ORDER BY created DESC, id DESC LIMIT 1", (owner, ref)).fetchone()
             if top:
+                c.execute("DELETE FROM drafts WHERE owner = ? AND ref = ?", (owner, ref))   # 0.9.8: of the review that goes, never of the one that takes its place
                 c.execute("UPDATE reviews SET " + SET + " WHERE owner = ? AND ref = ?", _row(top[1:]) + (owner, ref))  # nosec B608
                 c.execute("DELETE FROM review_older WHERE id = ?", (top[0],))
                 _draft_to_front(c, owner, ref, top[0])

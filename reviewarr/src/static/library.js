@@ -71,7 +71,8 @@ async function viewLibrary(cat, soft) {
   if (!CAT_NAMES[cat]) cat = "movie";
   if (!soft || libCache.cat !== cat) {
     page.innerHTML = `<h1 class="h1">${esc(CAT_NAMES[cat])}</h1><p class="sub">Loading…</p>`;
-    const j = await libRead(cat);
+    const still = pageStill(), j = await libRead(cat);
+    if (!still()) return;
     libCache = { cat, items: j.items || [] };
     if (!soft) { libLimit = 120; LP.open = false; }
   }

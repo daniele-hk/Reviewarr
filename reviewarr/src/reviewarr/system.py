@@ -4,7 +4,9 @@ Measuring is for developing Reviewarr and is off unless the container sets REVIE
 shown or downloadable without it. Even then it is local only: request times stay in memory on this server, nothing
 is sent anywhere, and only admins can read them.
 """
+import functools
 import os
+import re
 import threading
 import time
 
@@ -278,11 +280,24 @@ def _service(url):
     return host
 
 
+@functools.lru_cache(maxsize=1)
+def _words():
+    """The words Reviewarr itself writes in the addresses it asks ("/3/movie/%s/credits"), read once from its own files."""
+    out = set()
+    for name in os.listdir(os.path.dirname(os.path.abspath(__file__))):
+        if name.endswith(".py"):
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), name), encoding="utf-8") as f:
+                for s in re.findall(r"""["'][^"'\n]*/[^"'\n]*["']""", f.read()):
+                    out.update(re.findall(r"(?:(?<=/)|(?<=[\"']))[A-Za-z][\w.-]*(?=[/?\"'])", s))
+    return frozenset(out)
+
+
 def _path(url):
-    """The path with ids replaced ({id}) and no query: /3/movie/{id}/credits."""
+    """The path with ids replaced ({id}) and no query: /3/movie/{id}/credits. 0.9.8: anything that is not a word of
+    Reviewarr's own is left out ({...}): it can be the name of a person, of a list or of a title."""
     import urllib.parse
     p = urllib.parse.urlsplit(url).path or "/"
-    parts = ["{id}" if _ID.match(x) else x for x in p.split("/")]
+    parts = [x if not x or len(x) < 3 and x.isdigit() else "{id}" if _ID.match(x) else x if x in _words() else "{...}" for x in p.split("/")]
     return "/".join(parts)[:120]
 
 
@@ -386,7 +401,8 @@ def _library_shape():
 def _background():
     try:
         from . import activity
-        return [{k: r.get(k) for k in ("id", "state", "what", "done", "total", "eta", "last", "next", "paused") if k in r} for r in activity.table()]
+        rows = [{k: r.get(k) for k in ("id", "state", "what", "done", "total", "eta", "last", "next", "paused") if k in r} for r in activity.table()]
+        return [dict(r, paused=bool(r.get("paused"))) for r in rows]   # not who paused it
     except Exception:  # noqa: BLE001
         return []
 

@@ -13,7 +13,7 @@ import threading
 import urllib.error
 import urllib.request
 
-from . import tmdb
+from . import netguard, tmdb
 from .logs import log
 from .util import describe, urlopen
 
@@ -110,6 +110,7 @@ def _anilist(mal_id):
     import time
     gql = "query ($m: Int) { Media(idMal: $m, type: ANIME) { trailer { id site } } }"
     body = json.dumps({"query": gql, "variables": {"m": int(mal_id)}}).encode()
+    netguard.waits()
     with _al["lock"]:
         wait = 2 - (time.time() - _al["last"])
         if wait > 0:
@@ -154,7 +155,7 @@ def _work():
             v = [[_yt(x[0]), str(x[1] or "")[:2]] for x in res.get("v") or [] if _yt(x[0])][:5]
             tmdb._meta_put(k, {"y": v[0][0] if v else "", "v": v, "src": res.get("src", "") if v else ""})
         except Exception as e:  # noqa: BLE001 - one bad title never stops the others; it is asked again on a later visit
-            log("system", "Trailer lookup failed: " + describe(e), "warning")
+            log("system", "Trailer lookup failed: " + describe(e), "warn")
         finally:
             with _lock:
                 _busy.discard(k)

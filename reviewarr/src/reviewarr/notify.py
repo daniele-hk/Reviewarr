@@ -2,16 +2,19 @@
 
 Channel addresses carry tokens: they are stored encrypted with the master key, never sent back to the page,
 and every error message is redacted before it reaches the page or the log."""
+import contextvars
 import json
+import logging
 import os
 import re
+import sqlite3
 import threading
 import time
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
-from .db import db, get_prefs, set_prefs
-from .secretbox import decrypt, encrypt
-from .util import DATA, local_now, now, redact, register_secret
+from .db import change_prefs, db, get_prefs
+from .secretbox import decrypt, encrypt, for_channel
+from .util import DATA, local_now, masking, now, redact, register_own, write_file
 
 KINDS = ("discord", "telegram", "ntfy", "email", "apprise")
 RULES = ("episodes", "cinema", "digital", "digest", "review", "season", "recap", "headlines",
@@ -51,6 +54,7 @@ APPRISE_SCHEMES = {
 }
 MAX_CHANNELS = 10
 MAX_FOLLOWS = 500
+PER_ROUND = 20      # messages to one user every ten minutes
 _lock = threading.Lock()
 _tick = {"at": 0.0}
 
@@ -156,11 +160,48 @@ def _build_url(kind, f, admin):
             m = re.fullmatch(r"([A-Za-z][A-Za-z0-9+.\-]{1,20})://\S{1,1000}", part)
             if not m or m.group(1).lower() not in APPRISE_SCHEMES:
                 raise ChannelError("Use an Apprise address for a notification service, like pover://user@token")
+            if _names_file(part):
+                raise ChannelError("This address names a file to read (template, attach, config): that is not allowed here")
             schemes.append(m.group(1).lower())
         if not parts or len(parts) > 5 or len(url) > 1000:
             raise ChannelError("Use an Apprise address for a notification service, like pover://user@token")
         return " ".join(parts), "Apprise · %s" % ", ".join(sorted(set(schemes)))
     raise ChannelError("Unknown kind of channel")
+
+
+_FILES = {"template", "attach", "attachment", "config", "include"}
+
+
+def _names_file(url):
+    """Whether an Apprise address has a parameter that reads a file, however it is written: Apprise splits at ; too, and
+    reads names with %xx in them."""
+    from urllib.parse import unquote_plus
+    for part in re.split(r"[?&;]", str(url or "").replace("%3f", "?").replace("%3F", "?").replace("%26", "&").replace("%3b", ";").replace("%3B", ";")):
+        name = part.split("=", 1)[0]
+        for _ in range(3):
+            name = unquote_plus(name)
+        if name.strip().lower().lstrip("+-:") in _FILES:
+            return True
+    return False
+
+
+_USUAL = {"mailto": {25, 465, 587}, "mailtos": {25, 465, 587}, "lametric": {8080, 4343}, "lametrics": {8080, 4343}}   # ports of the services that are not a web page
+
+
+_saying = contextvars.ContextVar("reviewarr_saying", default=None)   # Apprise sends from a thread of its own, which carries this along
+
+
+class _Said(logging.Handler):
+    """What Apprise logs for this very message: its log is one for everybody, and the line of somebody else's channel could
+    be shown to this user."""
+
+    def __init__(self):
+        super().__init__(logging.WARNING)
+        self.lines = []
+
+    def emit(self, record):
+        if _saying.get() is self:
+            self.lines.append(record.getMessage())
 
 
 def _clean(text):
@@ -169,8 +210,9 @@ def _clean(text):
 
 
 NOT_LOCAL = "This server cannot be used: only ntfy servers on the internet (an admin can use a local one)"
+AT_HOME = "This server is on the home network of Reviewarr: only an admin's channel can use it"
 NOT_LOCAL_MAIL = "This mail server cannot be used: only mail servers on the internet (an admin can use a local one)"
-NOT_LOCAL_APPRISE = ("Stopped: Apprise tried to reach a local address that is not the server written in the channel "
+NOT_LOCAL_APPRISE = ("Stopped: Apprise was sent to an address that is not the server written in the channel "
                      "(a redirect, or a server given elsewhere in the address). Write that server as the address itself.")
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+\-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){0,8}\.[A-Za-z]{2,24}")
 MAIL_PORTS = {"ssl": 465, "starttls": 587, "none": 25}
@@ -186,7 +228,7 @@ def _email_url(f, admin):
     if sec not in MAIL_PORTS:
         raise ChannelError("Choose the security of the connection")
     port = f.get("port") or str(MAIL_PORTS[sec])
-    if not port.isdigit() or not 0 < int(port) < 65536:
+    if not re.fullmatch(r"[0-9]{1,5}", port) or not 0 < int(port) < 65536:
         raise ChannelError("The port must be a number, usually 587 (STARTTLS) or 465 (SSL/TLS)")
     port = int(port)
     user, password = f.get("user", ""), f.get("password", "")
@@ -206,10 +248,30 @@ def _email_url(f, admin):
         raise ChannelError("Enter the sender address, like reviewarr@example.com")
     if not admin and not _ntfy_public("%s:%d" % (host, port)):
         raise ChannelError(NOT_LOCAL_MAIL)
-    register_secret(password)
+    register_own(password)
     cfg = {"host": host, "port": port, "sec": sec, "user": user, "password": password, "from": frm, "to": to}
     name, dom = to.split("@", 1)
     return "rvmail://" + json.dumps(cfg, separators=(",", ":")), "Email to %s…@%s via %s" % (name[:1], dom, host)
+
+
+MAIL_TOTAL, MAIL_SAYS = 45, 64 * 1024   # seconds and bytes for one email
+
+
+class _Lines:
+    """The answers of a mail server, line by line, counted for the whole connection (box.said)."""
+
+    def __init__(self, f, box):
+        self._f, self._box = f, box
+
+    def readline(self, n=-1):
+        line = self._f.readline(n)
+        self._box.said += len(line)
+        if self._box.said > MAIL_SAYS:
+            raise OSError("The mail server says too much")
+        return line
+
+    def close(self):
+        self._f.close()
 
 
 def _send_email(url, title, body, local_ok):
@@ -225,7 +287,6 @@ def _send_email(url, title, body, local_ok):
             raise ValueError
     except (ValueError, KeyError, TypeError, IndexError):
         return False, "This channel is damaged: remove it and add it again"
-    register_secret(cfg.get("password") or "")
     if sec == "none" and not local_ok:
         return False, "Paused: only an admin can send email without encryption"
     allow = {(host, port)} if local_ok else None   # an admin's own mail server: that exact host and port only
@@ -236,17 +297,33 @@ def _send_email(url, title, body, local_ok):
     msg.set_content(body[:20000])
     ctx = ssl.create_default_context()   # certificates and host names checked
 
-    class Plain(smtplib.SMTP):
-        def _get_socket(self, h, p, timeout):
-            return netguard.connect(h, p, timeout, allow)
+    limit = netguard.Deadline(MAIL_TOTAL)   # the whole exchange, however slowly the server answers
 
-    class Tls(smtplib.SMTP_SSL):
+    class Timed:
+        """The TLS settings as smtplib uses them, with every handshake inside the time limit."""
+        def wrap_socket(self, sock, server_hostname=None):
+            return limit.wrap(ctx, sock, server_hostname)
+
+    class Short:
+        """What the server says, at most MAIL_SAYS bytes in all: smtplib keeps every line of an answer."""
+        said = 0
+
+        def getreply(self):
+            if self.file is None:
+                self.file = _Lines(self.sock.makefile("rb"), self)
+            return super().getreply()
+
+    class Plain(Short, smtplib.SMTP):
         def _get_socket(self, h, p, timeout):
-            return self.context.wrap_socket(netguard.connect(h, p, timeout, allow), server_hostname=self._host)
+            return limit.add(netguard.connect(h, p, timeout, allow))
+
+    class Tls(Short, smtplib.SMTP_SSL):
+        def _get_socket(self, h, p, timeout):
+            return limit.wrap(ctx, limit.add(netguard.connect(h, p, timeout, allow)), self._host)
     try:
         with (Tls(host, port, timeout=20, context=ctx) if sec == "ssl" else Plain(host, port, timeout=20)) as s:
             if sec == "starttls":
-                s.starttls(context=ctx)
+                s.starttls(context=Timed())
             if cfg.get("user") and sec != "none":
                 s.login(cfg["user"], cfg.get("password") or "")
             s.send_message(msg)
@@ -257,12 +334,16 @@ def _send_email(url, title, body, local_ok):
         return False, "The mail server does not offer STARTTLS here: try SSL/TLS on port 465"
     except (smtplib.SMTPRecipientsRefused, smtplib.SMTPSenderRefused):
         return False, "The mail server refused the sender or the recipient"
-    except netguard.NetError:
+    except netguard.NetError as e:
+        if str(e) == netguard.OWN_MSG:
+            return False, AT_HOME
         return False, NOT_LOCAL_MAIL if not local_ok else "Could not connect to the mail server (check the server and the port)"
     except ssl.SSLError:
         return False, "The secure connection failed (check the port and the security: 587 = STARTTLS, 465 = SSL/TLS)"
     except (smtplib.SMTPException, OSError, ValueError):
         return False, "Could not connect to the mail server (check the server, the port and the security)"
+    finally:
+        limit.cancel()
 
 
 def _send_ntfy(url, title, body, local_ok):
@@ -282,7 +363,7 @@ def _send_ntfy(url, title, body, local_ok):
     base = "%s://%s/" % ("https" if p.scheme == "ntfys" else "http", p.netloc)
     allow = {netguard.origin(base)} if local_ok else None   # an admin's own server: that exact host and port only
     try:
-        with netguard.open_url(base, headers, 15, allow, data=json.dumps(msg).encode(), method="POST", max_bytes=64 * 1024) as r:
+        with netguard.open_url(base, headers, 15, allow, data=json.dumps(msg).encode(), method="POST", max_bytes=64 * 1024, total=30) as r:
             r.read(2000)
         return True, "Sent"
     except urllib.error.HTTPError as e:
@@ -293,17 +374,57 @@ def _send_ntfy(url, title, body, local_ok):
         if code == 404:
             return False, "The service does not know this webhook, chat or topic (not found)"
         return False, "The service did not accept the message (check the details)"
-    except netguard.NetError:
+    except netguard.NetError as e:
+        if str(e) == netguard.OWN_MSG:
+            return False, AT_HOME
         return False, NOT_LOCAL if not local_ok else "Could not connect to the service (check the server address and that it is reachable)"
     except (OSError, ValueError):
         return False, "Could not connect to the service (check the server address and that it is reachable)"
 
 
+_LINES = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+")
+
+
+def _secrets(url):
+    """The address of a channel never reaches a log line, and neither do the pieces that are its secret (a webhook's
+    token on its own, as Discord writes it in its errors; the password of an email)."""
+    url = str(url or "")
+    out = [url] + [p for p in re.split(r"[/:@?&=]+", url) if len(p) >= 16 and "." not in p]
+    if url.startswith("rvmail://"):
+        try:
+            out.append(str(json.loads(url.split("://", 1)[1]).get("password") or ""))
+        except (ValueError, AttributeError):
+            pass
+    return out
+
+
+def _mask(url):
+    """The same, for the rest of this web request."""
+    for v in _secrets(url):
+        register_own(v)
+
+
 def send(url, title, body, local_ok=True):
+    """(ok, message); never raises: a title no service can carry must not stop the queue."""
+    from .netguard import own_allowed
+    with masking(_secrets(url)):
+        old = own_allowed.set(bool(local_ok))   # a server at home reached by its public name: an admin's channels only
+        try:
+            ok, msg = _send(url, _LINES.sub(" ", str(title or "")), str(body or ""), local_ok)
+            return ok, redact(msg)
+        except Exception as e:  # noqa: BLE001
+            from .logs import log
+            from .util import describe
+            log("app", "Notification not sent: %s" % describe(e), "warn")
+            return False, "Sending failed (the log has the details)"
+        finally:
+            own_allowed.reset(old)
+
+
+def _send(url, title, body, local_ok=True):
     """(ok, message). Errors are reduced to a short reason without addresses or tokens.
     local_ok=False (a channel of a user who is not an admin): ntfy only to internet servers, and only the kinds a user
     may create (Discord, Telegram, ntfy): a custom Apprise channel of an admin who became a user stays paused."""
-    register_secret(url)
     scheme = (url or "").split("://", 1)[0].lower()
     if scheme in ("ntfy", "ntfys"):
         return _send_ntfy(url, title, body, local_ok)
@@ -311,41 +432,54 @@ def send(url, title, body, local_ok=True):
         return _send_email(url, title, body, local_ok)
     if not local_ok and scheme not in ("discord", "tgram"):
         return False, "Paused: only an admin can use this kind of channel"
+    if scheme == "discord":   # words of another user (a comment, a report) never ping anybody
+        title, body = title.replace("@", "@\u200b"), body.replace("@", "@\u200b")
     try:
         import apprise
     except ImportError:
         return False, "Apprise is not installed in this container"
     from . import netguard
-    a = apprise.Apprise()
+    a = apprise.Apprise(asset=apprise.AppriseAsset(http_redirects=False))   # a key in a header would follow to another server
     if not a.add(url):
         return False, "This address is not understood by Apprise"
+    if not local_ok and len(a) != 1:   # another service hidden behind a Discord or Telegram address
+        return False, "Paused: only an admin can use this kind of channel"
+    if _names_file(url):
+        return False, "This channel names a file to read: remove it and add it again without that part"
     # 0.8.13 (hardening): Apprise connects through the network guard. Only the servers an admin wrote in the address (as
     # Apprise reads them: host, and port when given) may be on the local network; anything else it reaches (a redirect,
     # mailto's smtp=, another service) must be on the internet. A user's Discord or Telegram: internet only.
     hosts = {}
     for s in (a if local_ok else ()):
         port = getattr(s, "port", None)
-        hosts.setdefault(str(getattr(s, "host", "") or ""), set()).add(port if isinstance(port, int) and not isinstance(port, bool) else None)
-    with netguard.guarded(hosts) as g, apprise.LogCapture(level=apprise.logging.WARNING) as out:
+        hosts.setdefault(str(getattr(s, "host", "") or ""), set()).update(
+            {port} if isinstance(port, int) and not isinstance(port, bool) else _USUAL.get(scheme) or {443 if getattr(s, "secure", False) else 80})
+    out = _Said()
+    apprise.logger.addHandler(out)
+    mine = _saying.set(out)
+    with netguard.guarded(hosts) as g:
         try:
             ok = bool(a.notify(title=title[:250], body=body[:1900], body_format=apprise.NotifyFormat.TEXT))
         except Exception as e:  # noqa: BLE001
             from .logs import log
             log("app", "Notification not sent: %s" % _clean(str(e)), "warn")
-            ok, log_text = False, ""
+            ok = False
             if not g["refused"]:
                 return False, "Sending failed (the log has the details)"
-        else:
-            log_text = out.getvalue() if hasattr(out, "getvalue") else ""
+        finally:
+            _saying.reset(mine)
+            apprise.logger.removeHandler(out)
     if g["refused"]:
         from .logs import log
         log("security", "Notification stopped: Apprise tried to reach a local address that is not the server of the channel", "warn")
         return False, NOT_LOCAL_APPRISE if local_ok else "This service cannot be used: only services on the internet"
     if ok:
         return True, "Sent"
-    lines = [ln for ln in (log_text or "").splitlines() if ln.strip()]
-    reason = _clean(lines[-1].split(" - ", 2)[-1]) if lines else ""
+    lines = [ln for ln in out.lines if ln.strip()]
+    reason = _clean(lines[-1]) if lines else ""
     low = reason.lower()
+    if re.search(r"\berror=30[1-8]\b", low):
+        return False, NOT_LOCAL_APPRISE
     if "connection error" in low or "connectionerror" in low:
         reason = "Could not connect to the service (check the server address and that it is reachable)"
     elif re.search(r"\b(401|403)\b|unauthori[sz]ed|forbidden", low):
@@ -365,8 +499,8 @@ def channels(who, with_secret=False):
              "icon": bool(icon_file(r[0])[0]), "sent": r[9] or 0}
         if with_secret or (r[1] == "discord" and not d["icon"] and r[0] not in _avatar_tried):
             try:
-                url = decrypt(r[3])
-                register_secret(url)
+                url = decrypt(r[3], name=for_channel(who))
+                _mask(url)
             except Exception:  # noqa: BLE001  another master key: unusable
                 url = ""
             if with_secret:
@@ -379,15 +513,16 @@ def channels(who, with_secret=False):
 
 def add_channel(who, kind, name, fields, admin):
     url, hint = build_url(kind, fields, admin)
-    register_secret(url)
+    _mask(url)
     name = (str(name or "").strip() or {"discord": "Discord", "telegram": "Telegram", "ntfy": "ntfy", "email": "Email", "apprise": "Apprise"}[kind])[:40]
     with db() as c:
         if c.execute("SELECT COUNT(*) FROM channels WHERE owner = ?", (who,)).fetchone()[0] >= MAX_CHANNELS:
             raise ChannelError("You can keep up to %d channels" % MAX_CHANNELS)
         cur = c.execute("INSERT INTO channels (owner, kind, name, secret, hint, created) VALUES (?,?,?,?,?,?)",
-                        (who, kind, name, encrypt(url), hint, now()))
+                        (who, kind, name, encrypt(url, name=for_channel(who)), hint, now()))
         c.commit()
-        return cur.lastrowid
+    clear_icon(cur.lastrowid)   # 0.9.8: after a restore a number can come round again: never with somebody else's picture
+    return cur.lastrowid
 
 
 def channel_url(who, cid):
@@ -406,10 +541,10 @@ def mark_channel(cid, ok, msg):
         c.commit()
 
 
-def _store_url(cid, url):
-    register_secret(url)
+def _store_url(who, cid, url):
+    register_own(url)
     with db() as c:
-        c.execute("UPDATE channels SET secret = ? WHERE id = ?", (encrypt(url), cid))
+        c.execute("UPDATE channels SET secret = ? WHERE id = ? AND owner = ?", (encrypt(url, name=for_channel(who)), cid, who))
         c.commit()
 
 
@@ -421,7 +556,7 @@ def set_icon_url(who, cid, icon):
     extra = icon_params(ch["kind"], icon)
     if not extra:
         raise ChannelError("This kind of channel has no icon setting here")
-    _store_url(cid, with_params(ch["url"], **extra))
+    _store_url(who, cid, with_params(ch["url"], **extra))
     clear_icon(cid)
 
 
@@ -459,11 +594,9 @@ def upload_discord_icon(who, cid, data):
         from .logs import log
         log("app", "Discord icon upload failed: %s" % log_error, "warn")
         raise ChannelError("Discord cannot be reached, try again later") from None
-    _store_url(cid, with_params(ch["url"], avatar="no", avatar_url=None))   # the webhook's own picture from now on
-    os.makedirs(ICON_DIR, exist_ok=True)
+    _store_url(who, cid, with_params(ch["url"], avatar="no", avatar_url=None))   # the webhook's own picture from now on
     clear_icon(cid)
-    with open(os.path.join(ICON_DIR, "%d.%s" % (cid, mime.split("/")[1])), "wb") as f:   # shown next to the channel
-        f.write(data)
+    write_file(os.path.join(ICON_DIR, "%d.%s" % (cid, mime.split("/")[1])), data)   # shown next to the channel
 
 
 ICON_DIR = os.path.join(DATA, "channel_icons")
@@ -490,7 +623,7 @@ def fetch_discord_avatar(cid, url):
     _avatar_tried.add(cid)
     try:
         req = urllib.request.Request("https://discord.com/api/webhooks/%s/%s" % m.groups(), headers={"User-Agent": "DiscordBot (https://github.com/reviewarr, 1)"})
-        with urlopen(req, timeout=15) as r:
+        with masking(_secrets(url)), urlopen(req, timeout=15) as r:
             info = json.loads(r.read(100000))
         if not info.get("avatar") or not re.fullmatch(r"(a_)?[0-9a-f]{32}", info["avatar"]):
             return
@@ -498,11 +631,20 @@ def fetch_discord_avatar(cid, url):
                                             headers={"User-Agent": "Reviewarr"}), timeout=15) as r:
             data = r.read(1024 * 1024 + 1)
         if data.startswith(b"\x89PNG") and len(data) <= 1024 * 1024:
-            os.makedirs(ICON_DIR, exist_ok=True)
-            with open(os.path.join(ICON_DIR, "%d.png" % cid), "wb") as f:
-                f.write(data)
+            write_file(os.path.join(ICON_DIR, "%d.png" % cid), data)
     except Exception:  # noqa: BLE001  no picture, or Discord unreachable: the platform logo stays
         pass
+
+
+def sweep_icons():
+    """The pictures of channels that are gone (a user deleted)."""
+    if not os.path.isdir(ICON_DIR):
+        return
+    with db() as c:
+        ids = {str(r[0]) for r in c.execute("SELECT id FROM channels")}
+    for f in os.listdir(ICON_DIR):
+        if f.split(".")[0].isdigit() and f.split(".")[0] not in ids:
+            os.remove(os.path.join(ICON_DIR, f))
 
 
 def clear_icon(cid):
@@ -564,7 +706,7 @@ def save_rules(who, data, channel_ids):
             r["days"] = d if d in DAY_CHOICES else r["days"]
         if "channels" in src and isinstance(src["channels"], list):
             r["channels"] = ["*"] if "*" in src["channels"] else [int(x) for x in src["channels"][:MAX_CHANNELS]
-                                                                      if str(x).isdigit() and int(x) in channel_ids]
+                                                                      if re.fullmatch(r"[0-9]{1,15}", str(x)) and int(x) in channel_ids]
         out[k] = r
     q, src = dict(cur["quiet"]), data.get("quiet") if isinstance(data.get("quiet"), dict) else {}
     q["on"] = bool(src.get("on", q["on"]))
@@ -572,9 +714,7 @@ def save_rules(who, data, channel_ids):
     out["quiet"] = q
     af = data.get("autofollow") if isinstance(data.get("autofollow"), dict) else {}
     out["autofollow"] = {"on": bool(af.get("on", cur["autofollow"]["on"]))}
-    p = get_prefs(who)
-    p["notify"] = out
-    set_prefs(who, p)
+    change_prefs(who, lambda p: p.update(notify=out))
     return rules(who)
 
 
@@ -683,11 +823,17 @@ def add_notice(who, kind, title, body, link, dkey, chans, app=True):
     app=False: only sent to the channels, never listed under the bell (it is still kept, so it is never sent twice)."""
     with db() as c:
         try:
-            c.execute("INSERT INTO notices (owner, at, kind, title, body, link, dkey, pending, app, read) VALUES (?,?,?,?,?,?,?,?,?,?)",
-                      (who, now(), kind, title[:200], body[:1500], link[:300], dkey[:200], json.dumps(chans), 1 if app else 0, 0 if app else 1))
+            c.execute("INSERT INTO notices (owner, at, kind, title, body, link, dkey, pending, app, read) "
+                      "SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM users WHERE username = ?)",   # not for who was deleted meanwhile
+                      (who, now(), kind, title[:200], body[:1500], link[:300], dkey[:200], json.dumps(chans), 1 if app else 0, 0 if app else 1, who))
+            new = c.execute("SELECT changes()").fetchone()[0] == 1
             c.commit()
-            return True
-        except Exception:  # noqa: BLE001  already there
+            return new
+        except sqlite3.IntegrityError:   # already there
+            return False
+        except sqlite3.Error as e:   # busy, full: lost, but not in silence
+            from .logs import log
+            log("app", "A notice for %s was not kept: %s" % (who, type(e).__name__), "error", user="", ip="")
             return False
 
 
@@ -718,11 +864,13 @@ def event(who, kind, title, body, link, dkey, rule=None):
 def notices(who, limit=40):
     """0.8.16 (the bell's New and Read tabs): every unread notice (at most 100) and the last `limit` read
     ones, newest first; limit 0 = only the count."""
+    from .comments import told
+    may = told()   # 0.9.8: nothing about a comment that cannot be read any more, not even who wrote it
     with db() as c:
         rows = [] if not limit else c.execute(
-            "SELECT id, at, kind, title, body, link, read, dkey FROM notices WHERE owner = ? AND app = 1 AND read = 0 ORDER BY id DESC LIMIT 100", (who,)).fetchall() + c.execute(
-            "SELECT id, at, kind, title, body, link, read, dkey FROM notices WHERE owner = ? AND app = 1 AND read != 0 ORDER BY id DESC LIMIT ?", (who, limit)).fetchall()
-        unread = c.execute("SELECT COUNT(*) FROM notices WHERE owner = ? AND app = 1 AND read = 0", (who,)).fetchone()[0]
+            "SELECT id, at, kind, title, body, link, read, dkey FROM notices n WHERE owner = ? AND app = 1 AND read = 0 AND " + may + " ORDER BY id DESC LIMIT 100", (who,)).fetchall() + c.execute(  # nosec B608 (fixed text)
+            "SELECT id, at, kind, title, body, link, read, dkey FROM notices n WHERE owner = ? AND app = 1 AND read != 0 AND " + may + " ORDER BY id DESC LIMIT ?", (who, limit)).fetchall()  # nosec B608
+        unread = c.execute("SELECT COUNT(*) FROM notices n WHERE owner = ? AND app = 1 AND read = 0 AND " + may, (who,)).fetchone()[0]  # nosec B608
     out = [dict(zip(("id", "at", "kind", "title", "body", "link", "read"), r)) for r in rows]
     for n, r in zip(out, rows):
         if n["kind"] == "comment" and n["body"]:   # 0.9.7: only while the comment can still be read
@@ -746,39 +894,69 @@ def _targets(rule, chans):
     return [ch["id"] for ch in on] if "*" in sel else [ch["id"] for ch in on if ch["id"] in sel]
 
 
+WAIT_MOST = timedelta(days=1)
+
+
 def deliver(who, at=None):
     """Sends what is waiting, unless it is quiet time for this user."""
     if in_quiet(rules(who)["quiet"], at):
         return 0
     with db() as c:
-        rows = c.execute("SELECT id, title, body, pending, kind, link, dkey FROM notices WHERE owner = ? AND sent_at = '' AND pending != '[]' ORDER BY id LIMIT 20",
-                         (who,)).fetchall()
+        rows = c.execute("SELECT id, title, body, pending, kind, link, dkey, at FROM notices WHERE owner = ? AND sent_at = '' AND pending != '[]' "
+                         "ORDER BY kind = 'headlines', id LIMIT 500", (who,)).fetchall()
     if not rows:
         return 0
+    waiting = {}   # 0.9.8: the comments of one review leave as one message, so that many of them hold back nothing else
+    for r in rows:
+        waiting.setdefault("/".join(r[5].split("/")[:3]) if r[4] == "comment" else r[0], []).append(r)
+    rows = list(waiting.values())[:PER_ROUND]
     chans = {ch["id"]: ch for ch in channels(who, True)}
     from .auth import get_user
     adm = (get_user(who) or {}).get("role") == "admin"
-    sent = 0
-    for nid, title, body, pending, kind, link, dkey in rows:
-        if kind == "comment" and body:   # 0.9.7: it may have waited for the end of the quiet hours
-            from .comments import notice_text
-            body = notice_text(who, link, dkey)
+    sent, slow = 0, set()
+    for group in rows:
+        nids, oldest = [r[0] for r in group], min(r[7] or "" for r in group)
+        if group[0][4] == "comment":   # 0.9.7: it may have waited for the end of the quiet hours
+            from .comments import notice_text, readable
+            group = [r for r in group if readable(r[6])]   # 0.9.8: gone or private again: its title, with the names, is not sent either
+        _, title, body, pending, kind, link, dkey, _at = group[-1] if group else (0, "", "", "[]", "", "", "", "")
+        if kind == "comment":
+            body = body and notice_text(who, link, dkey)
+            if len(group) > 1:
+                title = "%s (and %d more)" % (title, len(group) - 1)
         try:
             ids = json.loads(pending or "[]")
         except ValueError:
             ids = []
+        waits = []
         for cid in ids:
             ch = chans.get(cid)
             if not ch or not ch["enabled"] or not ch["url"]:
                 continue
+            if cid in slow:   # 0.9.8: never tried: it waits for the next round, for a day at most
+                if oldest > (datetime.now(timezone.utc) - WAIT_MOST).isoformat(timespec="seconds"):
+                    waits.append(cid)
+                else:
+                    from .logs import log
+                    log("app", "Notification to %s (%s) given up: the channel has not answered for a day" % (ch["name"], who), "warn", user="", ip="")
+                continue
+            t0 = time.monotonic()
             ok, msg = send(ch["url"], title, body, local_ok=adm)
+            if not ok and time.monotonic() - t0 > 10:   # one slow server must not hold everybody's notifications notice after notice
+                slow.add(cid)
             mark_channel(cid, ok, msg)
             if not ok:
                 from .logs import log
                 log("app", "Notification to %s (%s) failed: %s" % (ch["name"], who, msg), "warn", user="", ip="")
+                if msg == AT_HOME:   # 0.9.8: made before servers at home were for admins only
+                    add_notice(who, "care", "Your channel %s cannot be used any more" % ch["name"], msg + ". Your notifications stay here, under the bell: "
+                               "add another channel in Settings \u203a Notifications to get them elsewhere too.", "#/settings/notifications", "channel-home:%d" % cid, [])
             sent += ok
         with db() as c:
-            c.execute("UPDATE notices SET sent_at = ? WHERE id = ?", (now(), nid))
+            if waits:
+                c.executemany("UPDATE notices SET pending = ? WHERE id = ?", [(json.dumps(waits), n) for n in nids])
+            else:
+                c.executemany("UPDATE notices SET sent_at = ? WHERE id = ?", [(now(), n) for n in nids])
             c.commit()
     return sent
 
@@ -910,9 +1088,7 @@ def due_for(who, at=None):
     since = r["since"]
     if not since:   # reminders start from the first run: nothing watched before is ever nagged about
         since = now()
-        p = get_prefs(who)
-        p.setdefault("notify", {})["since"] = since
-        set_prefs(who, p)
+        change_prefs(who, lambda p: p.setdefault("notify", {}).update(since=since))
     from datetime import timezone
     from .tmdb import season_airing
     recent_limit = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat(timespec="seconds")
@@ -980,7 +1156,7 @@ def season_finales(show, today):
     for n, end in (e.get("ends") or {}).items():
         d = _d((end or {}).get("date") if isinstance(end, dict) else "")
         total = (e.get("seasons") or {}).get(str(n))
-        if (not d or not str(n).isdigit() or int(n) < 1 or str(nxt) == str(n) or not isinstance(total, int)
+        if (not d or not re.fullmatch(r"[0-9]{1,6}", str(n)) or int(n) < 1 or str(nxt) == str(n) or not isinstance(total, int)
                 or not isinstance(end.get("ep"), int) or end["ep"] < total):
             continue    # still airing, or not all of its episodes are out yet
         if 0 <= (today - d).days <= SEASON_RECENT_DAYS:
@@ -1032,10 +1208,8 @@ def keep_season_review(who, nid):
             return False
         c.execute("DELETE FROM notices WHERE owner = ? AND id = ?", (who, nid))
         c.commit()
-    p = get_prefs(who)
     k = row[0][len("seasonrev:"):]
-    p["season_keep"] = ([x for x in (p.get("season_keep") or []) if x != k] + [k])[-SEASON_KEEP_MAX:]
-    set_prefs(who, p)
+    change_prefs(who, lambda p: p.update(season_keep=([x for x in (p.get("season_keep") or []) if x != k] + [k])[-SEASON_KEEP_MAX:]))
     return True
 
 

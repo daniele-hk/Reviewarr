@@ -6,6 +6,7 @@ from flask import Blueprint, jsonify
 from . import care
 from .auth import admin_required, is_admin, owner, reauth_problem, too_often
 from .logs import log
+from .settings import change_section
 from .util import json_body
 
 bp = Blueprint("care", __name__)
@@ -69,8 +70,10 @@ def care_settings():
     vals, err = care.clean_settings(b)
     if err:
         return jsonify(ok=False, msg=err), 400
-    s = care.settings()
-    care._save(setup=True, rules=s["rules"], **vals)
+
+    def change(s):   # 0.9.8: only these: a rule saved by another admin meanwhile stays as they left it
+        s.update(vals, setup=True, rules=s.get("rules") or [dict(r) for r in care.DEFAULT_RULES])
+    change_section("care", change)
     log("security", "Library care settings: run at %02d:00, preview only %s, ask first %s, guard %s (%d%%)" % (
         vals["hour"], "on" if vals["preview_only"] else "off", "on" if vals["ask_first"] else "off", "on" if vals["guard"] else "off", vals["guard_pct"]))
     return jsonify(ok=True)
@@ -83,14 +86,17 @@ def care_rule_save():
     refused = _locked(b, "change the rules of Library care")
     if refused:
         return refused
-    s = care.settings()
-    rule, err = care.clean_rule(b.get("rule") if isinstance(b.get("rule"), dict) else {}, s["rules"])
+
+    def change(s):
+        old = s.get("rules") or [dict(r) for r in care.DEFAULT_RULES]
+        rule, err = care.clean_rule(b.get("rule") if isinstance(b.get("rule"), dict) else {}, old)
+        if not err:
+            known = rule["id"] in [r["id"] for r in old]
+            s.update(rules=[rule if r["id"] == rule["id"] else r for r in old] + ([] if known else [rule]), setup=True)
+        return rule, err
+    rule, err = change_section("care", change)
     if err:
         return jsonify(ok=False, msg=err), 400
-    rules = [rule if r["id"] == rule["id"] else r for r in s["rules"]]
-    if rule["id"] not in [r["id"] for r in s["rules"]]:
-        rules.append(rule)
-    care._save(rules=rules, setup=True)
     log("security", "Library care rule \"%s\": %s" % (rule["name"], rule["state"]))
     return jsonify(ok=True, id=rule["id"])
 
@@ -101,13 +107,18 @@ def care_rule_delete(rid):
     refused = _locked(json_body(), "change the rules of Library care")
     if refused:
         return refused
-    s = care.settings()
-    r = next((r for r in s["rules"] if r["id"] == rid), None)
+
+    def change(s):
+        old = s.get("rules") or [dict(r) for r in care.DEFAULT_RULES]
+        r = next((r for r in old if r["id"] == rid), None)
+        if r and not r.get("builtin"):
+            s["rules"] = [x for x in old if x["id"] != rid]
+        return r
+    r = change_section("care", change)
     if not r:
         return jsonify(ok=False, msg="Rule not found"), 404
     if r.get("builtin"):
         return jsonify(ok=False, msg="A built-in rule can only be switched off"), 400
-    care._save(rules=[x for x in s["rules"] if x["id"] != rid])
     log("security", "Library care rule \"%s\" removed" % r["name"])
     return jsonify(ok=True)
 
@@ -152,6 +163,19 @@ def care_date():
     return jsonify(ok=True)
 
 
+def _many(b, n, total):
+    """The big batch guard for a delete by hand: None when it may start (then care.end_by_hand(owner(), n) at the end),
+    or the answer that asks for the password."""
+    if care.start_by_hand(owner(), n, total):
+        return None
+    problem = reauth_problem(b, "delete %d title%s at once" % (n, "" if n == 1 else "s"))
+    if problem:
+        return jsonify(ok=False, msg=problem, guard=True, count=n), 403
+    care.confirmed(owner())
+    care.start_by_hand(owner(), n, total, sure=True)
+    return None
+
+
 @bp.post("/api/care/delete")
 @admin_required
 def care_delete():
@@ -172,13 +196,15 @@ def care_delete():
     known = {e["ref"] for e in ents}
     if any(r not in known for r in refs):
         return jsonify(ok=False, msg="Title not found"), 404
-    if care.guard_needed(len(refs), len(ents)):
-        problem = reauth_problem(b, "delete %d titles at once" % len(refs))
-        if problem:
-            return jsonify(ok=False, msg=problem, guard=True, count=len(refs)), 403
-    done, errors = care.delete_now(owner(), refs, "Delete now" if not b.get("leaving") else "Leaving soon", exclude=b.get("exclude") is True)
+    refused = _many(b, len(refs), len(ents))
+    if refused:
+        return refused
+    try:
+        done, errors = care.delete_now(owner(), refs, "Delete now" if not b.get("leaving") else "Leaving soon", exclude=b.get("exclude") is True)
+    finally:
+        care.end_by_hand(owner(), len(refs))
     if errors and not done:
-        return jsonify(ok=False, msg="Radarr / Sonarr refused: nothing was deleted", errors=errors), 502
+        return jsonify(ok=False, msg="Radarr / Sonarr gave an error: look there at what is left of these titles", errors=errors), 502
     return jsonify(ok=True, deleted=done, errors=errors)
 
 
@@ -231,8 +257,21 @@ def title_delete():
         return jsonify(ok=False, msg="Delete from title pages is off (Settings › Library)"), 403
     if too_often("title-delete", 10, 60):
         return jsonify(ok=False, msg="Too many deletes at once: wait a minute"), 429
-    seasons = b.get("seasons") if isinstance(b.get("seasons"), list) else []
-    ok, msg = filedelete.delete(item, owner(), seasons, b.get("exclude") is True, b.get("tell") is not False)
+    if not isinstance(b.get("seasons"), (list, type(None))):   # never "the whole series" by mistake
+        return jsonify(ok=False, msg="Choose the seasons again"), 400
+    if item.get("level") in ("season", "episode") and not b.get("seasons") and b.get("whole") is not True:   # 0.9.8: asked in words
+        return jsonify(ok=False, msg="Choose the seasons, or the whole series"), 400
+    expect = b.get("expect")
+    if not isinstance(expect, dict) or not expect.get("app") or not expect.get("id"):   # 0.9.8: always what the window showed
+        return jsonify(ok=False, msg=filedelete.CHANGED), 400
+    ents = care.entities()
+    refused = _many(b, 1, len(ents or []))
+    if refused:
+        return refused
+    try:
+        ok, msg = filedelete.delete(item, owner(), b.get("seasons") or [], b.get("exclude") is True, b.get("tell") is not False, expect=expect)
+    finally:
+        care.end_by_hand(owner(), 1)
     return (jsonify(ok=True), 200) if ok else (jsonify(ok=False, msg=msg), 400)
 
 

@@ -6,8 +6,9 @@ import threading
 from flask import Blueprint, jsonify, request
 
 from . import invites, srvpeople, tracearr
-from .auth import admin_required, current_user, failed, get_user, invite_links, public_base, reauth_problem, throttled, too_often
+from .auth import admin_required, current_user, failed, get_user, invite_links, outbound, public_base, reauth_problem, throttled, too_often
 from .library import lib
+from .logs import log
 from .settings import update_section
 from .util import json_body
 
@@ -46,7 +47,9 @@ def history_import():
         return jsonify(ok=False, msg="Too many imports: try again later"), 429
     by = current_user()["username"]
     try:
-        res = history.run_import(b["map"], by)
+        res = history.run_import(b["map"], by, shared=b.get("shared") is True)
+    except history.Shared as e:
+        return jsonify(ok=False, need="shared", msg=str(e)), 409
     except ValueError as e:
         return jsonify(ok=False, msg=str(e)), 400
     if b.get("stop") is True:
@@ -102,11 +105,13 @@ def tracearr_config():
     if uid and not tracearr.UUID.fullmatch(uid):
         return jsonify(ok=False, msg="Invalid user"), 400
     update_section("tracearr", user_id=uid, scan_on_new=bool(b.get("scan_on_new")), alerts_notify=bool(b.get("alerts_notify")))
+    log("app", "Tracearr settings changed: %s, scan on new titles %s" % ("the history of one person" if uid else "everybody's history", "on" if b.get("scan_on_new") else "off"))
     return jsonify(ok=True, tracearr=tracearr.info())
 
 
 @bp.post("/api/tracearr/test")
 @admin_required
+@outbound
 def tracearr_test():
     if not tracearr.tracearr_on():
         return jsonify(ok=False, msg="Set the Tracearr address and API key first"), 400
@@ -198,6 +203,8 @@ def users_invite():
     if not target:
         return jsonify(ok=False, msg="User not found"), 404
     token = invites.create(target["username"], current_user()["username"])
+    if not token:
+        return jsonify(ok=False, msg="User not found"), 404
     from .logs import log
     log("security", "Invite link made for %s" % target["username"], "warn")
     return jsonify(ok=True, link=public_base() + "/#/invite/" + token, links=invite_links(token), hours=invites.HOURS)
@@ -241,6 +248,7 @@ def tracearr_people():
 
 @bp.post("/api/users/tracearr-import")
 @admin_required
+@outbound
 def tracearr_import():
     """Creates the people the admin ticked as users (role user) with an invite each. No password, as server_import."""
     b = json_body()

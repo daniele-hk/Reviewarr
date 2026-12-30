@@ -25,7 +25,7 @@ function dscMark(m) {
 }
 function dscCard(it, row) {
   const extra = dscMark(it.mark) + (it.plot ? '<div class="dsch"><p>' + esc(it.plot) + "</p></div>" : "");
-  return '<a class="card" href="' + esc(it.link || "") + '" data-row="' + esc(row || "") + '">' + poster(it.poster, it.title, extra) +
+  return '<a class="card" href="' + esc(safeHref(it.link)) + '" data-row="' + esc(row || "") + '">' + poster(it.poster, it.title, extra) +
     '<div class="t" title="' + esc(it.title) + '">' + esc(it.title) + '</div><div class="m"><span>' +
     esc([it.year, DSC_KIND_NAMES[it.kind]].filter(Boolean).join(" · ")) + "</span></div></a>";
 }
@@ -55,7 +55,7 @@ function dscRows(j, hide) {
     const note = r.id === "movie:upcoming" && j.region ? "in " + dscRegion(j.region) : r.note;
     const more = r.seeall ? r.seeall : r.type !== "posters" ? "" : r.list ? "#/discover/" + r.list : dscMore(r, j.kind);   // seeall: Collections, People (dscedit.js)   // 0.8.17: an admin's own row opens its filter
     const head = '<div class="h2 dsch2">' + esc(r.title) + (note ? ' <span class="small muted dscnote">' + esc(note) + "</span>" : "") +
-      (more ? ' <a class="score dscall" href="' + esc(more) + '">See all ›</a>' : "") + "</div>";
+      (more ? ' <a class="score dscall" href="' + esc(safeHref(more)) + '">See all ›</a>' : "") + "</div>";
     if (r.type === "tiles") { h += head + dscTiles(r); continue; }
     if (r.type === "piles") { h += head + dscPiles(r); continue; }   // dscedit.js (0.8.17): Collections / Franchises
     if (r.type === "people") { h += head + dscPeople(r); continue; }   // and People
@@ -84,7 +84,7 @@ async function viewDiscover(kind) {
   const seq = ++dscSeq, hide = pref("dscHide", false);
   let j = !dscEditing && dscLast && dscLast.kind === kind && Date.now() - dscLast.at < 60000 ? dscLast.j : null;   // the switch redraws without asking again
   if (!j) {
-    try { j = await api("/api/discover?kind=" + encodeURIComponent(kind) + (dscEditing ? "&edit=1" : "")); } catch (e) { j = { ok: false }; }
+    try { j = await pageApi("/api/discover?kind=" + encodeURIComponent(kind) + (dscEditing ? "&edit=1" : "")); } catch (e) { j = { ok: false }; }
     if (j && j.ok && !dscEditing) dscLast = { kind, j, at: Date.now() };
   }
   if (seq !== dscSeq || current.split("/")[0] !== "discover") return;
@@ -134,5 +134,5 @@ function dscCrumb(j) {
   const kind = mine ? dscFrom.kind : pref("dscKind", "all");
   const back = mine && /^#\/discover\/[a-z]+\/list\//.test(dscFrom.back || "") ? dscFrom.back : "";
   return '<a href="#/discover/' + esc(encodeURIComponent(kind || "all")) + '">Discover</a>' +
-    (mine && dscFrom.row ? " › " + (back ? '<a href="' + esc(back) + '">' + esc(dscFrom.row) + "</a>" : esc(dscFrom.row)) : "");
+    (mine && dscFrom.row ? " › " + (back ? '<a href="' + esc(safeHref(back)) + '">' + esc(dscFrom.row) + "</a>" : esc(dscFrom.row)) : "");
 }

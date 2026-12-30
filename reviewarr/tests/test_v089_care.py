@@ -77,7 +77,7 @@ def test_every_care_route_refuses_strangers_and_users(client):
         assert r.status_code == 401, path
     g = _guest(client)
     for m, path in ADMIN_ROUTES:
-        r = g.get(path) if m == "get" else post(g, path, {"refs": ["r1"], "ref": "r1", "password": "password123!"})
+        r = g.get(path) if m == "get" else post(g, path, {"refs": ["r1"], "ref": "r1", "password": "Guest-word-123!"})
         assert r.status_code == 403, path
     assert g.get("/api/care/leaving").json == {"ok": True, "items": []}
 

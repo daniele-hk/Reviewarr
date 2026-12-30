@@ -10,15 +10,17 @@ plays Reviewarr recorded are theirs at once. Nobody is ever joined or linked on 
 decides, and only accounts of the list just read, that belong to nobody yet, are accepted."""
 import re
 import secrets
+import sqlite3
 import threading
 import time
 import unicodedata
 import urllib.error
 from concurrent.futures import ThreadPoolExecutor
 
-from . import emby, jellyfin, plex, silo
+from . import emby, jellyfin, netguard, plex, silo
 from .db import db
 from .logs import log
+from .settings import integ
 from .util import describe, now, safe_error
 
 NAMES = {"plex": "Plex", "jellyfin": "Jellyfin", "emby": "Emby", "silo": "Silo"}
@@ -122,6 +124,8 @@ def read(admin):
     from .history import owners
     rows, notes = [], []
     servers = [s for s in READERS if CONFIGURED[s]()]
+    places = _places()
+    netguard.waits()
     with ThreadPoolExecutor(max_workers=len(READERS)) as pool:   # together: a server that is down makes nobody wait for the others
         asked = {s: pool.submit(READERS[s]) for s in servers}
     for s in servers:
@@ -141,8 +145,17 @@ def read(admin):
     with _lock:
         for k in [k for k, v in _kept.items() if time.time() - v["at"] > KEEP]:
             del _kept[k]
-        _kept[admin.lower()] = {"at": time.time(), "rows": {r["id"]: r for r in rows}}
+        _kept[admin.lower()] = {"at": time.time(), "rows": {r["id"]: r for r in rows}, "from": places}
     return {"people": rows, "servers": servers, "notes": notes}
+
+
+def _places():
+    return {s: str(netguard.origin(integ(s + "_url"))) for s in READERS}
+
+
+def forget():
+    with _lock:
+        _kept.clear()
 
 
 def _clean(groups):
@@ -160,6 +173,12 @@ def _clean(groups):
 
 
 def create(admin, groups):
+    from .medialinks import CLAIM
+    with CLAIM:   # nobody links one of these accounts while they are given
+        return _create(admin, groups)
+
+
+def _create(admin, groups):
     """One result per person: {username, ok, msg?, linked?, links?}. A person that cannot be made never stops the others.
     None: not a request of the page; {} : the list read before is gone."""
     from .auth import USERNAME_RE, get_user, invite_links
@@ -170,13 +189,16 @@ def create(admin, groups):
         return None
     with _lock:
         kept = _kept.get(admin.lower())
-        rows = kept["rows"] if kept and time.time() - kept["at"] <= KEEP else None
+        rows = kept["rows"] if kept and time.time() - kept["at"] <= KEEP and kept.get("from", _places()) == _places() else None   # not of a server replaced since
     if rows is None:
         return {}
     results = []
     for g in groups:
         res = {"username": g["link_to"] or g["username"], "ok": False}
         results.append(res)
+        if not invites.still_admin(admin):
+            res["msg"] = invites.NOT_ADMIN
+            continue
         own = owners()   # read again for each: two people may not get the same account
         if any(i not in rows for i in g["accounts"]):
             res["msg"] = "Not in the list read from the servers"
@@ -199,19 +221,28 @@ def create(admin, groups):
         if get_user(name):
             res["msg"] = "That username already exists"
             continue
-        _new_user(name)
+        try:
+            _new_user(name)
+        except sqlite3.IntegrityError:   # taken in the meantime
+            res["msg"] = "That username already exists"
+            continue
         log("security", "User %s created from the servers by %s (invite)" % (name, admin))
         _give(name, [rows[i] for i in g["accounts"]], admin)
-        res.update(ok=True, links=invite_links(invites.create(name, admin)))
+        token = invites.create(name, admin)
+        if not token:
+            res["msg"] = invites.NOT_ADMIN
+            continue
+        res.update(ok=True, links=invite_links(token))
     return results
 
 
 def _new_user(name):
     from werkzeug.security import generate_password_hash
-    from . import onboard
+    from . import leavers, onboard
     with db() as c:   # a password nobody knows: only the invite opens the account; always a normal user
-        c.execute("INSERT INTO users (username, pw, created, role) VALUES (?,?,?,'user')", (name, generate_password_hash(secrets.token_urlsafe(32)), now()))
+        c.execute("INSERT INTO users (username, pw, created, role, temp_until) VALUES (?,?,?,'user','invite')", (name, generate_password_hash(secrets.token_urlsafe(32)), now()))
         c.commit()
+    leavers.start_clean(name)
     onboard.mark_new(name)
 
 
@@ -219,19 +250,19 @@ def _give(username, accounts, admin):
     """The accounts' plays are this user's (the same table as Add an account). A Plex account that the history source knows
     (Tautulli by the same id, Tracearr by its Plex id) is also linked there, when the user has nobody yet: both can be
     changed in Settings > Users. Watched marks still need the user's own link."""
-    from .history import ACC_DDL, NAMES_DDL
+    from .history import NAMES_DDL, accounts_table
     from .settings import load_settings
     from .tautulli import history_source
     s, src = load_settings(), history_source()
     known = [u for u in s[src].get("users") or [] if isinstance(u, dict)] if src in ("tautulli", "tracearr") else []
     person = {"plex:" + str(u.get("id" if src == "tautulli" else "plex") or ""): str(u.get("id") or "") for u in known}
     with db() as c:
-        c.execute(ACC_DDL)
+        accounts_table(c)
         c.execute(NAMES_DDL)
         for r in accounts:
             a = r["id"]
             c.execute("INSERT OR REPLACE INTO server_names (account, name) VALUES (?, ?)", (a, r["name"]))
-            c.execute("INSERT OR REPLACE INTO history_accounts (account, username) VALUES (?, ?)", (a, username))
+            c.execute("INSERT OR REPLACE INTO history_accounts (account, username, given) VALUES (?, ?, ?)", (a, username, now()))
             if a.startswith("plex:") and person.get(a) and src == "tautulli":
                 c.execute("UPDATE users SET tautulli_user = ? WHERE username = ? AND COALESCE(tautulli_user, '') = ''", (person[a], username))
             elif a.startswith("plex:") and person.get(a):

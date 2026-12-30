@@ -43,15 +43,15 @@ def test_first_user_is_admin_and_login_required(anon):
 def test_roles(anon):
     client = anon
     make_admin(client)
-    assert post(client, "/api/users", {"username": "guest", "password": "password123!", "role": "user"}).json["ok"]
+    assert post(client, "/api/users", {"username": "guest", "password": "Guest-word-123!", "role": "user"}).json["ok"]
     u = client.application.test_client()
     u.csrf = u.get("/api/auth/status").json["csrf"]
-    login(u, "guest", "password123!")
+    login(u, "guest", "Guest-word-123!")
     assert u.get("/api/settings").status_code == 403
     assert post(u, "/api/settings/integrations", {"secrets": {"plex_token": "x" * 20}}).status_code == 403
     assert post(u, "/api/backups/run").status_code == 403
     assert u.get("/api/tools/sync").json["need"] == "csv"   # 0.8.14: Ratings sync is for every user, on their own file
-    assert post(u, "/api/users", {"username": "evil", "password": "password123!"}).status_code == 403
+    assert post(u, "/api/users", {"username": "evil", "password": "Guest-word-123!"}).status_code == 403
     users = u.get("/api/users").json["users"]
     assert [x["username"] for x in users] == ["guest"]   # a user only sees themself
     assert u.get("/api/library?cat=movie").status_code == 200
@@ -76,7 +76,7 @@ def test_password_change_signs_out_other_sessions(anon):
     other = client.application.test_client()
     other.csrf = other.get("/api/auth/status").json["csrf"]
     login(other, "morgan", "supersecret1!")
-    assert post(client, "/api/users/password", {"current": "supersecret1!", "new": "newpassword9#"}).json["ok"]
+    assert post(client, "/api/users/password", {"current": "supersecret1!", "new": "another-word9#"}).json["ok"]
     assert other.get("/api/library").status_code == 401
     assert client.get("/api/library").status_code == 200
 

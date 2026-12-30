@@ -55,12 +55,12 @@ function clPile(c) {
   const pics = n === 3 ? [c.posters[2], c.posters[1], c.posters[0]] : n === 2 ? [c.posters[1], c.posters[0]] : [c.posters[0] || ""];
   const next = c.next ? " · next: " + c.next.title + (c.next.date ? ", " + fmtDate(c.next.date + "T12:00:00") : "") : "";
   return `<a class="coll n${esc(n)}" href="#/collection/${esc(c.id)}"><div class="stack3">${slots.map((s, k) => `<div class="pl ${esc(s)}">${poster(pics[k], c.name)}</div>`).join("")}</div>
-    <b>${c.name.split("/").map(esc).join("/<wbr>")}</b><small>${esc((c.owned >= c.total ? `${c.total} of ${c.total} · complete ✓` : `${c.owned} of ${c.total} in library`) + next)}</small></a>`;
+    <b>${c.name.split("/").map(esc).join("/<wbr>")}</b><small>${esc((c.owned >= c.total ? `${esc(c.total)} of ${esc(c.total)} · complete ✓` : `${esc(c.owned)} of ${esc(c.total)} in library`) + next)}</small></a>`;
 }
 function clNote(j, cat, busy) {
   const s = j.stats || {}, pr = j.progress || {};
-  if (cat === "anime") return s.todo > 0 ? `Matching your anime on MyAnimeList: ${s.matched + s.missing} of ${s.total} done. Franchises are built right after.`
-    : busy ? `Building franchises from MyAnimeList relations: ${s.franchise_todo} entries left. They appear as they are ready.` : s.error || "";
+  if (cat === "anime") return s.todo > 0 ? `Matching your anime on MyAnimeList: ${s.matched + s.missing} of ${esc(s.total)} done. Franchises are built right after.`
+    : busy ? `Building franchises from MyAnimeList relations: ${esc(s.franchise_todo)} entries left. They appear as they are ready.` : s.error || "";
   return !j.tmdb ? "" : busy ? `Looking up collections on TMDB, only the first time: ${pr.done || 0} of ${pr.total || j.left} movies.` : pr.error || "";
 }
 function clPercent(j, cat) {

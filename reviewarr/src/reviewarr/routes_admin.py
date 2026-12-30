@@ -7,11 +7,11 @@ import threading
 from flask import Blueprint, Response, jsonify, request, send_file
 
 from . import ai, arr, backups, emby, images, jellyfin, localart, plex, silo, tautulli, tracearr
-from .auth import admin_required, reauth_problem, too_often
+from .auth import admin_required, outbound, reauth_problem, too_often
 from .logs import log
 from .util import describe, json_body, listing, mapping, text, whole
 from .secretbox import SECRET_ENV, MasterKeyError, get_secret, secret_source, set_secret
-from .settings import INTERVALS, integ, load_settings, save_settings, update_section, valid_url
+from .settings import effective, INTERVALS, integ, load_settings, save_settings, update_section, valid_url
 from .tmdb import tmdb_cache, tmdb_refresh
 from .util import SCAN_HISTORY_PATH, local_now, lock, now, read_json, write_json
 
@@ -67,13 +67,19 @@ URL_KEY = {"plex_url": "plex_token", "jellyfin_url": "jellyfin_key", "emby_url":
            "compatible_url": "compatible_key"}
 
 
-def _key_to_new_address(vals, secrets):
-    """True when a stored key would go to an address it was never sent to (a new host or port) without the key being
-    typed again: that needs the admin's password, like showing a secret."""
-    from .netguard import origin
+def _key_to_new_address(vals, secrets, saving=False):
+    """True when a stored key would go to an address it was never sent to (a new host or port, or no longer encrypted)
+    without the key being typed again, or the keys of the users who linked their account would: that needs the admin's password, like showing a secret."""
+    from .medialinks import linked_servers
+    from .netguard import elsewhere
+    if saving and "plex_url" in vals and load_settings()["plexserver"]["other"]:   # another server answers there: saving confirms it
+        return True
+    linked = linked_servers() if saving else set()   # 0.9.8: the users' own keys go there too, whatever is typed for the server's
     for u, k in URL_KEY.items():
-        new = vals.get(u)
-        if new and origin(new) != origin(integ(u)) and get_secret(k) and not (secrets.get(k) or "").strip():
+        new, old = effective(u, vals[u]) if u in vals else "", integ(u)   # a field left empty: the container's variable takes its place
+        if not new or not elsewhere(new, old):
+            continue
+        if u[:-4] in linked or (get_secret(k) and not (secrets.get(k) or "").strip()):
             return True
     return False
 
@@ -95,10 +101,15 @@ def settings_integrations():
     for k, v in secrets.items():
         if _bad_secret(v):
             return jsonify(ok=False, msg="That key does not look valid"), 400
-    if _key_to_new_address(vals, secrets):
+    if _key_to_new_address(vals, secrets, saving=True):
         problem = reauth_problem(b, "send a stored key to a new address")
         if problem:
             return jsonify(ok=False, msg=problem, reauth=True), 403
+    silo_url = effective("silo_url", vals["silo_url"]) if "silo_url" in vals else ""   # also when it goes back to the container's variable
+    if silo_url and not isinstance(b.get("silo_same"), bool):
+        from . import siloserver
+        if siloserver.must_ask(silo_url):
+            return jsonify(ok=False, need="silo_same", msg="Say whether the new address is the same Silo server"), 409
     cleared = [k for k in listing(b.get("clear")) if isinstance(k, str) and k in SECRET_ENV]
     try:
         for k, v in secrets.items():
@@ -108,6 +119,14 @@ def settings_integrations():
     except MasterKeyError as e:
         log("security", "Could not store a key: %s" % e, "error")
         return jsonify(ok=False, msg="Keys cannot be stored: the master key is missing or unreadable. Check the container settings."), 500
+    if "plex_url" in vals and load_settings()["plexserver"]["other"]:
+        from . import plex
+        from .auth import owner
+        plex.confirm_server()
+        log("security", "The server now at the Plex address was confirmed by %s" % owner(), "warn")
+    if "silo_url" in vals:
+        from . import siloserver
+        siloserver.moved(silo_url, b.get("silo_same"))
     if vals:
         old = load_settings()["integrations"]
         update_section("integrations", **vals)
@@ -176,6 +195,7 @@ def _form(b, action):
 
 @bp.post("/api/integrations/test")
 @admin_required
+@outbound
 def integrations_test():
     from . import integrations
     b = body()
@@ -187,6 +207,7 @@ def integrations_test():
 
 @bp.post("/api/integrations/models")
 @admin_required
+@outbound
 def integrations_models():
     """0.6.5: the models an AI provider offers now, for the Model menu (names only, never the key)."""
     from . import integrations
@@ -202,6 +223,7 @@ def integrations_models():
 
 @bp.post("/api/arr/test")
 @admin_required
+@outbound
 def arr_test():
     app_name = text(body().get("app"))
     if app_name not in arr.APPS:
@@ -238,7 +260,10 @@ def settings_schedule():
                 return jsonify(ok=False, msg="Unknown media server"), 400
             sch["primary"] = p
         sch["next_run"] = compute_next(sch, local_now()).isoformat(timespec="seconds") if sch["enabled"] else None
+        told = "Library scans changed: %s, servers read: %s, first server: %s" % (
+            ("cron " + cron if mode == "cron" else "every " + mode) if sch["enabled"] else "off", ", ".join(sch.get("servers") or []) or "all", sch.get("primary") or "automatic")
         save_settings(s)
+    log("app", told)
     return jsonify(ok=True, schedule=sch)
 
 
@@ -340,6 +365,7 @@ def compute_next(sch, base):
 
 @bp.post("/api/settings/test-plex")
 @admin_required
+@outbound
 def settings_test_plex():
     return jsonify(plex.test())
 
@@ -437,11 +463,13 @@ def tautulli_config():
     if uid and not uid.isdigit():
         return jsonify(ok=False, msg="Invalid user"), 400
     update_section("tautulli", user_id=uid, scan_on_new=bool(b.get("scan_on_new")))
+    log("app", "Tautulli settings changed: %s, scan on new titles %s" % ("the history of one person" if uid else "everybody's history", "on" if b.get("scan_on_new") else "off"))
     return jsonify(ok=True, tautulli=tautulli.info())
 
 
 @bp.post("/api/tautulli/test")
 @admin_required
+@outbound
 def tautulli_test():
     if not tautulli.tautulli_on():
         return jsonify(ok=False, msg="Set the Tautulli address and API key first"), 400
@@ -532,13 +560,18 @@ def backups_run():
 @admin_required
 def backups_config():
     b = body()
-    try:
-        keep = min(max(int(b.get("keep", 14)), 1), 365)
-    except (TypeError, ValueError):
-        keep = 14
+    keep = b.get("keep", load_settings()["backup"].get("keep") or 14)
+    if isinstance(keep, bool) or not isinstance(keep, int) or not 1 <= keep <= 365:   # 0.9.8: an empty field is not "1"
+        return jsonify(ok=False, msg="How many backups to keep? From 1 to 365"), 400
+    gone = backups.pruned(keep) if keep < int(load_settings()["backup"].get("keep") or 14) else 0
+    if gone:
+        problem = reauth_problem(b, "delete %d older backups" % gone)
+        if problem:
+            return jsonify(ok=False, msg=problem, reauth=True, removes=gone), 403
     update_section("backup", enabled=bool(b.get("enabled")), keep=keep)
     backups.prune_backups(keep)
-    log("security", "Daily backups %s, %d kept" % ("on" if b.get("enabled") else "OFF", keep), "info" if b.get("enabled") else "warn")
+    log("security", "Daily backups %s, %d kept%s" % ("on" if b.get("enabled") else "OFF", keep, ", %d older ones deleted" % gone if gone else ""),
+        "info" if b.get("enabled") and not gone else "warn")
     return jsonify(ok=True)
 
 
@@ -586,22 +619,28 @@ def backups_restore():
     denied = _confirm(b, "restore a backup")
     if denied:
         return denied
+    left = []
     try:
         saved, signed = backups.restore_local(b.get("name"), allow_unsigned=b.get("unsigned_ok") is True,
-                                              expect=str(b.get("fingerprint") or "")[:64])
+                                              expect=str(b.get("fingerprint") or "")[:64], left=left)
     except FileNotFoundError:
         backups.record("restore", False, "Backup not found.")
         return jsonify(ok=False, msg="Backup not found"), 404
     except backups.Unsigned as e:
         log("security", "Restore of an unsigned backup stopped for confirmation: %s" % b.get("name"), "warn")
         return jsonify(ok=False, unsigned=True, summary=e.summary, msg=UNSIGNED_MSG), 409
+    except backups.Busy as e:
+        return jsonify(ok=False, msg=str(e)), 409
+    except backups.HalfDone as e:
+        log("security", "Backup restored only in part: %s" % describe(e.__cause__ or e), "error")
+        return jsonify(ok=False, msg=str(e)), 500
     except (sqlite3.Error, OSError) as e:
         log("security", "Backup restore failed (%s): %s" % (b.get("name"), describe(e)), "error")
         backups.record("restore", False, "The backup file is damaged or cannot be read (the log has the details).")
         return jsonify(ok=False, msg="Restore failed: the backup file is damaged or cannot be read (the log has the details)"), 400
     log("security", "Backup restored: %s%s (previous state saved as %s)" % (b.get("name"), "" if signed else ", NOT signed by this Reviewarr, confirmed by the admin", saved), "warn")
     backups.record("restore", True, b.get("name"))
-    return jsonify(ok=True, saved_as=saved)
+    return jsonify(ok=True, saved_as=saved, left=left)
 
 
 @bp.post("/api/backups/export")
@@ -611,14 +650,21 @@ def backups_export():
     if denied:
         return denied
     try:
-        blob = backups.export_full()
-    except (ValueError, MasterKeyError) as e:
+        left = []
+        blob = backups.export_full(left)
+    except (ValueError, MasterKeyError, OSError, sqlite3.Error) as e:
         log("security", "Full backup not made: %s" % describe(e), "error")
-        backups.record("full", False, "The full backup could not be made (the log has the details).")
-        return jsonify(ok=False, msg="The full backup could not be made (the log has the details)"), 400
+        msg = "No space left on the disk" if getattr(e, "errno", None) == 28 else "The full backup could not be made (the log has the details)"
+        backups.record("full", False, msg + ".")
+        return jsonify(ok=False, msg=msg), 400
     name = "reviewarr-full-%s.rvbk" % local_now().strftime("%Y%m%d-%H%M")
-    log("security", "Full encrypted backup downloaded", "warn")
-    backups.record("full", True, name)   # prepared and sent: the file is saved by the browser, not on the server
+    if len(blob) > backups.IMPORT_MAX:   # said now, not on the day it is needed
+        log("security", "Full backup not made: %d MB, more than the %d MB the page can restore" % (len(blob) >> 20, backups.IMPORT_MAX >> 20), "error")
+        backups.record("full", False, "Too big to be restored from the page.")
+        return jsonify(ok=False, msg="This full backup would be %d MB, and the page can restore at most %d MB. Keep a copy of the data folder instead." % (
+            len(blob) >> 20, backups.IMPORT_MAX >> 20)), 400
+    log("security", "Full encrypted backup downloaded%s" % (" (without the artwork folder: too large)" if left else ""), "warn")
+    backups.record("full", True, name + (". Your own artwork is too large to go in: copy the folder data/artwork too" if left else ""))   # prepared and sent: the file is saved by the browser, not on the server
     return Response(blob, mimetype="application/octet-stream", headers={"Content-Disposition": "attachment; filename=" + name})
 
 
@@ -641,8 +687,11 @@ def backups_import():
         wait = throttled(owner())
         if wait:
             return jsonify(ok=False, msg=wait), 429
+    left = []
     try:
-        saved = backups.import_full(f.read(), request.form.get("master_key") or "", request.form.get("passphrase") or "", preview=preview)
+        saved = backups.import_full(f.read(), request.form.get("master_key") or "", request.form.get("passphrase") or "", preview=preview, left=left)
+    except backups.Busy as e:
+        return jsonify(ok=False, msg=str(e)), 409
     except ValueError as e:   # our own plain messages (wrong key, not a backup, incomplete)
         # only the app's own ValueError texts are shown; a library's (bad padding, broken JSON...) stays in the log
         msg = str(e) if type(e) is ValueError else "Restore failed: the backup cannot be read (the log has the details)"
@@ -652,16 +701,23 @@ def backups_import():
         if not preview:
             backups.record("import", False, msg)
         return jsonify(ok=False, msg=msg), 400
-    except (sqlite3.Error, MasterKeyError) as e:
+    except backups.HalfDone as e:
+        log("security", "Full backup restored only in part: %s" % describe(e.__cause__ or e), "error")
+        return jsonify(ok=False, msg=str(e)), 500
+    except (sqlite3.Error, MasterKeyError, OSError) as e:
         log("security", "Full backup %s failed: %s" % ("preview" if preview else "restore", describe(e)), "error")
+        msg = "no space left on the disk. Nothing was changed" if getattr(e, "errno", None) == 28 else "the backup cannot be read, or the disk refused it (the log has the details). Nothing was changed"
         if not preview:
-            backups.record("import", False, "The backup cannot be read (the log has the details).")
-        return jsonify(ok=False, msg="Restore failed: the backup cannot be read (the log has the details)"), 400
+            try:
+                backups.record("import", False, msg[0].upper() + msg[1:] + ".")
+            except OSError:   # the same full disk
+                pass
+        return jsonify(ok=False, msg="Restore failed: " + msg), 400
     if preview:
         return jsonify(ok=True, preview=saved)
-    log("security", "Full backup restored (previous state saved as %s)" % saved, "warn")
+    log("security", "Full backup restored (previous state saved as %s)%s" % (saved, ". Not taken from it, to be set by hand: " + ", ".join(left) if left else ""), "warn")
     backups.record("import", True, f.filename or "")
-    return jsonify(ok=True, saved_as=saved)
+    return jsonify(ok=True, saved_as=saved, left=left)
 
 
 # --------------------------------------------------------------------------

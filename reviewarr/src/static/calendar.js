@@ -74,6 +74,7 @@ async function viewCalendar(arg) {
   if (inPlace) startLoading(200);
   try { await calDraw(arg); } finally { if (inPlace) stopLoading(); }
 }
+let calAsked = 0;
 async function calDraw(arg) {
   if (/^\d{4}-\d{2}-\d{2}$/.test(arg || "")) { setPref("calMode", "day"); calDay = parseDay(arg); }   // #/calendar/2026-11-25
   if (arg === "week") { setPref("calMode", "week"); calWeek = null; }   // 0.6.8: #/calendar/week (Your week in Reviewarr) = this week, whatever view was open
@@ -87,7 +88,8 @@ async function calDraw(arg) {
   else if (mode === "day") { startDay = new Date(calDay); days = 31; }   // a month ahead: an empty day can point to the next release
   else { startDay = new Date(calMonth); startDay.setDate(1 - ((calMonth.getDay() + 6) % 7)); days = 42; }
   const calUrl = "/api/calendar?start=" + isoDay(startDay) + "&days=" + days + (mode === "day" ? "&trailers=" + isoDay(calDay) : "");
-  const j = await api(calUrl);
+  const n = ++calAsked, still = pageStill(), j = await api(calUrl);
+  if (n !== calAsked || !still()) return;   // another month, or another page, was asked meanwhile
   const events = (j.events || []).filter(e => kind === "all" || e.kind === kind);
   const byDay = {}; events.forEach(e => { (byDay[e.date] = byDay[e.date] || []).push(e); });
   const today = isoDay(new Date()), src = j.sources || {}, reg = j.regions || {};

@@ -17,3 +17,8 @@ updates:
     target-branch: "develop"
     schedule:
       interval: "weekly"
+  - package-ecosystem: "pip"   # the tools that check it
+    directory: "/reviewarr/tests"
+    target-branch: "develop"
+    schedule:
+      interval: "weekly"

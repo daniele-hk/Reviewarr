@@ -24,7 +24,7 @@ const isoDay = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2,
 const parseDay = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
 
 let CSRF = "", ME = { user: null, role: null, required: false, mfa: false }, STATE = {}, VERSION = "";
-const APP_JS = "0.9.7";   // must match reviewarr/__init__.py VERSION (and the ?v= in index.html)
+const APP_JS = "0.9.8";   // must match reviewarr/__init__.py VERSION (and the ?v= in index.html)
 const isAdmin = () => ME.role === "admin";
 /* links built from server data: only http(s), app pages (#/...) and app paths (/...); anything else (javascript:, data:) becomes "#" */
 // http(s), an in-page hash or a path of this site; never "//host", "/\host" or control characters (tab, new line),
@@ -67,8 +67,16 @@ async function api(path, body, opts = {}) {
   if (opts.raw) return r;
   let j = {};
   try { j = await r.json(); } catch (e) { /* not JSON */ }
+  if (r.status === 429 && r.headers.get("Retry-After") && (opts.again || 0) < 12) {   // every place for other sites is taken: asked again by itself in a moment
+    await new Promise(go => setTimeout(go, 400 + 200 * (opts.again || 0)));
+    return api(path, body, Object.assign({}, opts, { again: (opts.again || 0) + 1 }));
+  }
   if (!r.ok && j.ok === undefined) j.ok = false;
-  if (r.status === 401 && j.login) showLogin(j.msg);
+  if (r.ok && typeof j.csrf === "string") CSRF = j.csrf;   // a new session id after a change of password or 2FA
+  if (r.status === 401 && j.login) {   // sent with the session from before such a change: this browser has a new one
+    if (!opts.retried && tabUser) { await refreshAuth(); if (ME.user) return api(path, body, Object.assign({}, opts, { retried: true })); }
+    showLogin(j.msg);
+  }
   if (r.status === 401 && j.setup) showSetup();
   if (r.status === 403 && j.must_change) showMustChange();
   if (r.status === 403 && j.csrf && !opts.retried) { await refreshAuth(); return api(path, body, Object.assign({}, opts, { retried: true })); }
@@ -201,10 +209,37 @@ function bannerCard(it, meta, text, buttons) {
 
 /* ---------------- auth ---------------- */
 let tabUser = "";   // who this tab was opened for
+/* 0.9.8: the other tabs of this browser hear at once that somebody signed in or out here (nothing but "look again" is said) */
+const tabs = window.BroadcastChannel ? new BroadcastChannel("reviewarr") : null;
+if (tabs) tabs.onmessage = async () => {
+  const had = ME && ME.user;
+  await refreshAuth();
+  if (ME.user && !$("login").hidden) location.reload();   // the sign-in box of this tab is of no use any more
+  else if (had && !ME.user) poll();   // signed out: it opens the sign-in box
+};
+const tellTabs = () => { if (tabs) tabs.postMessage("who"); };
+/* what is kept on this device and says what somebody writes or opens: gone at sign-out, and when a session ends by itself */
+function forgetDevice() { forgetSeen(); impForget(); recentForget(); }
+function forgetSeen() {
+  try { Object.keys(localStorage).filter(k => k.startsWith("tldot:")).forEach(k => localStorage.removeItem(k)); } catch (e) { /* private window */ }
+}
+/* an answer that arrives when another page (or nobody) is there is not drawn: const still = pageStill(); await ...; if (!still()) return */
+let pageNo = 0;
+const pageStill = () => { const n = pageNo; return () => n === pageNo && !!ME.user; };
+/* the first reading of a page: when another one was opened meanwhile (or nobody is signed in) it never goes on */
+const pageGone = () => new Promise(() => {});
+async function pageApi(url) { const still = pageStill(), j = await api(url); return still() ? j : pageGone(); }
+/* signed out, here or by itself: the page starts again, so no window, answer or text of the one before stays in memory */
+function startAgain(msg) {
+  forgetDevice();
+  try { sessionStorage.clear(); if (msg && msg !== "Login required") sessionStorage.setItem("rv.said", msg); } catch (e) { /* storage off */ }
+  document.body.classList.add("boot"); page.innerHTML = "";
+  location.reload();
+}
 async function refreshAuth() {
   const a = await api("/api/auth/status");
   CSRF = a.csrf || CSRF; VERSION = a.version || VERSION;
-  ME = { user: a.user, role: a.role, required: true, mfa: !!a.mfa, onboard: !!a.onboard, setup: !!a.setup, must_change: !!a.must_change, code_only: !!a.code_only };
+  ME = { user: a.user, role: a.role, required: true, mfa: !!a.mfa, onboard: !!a.onboard, setup: !!a.setup, must_change: !!a.must_change, code_only: !!a.code_only, code_name: !!a.code_name };
   if (ME.user && tabUser && ME.user !== tabUser) { try { sessionStorage.clear(); } catch (e) { /* storage off */ } location.reload(); await new Promise(() => {}); }   // somebody else signed in: nothing the pages of the one before kept in memory stays
   tabUser = ME.user || tabUser;
   if (ME.user) document.body.classList.remove("boot");   // index.html: the empty app is not shown before the sign-in box
@@ -230,77 +265,8 @@ function setAvatar() {
   if (ME.user && HAS_AVATAR) a.innerHTML = `<img src="/api/avatar/${encodeURIComponent(ME.user)}?v=${Date.now() % 1e7}" alt="">`;
   else a.textContent = (ME.user || "?").slice(0, 1);
 }
-let loginStep = 1;
-function showLogin(msg) {
-  if (inviteToken()) { showInvite(); return; }   // invite.js (0.8.10): an invite link opened while signed out
-  page.innerHTML = "";   // nothing of the previous account stays behind the sign-in box
-  $("login").hidden = false; $("setupform").hidden = true; $("loginform").hidden = false; loginStep = 1; $("l-step1").hidden = false; $("l-step2").hidden = true;
-  $("l-pass").value = ""; $("l-code").value = ""; $("l-msg").textContent = msg && msg !== "Login required" ? msg : "";
-  setTimeout(() => $("l-user").focus(), 30);
-}
-$("loginform").addEventListener("submit", async e => {
-  e.preventDefault();
-  let r;
-  if (loginStep === 1) r = await api("/api/auth/login", { username: $("l-user").value, password: $("l-pass").value });
-  else r = await api("/api/auth/mfa", { code: $("l-code").value });
-  if (r.mfa) { loginStep = 2; $("l-step1").hidden = true; $("l-step2").hidden = false; $("l-msg").textContent = ""; $("l-code").focus(); return; }
-  if (!r.ok) { $("l-msg").textContent = r.msg || "Sign-in failed"; if (r.restart) showLogin(); else if (loginStep === 1) $("l-pass").value = ""; else $("l-code").value = ""; return; }
-  $("l-msg").textContent = ""; $("login").hidden = true; $("l-user").value = "";
-  if (r.csrf) CSRF = r.csrf;
-  await refreshAuth();
-  if (r.must_change) { showMustChange(); return; }
-  await loadPrefs(); setAvatar(); route(); poll(); pollNotices(); maybeOnboard();
-});
-/* first start: the first admin (30 minutes after the container starts, or with the setup code from the log) */
-let setupTimer = null;
-function showSetup(left, codeOnly) {
-  $("login").hidden = false; $("loginform").hidden = true; $("setupform").hidden = false;
-  const closed = left !== undefined && left <= 0;
-  $("s-why").hidden = !!codeOnly; $("s-data").hidden = !codeOnly;
-  if (codeOnly) { $("s-codebox").hidden = false; $("s-havecode").hidden = true; }
-  $("s-open").hidden = closed; $("s-closed").hidden = !closed; $("s-fields").hidden = closed && $("s-codebox").hidden;
-  clearInterval(setupTimer);
-  if (!closed && left) {   // left: about how many minutes (the server only says it roughly)
-    const end = Date.now() + left * 60000;
-    const tick = () => {
-      const m = Math.ceil((end - Date.now()) / 60000);
-      if (m <= 0) { clearInterval(setupTimer); showSetup(0); return; }
-      $("s-left").textContent = "Time left: about " + m + " min";
-    };
-    tick(); setupTimer = setInterval(tick, 30000);
-  }
-  setTimeout(() => { if (!$("s-fields").hidden) $("s-user").focus(); }, 30);
-}
-$("s-havecode").onclick = e => { e.preventDefault(); $("s-codebox").hidden = false; $("s-fields").hidden = false; $("s-code").focus(); };
-$("setupform").addEventListener("submit", async e => {
-  e.preventDefault();
-  if ($("s-pass").value !== $("s-pass2").value) { $("s-msg").textContent = "The two passwords are different"; return; }
-  const r = await api("/api/users", { username: $("s-user").value, password: $("s-pass").value, setup_code: $("s-code").value });
-  if (r.setup_closed) { $("s-msg").textContent = $("s-codebox").hidden ? "" : r.msg; showSetup(0, ME.code_only); return; }
-  if (!r.ok) { $("s-msg").textContent = r.msg || "Could not create the account"; return; }
-  clearInterval(setupTimer); if (r.csrf) CSRF = r.csrf;
-  $("login").hidden = true; $("setupform").hidden = true; $("loginform").hidden = false;
-  await refreshAuth(); await loadPrefs(); setAvatar(); await poll(); await route(); pollNotices(); maybeOnboard(); diaryAhead();
-});
-/* a temporary password given by an admin (or the command line) must be replaced before anything else */
-function showMustChange() {
-  if ($("mc-form")) return;
-  page.innerHTML = "";
-  modal(`<h3>Choose your own password</h3><p class="note">You signed in with a temporary password. Pick a new one that only you know before you continue.</p>
-    <form id="mc-form" class="form" style="max-width:none"><input type="password" id="mcp-cur" placeholder="Temporary password" autocomplete="current-password">
-    <input type="password" id="mcp-new" placeholder="New password" autocomplete="new-password"><input type="password" id="mcp-new2" placeholder="New password again" autocomplete="new-password">
-    <div class="small muted">${PW_HINT}.</div><div class="row"><span style="flex:1"></span><button class="btn-g" type="button" id="mcp-out">Sign out</button><button class="btn-p" type="submit" id="mc-ok">Save</button></div><div class="msg" id="mcp-msg"></div></form>`);
-  $("mcp-cur").focus();
-  $("mcp-out").onclick = () => { closeModal(); logout(); };
-  $("mc-form").onsubmit = async e => {
-    e.preventDefault();
-    if ($("mcp-new").value !== $("mcp-new2").value) { $("mcp-msg").textContent = "The two passwords are different"; return; }
-    const r = await api("/api/users/password", { current: $("mcp-cur").value, new: $("mcp-new").value });
-    if (!r.ok) { $("mcp-msg").textContent = r.msg || "Could not change it"; return; }
-    closeModal(); toast("Password changed"); await refreshAuth(); await loadPrefs(); setAvatar(); poll(); route(); pollNotices(); maybeOnboard();
-  };
-}
-async function logout() { await api("/api/auth/logout", {}); impForget(); recentForget(); page.innerHTML = ""; closeModal(); await refreshAuth(); closeSheet(); showLogin(); }
+// the sign-in box, the first admin and the temporary password: signin.js
+async function logout() { const out = await api("/api/auth/logout", {}).catch(() => null); if (!out || (!out.ok && !out.login)) { toast("Not signed out: the server did not answer. Try again.", true); return; } tellTabs(); startAgain(); }
 $("logout").onclick = logout; $("logoutM").onclick = logout;
 /* the account menu: click on your name or photo */
 function closeMeMenu() { $("memenu").hidden = true; }
@@ -315,6 +281,7 @@ async function poll() {
   clearTimeout(pollTimer);
   const s = await api("/api/state");
   if (s.login) return;
+  if (s.user && tabUser && s.user !== tabUser) { await refreshAuth(); return; }   // somebody else signed in from another tab: this one starts afresh
   STATE = s;
   setBgDot(s.bg || "");   // 0.6.9: Background activity, admins only (system.js)
   setAiWaiting(s.ai_waiting || 0);   // 0.7.4: home AI servers waiting for an admin (users.js)
@@ -414,7 +381,7 @@ function crumbHead(j, section, crumbs) {
 function crumbHead0(j, section, crumbs) {
   const tail = crumbs ? " › " : "";
   const pageFrom = trailFrom(j);
-  if (pageFrom) return '<a href="' + esc(pageFrom.back) + '">' + esc(pageFrom.label) + "</a>" + tail;
+  if (pageFrom) return '<a href="' + esc(safeHref(pageFrom.back)) + '">' + esc(pageFrom.label) + "</a>" + tail;
   const d = dscCrumb(j);
   if (j.external) return (d || '<a href="#/theaters">Soon in theaters</a>') + tail;
   if (d) return d + tail;
@@ -425,6 +392,7 @@ async function route(soft) {
   const h = decodeURIComponent(location.hash.replace(/^#\/?/, "")) || "home";
   const parts = h.split("/"), v = parts[0];
   if (soft && (current !== h || ["title", "ref", "settings", "tools", "help", "calendar", "theaters", "diary", "recap", "support"].includes(v))) return;   // never redraw under the user's hands
+  if (!soft) pageNo++;
   if (!soft && leaveHook) { try { await leaveHook(); } catch (e) { /* */ } leaveHook = null; }
   if (!soft) await qnFlush();   // notes.js: a quick note being typed is saved before the page changes
   statTimers.forEach(clearInterval); statTimers = []; $("tip").hidden = true;
@@ -671,7 +639,7 @@ function draftCard(d) {
 }
 let homeDay = "";   // reset at every full load, so the page always opens on today
 async function viewHome(soft) {
-  const j = await api("/api/home");
+  const j = await pageApi("/api/home");
   if (j.login) return;
   setQueueCount(j.queue_n);
   if (!soft) { showQuote(); homeDay = ""; }   // opening Home: Coming up starts on today
@@ -770,6 +738,7 @@ function readAhead(j) {
 const hasJournal = j => !j.external || !!(j.dsc && (dscMineOf(j) || (j.dsc.req && j.dsc.req.state === "in_arr")));
 const REQ_CHIP = { pending: "Requested", approved: "Approved", dl: "Downloading", available: "Downloaded" };
 async function viewTitle(q, edit, kids) {
+  const still = pageStill();
   const qs = Object.entries(q).map(([k, v]) => k + "=" + encodeURIComponent(v)).join("&");
   const hit = q.key && Object.keys(q).length === 1 && AHEAD.get(String(q.key));
   let j = hit && Date.now() - hit.at < 60000 ? await hit.p : null;
@@ -777,12 +746,14 @@ async function viewTitle(q, edit, kids) {
   if (!j || !j.found) j = await api("/api/item?" + qs);
   // the page appears with its cover and backdrop ready (at most 0.4 s of waiting): no coloured stand-in or title first
   if (j.found) await Promise.race([Promise.all([j.poster, j.backdrop].filter(Boolean).map(u => new Promise(res => { const im = new Image(); im.onload = im.onerror = res; im.src = u; if (im.decode) im.decode().then(res, res); }))), new Promise(res => setTimeout(res, 400))]);
+  if (!still()) return pageGone();
   if (!j.found) { page.innerHTML = `<div class="empty">This title is not in your library any more. <a class="score" href="#/home">Back home</a></div>`; return; }
   if (q.key && j.key !== q.key && /^m\d/.test(q.key)) { trailMoved(j.key); return; }   // 0.9.1: a title added by hand that is in the library now
   if (j.mine_key) { trailMoved(j.mine_key); return; }   // 0.8.9: you added it: your own page
   T = j;
   recentAdd(j);   // palette.js: the last titles opened
   await loadAssistant();
+  if (!still()) return pageGone();
   const hasKids = j.level === "show" || j.level === "season";
   const startTab = !hasJournal(j) ? (hasKids && j.children.length ? "kids" : "none")   // 0.8.9: nothing to review on a title that is not yours
     : edit ? "edit" : (kids && j.level === "show") || (j.level === "season" && j.children.length) ? "kids" : "review";   // 0.8.2: a season opens on its episodes
@@ -1038,7 +1009,7 @@ function heatHTML(h) {
     for (let i = 0; i < c.length; i += 7) { tracks.push("minmax(0,1fr)"); cells.push(...c.slice(i, i + 7)); }
   });
   const tpl = "grid-template-columns:" + tracks.join(" ");
-  return `<div class="hm2" style="${tpl}">${labels.map((l, n) => `<span style="grid-column:${starts[n]} / span 3">${esc(l[2])}</span>`).join("")}</div>
+  return `<div class="hm2" style="${tpl}">${labels.map((l, n) => `<span style="grid-column:${esc(starts[n])} / span 3">${esc(l[2])}</span>`).join("")}</div>
     <div class="heat2" id="heat" style="${tpl}">${cells.join("")}</div>`;
 }
 function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
@@ -1093,7 +1064,7 @@ function takeHTML(r) {
 async function viewStats() {
   statTimers.forEach(clearInterval); statTimers = [];
   const qs = "period=" + encodeURIComponent(statPeriod) + (statUser ? "&user=" + encodeURIComponent(statUser) : "");
-  const s = await api("/api/stats?" + qs);
+  const s = await pageApi("/api/stats?" + qs);
   if (s.login) return;
   statPeriod = s.period;
   const k = s.kpis;
@@ -1113,12 +1084,12 @@ async function viewStats() {
    <div class="panel c12"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Activity</h3><span class="hleg">Less <i style="background:var(--bg2)"></i><i style="background:color-mix(in srgb,var(--acc) 22%,var(--bg2))"></i><i style="background:color-mix(in srgb,var(--acc) 45%,var(--bg2))"></i><i style="background:color-mix(in srgb,var(--acc) 72%,var(--bg2))"></i><i style="background:var(--acc2)"></i> More</span></div>
      <div class="scrollx heatwrap" style="margin-top:12px">${heatHTML(s.heat)}</div></div>
    <div class="panel c7" id="wtpanel">${watchTimeHTML(s)}</div>
-   <div class="panel c5"><h3>Your ratings vs IMDb</h3>${vs.n ? `<div class="small muted" style="margin-bottom:8px"><b class="score">You</b> and the <b style="color:var(--info)">IMDb audience</b> on the same ${vs.n} titles. ${vs.diff ? "You rate " + Math.abs(vs.diff) + (vs.diff > 0 ? " higher" : " lower") + " on average." : "You agree on average."}</div>
+   <div class="panel c5"><h3>Your ratings vs IMDb</h3>${vs.n ? `<div class="small muted" style="margin-bottom:8px"><b class="score">You</b> and the <b style="color:var(--info)">IMDb audience</b> on the same ${esc(vs.n)} titles. ${vs.diff ? "You rate " + Math.abs(vs.diff) + (vs.diff > 0 ? " higher" : " lower") + " on average." : "You agree on average."}</div>
      <div class="dist" id="vsd">${vs.mine.map((m, i) => `<div class="b" data-v="${i}"><div class="pair"><i style="height:${Math.round(m / vmax * 110)}px"></i><i class="imdb" style="height:${Math.round(vs.imdb[i] / vmax * 110)}px"></i></div><span>${i + 1}</span></div>`).join("")}</div>` : '<div class="small muted">Rate some titles to compare your taste with the IMDb audience.</div>'}</div>
    <div class="panel c6 gpanel"><h3>Genres</h3><div class="small muted" style="margin-bottom:6px">How much you watch them, and how you rate them</div>
-     ${s.genres.map(g => `<div class="gbar"><span title="${esc(g.name)}">${esc(g.name)}</span><span class="tr"><i style="width:${Math.round(g.n / gmax * 100)}%"></i></span><span class="muted">${g.n}</span><span class="av">${g.avg != null ? g.avg : ""}</span></div>`).join("") || '<div class="small muted">No genres yet.</div>'}</div>
+     ${s.genres.map(g => `<div class="gbar"><span title="${esc(g.name)}">${esc(g.name)}</span><span class="tr"><i style="width:${Math.round(g.n / gmax * 100)}%"></i></span><span class="muted">${esc(g.n)}</span><span class="av">${g.avg != null ? g.avg : ""}</span></div>`).join("") || '<div class="small muted">No genres yet.</div>'}</div>
    <div class="panel c6"><h3>Your watching habits</h3><div class="small muted">When you press play${hb.precise ? "" : " (approximate without Tautulli or Tracearr)"}</div>
-     <div class="pod2" style="margin-top:10px">${parts.map(p => `<div style="flex-grow:${esc(p.w)};background:${PODC[p.name]};${p.name === "Morning" ? "color:var(--text)" : ""}" title="${esc(p.name)}: ${p.n} plays">${pctText(p)}</div>`).join("")}</div>
+     <div class="pod2" style="margin-top:10px">${parts.map(p => `<div style="flex-grow:${esc(p.w)};background:${PODC[p.name]};${p.name === "Morning" ? "color:var(--text)" : ""}" title="${esc(p.name)}: ${esc(p.n)} plays">${pctText(p)}</div>`).join("")}</div>
      <div class="podl2">${parts.map(p => `<span style="flex-grow:${esc(p.w)}"><b>${p.name === "Night" ? "Night owl" : p.name}</b>${PODL[p.name]}</span>`).join("")}</div>
      <div class="quip">${habitQuip(hb)}</div>
      ${habitBars(hb)}${statsServersLine(s)}</div>
@@ -1127,7 +1098,7 @@ async function viewStats() {
      ${s.lowest.length ? `<h3 style="margin:22px 0 12px">Lowest rated ${s.period === "all" ? "of all time" : "this year"}</h3><div class="lowgrid" id="lowg"></div>` : ""}</div>
    <div class="panel c5 rhab"><h3>Review habits</h3>
      ${habitRings(rh, k)}
-     <div class="hstats h4"><div><b>${rh.count}</b><small>reviews</small></div><div><b>${rh.words.toLocaleString()}</b><small>words</small></div><div><b>${rh.avg_len.toLocaleString()}</b><small>avg characters</small></div>
+     <div class="hstats h4"><div><b>${esc(rh.count)}</b><small>reviews</small></div><div><b>${rh.words.toLocaleString()}</b><small>words</small></div><div><b>${rh.avg_len.toLocaleString()}</b><small>avg characters</small></div>
        <div title="Average time from watching a title to reviewing it"><b>${rh.delay == null ? "–" : rh.delay < 1 ? "same day" : rh.delay < 60 ? plural(Math.round(rh.delay), "day") : plural(Math.round(rh.delay / 30), "month")}</b><small>to review</small></div></div></div>
    <div class="panel c6 eqh"><h3>Hot takes</h3><div class="small muted" style="margin-bottom:6px">Where you disagree most with the IMDb audience</div>
      ${s.hot_takes.length ? `<div class="takewin" id="takes" style="${s.hot_takes.length < 6 ? "height:auto" : ""}"><div class="takelist">${s.hot_takes.slice(0, 6).map(takeHTML).join("")}</div></div>` : '<div class="small muted">No big disagreements: you and the IMDb audience mostly agree.</div>'}</div>
@@ -1346,7 +1317,7 @@ const countryName = c => (COUNTRIES.find(x => x[0] === c) || [c, c])[1];
 function daysText(n) { return n === 0 ? "Today" : n === 1 ? "Tomorrow" : n < 14 ? "in " + n + " days" : "in " + Math.round(n / 7) + " weeks"; }
 async function viewTheaters() {
   clearTimeout(thTimer);
-  const j = await api("/api/theaters");
+  const j = await pageApi("/api/theaters");
   if (j.login) return;
   const filt = pref("thFilter", "all");
   const items = (j.items || []).filter(m => filt !== "following" || m.followed);
@@ -1568,8 +1539,19 @@ function iconFields(kind, p) {
 document.addEventListener("change", e => {
   if (e.target.id && e.target.id.endsWith("-icon-file")) { const n = $(e.target.id.replace("-file", "-fn")); if (n && e.target.files[0]) n.textContent = e.target.files[0].name; }
 });
+/* a picture is always drawn again before it leaves: only what is seen, none of the data a photo carries (place, camera) */
+async function redraw(file, side, type = "image/png") {
+  try {
+    const b = await createImageBitmap(file), z = Math.min(1, side / Math.max(b.width, b.height)), c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(b.width * z)); c.height = Math.max(1, Math.round(b.height * z));
+    c.getContext("2d").drawImage(b, 0, 0, c.width, c.height);
+    return await new Promise(r => c.toBlob(r, type));
+  } catch (x) { return null; }   // not a picture
+}
 async function uploadIcon(id, file) {
-  const fd = new FormData(); fd.append("id", id); fd.append("file", file);
+  const png = await redraw(file, 512);
+  if (!png) return { ok: false, msg: "This file is not a picture the browser can read" };
+  const fd = new FormData(); fd.append("id", id); fd.append("file", png, "icon.png");
   return api("/api/notify/channels/icon", fd);
 }
 function iconModal(id, kind, name) {

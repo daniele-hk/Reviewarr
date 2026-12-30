@@ -12,6 +12,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
+from . import netguard
 from .util import CACHE_DIR, read_json, write_json
 
 CACHE_PATH = os.path.join(CACHE_DIR, "similar.json")
@@ -215,6 +216,7 @@ def candidates(item, who):
         if tid:
             by = _index(tops)
             # 0.8.18: the three sources asked together (one after another they added up to about 2 seconds)
+            netguard.waits()
             with ThreadPoolExecutor(max_workers=3) as pool:
                 asked = [pool.submit(_from_mdblist, kind, tid), pool.submit(_from_tmdb, kind, tid, "recommendations"),
                          pool.submit(_from_tmdb, kind, tid, "similar")]

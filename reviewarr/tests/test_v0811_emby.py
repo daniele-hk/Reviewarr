@@ -82,7 +82,7 @@ def fake_emby(monkeypatch, calls=None, web=""):
             start, size = int(q["StartIndex"]), int(q["Limit"])
             body = {"TotalRecordCount": len(got), "Items": got[start:start + size]}
         elif path.startswith("/Items/") and "/Images/" in path:
-            return Answer(b"\xff\xd8jpeg", "image/jpeg")
+            return Answer(b"\xff\xd8\xffjpeg", "image/jpeg")
         else:
             raise AssertionError(req.full_url)
         return Answer(json.dumps(body).encode())

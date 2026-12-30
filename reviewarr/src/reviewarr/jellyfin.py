@@ -22,7 +22,7 @@ from datetime import date, timedelta
 from . import VERSION
 from .secretbox import get_secret
 from .settings import integ
-from .util import safe_error
+from .util import finite, safe_error, scan_on
 from .util import urlopen as _urlopen
 
 ID = re.compile(r"[0-9a-f]{32}")
@@ -51,7 +51,7 @@ def _str(v, n=500):
 
 
 def _num(v):
-    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+    return finite(v)
 
 
 def _int(v):
@@ -355,6 +355,7 @@ class MediaServer:
                     if rec["key"]:
                         items[rec["key"]] = rec
                 start += len(batch)
+                scan_on(start)
                 progress(None, len(batch), None)
                 if len(batch) < PAGE:
                     break
@@ -377,6 +378,7 @@ class MediaServer:
                         k = self.key_of(self.clean_id(it.get("SeasonId")))
                         n[k] = n.get(k, 0) + 1
                     start += len(batch)
+                    scan_on(start)
                     if len(batch) < PAGE:
                         break
             for i in seasons:
@@ -486,7 +488,8 @@ class MediaServer:
         with self.mod._urlopen(req, timeout=20) as r:
             ctype = r.headers.get("Content-Type", "")
             data = r.read(6 * 1024 * 1024 + 1)
-        if not ctype.startswith("image/") or len(data) > 6 * 1024 * 1024:
+        from .feeds import picture_type
+        if not ctype.startswith("image/") or not picture_type(data) or len(data) > 6 * 1024 * 1024:
             raise ValueError("not an image")
         return data
 

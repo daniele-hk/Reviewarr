@@ -1,0 +1,38 @@
+name: Weekly check
+
+# Once a week, on what everybody runs (main and the published image): known problems found after the last release.
+# It only reads and fails when there is something to look at; it never publishes.
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  packages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.15"
+      - name: Python packages
+        run: |
+          python -m pip install --require-hashes -r reviewarr/src/requirements.txt -r reviewarr/tests/requirements.txt
+          python -m pip_audit -r reviewarr/src/requirements.txt
+      - name: System packages of the published image
+        # security updates Debian has and the image does not; run as root in a container thrown away at once
+        if: ${{ !cancelled() }}
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/reviewarr:latest
+        run: |
+          docker run --rm --user 0 --entrypoint sh "$IMAGE" -c 'apt-get update -qq && apt-get -s -qq upgrade' > upgrades.txt
+          if grep '^Inst .*[Ss]ecurity' upgrades.txt; then
+            echo "::error::Debian has security updates that are not in the published image: take the newer base image (Dependabot) and publish again"
+            exit 1
+          fi
+          echo "No security update of Debian is missing"

@@ -16,7 +16,8 @@ services:
       # ALLOWED_HOSTS: reviewarr.example.com,192.168.1.10,127.0.0.1
       # Behind a reverse proxy: the exact address the proxy connects from (never a broad range). Without it every
       # visitor looks like the proxy, and one person's wrong passwords slow down everybody's sign-in.
-      # TRUSTED_PROXIES: 172.17.0.1
+      # On this same host it is the gateway of the network Compose makes (docker network inspect), not 172.17.0.1.
+      # TRUSTED_PROXIES: 172.20.0.1
       # Only when Reviewarr is reached ONLY over https (behind the proxy), or signing in stops working.
       # COOKIE_SECURE: "1"
       # REVIEWARR_MASTER_KEY_FILE: /run/secrets/reviewarr_master_key
@@ -31,4 +32,9 @@ services:
     cap_drop:
       - ALL
     pids_limit: 256
+    logging:   # the container's own log never fills the disk
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     restart: unless-stopped

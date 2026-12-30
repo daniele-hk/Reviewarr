@@ -16,8 +16,9 @@ import hmac
 import threading
 import time
 
-from . import emby, jellyfin, plex, silo
-from .settings import load_settings
+from . import emby, jellyfin, plex, silo, siloserver
+from .netguard import origin
+from .settings import integ, load_settings
 from .db import db
 from .logs import log
 from .secretbox import get_secret, set_secret
@@ -40,15 +41,50 @@ def _secret(owner, server):
     return "link:%s:%s" % (server, owner.lower())
 
 
+def secret_names(owner):
+    return [_secret(owner, s) for s in NAMES]
+
+
 def links_of(owner):
-    """The user's links, without keys: [{server, account, account_id, server_name, owned, linked, read_at, read_error}]."""
+    """The user's links, without keys: [{server, account, account_id, server_name, owned, linked, read_at, read_error, server_id}]."""
     if not owner:
         return []
     with db() as c:
-        rows = c.execute("SELECT server, account, account_id, server_name, owned, linked, read_at, read_error FROM media_links "
+        rows = c.execute("SELECT server, account, account_id, server_name, owned, linked, read_at, read_error, server_id FROM media_links "
                          "WHERE owner = ? ORDER BY server DESC", (owner,)).fetchall()
-    cols = ("server", "account", "account_id", "server_name", "owned", "linked", "read_at", "read_error")
+    cols = ("server", "account", "account_id", "server_name", "owned", "linked", "read_at", "read_error", "server_id")
     return [dict(zip(cols, r), owned=bool(r[4])) for r in rows if r[0] in NAMES]
+
+
+_ids = {}          # Jellyfin / Emby: (address, the id the server there gave, when)
+ID_AGAIN = 600
+
+
+def server_id(server, fresh=False):
+    """The id of the Jellyfin or Emby server at the saved address, asked with the admin's key."""
+    at, hit = str(origin(integ(server + "_url"))), _ids.get(server)
+    if fresh or not hit or hit[0] != at or time.monotonic() - hit[2] > ID_AGAIN:
+        hit = _ids[server] = (at, MB[server].server_info(timeout=15).get("id") or "", time.monotonic())
+    return hit[1]
+
+
+def same_place(owner, lk, fresh=False):
+    """Raises LinkError when another server answers at the address of a link: a user's key goes only to the server that
+    gave it. A link made before 0.9.8 takes the id of the server it meets first."""
+    if lk["server"] not in ("jellyfin", "emby"):
+        return
+    try:
+        now_ = server_id(lk["server"], fresh)
+    except Exception:  # noqa: BLE001  it does not answer: a link that knows its server waits
+        if lk["server_id"]:
+            raise
+        return
+    if lk["server_id"] and lk["server_id"] != now_:
+        raise LinkError("Another %s server answers at that address now: unlink this one and link it again." % NAMES[lk["server"]])
+    if now_ and not lk["server_id"]:
+        with db() as c:
+            c.execute("UPDATE media_links SET server_id = ? WHERE owner = ? AND server = ? AND linked = ? AND server_id = ''", (now_, owner, lk["server"], lk["linked"]))
+            c.commit()
 
 
 def thumb_servers(owner):
@@ -63,6 +99,12 @@ def summary():
         for owner, server, account in c.execute("SELECT owner, server, account FROM media_links ORDER BY server DESC"):
             out.setdefault(owner.lower(), []).append({"server": server, "account": account})
     return out
+
+
+def linked_servers():
+    """The media servers somebody linked their own account of."""
+    with db() as c:
+        return {r[0] for r in c.execute("SELECT DISTINCT server FROM media_links")}
 
 
 def server_owners():
@@ -83,20 +125,89 @@ def main_of(owner, links=None):
     return next((s for s in server_order() if s in have), have[0])
 
 
-def _store_link(owner, server, token, account, account_id, server_name, owned):
+MAX_ID = 300   # an account's id is kept whole: cut, two people could look like one
+
+
+def _store_link(owner, server, token, account, account_id, server_name, owned, server_id=""):
+    with CLAIM:   # looked again and written together: two users who link the same account at once
+        from .auth import get_user
+        if not get_user(owner):   # deleted while the other server was answering
+            raise LinkError("Sign in again.")
+        if taken_by(server, account_id, owner):
+            raise LinkError("This %s account belongs to another user of Reviewarr already." % NAMES[server])
+        old = next((x for x in links_of(owner) if x["server"] == server), None)
+        key = get_secret(_secret(owner, server)) if old else ""
+        if old and old["account_id"] != account_id[:MAX_ID]:   # 0.9.8: another account over the first: what came with that one goes, as with Unlink
+            _clean(owner, old)
+        _write_link(owner, server, token, account, account_id, server_name, owned, server_id)
+    if key and key != token and not (old["server_id"] and server_id and old["server_id"] != server_id):   # the key of before is of no use any more (one of another server is not told to this one)
+        if old["account_id"] != account_id[:MAX_ID] or server not in MB or server == NO_KEY:
+            revoke(owner, server, key, old["server_id"])
+        else:   # the same account again: the server has often closed the first key by itself
+            try:
+                MB[server].logout(key, jellyfin.device_of(owner))
+            except Exception:  # noqa: BLE001
+                pass
+    if not _is_admin(owner):   # a sign-in page can be passed on: an admin sees whose account came in
+        from .care import _admins
+        from .notify import event
+        for a in _admins():
+            event(a, "care", "%s linked a %s account" % (owner, NAMES[server]), "The account is %s. Not theirs? Remove it in Settings > Users." % (account or "?")[:100],
+                  "#/settings/users", "link:%s:%s:%s" % (server, owner.lower(), account_id))
+
+
+def _write_link(owner, server, token, account, account_id, server_name, owned, server_id=""):
     set_secret(_secret(owner, server), token)
     with db() as c:
-        c.execute("INSERT INTO media_links (owner, server, account, account_id, server_name, owned, linked) VALUES (?,?,?,?,?,?,?) "
+        c.execute("INSERT INTO media_links (owner, server, account, account_id, server_name, owned, linked, server_id) VALUES (?,?,?,?,?,?,?,?) "
                   "ON CONFLICT(owner, server) DO UPDATE SET account = excluded.account, account_id = excluded.account_id, "
-                  "server_name = excluded.server_name, owned = excluded.owned, linked = excluded.linked, read_at = '', read_error = ''",
-                  (owner, server, account[:100], account_id[:64], server_name[:200], 1 if owned else 0, now()))
+                  "server_name = excluded.server_name, owned = excluded.owned, linked = excluded.linked, read_at = '', read_error = '', "
+                  "server_id = excluded.server_id",
+                  (owner, server, account[:100], account_id[:MAX_ID], server_name[:200], 1 if owned else 0, now(), server_id))
         c.execute("DELETE FROM media_watched WHERE owner = ? AND server = ?", (owner, server))
+        c.execute("DELETE FROM media_ratings WHERE owner = ? AND server = ?", (owner, server))
         c.commit()
     _cache.clear()
 
 
+CLAIM = threading.RLock()   # who gets a server account: a link, or an admin who gives it (srvpeople, history)
+
+
+def _holder(server, account_id):
+    """The Reviewarr user an admin gave this server account to (or whose history it is), or ''."""
+    from .history import owners
+    from .playlog import account_of
+    a = account_of(server, account_id)
+    return (owners().get(server + ":" + a) or "") if a else ""
+
+
+def by_code_ok(owner, server, account_id, name, admin, profile=""):
+    """A sign-in by code or by page can be passed on: whoever approves it gives their account to the one who started it.
+    So a user never gets the account of the server's administrator this way, nor one with the name of another user of
+    Reviewarr, unless an admin gave them that account in Settings > Users. Raises LinkError."""
+    if _is_admin(owner):
+        return
+    if admin:
+        log("security", "%s link refused: an administrator's account of the server (%s) was allowed for %s, who is not an admin "
+            "(a sign-in code passed on?)" % (NAMES[server], name or "?", owner), "warn")
+        raise LinkError("This %s account (%s) administers the server: only an admin of Reviewarr can link it with a code. Nothing was saved." % (NAMES[server], name or "?"))
+    if _holder(server, account_id).lower() == owner.lower():
+        return
+    with db() as c:   # profile: the one chosen, in an account that several people share
+        other = next((n for n in (profile, name) if n and c.execute(
+            "SELECT 1 FROM users WHERE username = ? COLLATE NOCASE AND username != ? COLLATE NOCASE", (str(n).strip(), owner)).fetchone()), "")
+    if other:
+        name = other
+        log("security", "%s link refused: the account %s, allowed for %s, has the name of another user (a sign-in code passed on?)" % (NAMES[server], name, owner), "warn")
+        raise LinkError("This %s account (%s) looks like another person's. If it is yours, ask an admin to give it to you in Settings > Users, then "
+                        "link it again. Nothing was saved." % (NAMES[server], name))
+
+
 def taken_by(server, account_id, owner):
-    """The other Reviewarr user this server account is already linked to, or ''."""
+    """The other Reviewarr user this server account is already linked to, or was given to by an admin, or ''."""
+    held = _holder(server, account_id)
+    if held and held.lower() != owner.lower():
+        return held
     with db() as c:
         r = c.execute("SELECT owner FROM media_links WHERE server = ? AND account_id = ? AND owner != ? COLLATE NOCASE",
                       (server, account_id, owner)).fetchone()
@@ -129,24 +240,28 @@ def link_jellyfin(owner, username, password, server="jellyfin"):
             raise err from None
         log("app", "%s link of %s: %s" % (srv.name, owner, describe(e)), "warn")
         raise LinkError("%s: %s" % (srv.name, safe_error(e))) from None
-    return _finish_mb(owner, server, a, device, username)
+    return _finish_mb(owner, server, a, device, username, typed=True)
 
 
-def _finish_mb(owner, server, a, device, username=""):
-    """The end of a Jellyfin / Emby link (password or Quick Connect): one server account per Reviewarr user."""
+def _finish_mb(owner, server, a, device, username="", typed=False):
+    """The end of a Jellyfin / Emby link (password: typed, or Quick Connect): one server account per Reviewarr user."""
     srv = MB[server]
-    other = taken_by(server, a["user_id"], owner)
-    if other:
+    try:
+        if taken_by(server, a["user_id"], owner):
+            raise LinkError("This %s account is already linked to another user of Reviewarr." % srv.name)
+        if not typed:
+            by_code_ok(owner, server, a["user_id"], a["name"], a["admin"])
+        try:
+            info = srv.server_info(timeout=15)
+        except Exception:  # noqa: BLE001
+            info = {}
+        _store_link(owner, server, a["token"], a["name"] or username, a["user_id"], info.get("name") or srv.name, a["admin"], info.get("id") or "")
+    except LinkError:
         try:
             srv.logout(a["token"], device)
         except Exception:  # noqa: BLE001
             pass
-        raise LinkError("This %s account is already linked to another user of Reviewarr." % srv.name)
-    try:
-        name = srv.server_info(timeout=15).get("name") or srv.name
-    except Exception:  # noqa: BLE001
-        name = srv.name
-    _store_link(owner, server, a["token"], a["name"] or username, a["user_id"], name, a["admin"])
+        raise
     log("security", "%s account %s linked to %s" % (srv.name, a["name"] or username, owner))
     read_soon(owner, server)
     return a["name"] or username
@@ -234,7 +349,10 @@ def start_silo(owner):
     srv = MB["silo"]
     if not srv.configured():
         raise LinkError("Silo is not set up on this Reviewarr.")
+    if siloserver.held():
+        raise LinkError(siloserver.HELD)
     _count_start(owner)
+    at = siloserver.here()
     device = jellyfin.device_of(owner)
     try:
         d = srv.device_start(device)
@@ -243,8 +361,11 @@ def start_silo(owner):
         raise LinkError("Silo: " + safe_error(e)) from None
     with _lock:
         old = _silo.pop(owner.lower(), None)
+    old = old if old and old["at"] == at else None   # of another server: nothing of it is sent to this one
+    _silo_logout((old or {}).get("token"), device)   # 0.9.8: a sign-in left at the choice of the profile
+    with _lock:
         _silo[owner.lower()] = {"code": d["code"], "secret": d["secret"], "until": time.time() + min(d["expires_in"], PIN_LIFE),
-                                "sid": session_tag(), "interval": d["interval"]}
+                                "sid": session_tag(), "interval": d["interval"], "at": at}
     if old and old.get("code"):
         try:
             srv.device_cancel(old["code"], device)
@@ -262,11 +383,39 @@ def _silo_pending(owner):
         raise LinkError("Start again with Link Silo.")
     if not same_session(p):
         raise LinkError("This Silo sign-in was started in another session: start again with Link Silo here.")
+    if p["at"] != siloserver.here():   # another server since: what the first one gave is never told to it
+        with _lock:
+            _silo.pop(owner.lower(), None)
+        raise LinkError(MOVED)
     if p["until"] <= time.time():
         with _lock:
             _silo.pop(owner.lower(), None)
+        _silo_logout(p.get("token"), jellyfin.device_of(owner))
         raise LinkError("The code expired: start again with Link Silo.")
     return p
+
+
+MOVED = "The address of Silo has changed meanwhile: start again with Link Silo."
+
+
+def forget_silo():
+    """Another Silo server: every sign-in half way is dropped (its session must not be sent to the new one)."""
+    with _lock:
+        _silo.clear()
+
+
+def expire_silo():
+    """0.9.8 (scheduler): a sign-in whose profile was never picked is closed on Silo too, not only forgotten here."""
+    with _lock:
+        late = [(k, p) for k, p in _silo.items() if p["until"] <= time.time()]
+        for k, _p in late:
+            _silo.pop(k, None)
+    for k, p in late:
+        if p["at"] == siloserver.here():
+            _silo_logout(p.get("token"), jellyfin.device_of(k))
+
+
+PIN_MSG = "This Silo profile has a PIN: open that profile in Silo, approve the code from there, then link it again."
 
 
 def check_silo(owner):
@@ -297,7 +446,15 @@ def check_silo(owner):
         _silo_logout(a["token"], device)
         log("app", "Silo link of %s, profiles: %s" % (owner, describe(e)), "warn")
         raise LinkError("Silo did not list the profiles of this account: %s" % safe_error(e)) from None
-    pick = next((x for x in profs if a["profile_id"] and x["id"] == a["profile_id"]), None) or (profs[0] if len(profs) == 1 else None)
+    pick = next((x for x in profs if a["profile_id"] and x["id"] == a["profile_id"]), None)
+    if not pick:   # 0.9.8: a profile with a PIN only for who approved the code from inside it
+        locked, profs = bool(profs), [x for x in profs if not x.get("pin")]
+        if locked and not profs:
+            with _lock:
+                _silo.pop(k, None)
+            _silo_logout(a["token"], device)
+            raise LinkError(PIN_MSG)
+        pick = profs[0] if len(profs) == 1 else None
     if not pick and profs:
         with _lock:   # the session waits (in memory, a few minutes at most) for the user to pick their profile
             p.update(account=a["user_id"], name=a["name"], admin=a["admin"], profiles=profs, code="", secret="", token=a["token"],
@@ -310,7 +467,7 @@ def check_silo(owner):
         _silo_logout(a["token"], device)
         raise LinkError("This Silo account has no profile.")
     return "linked", _finish_silo(owner, a["user_id"], a["name"], a["admin"], pick, profs, a["token"],
-                                  a.get("profile_token") or "", a.get("profile_id") or "")
+                                  a.get("profile_token") or "", a.get("profile_id") or "", p["at"])
 
 
 def choose_silo(owner, profile_id):
@@ -324,7 +481,7 @@ def choose_silo(owner, profile_id):
     with _lock:
         _silo.pop(owner.lower(), None)
     return _finish_silo(owner, p["account"], p["name"], p["admin"], pick, p["profiles"], p.get("token") or "",
-                        p.get("ptoken") or "", p.get("pbound") or "")
+                        p.get("ptoken") or "", p.get("pbound") or "", p["at"])
 
 
 def _silo_logout(token, device):
@@ -338,6 +495,8 @@ def _silo_logout(token, device):
 def cancel_silo(owner):
     with _lock:
         p = _silo.pop(owner.lower(), None)
+    if p and p["at"] != siloserver.here():
+        return
     if p and p.get("token"):
         _silo_logout(p["token"], jellyfin.device_of(owner))
     if p and p.get("code") and MB["silo"].configured():
@@ -347,7 +506,7 @@ def cancel_silo(owner):
             pass
 
 
-def _finish_silo(owner, account, name, admin, pick, profs, token="", ptoken="", bound=""):
+def _finish_silo(owner, account, name, admin, pick, profs, token="", ptoken="", bound="", at=""):
     """The link: the Silo account and one of its profiles ('<account>/<profile>'). With the session of the sign-in,
     a key of the user's own is made in Silo, bound to that profile and able only to read what it watched (watch:read):
     it is kept encrypted like a Jellyfin link's key, and gives every watched mark (by hand, imported from Plex...).
@@ -359,6 +518,11 @@ def _finish_silo(owner, account, name, admin, pick, profs, token="", ptoken="", 
     if taken_by("silo", account_id, owner):
         _silo_logout(token, device)
         raise LinkError("This Silo profile is already linked to another user of Reviewarr.")
+    try:
+        by_code_ok(owner, "silo", account_id, name, admin, pick["name"] if len(profs) > 1 else "")
+    except LinkError:
+        _silo_logout(token, device)
+        raise
     secret, scopes = "profile:" + pick["id"], []
     if token:
         primary = next((x["id"] for x in profs if x.get("primary")), pick["id"])
@@ -374,6 +538,10 @@ def _finish_silo(owner, account, name, admin, pick, profs, token="", ptoken="", 
                 owner, describe(e), " - Silo says: " + why if why else ""), "warn")
         finally:
             _silo_logout(token, device)
+    if pick.get("pin") and not secret.startswith("sa_"):   # never read with the admin's key instead
+        raise LinkError("Silo gave no key for this profile, and a profile with a PIN is read only with its own. Turn on personal keys in Silo, then link it again.")
+    if at and at != siloserver.here():
+        raise LinkError(MOVED)
     label = (name or "Silo") + (" · " + pick["name"] if len(profs) > 1 and pick["name"] else "")
     _store_link(owner, "silo", secret, label, account_id, "Silo", admin)
     set_silo_scopes(owner, scopes)
@@ -453,6 +621,7 @@ def check_plex(owner):
     try:
         acc = plex.tv_account(account_token)
         machine = plex.server_info(timeout=20).get("machineIdentifier", "")
+        plex.must_be_same(machine)
         access = plex.server_access(account_token, machine)
     except Exception as e:  # noqa: BLE001
         log("app", "Plex link of %s: %s" % (owner, describe(e)), "warn")
@@ -469,6 +638,7 @@ def check_plex(owner):
                         "it. Nothing was saved." % (acc["name"] or "?"))
     if taken_by("plex", acc["id"], owner):
         raise LinkError("This Plex account is already linked to another user of Reviewarr.")
+    by_code_ok(owner, "plex", acc["id"], acc["name"], False)
     _store_link(owner, "plex", access["token"], acc["name"], acc["id"], access["name"] or "Plex", access["owned"])
     with db() as c:   # the Tautulli history of this account (Tautulli knows Plex users by the same id): always this one
         c.execute("UPDATE users SET tautulli_user = ? WHERE username = ?", (acc["id"], owner))
@@ -486,7 +656,7 @@ def cancel_plex(owner):
 def silo_rater(owner):
     """0.8.13: (personal key, profile id) of the user's Silo link when it has a key of its own, else None. Whether the
     key may set ratings is Silo's answer (403 when it may not)."""
-    if not any(lk["server"] == "silo" for lk in links_of(owner)):
+    if not any(lk["server"] == "silo" for lk in links_of(owner)) or siloserver.held():
         return None
     key = get_secret(_secret(owner, "silo"))
     with db() as c:
@@ -519,6 +689,7 @@ def link_token(owner, server):
     token = get_secret(_secret(owner, server)) if lk else ""
     if not lk or not token:
         raise LinkError("Your %s link cannot be used: link it again." % NAMES.get(server, server))
+    same_place(owner, lk)
     return token, lk["account_id"]
 
 
@@ -567,8 +738,13 @@ def read(owner, server, force=False):
         if server in MB:
             if not MB[server].configured():
                 raise LinkError("%s is no longer set up on this Reviewarr." % NAMES[server])
+            same_place(owner, lk, fresh=True)   # before the user's own key goes there
+            if server == NO_KEY and siloserver.held():
+                raise LinkError(siloserver.HELD)
             if server == NO_KEY:   # 0.8.13: Silo, with the user's own read key, else the admin's ('<account>/<profile>')
                 account, _, profile = str(lk["account_id"]).partition("/")
+                if not token.startswith("sa_") and any(p["id"] == profile and p.get("pin") for p in MB[server].profiles(account)):
+                    raise LinkError(PIN_MSG)   # linked before 0.9.8, or a PIN set since
                 got = MB[server].watched_with_key(token, profile=profile) if token.startswith("sa_") else MB[server].watched(account, profile)
                 rows = [(j, 1 if p else 0, at, u) for j, p, at, u in got]
             else:
@@ -576,6 +752,7 @@ def read(owner, server, force=False):
         else:
             if not plex.configured():
                 raise LinkError("Plex is no longer set up on this Reviewarr.")
+            plex.must_be_same(plex.server_info(timeout=20).get("machineIdentifier", ""))   # before the user's own key goes there
             rows = [(k, 1 if w else 0, at, u) for k, w, at, u in plex.user_items(token, ratings=ratings)]
     except Exception as e:  # noqa: BLE001
         if isinstance(e, LinkError):
@@ -586,10 +763,18 @@ def read(owner, server, force=False):
             log("app", "Reading the %s link of %s: %s" % (NAMES[server], owner, describe(e)), "warn")
             msg = "%s: %s" % (NAMES[server], safe_error(e))
         with db() as c:
-            c.execute("UPDATE media_links SET read_error = ? WHERE owner = ? AND server = ?", (msg[:300], owner, server))
+            # a PIN found on the profile holds the link (playlog.viewer_ids) until it is read again, whatever fails meanwhile
+            c.execute("UPDATE media_links SET read_error = ? WHERE owner = ? AND server = ? AND linked = ? AND read_error != ?", (msg[:300], owner, server, lk["linked"], PIN_MSG))
+            if msg == PIN_MSG:
+                c.execute("DELETE FROM media_watched WHERE owner = ? AND server = ?", (owner, server))
             c.commit()
+        if msg == PIN_MSG:
+            _cache.clear()
         return False, msg
     with db() as c:
+        c.execute("BEGIN IMMEDIATE")   # unlinked, or another account linked, while the server was answering: these marks are nobody's
+        if c.execute("SELECT account_id, linked FROM media_links WHERE owner = ? AND server = ?", (owner, server)).fetchone() != (lk["account_id"], lk["linked"]):
+            return False, "Not linked."
         c.execute("DELETE FROM media_watched WHERE owner = ? AND server = ?", (owner, server))
         c.executemany("INSERT OR REPLACE INTO media_watched (owner, server, ext, watched, watched_at, unplayed) VALUES (?,?,?,?,?,?)",
                       [(owner, server, j, w, at, u) for j, w, at, u in rows])
@@ -597,7 +782,7 @@ def read(owner, server, force=False):
         c.commit()
     if ratings is not None:
         from .ratesync import keep_read
-        keep_read(owner, server, ratings)
+        keep_read(owner, server, ratings, (lk["account_id"], lk["linked"]))
     _cache.clear()
     return True, "Read: %d watched." % sum(1 for r in rows if r[1])
 
@@ -613,17 +798,54 @@ def read_all():
             log("app", "Reading the links after the scan: %s" % describe(e), "warn")
 
 
-def unlink(owner, server):
-    """Removes the link, its key and what it read. Jellyfin / Emby is also told to forget the key."""
+def keys_of(owner):
+    """{server: (key, id of its server)} of the user's links, read before they are deleted (revoke)."""
+    at = {lk["server"]: lk["server_id"] for lk in links_of(owner)}
+    return {s: (k, at.get(s, "")) for s, k in ((s, get_secret(_secret(owner, s))) for s in NAMES) if k}
+
+
+def revoke(owner, server, token, at=""):
+    """Closes a key of the user on its server. Returns '' or, when it may still work there, what to do by hand (0.9.8:
+    also written in the event log; it used to be dropped here without a word). at: the id of the server that gave it."""
+    if server == "silo":
+        if not token.startswith("sa_"):   # no key of its own: nothing on Silo to close
+            return ""
+        note = "Silo keeps the key named Reviewarr (%s): delete it in Silo > API Keys." % owner
+    elif server not in MB:
+        return ""
+    else:
+        try:
+            if not MB[server].configured():
+                raise LinkError("not set up on this Reviewarr any more")
+            if at and server_id(server, fresh=True) != at:
+                raise LinkError("another server answers at that address now")
+            MB[server].logout(token, jellyfin.device_of(owner))
+            return ""
+        except Exception as e:  # noqa: BLE001  the key is removed here anyway
+            why = str(e) if isinstance(e, LinkError) else describe(e)
+            log("app", "%s did not confirm the end of the link of %s: %s" % (NAMES[server], owner, why), "warn")
+        note = "%s did not confirm that the key of %s is closed: remove the device named Reviewarr in its Dashboard > Devices." % (NAMES[server], owner)
+    log("security", note, "warn")
+    return note
+
+
+def unlink(owner, server, notes=None):
+    """Removes the link, its key and what it read. The server is also told to forget the key; when that cannot be done,
+    notes (a list) gets what to say."""
     lk = next((x for x in links_of(owner) if x["server"] == server), None)
     if not lk:
         return False
     token = get_secret(_secret(owner, server))
-    if server in MB and server != NO_KEY and token and MB[server].configured():
-        try:
-            MB[server].logout(token, jellyfin.device_of(owner))
-        except Exception as e:  # noqa: BLE001  the key is removed here anyway
-            log("app", "%s did not confirm the end of the link of %s: %s" % (NAMES[server], owner, describe(e)), "warn")
+    _clean(owner, lk)
+    note = revoke(owner, server, token, lk["server_id"]) if token else ""
+    if note and notes is not None:
+        notes.append(note)
+    return True
+
+
+def _clean(owner, lk):
+    """The link goes with everything that came with that account."""
+    server = lk["server"]
     set_secret(_secret(owner, server), "")
     with db() as c:
         c.execute("DELETE FROM media_links WHERE owner = ? AND server = ?", (owner, server))
@@ -640,22 +862,24 @@ def unlink(owner, server):
     if server == "plex":   # 0.8.8: the watchlist belongs to this Plex account: it goes with it, key included
         from . import plexwl
         plexwl.drop(owner)
-    return True
+    if server == "silo":   # 0.9.8: the watchlist too: with what it had seen of this profile, another one's would all be new
+        from . import reqlists
+        for row in reqlists.lists_of(owner):
+            if row["provider"] == "silo":
+                reqlists.remove(owner, row["id"])
+    from . import silowl, watchlists
+    silowl.forget(owner)
+    watchlists.forget(owner)
 
 
 def forget_keys(owner):
-    """A user deleted: their links are gone with their rows (USER_TABLES); their keys too, Jellyfin told."""
+    """A user deleted: their links are gone with their rows (USER_TABLES); their keys too (revoke closes them on the
+    servers)."""
     for server in NAMES:
-        token = get_secret(_secret(owner, server))
-        if token and server in MB and server != NO_KEY and MB[server].configured():
-            try:
-                MB[server].logout(token, jellyfin.device_of(owner))
-            except Exception:  # noqa: BLE001
-                pass
         set_secret(_secret(owner, server), "")
+    cancel_silo(owner)   # 0.8.13: a Silo code or session still waiting
     with _lock:   # a plex.tv sign-in still waiting must not be finished by a new account with the same name (audit 0.8.0)
         _pins.pop(owner.lower(), None)
-        _silo.pop(owner.lower(), None)   # 0.8.13: nor a Silo code, nor a Jellyfin Quick Connect
         _qc.pop(owner.lower(), None)
     from . import plexwl
     plexwl.forget(owner)   # 0.8.8: the plex.tv key of the watchlist and a sign-in still waiting
@@ -682,6 +906,7 @@ def _key_rows(owner, items, links):
     """{library key: (watched, watched_at, episodes not watched or -1)} from every link of the user (0.8.13: all of
     them, not only the Main library) and from their viewing history (Tracearr / Tautulli): watched on any of them is
     watched; the latest date wins."""
+    from .keys import copies
     out = {}
 
     def put(k, w, at, u):
@@ -699,11 +924,11 @@ def _key_rows(owner, items, links):
             if not rows:
                 continue
             fid = MB[server].fields[0] if server in MB else "px"   # 0.8.13: each server's own id on the title
-            ext = (lambda i, f=fid: i.get(f))   # noqa: E731
             for k, i in items.items():
-                r = rows.get(ext(i) or "")
-                if r:
-                    put(k, r[0], r[1], r[2])
+                for x in (copies(i, fid) if i.get("also") else [i.get(fid) or ""]):   # 0.9.8: seen on any copy is seen
+                    r = rows.get(x)
+                    if r:
+                        put(k, r[0], r[1], r[2])
     uid = _plays_user(owner)
     if uid:
         from datetime import datetime, timezone

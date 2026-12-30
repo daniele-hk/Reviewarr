@@ -16,9 +16,9 @@ def _read(name):
 
 
 def _guest(client):
-    assert post(client, "/api/users", {"username": "guest", "password": "password123!", "role": "user"}).json["ok"]
+    assert post(client, "/api/users", {"username": "guest", "password": "Guest-word-123!", "role": "user"}).json["ok"]
     g = new_client(client)
-    login(g, "guest", "password123!")
+    login(g, "guest", "Guest-word-123!")
     return g
 
 
@@ -210,5 +210,5 @@ def test_library_title_opened_from_discover_goes_back_to_discover():
     # 0.8.9: the page it was opened from first (pageFrom), then Discover, then the library section
     assert "const d = dscCrumb(j);" in app and "if (d) return d + tail;" in app
     assert "back: location.hash" in dl and "/^#\/discover\/[a-z]+\/list\//.test(dscFrom.back" in disc
-    assert "esc(back)" in disc
+    assert "esc(safeHref(back))" in disc
     assert 'if (!soft && !["title", "ref", "discover", "person"].includes(v)) dscFrom = null;' in app

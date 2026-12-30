@@ -83,8 +83,9 @@ async function rvAnswer(yes, p) {
   if (!yes || !T || T.key !== p.key) return;
   const posted = rvMarked().filter(x => x !== p.site).concat(p.site);
   if (T.review) {   // a saved review keeps it at once (its text and "edited" date stay)
-    const r = await api("/api/reviews/posted", { ref: T.ref, posted });
+    const t = T, r = await api("/api/reviews/posted", { ref: t.ref, posted });
     if (!r.ok) { toast(r.msg || "Could not save", true); return; }
+    if (T !== t) { toast("Marked as posted on " + p.name); return; }   // another title is open now: its editor is not touched
     T.review.posted = r.posted; if (E) E.posted = r.posted.slice();
     toast("Marked as posted on " + p.name);
   } else {          // a draft: marked in the editor, saved with the review

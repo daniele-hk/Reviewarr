@@ -208,7 +208,7 @@ def awards(which):
             imdb = r.get("imdb", {}).get("value", "")
             year = r.get("time", {}).get("value", "")[:4]
             name = r.get("wLabel", {}).get("value", "")
-            if not imdb.startswith("tt") or imdb in seen:   # people (producers) get the award too: only titles
+            if not re.fullmatch(r"tt[0-9]{5,12}", imdb) or imdb in seen:   # people (producers) get the award too: only titles
                 continue
             seen.add(imdb)
             poster, tid = "", None

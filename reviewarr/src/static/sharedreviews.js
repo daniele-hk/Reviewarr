@@ -66,9 +66,13 @@ function shAskWire() {
   if (!$("shask")) return;
   $("shask").onclick = async e => {
     const b = e.target.closest("[data-sp]"); if (!b) return;
-    const r = await api("/api/reviews/bulk", { refs: [T.ref], action: "spoilers", spoilers: b.dataset.sp });
-    if (!r.ok) { toast(r.msg || "Could not save", true); return; }
-    [T.review].concat(rvList()).forEach(x => { if (x) x.spoilers = b.dataset.sp; });
+    const t = T, r = await api("/api/reviews/bulk", { refs: [t.ref], action: "spoilers", spoilers: b.dataset.sp, seen: { [t.ref]: (t.review || {}).updated || "" } });
+    if (T !== t) return;   // another title is open: the answer was about the one before
+    if (!r.ok || r.stale) { toast(r.msg || "This review changed after the page was opened: reload it", true); return; }
+    const yes = b.dataset.sp === "yes";   // as the server: "No" is about the review in front, one written before and marked with spoilers stays covered
+    if (T.review) T.review.spoilers = b.dataset.sp;
+    rvList().forEach(x => { if (yes || !x.id || x.spoilers !== "yes") x.spoilers = b.dataset.sp; });
+    if (yes) [T.draft].concat(Object.values(T.more_drafts || {})).forEach(d => { if (d && d.shared != null) d.spoilers = "yes"; });
     toast(b.dataset.sp === "yes" ? "Marked: contains spoilers" : "Marked: no spoilers"); renderTab();
   };
 }
@@ -79,8 +83,26 @@ function shInto(e, draft, rv) {
   const people = shOn() ? T.people : {};
   e.share = draft && draft.shared != null ? !!draft.shared : rv && (rv.title || rv.body) ? !!rv.shared : people.new === true;
   e.spoil = (draft && draft.shared != null ? draft.spoilers : rv && rv.spoilers) || "";
+  e.wasSpoil = (rv && rv.spoilers) || "";
+  e.wasShared = !!(rv && rv.shared);   // 0.9.8: made private from another page since: the server asks again
 }
-const shArgs = () => shOn() ? { shared: !!E.share, spoilers: E.spoil || "" } : {};
+const shArgs = () => shOn() ? { shared: !!E.share, spoilers: E.spoil || "", was_shared: !!E.wasShared, was_spoilers: E.wasSpoil || "" } : {};
+/* and that it has spoilers: the answer is Yes, until it is changed here */
+function shCovered(msg) {
+  const x = E.target && E.target.mode === "older" ? rvList().find(r => r.id === E.target.id) : T.review;
+  if (x) x.spoilers = "yes";
+  E.spoil = E.wasSpoil = "yes";
+  renderTab();
+  if ($("e-msg")) $("e-msg").textContent = msg;
+}
+/* the server says it is private now: the choice starts again from Only me */
+function shTakenBack(msg) {
+  const x = E.target && E.target.mode === "older" ? rvList().find(r => r.id === E.target.id) : T.review;
+  if (x) x.shared = 0;
+  E.share = E.wasShared = false;
+  renderTab();
+  if ($("e-msg")) $("e-msg").textContent = msg;
+}
 const shSeg = (id, opts, on, label) => `<span class="seg" id="${esc(id)}" role="group" aria-label="${esc(label)}">${opts.map(([v, l, i]) => `<span data-v="${esc(v)}" class="${esc(v === on ? "on" : "")}">${i ? ico(i) + " " : ""}${esc(l)}</span>`).join("")}</span>`;
 function shRowHTML() {
   if (!shOn() || !(T.people.others || E.share)) return "";   // nobody else here: nothing to ask
@@ -138,18 +160,26 @@ async function shFirst(rv) {
 
 /* ---------- a review on its own page ---------- */
 async function viewShared(sid, cid) {   // cid: the comment a notice is about
-  const r = await api("/api/shared/" + encodeURIComponent(sid || ""));
+  const still = pageStill(), r = await api("/api/shared/" + encodeURIComponent(sid || ""));
+  if (!still()) return;
   if (!r.ok) { page.innerHTML = `<div class="empty">This review is not shared any more. <a class="score" href="#/home">Back home</a></div>`; return; }
-  const covered = r.spoilers !== "no" && !r.mine, to = r.key ? "#/title/" + encodeURIComponent(r.key) : "";
+  const covered = r.covered === true, to = r.key ? "#/title/" + encodeURIComponent(r.key) : "";
   page.innerHTML = `<div class="sh-page">${to ? `<a class="jumpback" id="shback" href="${esc(to)}">← ${esc(r.label)}</a>` : ""}
     <div class="sh-head">${to ? `<a href="${esc(to)}">${poster(r.poster, r.label)}</a>` : poster("", r.label)}<div class="sh-by">
       <div class="row" style="gap:12px;flex-wrap:nowrap">${shFace(r, "big")}<div><b>${esc(r.mine ? r.name + " (you)" : r.name)}</b><small>${esc(r.label)} · ${esc(fmtDate(r.created))}${esc(r.updated && r.updated !== r.created ? " · edited " + fmtDate(r.updated) : "")}</small></div></div>
       ${r.rating == null ? "" : `<div class="big ${esc(mrc(r.rating))}">${esc(fmtN(r.rating))}<small> /10</small></div>`}</div></div>
     ${r.mine ? `<p class="small muted">${esc(r.spoilers === "no" ? "This is how the others read it." : "The others see the text covered until they choose to read it.")}</p>` : ""}
-    <div class="rev">${r.title ? `<h3>${esc(r.title)}</h3>` : ""}${covered ? `<div class="sh-veil" id="shveil"><p>${ico("eye")} ${esc(r.spoilers === "yes" ? r.name + " says this review contains spoilers." : r.name + " has not said yet whether this review contains spoilers.")}</p><button type="button" class="btn-p" id="shshow">Read it anyway</button></div>` : ""}
+    <div class="rev"><h3 id="shtitle" ${esc(r.title ? "" : "hidden")}>${esc(r.title)}</h3>${covered ? `<div class="sh-veil" id="shveil"><p>${ico("eye")} ${esc(r.spoilers === "yes" ? r.name + " says this review contains spoilers." : r.name + " has not said yet whether this review contains spoilers.")}</p><button type="button" class="btn-p" id="shshow">Read it anyway</button></div>` : ""}
       <div class="body" id="shbody" ${esc(covered ? "hidden" : "")}>${r.body ? esc(r.body) : '<span class="dim">(no text)</span>'}</div></div>${cmBoxHTML()}</div>`;
   if (!covered) cmStart(r.sid, cid);   // comments.js; they may tell the story too: covered with the text
-  if ($("shshow")) $("shshow").onclick = () => { $("shveil").remove(); $("shbody").hidden = false; cmStart(r.sid, cid); };
+  if ($("shshow")) $("shshow").onclick = async () => {   // 0.9.8: its words come only now
+    const w = await api("/api/shared/" + encodeURIComponent(r.sid) + "?open=1");
+    if (!$("shveil")) return;
+    if (!w.ok) { toast(w.msg || "Could not read it", true); return; }
+    $("shtitle").textContent = w.title || ""; $("shtitle").hidden = !w.title;
+    if (w.body) $("shbody").textContent = w.body;
+    $("shveil").remove(); $("shbody").hidden = false; cmStart(r.sid, cid, true);
+  };
 }
 
 /* ---------- Settings › Reviews, and the admin's switch in Settings › Users ---------- */
@@ -194,9 +224,10 @@ async function shAdmin(box) {
 const SH_SP = [["no", "No spoilers", "Nobody finds them covered."], ["yes", "They contain spoilers", "The others see that they do, and choose whether to read."]];
 const shRadios = l => l.map(([v, t, d]) => `<label class="sh-opt"><input type="radio" name="sh-sp" value="${esc(v)}"><span><b>${esc(t)}</b><small>${esc(d)}</small></span></label>`).join("");
 const shPicked = () => (document.querySelector('[name="sh-sp"]:checked') || {}).value || "";
-function shBulkWho(n, send) {
+const shHidden = n => n ? `<p class="note"><b>${esc(plural(n, "of them is", "of them are"))} hidden by the filters or the search</b>, and changes too.</p>` : "";
+function shBulkWho(n, send, hidden) {
   let all = null;
-  modal(`<h3>Who reads · ${esc(plural(n, "review"))}</h3><div id="sh-bw">${shSeg("sh-bseg", [["me", "Only me", "lock"], ["all", "People here", "eye"]], "", "Who reads")}</div>
+  modal(`<h3>Who reads · ${esc(plural(n, "review"))}</h3>${shHidden(hidden)}<div id="sh-bw">${shSeg("sh-bseg", [["me", "Only me", "lock"], ["all", "People here", "eye"]], "", "Who reads")}</div>
     <div id="sh-bsp" hidden><p class="note" style="margin-top:14px">Do they contain spoilers? If you do not know for all of them, the others see the ones without an answer covered until you give it, on the review or from here with <b>Spoilers</b>.</p>
       <div id="sh-bopts">${shRadios(SH_SP.concat([["later", "I will say later", "Covered until I answer. Answers already given stay."]]))}</div></div>
     <div class="msg" id="sh-bmsg"></div><div class="row" style="margin-top:14px"><button type="button" class="btn-g" id="bkx">Cancel</button><span class="sp"></span><button type="button" class="btn-p" id="bkok">Apply</button></div>`);
@@ -210,8 +241,8 @@ function shBulkWho(n, send) {
     send("share", { shared: all, spoilers: shPicked() });
   };
 }
-function shBulkSpoilers(n, send) {
-  modal(`<h3>Spoilers · ${esc(plural(n, "review"))}</h3><p class="note">The answer goes on all of them. It does not change who can read them.</p><div id="sh-bopts">${shRadios(SH_SP)}</div>
+function shBulkSpoilers(n, send, hidden) {
+  modal(`<h3>Spoilers · ${esc(plural(n, "review"))}</h3>${shHidden(hidden)}<p class="note">The answer goes on all of them. It does not change who can read them.</p><div id="sh-bopts">${shRadios(SH_SP)}</div>
     <div class="msg" id="sh-bmsg"></div><div class="row" style="margin-top:14px"><button type="button" class="btn-g" id="bkx">Cancel</button><span class="sp"></span><button type="button" class="btn-p" id="bkok">Apply</button></div>`);
   $("sh-bopts").onchange = () => { $("sh-bopts").classList.remove("ed-miss"); $("sh-bmsg").textContent = ""; };
   $("bkx").onclick = closeModal;

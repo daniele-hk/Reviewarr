@@ -23,7 +23,7 @@ DDL = """CREATE TABLE IF NOT EXISTS requests (id INTEGER PRIMARY KEY AUTOINCREME
          state TEXT NOT NULL DEFAULT 'pending', decided_by TEXT NOT NULL DEFAULT '', decided_at TEXT NOT NULL DEFAULT '',
          reason TEXT NOT NULL DEFAULT '', profile INTEGER NOT NULL DEFAULT 0, root TEXT NOT NULL DEFAULT '',
          size INTEGER NOT NULL DEFAULT 0, arrived_at TEXT NOT NULL DEFAULT '', error TEXT NOT NULL DEFAULT '', auto INTEGER NOT NULL DEFAULT 0,
-         source TEXT NOT NULL DEFAULT '', in_lib_at TEXT NOT NULL DEFAULT '')"""
+         source TEXT NOT NULL DEFAULT '', in_lib_at TEXT NOT NULL DEFAULT '', perm TEXT NOT NULL DEFAULT '', adding TEXT NOT NULL DEFAULT '')"""
 DDL_VOTES = """CREATE TABLE IF NOT EXISTS request_votes (req_id INTEGER NOT NULL, owner TEXT NOT NULL COLLATE NOCASE, at TEXT NOT NULL,
                PRIMARY KEY (req_id, owner))"""
 DDL_USER = """CREATE TABLE IF NOT EXISTS user_discover (owner TEXT PRIMARY KEY COLLATE NOCASE, data TEXT NOT NULL)"""
@@ -193,6 +193,31 @@ def _arr_id(item, kind):
     return "sonarr", int(tvdb) if tvdb.isdigit() else None
 
 
+def same_title(item, kind, ext_id, app, arr_id):
+    """0.9.8: every (kind, id) this title is known by. An anime has two pages, the TMDB one and one for each MyAnimeList
+    season: what an admin blocked or Library care removed under one of them counts for the others."""
+    out, tid = {(kind, ext_id)}, str(item.get("tmdb") or "")
+    if tid.isdigit():
+        out.add(("movie" if app == "radarr" else "show", int(tid)))
+    try:
+        from . import mal
+        ids = mal.load_ids(download=False)
+        if app == "sonarr" and arr_id:
+            out |= {("anime", m) for m, t in (ids.get("mal2tvdb") or {}).items() if t == arr_id}
+        elif app == "radarr" and item.get("imdb") and (ids.get("imdb") or {}).get(item["imdb"]):
+            out.add(("anime", int(ids["imdb"][item["imdb"]])))
+    except (OSError, ValueError, TypeError, AttributeError):   # no table yet: the ids of the page alone
+        pass
+    return out
+
+
+def permission_of(item, same):
+    """Which permission it needs, by what the title is and not by the page it was asked from."""
+    if item.get("anime") or any(k == "anime" for k, _ in same):
+        return "anime"
+    return "movie" if item.get("level") == "movie" else "show"
+
+
 def in_arr(app, arr_id):
     from . import arr
     if not arr_id:
@@ -219,9 +244,14 @@ def _blocked(kind, ext_id):
         return bool(c.execute("SELECT 1 FROM discover_blocklist WHERE kind = ? AND ext_id = ?", (kind, ext_id)).fetchone())
 
 
+def _blocked_any(kind, ext_id, same):
+    """Whether an admin blocked the title under any of its numbers (same_title)."""
+    return any(_blocked(k, i) for k, i in {(kind, ext_id)} | same)
+
+
 # ---------------------------------------------------------------- rows
 COLS = ("id", "kind", "ext_id", "title", "year", "poster", "item_key", "app", "arr_id", "seasons", "owner", "at", "state",
-        "decided_by", "decided_at", "reason", "profile", "root", "size", "arrived_at", "error", "auto", "source")
+        "decided_by", "decided_at", "reason", "profile", "root", "size", "arrived_at", "error", "auto", "source", "perm", "adding")
 
 
 def _row(r):
@@ -298,9 +328,10 @@ def state_for(who, item, p):
         return out
     if p["admin"]:
         return out                      # admins add straight away (the Add button), no request
-    if _blocked(kind, ext_id):
+    same = same_title(item, kind, ext_id, app, arr_id)
+    if _blocked_any(kind, ext_id, same):
         return out
-    if may_request(p, kind) and not (p["released_only"] and not _released(item)):
+    if may_request(p, permission_of(item, same)) and not (p["released_only"] and not _released(item)):
         out["can"] = True
     elif p["paused"]:
         out["paused"] = True
@@ -324,14 +355,15 @@ def create(who, item, seasons, p, source=""):
     kind, ext_id = k
     if p["admin"]:
         raise Refused("Admins add titles straight to Radarr / Sonarr", 400)
-    if not may_request(p, kind):
+    target = "movie" if (kind == "movie" or (kind == "anime" and item.get("level") == "movie")) else "show"
+    app, arr_id = _arr_id(item, kind if target == "show" else "movie")
+    same = same_title(item, kind, ext_id, app, arr_id)
+    if not may_request(p, permission_of(item, same)):
         raise Refused("Requests are paused for your account" if p["paused"] else "Your account cannot request this", 403)
     if p["released_only"] and not _released(item):
         raise Refused("You can request this once it is out", 403)
-    if _blocked(kind, ext_id):
+    if _blocked_any(kind, ext_id, same):
         raise Refused("This title cannot be requested", 403)
-    target = "movie" if (kind == "movie" or (kind == "anime" and item.get("level") == "movie")) else "show"
-    app, arr_id = _arr_id(item, kind if target == "show" else "movie")
     if app == "radarr" and not arr_id:
         raise Refused("This movie cannot be requested (no TMDB id)", 400)
     from . import arr
@@ -357,16 +389,23 @@ def create(who, item, seasons, p, source=""):
             raise Refused("Too many requests are waiting", 429)
         prof, root = quality(who, kind)
         poster = item.get("poster_path") or ""
-        cur = c.execute("INSERT INTO requests (kind, ext_id, title, year, poster, item_key, app, arr_id, seasons, owner, at, profile, root, source) "
-                        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        cur = c.execute("INSERT INTO requests (kind, ext_id, title, year, poster, item_key, app, arr_id, seasons, owner, at, profile, root, source, perm) "
+                        "SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM requests WHERE state IN ('pending','approved') AND "
+                        "((kind = ? AND ext_id = ?) OR (app = ? AND arr_id = ? AND arr_id > 0))) "   # two at once, or the same series under another id
+                        "AND EXISTS (SELECT 1 FROM users WHERE username = ?)",   # a list still being read when its owner was deleted
                         (kind, ext_id, str(item.get("title") or "")[:300], str(item.get("year") or "")[:4],
                          poster[:300] if poster.startswith("/") else "", str(item.get("key") or "")[:40], app, arr_id,
-                         json.dumps(chosen) if chosen else "", who, now(), prof, root, str(source or "")[:60]))
-        rid = cur.lastrowid
+                         json.dumps(chosen) if chosen else "", who, now(), prof, root, str(source or "")[:60], permission_of(item, same), kind, ext_id, app, arr_id, who))
+        rid = cur.lastrowid if cur.rowcount == 1 else 0
         c.commit()
+    from .auth import get_user
+    if not rid and not get_user(who):
+        raise Refused("This account is gone", 403)
+    if not rid:
+        raise Refused("Already requested: press Me too instead", 409)
     auto = p["auto_movie"] if target == "movie" else p["auto_show"]
     from .care import removed_before
-    gone = removed_before(kind, ext_id)   # 0.8.9: asked again after Library care removed it: an admin decides
+    gone = removed_before(kind, ext_id) or next((x for x in (removed_before(k, i) for k, i in sorted(same)) if x), None)   # 0.8.9: asked again after Library care removed it: an admin decides
     if auto and not gone:
         try:
             approve("auto", rid, auto=True)
@@ -393,7 +432,10 @@ def add_direct(by, item, opts, source=""):
     app, arr_id = _arr_id(item, kind if target == "show" else "movie")
     if not arr.configured(app):
         raise Refused("%s is not set up" % ("Radarr" if app == "radarr" else "Sonarr"), 400)
-    if (app == "radarr" and not arr_id) or in_arr(app, arr_id) or _blocked(kind, ext_id):
+    if (app == "radarr" and not arr_id) or in_arr(app, arr_id):
+        return False
+    same = same_title(item, kind, ext_id, app, arr_id)
+    if _blocked_any(kind, ext_id, same):
         return False
     q = (opts or {}).get("movie" if target == "movie" else kind) or {}
     dprof, droot = quality(by, "movie" if target == "movie" else kind)
@@ -404,10 +446,20 @@ def add_direct(by, item, opts, source=""):
         if r["state"] != "pending":
             return False
         from .care import removed_before
-        if removed_before(kind, ext_id):   # 0.8.13 (hardening): as create(): removed by Library care before, an admin decides
+        if removed_before(kind, ext_id) or any(removed_before(k, i) for k, i in same):   # 0.8.13 (hardening): as create(): removed by Library care before, an admin decides
             return False
         approve(by, r["id"], prof, root)
         return True
+    from .care import removed_before, removed_direct
+
+    def deleted_here():   # 0.9.8: deleted by Library care or from its page: a list never brings it back, an admin does
+        if not (removed_before(kind, ext_id) or any(removed_before(k, i) for k, i in same) or removed_direct(app, arr_id)):
+            return False
+        from .logs import log
+        log("app", "List of %s: %s not added again, it was deleted from here" % (by, str(item.get("title") or "")[:100]), user="")
+        return True
+    if deleted_here():
+        return False
     try:
         if app == "sonarr" and not arr_id:
             title = str(item.get("title") or "")
@@ -419,6 +471,8 @@ def add_direct(by, item, opts, source=""):
                 log("app", "List of %s: %s not added to Sonarr, the search by title gives %d series" % (by, title[:100], len(found)), user="")
                 return False
             arr_id = int(found[0]["id"])
+            if deleted_here():
+                return False
         if app == "radarr":
             arr.radarr_add(arr_id, prof, root, search)
         else:
@@ -442,15 +496,30 @@ def _what(r):
 
 
 def cancel(who, rid):
+    with _answer_lock:   # an approval that starts now finds it gone, one under way is not left without its request
+        _busy(rid)
+        r = get(rid)
+        if not r or r["owner"].lower() != who.lower():
+            raise Refused("Request not found", 404)
+        if r["state"] != "pending":
+            raise Refused("Only a request still waiting can be cancelled", 409)
+        with db() as c:
+            c.execute("DELETE FROM requests WHERE id = ?", (rid,))
+            c.execute("DELETE FROM request_votes WHERE req_id = ?", (rid,))
+            c.commit()
+
+
+PAGE = {"movie": "tmdb:movie:%d", "show": "tmdb:tv:%d", "anime": "mal:%d"}   # the title page of a request
+
+
+def may_vote(who, rid, p, page):
+    """page: the title page it is pressed on. Who may not see the others' requests reaches one only from its title:
+    the same 404 for a request that is not there."""
+    if may_manage(p) or p["see_others"]:
+        return
     r = get(rid)
-    if not r or r["owner"].lower() != who.lower():
+    if not r or (r["owner"].lower() != who.lower() and page != PAGE[r["kind"]] % r["ext_id"]):
         raise Refused("Request not found", 404)
-    if r["state"] != "pending":
-        raise Refused("Only a request still waiting can be cancelled", 409)
-    with db() as c:
-        c.execute("DELETE FROM requests WHERE id = ?", (rid,))
-        c.execute("DELETE FROM request_votes WHERE req_id = ?", (rid,))
-        c.commit()
 
 
 def vote(who, rid, on):
@@ -468,7 +537,63 @@ def vote(who, rid, on):
     return len(votes(rid))
 
 
+def _has(app, arr_id):
+    from . import arr
+    try:
+        return arr.has(app, arr_id)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _there(r, by, auto):
+    """Radarr / Sonarr had the title before this request: it is answered, and the title stays the admin's own. Without
+    its id there (arr_id) Library care never looks after it, so a request cannot lead to its files being deleted."""
+    with db() as c:
+        c.execute("UPDATE requests SET state = 'available', decided_by = ?, decided_at = ?, arr_id = 0, arrived_at = ?, error = '', reason = '', auto = ? WHERE id = ?",
+                  ("" if auto else by, now(), now(), 1 if auto else 0, r["id"]))
+        c.commit()
+    _notify(r["owner"], "request", "Already there: %s" % r["title"], "%s had it before you asked." % ("Radarr" if r["app"] == "radarr" else "Sonarr"), _link(r), "req-ok:%d" % r["id"])
+    return get(r["id"])
+
+
+def _adding(rid, at):
+    with db() as c:
+        c.execute("UPDATE requests SET adding = ? WHERE id = ?", (at, rid))
+        c.commit()
+
+
+def _ours(r, arr_id):
+    """Radarr / Sonarr has the title, and this request had been asking to add it: the answer got lost, and what is there is
+    what it added. Only when it arrived there in those minutes: one an admin added at another time stays the admin's own."""
+    from . import arr
+    try:
+        asked = datetime.fromisoformat(r["adding"])
+        came = arr.added_at(r["app"], arr_id)
+    except Exception:  # noqa: BLE001  never asked, or it does not say when
+        return False
+    return came is not None and -120 <= (came - asked).total_seconds() <= 300
+
+
+_answer_lock = threading.Lock()
+_answering = set()   # requests being added to Radarr / Sonarr right now: nobody else answers or cancels them
+
+
+def _busy(rid):
+    if rid in _answering:
+        raise Refused("This request is being answered right now", 409)
+
+
 def approve(by, rid, profile=None, root=None, auto=False):
+    with _answer_lock:
+        _busy(rid)
+        _answering.add(rid)
+    try:
+        return _approve(by, rid, profile, root, auto)
+    finally:
+        _answering.discard(rid)
+
+
+def _approve(by, rid, profile=None, root=None, auto=False):
     """Adds the title to Radarr / Sonarr with the user's quality (or the one the admin picked) and marks it approved."""
     from . import arr
     r = get(rid)
@@ -485,20 +610,32 @@ def approve(by, rid, profile=None, root=None, auto=False):
     try:
         if r["app"] == "sonarr" and not arr_id:
             found = [x for x in arr.lookup("sonarr", r["title"]) if not r["year"] or str(x.get("year") or "") == r["year"]]
-            if not found:
+            if len(found) > 1:   # never the first of several: only the one with that very title
+                found = [x for x in found if str(x.get("title") or "").casefold() == r["title"].casefold()]
+            if len(found) != 1:
                 raise ValueError("Sonarr could not find it by name: add it by hand, then decline the request")
             arr_id = int(found[0]["id"])
-        if r["app"] == "radarr":
+        there = arr.has(r["app"], arr_id)
+        if there and not _ours(r, arr_id):
+            return _there(r, by, auto)
+        if not there:
+            _adding(rid, now())   # before asking: the answer may get lost while the title is added all the same
+        if there:   # it was: this is the answer that got lost
+            pass
+        elif r["app"] == "radarr":
             arr.radarr_add(arr_id, prof, rt, True)
         else:
             arr.sonarr_add(arr_id, prof, rt, True, anime=r["kind"] == "anime", seasons=r["seasons"] or None)
     except ValueError as e:
         msg = str(e)
-        if "already" not in msg.lower():
-            with db() as c:
-                c.execute("UPDATE requests SET error = ? WHERE id = ?", (msg[:300], rid))
-                c.commit()
-            raise Refused(msg, 400) from None
+        if "already" in msg.lower() and _has(r["app"], arr_id):
+            return _there(r, by, auto)
+        if type(e) is ValueError:   # a plain no: nothing was added
+            _adding(rid, "")
+        with db() as c:
+            c.execute("UPDATE requests SET error = ? WHERE id = ?", (msg[:300], rid))
+            c.commit()
+        raise Refused(msg, 400) from None
     except Exception as e:  # noqa: BLE001
         from .util import safe_error
         msg = safe_error(e, ("Radarr" if r["app"] == "radarr" else "Sonarr") + ": ")
@@ -507,7 +644,7 @@ def approve(by, rid, profile=None, root=None, auto=False):
             c.commit()
         raise Refused(msg, 502) from None
     with db() as c:
-        c.execute("UPDATE requests SET state = 'approved', decided_by = ?, decided_at = ?, profile = ?, root = ?, arr_id = ?, error = '', reason = '', auto = ? "
+        c.execute("UPDATE requests SET state = 'approved', decided_by = ?, decided_at = ?, profile = ?, root = ?, arr_id = ?, error = '', reason = '', auto = ?, adding = '' "
                   "WHERE id = ?", ("" if auto else by, now(), prof, rt, arr_id, 1 if auto else 0, rid))
         c.commit()
     if not auto:
@@ -517,15 +654,17 @@ def approve(by, rid, profile=None, root=None, auto=False):
 
 
 def decline(by, rid, reason):
-    r = get(rid)
-    if not r:
-        raise Refused("Request not found", 404)
-    if r["state"] != "pending":
-        raise Refused("This request was already answered", 409)
     reason = " ".join(str(reason or "").split())[:MAX_REASON]
-    with db() as c:
-        c.execute("UPDATE requests SET state = 'declined', decided_by = ?, decided_at = ?, reason = ? WHERE id = ?", (by, now(), reason, rid))
-        c.commit()
+    with _answer_lock:
+        _busy(rid)
+        r = get(rid)
+        if not r:
+            raise Refused("Request not found", 404)
+        if r["state"] != "pending":
+            raise Refused("This request was already answered", 409)
+        with db() as c:
+            c.execute("UPDATE requests SET state = 'declined', decided_by = ?, decided_at = ?, reason = ? WHERE id = ?", (by, now(), reason, rid))
+            c.commit()
     _notify(r["owner"], "request", "Declined: %s" % r["title"], reason or "An admin declined it.", "#/discover/requests", "req-no:%d" % rid)
     return get(rid)
 
@@ -570,7 +709,7 @@ def listing(who, scope, p, limit=200):
     manage = may_manage(p)
     for r in rows:
         vs = vmap.get(r["id"], [])
-        d = {k: r[k] for k in ("id", "kind", "ext_id", "title", "year", "item_key", "app", "seasons", "at", "state", "reason", "size", "arrived_at", "source")}
+        d = {k: r[k] for k in ("id", "kind", "ext_id", "title", "year", "item_key", "app", "seasons", "at", "state", "size", "arrived_at")}
         d["poster"] = "/api/tmdb-img?p=" + r["poster"] if r["poster"] else ""
         d["what"] = _what(r)
         d["votes"] = len(vs)
@@ -583,7 +722,7 @@ def listing(who, scope, p, limit=200):
         if manage or d["mine"] or p["see_others"]:
             d["owner"] = r["owner"]
         if manage or d["mine"]:
-            d["decided_by"] = r["decided_by"]
+            d.update(decided_by=r["decided_by"], reason=r["reason"], source=r["source"])   # why it was declined, whose list asked
         if manage:
             d.update(profile=r["profile"], root=r["root"], error=r["error"])
         out.append(d)
@@ -719,6 +858,7 @@ def in_library():
     a notice "Ready to watch" to the one who asked and to everyone who said Me too, with the title's library page.
     Returns how many."""
     from . import mal
+    from .care import same_title
     from .library import lib
     by_tmdb, by_mal = {}, {}
     for i in list(lib["items"].values()):
@@ -735,7 +875,7 @@ def in_library():
     n = 0
     for r in rows:
         key = by_mal.get(r["ext_id"]) if r["kind"] == "anime" else by_tmdb.get((r["kind"], str(r["ext_id"])))
-        if not key:
+        if not key or (r["arr_id"] and not same_title(lib["items"].get(key), r["app"], r["arr_id"])):
             continue
         with db() as c:
             c.execute("UPDATE requests SET in_lib_at = ?, item_key = ?, state = 'available', "   # its cards now open the library page

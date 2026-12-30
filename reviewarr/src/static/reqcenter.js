@@ -49,6 +49,7 @@ async function viewRequests(sub) {
   else if (CARE_SUBS.includes(scope)) body = await careBody(scope);
   else if (HUB_SRV_SUBS.includes(scope)) body = scope === "nowplaying" ? await nowBody() : await hubSrvBody();   // 0.8.16: nowplaying.js
   else body = rcCardsHTML(j.items, scope, manage);
+  if (seq !== dscSeq || current.split("/")[0] !== "discover") return pageGone();
   page.innerHTML = jumpBackHTML() + '<h1 class="h1">Media hub</h1>' +   // 0.8.15: its own place in the menu
     (lpOn() ? `<button type="button" class="lpsec rcsec" id="lpopen" aria-haspopup="dialog"><b></b>${c && c.badge ? `<em>${esc(c.badge)}</em>` : ""}<small>all sections ▾</small></button>${lpPanel(`<nav class="rcrail rcpanel" aria-label="Media hub">${rail}</nav>`, "Media hub", false)}<div class="rcmain" id="rcmain">${body}</div>`
       : `<div class="rqcenter"><nav class="rcrail" aria-label="Media hub">${rail}</nav><div class="rcmain" id="rcmain">${body}</div></div>`);

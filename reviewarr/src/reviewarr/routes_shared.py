@@ -1,11 +1,11 @@
 """0.9.7 the reviews people of this Reviewarr share with each other (shared.py): reading one, its author's photo, and the
 two switches (each user's own for new reviews, the admin's for everybody). Sharing itself is part of saving a review and
 of My reviews › Select (routes.py)."""
-from flask import Blueprint, Response, jsonify
+from flask import Blueprint, Response, jsonify, request
 
 from . import comments, shared
 from .auth import admin_required, is_admin, owner, too_often
-from .db import get_prefs, set_prefs
+from .db import change_prefs
 from .logs import log
 from .settings import update_section
 from .util import json_body
@@ -15,7 +15,8 @@ bp = Blueprint("shared", __name__)
 
 @bp.get("/api/shared/<sid>")
 def shared_get(sid):
-    """One shared review, whole. The same 404 whether it never was, is private again, or the admin switched it off."""
+    """One shared review. The same 404 whether it never was, is private again, or the admin switched it off.
+    0.9.8: one with spoilers, or with no answer about them, comes without its words until the reader asks for them (?open=1)."""
     r = shared.one(sid)
     if not r:
         return jsonify(ok=False, msg="This review is not shared any more"), 404
@@ -24,7 +25,11 @@ def shared_get(sid):
     item = find(r["plex_key"], r["ref"])   # as the reader sees the title: the library, or one they added themselves
     if item and item["ref"] != r["ref"]:
         item = find(None, r["ref"])
-    return jsonify(ok=True, mine=r["name"].lower() == owner().lower(), photo=has_photo(r["name"]), key=item["key"] if item else "",
+    mine = r["name"].lower() == owner().lower()
+    covered = r["spoilers"] != "no" and not mine and request.args.get("open") != "1"
+    if covered:
+        r = dict(r, title="", body="")
+    return jsonify(ok=True, mine=mine, covered=covered, photo=has_photo(r["name"]), key=item["key"] if item else "",
                    poster=img_url(item) if item else "", label=item["label"] if item else r["label"],
                    **{k: r[k] for k in ("sid", "name", "level", "title", "body", "rating", "created", "updated", "spoilers")})
 
@@ -40,7 +45,7 @@ def shared_photo(name):
 def comments_get(sid):
     """The comments under a shared review: for who can read the review."""
     try:
-        return jsonify(ok=True, items=comments.listing(sid, owner(), is_admin()))
+        return jsonify(ok=True, items=comments.listing(sid, owner(), is_admin(), opened=request.args.get("open") == "1"))
     except comments.Refused as e:
         return jsonify(ok=False, msg=str(e)), e.code
 
@@ -54,6 +59,17 @@ def comments_add(sid):
         b = json_body()
         comments.add(sid, owner(), b.get("text"), b.get("spoiler", False), b.get("parent", 0))
         return jsonify(ok=True, items=comments.listing(sid, owner(), is_admin()))
+    except comments.Refused as e:
+        return jsonify(ok=False, msg=str(e)), e.code
+
+
+@bp.get("/api/shared/<sid>/comments/<int:cid>/words")
+def comments_words(sid, cid):
+    """The words of a comment marked as a spoiler, when the reader uncovers it."""
+    if cid >= 2 ** 53:
+        return jsonify(ok=False, msg="Comment not found"), 404
+    try:
+        return jsonify(ok=True, body=comments.words(sid, cid))
     except comments.Refused as e:
         return jsonify(ok=False, msg=str(e)), e.code
 
@@ -82,7 +98,10 @@ def comments_delete(sid, cid):
         who = comments.remove(sid, cid, owner(), is_admin())
         if who.lower() != owner().lower():
             log("app", "%s deleted a comment of %s" % (owner(), who))
-        return jsonify(ok=True, items=comments.listing(sid, owner(), is_admin()))
+        try:
+            return jsonify(ok=True, items=comments.listing(sid, owner(), is_admin()))
+        except comments.Refused:   # deleted, on a review that cannot be read any more
+            return jsonify(ok=True, items=[])
     except comments.Refused as e:
         return jsonify(ok=False, msg=str(e)), e.code
 
@@ -93,9 +112,7 @@ def share_new():
     v = json_body().get("on")
     if not isinstance(v, bool):
         return jsonify(ok=False, msg="Say on or off"), 400
-    p = get_prefs(owner())
-    p["share_new"] = v
-    set_prefs(owner(), p)
+    change_prefs(owner(), lambda p: p.update(share_new=v))
     return jsonify(ok=True, share_new=v)
 
 
@@ -105,9 +122,7 @@ def share_ratings():
     v = json_body().get("on")
     if not isinstance(v, bool):
         return jsonify(ok=False, msg="Say on or off"), 400
-    p = get_prefs(owner())
-    p["share_ratings"] = v
-    set_prefs(owner(), p)
+    change_prefs(owner(), lambda p: p.update(share_ratings=v))
     return jsonify(ok=True, share_ratings=v)
 
 

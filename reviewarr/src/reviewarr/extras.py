@@ -10,7 +10,7 @@ import time
 import urllib.parse
 import urllib.request
 
-from . import tmdb
+from . import netguard, tmdb
 from .util import urlopen
 
 UA = "Reviewarr/0.5 (self-hosted review journal)"
@@ -27,6 +27,7 @@ def _sparql(q):
     """One query at a time, a little apart: the Wikidata query service throttles clients that hurry."""
     url = SPARQL + "?" + urllib.parse.urlencode({"query": q, "format": "json"})
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/sparql-results+json"})
+    netguard.waits()
     with _wd_lock:
         wait = 1.5 - (time.time() - _wd_last[0])
         if wait > 0:
@@ -304,6 +305,7 @@ def _warm(item):
     if len(jobs) < 2:
         return
     from concurrent.futures import ThreadPoolExecutor
+    netguard.waits()
     with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
         for fn, arg in jobs:
             pool.submit(fn, arg)

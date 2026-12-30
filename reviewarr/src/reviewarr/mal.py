@@ -14,6 +14,7 @@ import urllib.parse
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
 
+from . import netguard
 from .db import db
 from .secretbox import get_secret
 from .util import CACHE_DIR, now, read_json, safe_error, urlopen, write_json
@@ -54,6 +55,7 @@ def enabled():
 # --------------------------------------------------------------------------
 def _get(url, headers=None):
     """One request at a time; Jikan allows about 3 a second and 60 a minute."""
+    netguard.waits()   # before the line, not at its end: standing in it holds a thread too
     with _net:
         wait = (0.35 if source() == "api" else 1.1) - (time.time() - _pace["at"])
         if wait > 0:
@@ -196,11 +198,28 @@ def cached(mal_id):
     return (e or {}).get("d")
 
 
+MAX_OUTSIDE = 3000   # entries kept that are neither of the library nor of its franchises (pages opened from Discover)
+
+
+def _trim(data):
+    """The oldest entries of outside go, a third at a time, once there are too many."""
+    if len(data) <= MAX_OUTSIDE:
+        return
+    ours = {str(m["mal"]) for m in matches().values() if m.get("mal")} | set(franchises().get("by_id") or {})
+    out = sorted((k for k in data if k not in ours), key=lambda k: data[k].get("at", 0))
+    if len(out) > MAX_OUTSIDE:
+        for k in out[:len(out) - MAX_OUTSIDE * 2 // 3]:
+            del data[k]
+
+
 def get(mal_id, refresh=False):
     """The entry (from cache when fresh enough); None when MAL cannot be reached and nothing is cached."""
     key = str(int(mal_id))
     e = _load().get(key)
-    if e and not refresh and _fresh(e):
+    only = netguard.kept()
+    if e and not refresh and (only or _fresh(e)):
+        if only and not _fresh(e):
+            only.stale = True
         return e["d"]
     try:
         d = fetch(mal_id)
@@ -217,6 +236,7 @@ def get(mal_id, refresh=False):
     state["error"] = ""
     with _cache_lock:
         _cache["data"][key] = {"at": time.time(), "d": d}
+        _trim(_cache["data"])
         if not _cache["dirty"]:
             _cache["dirty"] = time.time()
     return d
@@ -248,17 +268,31 @@ def load_ids(download=True):
                          max_bytes=40 * 1024 * 1024, total=900) as r:
                 raw = r.read(40 * 1024 * 1024)
             data = json.loads(raw)
-            if not isinstance(data, dict):
+            if not isinstance(data, dict) or not _read_ids(data)["tvdb"]:   # the last good one stays
                 raise ValueError("unexpected ID table")
             os.makedirs(CACHE_DIR, exist_ok=True)
             write_json(IDS_PATH, data)
         except Exception as e:  # noqa: BLE001
             state["error"] = safe_error(e, "ID table: ")
             data = read_json(IDS_PATH, {})
+    _ids.update(_read_ids(data or {}), at=time.time() if data else 0.0)
+    return _ids
+
+
+def _whole(v):
+    """A number of the table, None when it is not one (a list of ids, a word): that row does without."""
+    try:
+        return int(v)
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _read_ids(data):
     tvdb, imdb, mal2al, mal2tvdb, mal2season = {}, {}, {}, {}, {}
-    for v in (data or {}).values():
+    for v in data.values() if isinstance(data, dict) else ():
         if not isinstance(v, dict) or not isinstance(v.get("mal_id"), int):
             continue
+        v = dict(v, tvdb_id=_whole(v.get("tvdb_id")), tvdb_season=_whole(v.get("tvdb_season")), tvdb_epoffset=_whole(v.get("tvdb_epoffset")))
         if isinstance(v.get("anilist_id"), int):
             mal2al[v["mal_id"]] = v["anilist_id"]
         if v.get("tvdb_id"):
@@ -272,14 +306,14 @@ def load_ids(download=True):
                 imdb.setdefault(i.strip(), v["mal_id"])
     for k in tvdb:
         tvdb[k].sort()
-    _ids.update(tvdb=tvdb, imdb=imdb, mal2al=mal2al, mal2tvdb=mal2tvdb, mal2season=mal2season, at=time.time() if data else 0.0)
-    return _ids
+    return {"tvdb": tvdb, "imdb": imdb, "mal2al": mal2al, "mal2tvdb": mal2tvdb, "mal2season": mal2season}
 
 
 # --------------------------------------------------------------------------
 # Matching library items (shows, seasons, movies) to MAL entries
 # --------------------------------------------------------------------------
 _mm = {"map": None, "at": 0.0}   # 0.8.15: the whole table in memory (read for every anime title: 390 reads per minute)
+_broken = set()   # library keys whose matching failed for a reason of Reviewarr's own
 MATCH_TTL = 30   # every write here forgets it at once; the time only covers writes from elsewhere (keys.move_db)
 
 
@@ -396,6 +430,7 @@ def anilist(gql, variables=None, max_bytes=2 * 1024 * 1024):
     """0.8.6: one AniList GraphQL query (public API, no key), paced with the other AniList lookups of this module
     (one every two seconds). Returns its "data"; raises when AniList does not answer or reports errors."""
     body = json.dumps({"query": gql, "variables": variables or {}}).encode()
+    netguard.waits()
     with _al["lock"]:
         wait = 2 - (time.time() - _al["last"])
         if wait > 0:
@@ -421,6 +456,7 @@ def _by_anilist(title, year, kind, query=None):
     gql = ("query ($s: String) { Page(perPage: 8) { media(search: $s, type: ANIME) { idMal format episodes "
            "startDate { year } title { romaji english native } synonyms } } }")
     body = json.dumps({"query": gql, "variables": {"s": q}}).encode()
+    netguard.waits()
     with _al["lock"]:
         wait = 2 - (time.time() - _al["last"])
         if wait > 0:
@@ -472,6 +508,7 @@ def aired(mal_id):
         return hit.get("n") or 0
     gql = "query ($id: Int) { Media(idMal: $id, type: ANIME) { episodes nextAiringEpisode { episode } } }"
     n = 0
+    netguard.waits()
     try:
         with _al["lock"]:
             wait = 2 - (time.time() - _al["last"])
@@ -817,7 +854,7 @@ def tick(budget=None, force=False):
         recheck_search_matches()
         recheck_long_shows()
         known = matches()
-        todo = [i for i in anime_items() if i["key"] not in known]
+        todo = [i for i in anime_items() if i["key"] not in known and i["key"] not in _broken]
         todo.sort(key=lambda i: {"show": 0, "movie": 1, "season": 2}[i["level"]])
         state["total"] = len(anime_items())
         for i in todo:
@@ -832,6 +869,9 @@ def tick(budget=None, force=False):
                 state["error"] = safe_error(e, "MyAnimeList: ")
                 if _network_down(e):
                     return done
+                if isinstance(e, (TypeError, KeyError, IndexError, AttributeError, ValueError)):
+                    _broken.add(i["key"])   # Reviewarr's own mistake says nothing about the title: tried again after a restart
+                    continue
                 mid, src = 0, "none"
             set_match(i["key"], mid, src)
             done += 1
@@ -869,7 +909,7 @@ def tick(budget=None, force=False):
 def pending():
     """Is there work for the background loop? (titles to match, scores to read, franchises to build)"""
     known = matches()
-    if any(i["key"] not in known for i in anime_items()):
+    if any(i["key"] not in known and i["key"] not in _broken for i in anime_items()):
         return True
     ids = {m["mal"] for m in known.values() if m["mal"]}
     data, fr = _load(), franchises()["by_id"]

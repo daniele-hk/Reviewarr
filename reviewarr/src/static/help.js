@@ -6,10 +6,12 @@
 let HELP = null;
 
 async function viewHelp(anchor) {
+  const still = pageStill();
   if (!HELP) {
     const r = await fetch("/static/help.html?v=" + VERSION, { credentials: "same-origin" });
     HELP = r.ok ? await r.text() : "<p>The guide could not be loaded.</p>";
   }
+  if (!still()) return pageGone();
   page.innerHTML = `<div class="helpw"><nav class="hidx" aria-label="Guide sections"></nav><div class="help">${HELP}</div></div>`;
   const root = page.querySelector(".help"), idx = page.querySelector(".hidx");
   helpBackLink(page.querySelector(".hsearch"));

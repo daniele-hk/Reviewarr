@@ -63,8 +63,8 @@ function inviteSomeone(st = {}) {
     <input type="text" id="iv-name" placeholder="Their username, e.g. marta" maxlength="32" autocomplete="off" value="${esc(st.name || "")}" style="width:100%">
     <details class="invmore" ${esc(st.admin || st.own ? "open" : "")}><summary>More options</summary>
       <label class="invopt"><input type="checkbox" id="iv-admin" ${esc(st.admin ? "checked" : "")}> Make them an admin: they manage settings and integrations</label>
-      <label class="invopt"><input type="checkbox" id="iv-own" ${esc(st.own ? "checked" : "")}> I set the password myself, without a link</label>
-      <div id="iv-pwbox" ${esc(st.own ? "" : "hidden")}><input type="password" id="iv-pass" placeholder="Password" autocomplete="new-password" style="width:100%"><div class="small muted">${esc(PW_HINT)}.</div></div></details>
+      <label class="invopt"><input type="checkbox" id="iv-own" ${esc(st.own ? "checked" : "")}> No link: I give them a first password, and they choose their own when they sign in</label>
+      <div id="iv-pwbox" ${esc(st.own ? "" : "hidden")}><input type="password" id="iv-pass" placeholder="First password" autocomplete="new-password" style="width:100%"><div class="small muted">${esc(PW_HINT)}.</div></div></details>
     <div class="msg" id="iv-msg">${esc(st.msg || "")}</div>
     <div class="row"><span class="sp"></span><button type="button" class="btn-g" id="iv-no">Cancel</button><button class="btn-p" type="submit" id="iv-go">${esc(st.own ? "Add user" : "Create invite")}</button></div></form>`);
   setTimeout(() => { if ($("iv-name")) $("iv-name").focus(); }, 30);
@@ -88,7 +88,13 @@ function inviteSomeone(st = {}) {
   };
 }
 async function saveAddresses() {
-  const r = await api("/api/users/address", { address: $("u-addr").value, home: $("u-home").value });
+  const want = { address: $("u-addr").value, home: $("u-home").value };
+  let r = await api("/api/users/address", want);
+  if (r.reauth) {   // the next invites carry their code there: confirm it is you
+    const c = await confirmAuth("New addresses for the invite links");
+    if (!c || !$("u-addr")) return;
+    r = await api("/api/users/address", Object.assign(want, c));
+  }
   if (!r.ok) { $("u-addrmsg").textContent = r.msg || "Could not save"; return; }
   $("u-addrmsg").textContent = ""; $("u-addr").value = r.address; $("u-home").value = r.home; toast(r.same ? "Nothing to change" : "Addresses saved");
 }

@@ -28,7 +28,7 @@ import json
 import re
 import threading
 import time
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from .db import db
 from .logs import log
@@ -282,13 +282,31 @@ def _arr_info():
     return out
 
 
+def same_title(item, app, arr_id, tmdb=None):
+    """Whether a library title can be this one of Radarr (TMDB id) / Sonarr (TVDB id): no when an id both know differs.
+    A MyAnimeList number is not enough: the sequel of an anime can be another series."""
+    if not item:
+        return False
+    if app == "radarr":
+        return item.get("level") == "movie" and (not item.get("tmdb") or str(item["tmdb"]) == str(arr_id))
+    if item.get("level") == "movie":
+        return False
+    if item.get("tvdb"):
+        return str(item["tvdb"]) == str(arr_id)
+    return not (item.get("tmdb") and tmdb) or str(item["tmdb"]) == str(tmdb)
+
+
 def _lib_maps():
+    """How a title of Radarr / Sonarr is found in the library: by TMDB, TVDB and IMDb id, by MyAnimeList number."""
     from . import mal
     from .library import lib
     by_tmdb, by_mal = {}, {}
     for i in list(lib["items"].values()):
-        if i["level"] in ("movie", "show") and i.get("tmdb"):
-            by_tmdb.setdefault(("movie" if i["level"] == "movie" else "show", str(i["tmdb"])), i["key"])
+        if i["level"] in ("movie", "show"):
+            kind = "movie" if i["level"] == "movie" else "show"
+            for name, v in ((kind, i.get("tmdb")), (kind + ":tvdb", i.get("tvdb")), (kind + ":imdb", i.get("imdb"))):
+                if v:
+                    by_tmdb.setdefault((name, str(v)), i["key"])
     try:
         for k, m in mal.matches().items():
             if m.get("mal") and k in lib["items"]:
@@ -296,6 +314,66 @@ def _lib_maps():
     except Exception:  # noqa: BLE001
         pass
     return by_tmdb, by_mal
+
+
+def _find_key(app, arr_id, st, first, by_ids):
+    """The library title of one in Radarr / Sonarr ("" = not found). first: keys to try before the ids."""
+    from .library import lib
+    kind = "movie" if app == "radarr" else "show"
+    ids = [by_ids.get((kind, str(st.get("tmdb") or (arr_id if app == "radarr" else "")))), by_ids.get((kind + ":imdb", str(st.get("imdb") or "")))]
+    if app == "sonarr":
+        ids.insert(0, by_ids.get((kind + ":tvdb", str(arr_id))))
+    return next((k for k in list(first) + ids if k and same_title(lib["items"].get(k), app, arr_id, st.get("tmdb"))), "")
+
+
+def _arrived_at(st, *known):
+    """When a title arrived: what Reviewarr knows, but never before it was (last) added to Radarr / Sonarr: one removed
+    and added again starts over."""
+    return max(next((x for x in known if x), "")[:19], (st.get("since") or "")[:19])
+
+
+def _together(ents):
+    """The same title asked or listed more than once is one title for every decision: "with" are the other lines (the
+    ones that share a season), "everyone" who asked in any of them."""
+    by = {}
+    for e in ents:
+        by.setdefault((e["app"], e["arr_id"]), []).append(e)
+    for e in ents:
+        e["with"] = [o["ref"] for o in by[(e["app"], e["arr_id"])] if o is not e and (not e["seasons"] or not o["seasons"] or set(e["seasons"]) & set(o["seasons"]))]
+        names = {}
+        for o in by[(e["app"], e["arr_id"])]:
+            if o is e or o["ref"] in e["with"]:
+                for who in o["owners"]:
+                    names.setdefault(who.lower(), who)
+        e["everyone"] = list(names.values())
+    return ents
+
+
+def _close_gone():
+    """A title that is no longer in Radarr / Sonarr (removed there by hand) is not looked after any more: its request is
+    closed and its plan dropped, or they would act on it the day it comes back. Not in its first day (Radarr / Sonarr may
+    still be adding it), and not when most titles are missing at once (another server, an empty list)."""
+    info = _arr_info()
+    if not info or any(v is None for v in info.values()):
+        return
+    old = (datetime.now().astimezone() - timedelta(days=1)).astimezone(timezone.utc).isoformat(timespec="seconds")
+    with db() as c:
+        rows = [("r%d" % i, app, arr_id, at) for i, app, arr_id, at in c.execute("SELECT id, app, arr_id, COALESCE(NULLIF(decided_at, ''), at) FROM requests "
+                                                                                 "WHERE state IN ('approved','available') AND arr_id > 0").fetchall()]
+        rows += [("a%d" % i, app, arr_id, at) for i, app, arr_id, at in c.execute("SELECT id, app, arr_id, at FROM care_added").fetchall()]
+        for app in info:
+            mine = [r for r in rows if r[1] == app]
+            gone = [r for r in mine if r[2] not in info[app] and str(r[3]) < old]
+            if not gone or not info[app] or len(gone) > max(MIN_GUARD, len(mine) // 2):
+                continue
+            for ref, _app, _id, _at in gone:
+                if ref[0] == "r":
+                    c.execute("UPDATE requests SET state = 'removed', reason = ? WHERE id = ?", ("No longer in %s" % ("Radarr" if app == "radarr" else "Sonarr"), int(ref[1:])))
+                else:
+                    c.execute("DELETE FROM care_added WHERE id = ?", (int(ref[1:]),))
+                c.execute("DELETE FROM care_plan WHERE ref = ?", (ref,))
+            log("app", "Library care: %d title%s no longer in %s, not looked after any more" % (len(gone), "" if len(gone) == 1 else "s", "Radarr" if app == "radarr" else "Sonarr"), user="")
+        c.commit()
 
 
 def entities():
@@ -320,38 +398,50 @@ def entities():
         st = (info.get(r["app"]) or {}).get(r["arr_id"])
         if not st:
             continue
-        if r["kind"] == "anime":
-            key = r["item_key"] if in_lib.get(r["id"]) and r["item_key"] in lib["items"] else by_mal.get(r["ext_id"], "")
-        else:
-            key = r["item_key"] if in_lib.get(r["id"]) and r["item_key"] in lib["items"] else by_tmdb.get((r["kind"], str(r["ext_id"])), "")
+        first = [r["item_key"]] if in_lib.get(r["id"]) and r["item_key"] in lib["items"] else []
+        first.append(by_mal.get(r["ext_id"]) if r["kind"] == "anime" else by_tmdb.get((r["kind"], str(r["ext_id"]))))
+        key = _find_key(r["app"], r["arr_id"], st, first, by_tmdb)
         out.append({"ref": "r%d" % r["id"], "kind": r["kind"], "app": r["app"], "arr_id": r["arr_id"], "arr_key": st["id"],
                     "seasons": r["seasons"], "title": r["title"], "year": r["year"], "poster": r["poster"],
                     "owners": [r["owner"]] + reqs.votes(r["id"]), "source": r["source"] or "", "list": False,
                     "size": _size(st, r["seasons"]), "has_file": st["has_file"],
-                    "arrived": (r["arrived_at"] or st["added"] or r["at"])[:19], "key": key})
+                    "arrived": _arrived_at(st, r["arrived_at"], st["added"], r["at"]), "since": st.get("since") or "", "key": key})
     for aid, kind, ext_id, tmdb_id, app, arr_id, title, year, poster, who, source, at in added:
         st = (info.get(app) or {}).get(arr_id)
         if not st:
             continue
         kk = "movie" if app == "radarr" else "show"
         out.append({"ref": "a%d" % aid, "kind": kind, "app": app, "arr_id": arr_id, "arr_key": st["id"], "seasons": [],
-                    "title": title, "year": year, "poster": poster, "owners": [who], "source": source, "list": True,
-                    "size": st["size"], "has_file": st["has_file"], "arrived": (st["added"] or at)[:19],
-                    "key": by_tmdb.get((kk, str(tmdb_id or st.get("tmdb") or "")), "")})
-    return out
+                    "title": title, "year": year, "poster": poster, "owners": [who] if who else [], "source": source, "list": True,
+                    "size": st["size"], "has_file": st["has_file"], "arrived": _arrived_at(st, st["added"], at), "since": st.get("since") or "",
+                    "key": _find_key(app, arr_id, st, [by_tmdb.get((kk, str(tmdb_id or "")))], by_tmdb)})
+    return _together(out)
 
 
 def _adopt_list_adds(info):
     """0.8.9: what an admin's list added before Library care existed is looked after too. The lists keep
     their last titles (request_lists.recent); one still in Radarr / Sonarr and never deleted by Library care joins
-    care_added (nothing else in Radarr / Sonarr is taken)."""
+    care_added (nothing else in Radarr / Sonarr is taken). 0.9.8: looked at once: since Library care exists every add of a
+    list is written down when it happens, and a title taken off and put back by hand is the admin's own."""
+    s = settings()
+    if s.get("adopted"):
+        return
     with db() as c:
+        known = c.execute("SELECT EXISTS (SELECT 1 FROM care_added) OR EXISTS (SELECT 1 FROM care_history)").fetchone()[0]
+    _save(adopted=True)
+    if known or s.get("setup"):   # it was in use before this version: done already
+        return
+    with db() as c:
+        asked = c.execute("SELECT kind, ext_id, app, arr_id, item_key FROM requests").fetchall()
         rows = c.execute("SELECT l.owner, l.provider, l.name, l.recent FROM request_lists l JOIN users u ON u.username = l.owner "
                          "WHERE u.role = 'admin' AND l.deleted = 0 AND l.recent != ''").fetchall()
         gone = {(r[0], r[1]) for r in c.execute("SELECT app, ext_id FROM care_history").fetchall()}
         have = {(r[0], r[1]) for r in c.execute("SELECT app, arr_id FROM care_added").fetchall()}
     if not rows:
         return
+    # only asked for, or there before it was asked: the list did not add it
+    have |= {(app, arr_id) for _k, _x, app, arr_id, _key in asked} | {("radarr", x) for k, x, _a, _i, _key in asked if k == "movie"}
+    asked_keys = {key for _k, _x, _a, _i, key in asked}
     from .reqlists import PROVIDERS
     sonarr_by_tmdb = {v.get("tmdb"): k for k, v in (info.get("sonarr") or {}).items() if v.get("tmdb")}
     for who, provider, name, recent in rows:
@@ -361,7 +451,7 @@ def _adopt_list_adds(info):
             continue
         for x in items if isinstance(items, list) else []:
             m = re.fullmatch(r"tmdb:(movie|tv):(\d{1,9})", str((x or {}).get("key") or "")) if isinstance(x, dict) else None
-            if not m:
+            if not m or x["key"] in asked_keys:
                 continue
             tid = int(m.group(2))
             app, arr_id = ("radarr", tid) if m.group(1) == "movie" else ("sonarr", sonarr_by_tmdb.get(tid))
@@ -382,23 +472,22 @@ def _size(st, seasons):
 def watch_ok():
     """(True, "") when Reviewarr has fresh watch data: Tautulli or Tracearr (0.8.10: every server it watches up and a
     sync in the last day), or a user's link read in the last two days."""
-    from .settings import load_settings
-    from .tautulli import plays_count
+    from .tautulli import check_plays, plays_count
     from . import tracearr
+    try:   # 0.9.8: a history that cannot be read is not a history without plays
+        check_plays()
+    except Exception:  # noqa: BLE001
+        return False, "The viewing history could not be read"
     src = tracearr.source()
-    if src == "tracearr":
-        ok, why = tracearr.servers_ok()
-        last = load_settings()["tracearr"].get("last_sync") or ""
-        if not ok:
-            return False, why
-        if last < (datetime.now() - timedelta(days=1)).isoformat(timespec="seconds"):
-            return False, "Tracearr has not been read in the last day (Integrations › Tracearr)"
     if src:
-        try:
-            if plays_count():
-                return True, ""
-        except Exception:  # noqa: BLE001
-            pass
+        if src == "tracearr":
+            ok, why = tracearr.servers_ok()
+            if not ok:
+                return False, why
+        if not _source_fresh(src):   # 0.9.8: Tautulli too
+            return False, "%s has not been read in the last day (Integrations › %s)" % ((_source_name(),) * 2)
+        if plays_count():
+            return True, ""
     limit = (datetime.now() - timedelta(days=2)).isoformat(timespec="seconds")
     with db() as c:
         fresh = c.execute("SELECT COUNT(*) FROM media_links WHERE read_at >= ? AND read_error = ''", (limit,)).fetchone()[0]
@@ -407,15 +496,40 @@ def watch_ok():
     return False, "No fresh watch data (Plex / Jellyfin / Emby links, Tautulli or Tracearr)"
 
 
+def _source_fresh(src):
+    """Tautulli / Tracearr read in the last day, without an error (no source = nothing to wait for)."""
+    from . import tracearr
+    from .settings import load_settings
+    if not src:
+        return True
+    s = load_settings()[src]
+    try:
+        last = datetime.fromisoformat(str(s.get("last_sync") or ""))
+    except ValueError:
+        return False
+    last = last if last.tzinfo else last.replace(tzinfo=timezone.utc)
+    from . import tautulli
+    whole = (s.get("rev") or 0) >= {"tautulli": tautulli.REV, "tracearr": tracearr.REV}.get(src, 0)   # else a reading of everything was cut short
+    return whole and not s.get("error") and datetime.now(timezone.utc) - last < timedelta(days=1) and (src != "tracearr" or tracearr.servers_ok()[0])
+
+
 class Facts:
     """Watch data and protections of the looked-after titles, read once per run / page."""
 
     def __init__(self):
         from . import medialinks
-        from .library import lib
+        from .library import FIELD, lib
         self.items = lib["items"]
         with db() as c:
             self.linked = sorted({r[0] for r in c.execute("SELECT owner FROM media_links").fetchall()}, key=str.lower)
+            links = c.execute("SELECT owner, read_at, read_error, server FROM media_links").fetchall()
+            self.sees = {}   # 0.9.8: user -> the servers their watch data is about (each server's own id on a title)
+            for o, server in c.execute("SELECT owner, server FROM media_links").fetchall():
+                self.sees.setdefault(o.lower(), set()).add(FIELD.get(server))
+        # 0.9.8: whose data can say "never watched": every link of theirs read in the last two days, without an error
+        limit = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat(timespec="seconds")
+        self.stale = {o.lower() for o, at, err, _s in links if err or str(at or "") < limit}
+        self.blind = {FIELD.get(s) for _o, at, err, s in links if err or str(at or "") < limit}   # servers with such a link
         self.overlays = {}
         for u in self.linked:
             try:
@@ -424,11 +538,15 @@ class Facts:
                 ov = None
             if ov is not None:
                 self.overlays[u.lower()] = ov
+            else:
+                self.stale.add(u.lower())
+        self.plays_ok = True   # False: a history that could not be read never means "nobody"
         try:
-            from .tautulli import iso_ts, last_plays
+            from .tautulli import check_plays, iso_ts, last_plays
+            check_plays()
             self.plays = {k: iso_ts(v) for k, v in (last_plays("") or {}).items()}
         except Exception:  # noqa: BLE001
-            self.plays = {}
+            self.plays, self.plays_ok = {}, False
         with db() as c:
             self.rated = {r[0] for r in c.execute("SELECT ref FROM reviews WHERE (body IS NOT NULL AND body != '') OR rating IS NOT NULL")}
             self.drafts = {r[0] for r in c.execute("SELECT ref FROM drafts UNION SELECT ref FROM draft_more")}
@@ -445,17 +563,67 @@ class Facts:
         with db() as c:
             rows = c.execute("SELECT username, COALESCE(%s, ''), role FROM users" % col).fetchall()  # nosec B608 (fixed column)
         self.hist_ids = {}
+        self.hist_ok = _source_fresh(self.src)
+        whole = {"tautulli": {"px"}, "tracearr": {"px", "jf", "em", "si"}}.get(self.src, set())
         for u, t, role in rows:
+            if t and self.src and not self.hist_ok:
+                self.stale.add(u.lower())
             ids = "|".join(x for x in [t if self.src else ""] + viewer_ids(u, role == "admin") if x)
             if ids:
                 self.hist_ids[u.lower()] = ids
+            seen = self.sees.setdefault(u.lower(), set())
+            seen |= {FIELD.get(x.split(":")[0]) for x in ids.split("|") if ":" in x} | (whole if t and self.src else set())
         self.alerted = tracearr.alerted_identities()
-        self._hist = {}
+        self._hist, self._shows = {}, None
+
+    def _viewers(self):
+        """0.9.8: {show key: {who: {season key: [episodes played, episodes finished]}}} from the whole viewing history,
+        also of who has no link and no account here. who: a Reviewarr user (all their accounts together) or an account."""
+        if self._shows is None:
+            from contextlib import closing
+            from .tautulli import hdb
+            users = {}
+            for u, ids in self.hist_ids.items():
+                for x in ids.split("|"):
+                    users.setdefault(x, []).append(u)
+            out = {}
+            with closing(hdb()) as c:
+                for uid, rk, pk, gk, w in c.execute("SELECT user_id, rating_key, parent_key, grand_key, MAX(watched) FROM plays WHERE dup = 0 "
+                                                    "AND media_type = 'episode' GROUP BY user_id, rating_key, parent_key, grand_key"):
+                    it = self.items.get(rk) or {}
+                    show, season = it.get("show_key") or gk, it.get("season_key") or pk
+                    for who in users.get(uid) or ["account:%s" % uid]:
+                        d = out.setdefault(show, {}).setdefault(who, {}).setdefault(season, [set(), set()])
+                        d[0].add(rk)
+                        if w:
+                            d[1].add(rk)
+            self._shows = out
+        return self._shows
+
+    def _halfway(self, keys):
+        """Somebody played an episode of these (a show, or some of its seasons) and has not finished them. Who marked it
+        all as watched on their server has finished."""
+        show = (self.items.get(keys[0]) or {}).get("show_key") or keys[0]
+        for who, seasons in (self._viewers().get(show) or {}).items():
+            ov = self.overlays.get(who)
+            if ov and all((ov.get(k) or (0,))[0] for k in keys):
+                continue
+            parts = [seasons] if keys == [show] else [{k: seasons[k]} for k in keys if k in seasons]
+            if not any(p for p in parts):
+                continue
+            if keys != [show] and len(parts) < len(keys):
+                return True
+            for k, part in zip([show] if keys == [show] else keys, parts):
+                eps = [e for e in self.kids.get(show, []) if e["level"] == "episode" and (k == show or e.get("season_key") == k)]
+                total = max(len(eps), int((self.items.get(k) or {}).get("eps_total") or 0))
+                if not total or len(set().union(*(d[1] for d in part.values()))) < total:
+                    return True
+        return False
 
     def _history(self, uid):
         """{"watched": keys of movies / episodes finished, "seen": every key touched} of one history user (cached)."""
         if uid not in self._hist:
-            out = {"watched": set(), "seen": set()}
+            out = {"watched": set(), "seen": set(), "ok": True}
             try:
                 from .tautulli import hdb, user_filter
                 from contextlib import closing
@@ -466,7 +634,7 @@ class Facts:
                         if w and rk:
                             out["watched"].add(rk)
             except Exception:  # noqa: BLE001
-                pass
+                out["ok"] = False
             self._hist[uid] = out
         return self._hist[uid]
 
@@ -487,7 +655,7 @@ class Facts:
             done_all = done_all and bool(eps) and all(e in h["watched"] for e in eps)
         if keys and done_all:
             return "watched", ""
-        return ("started" if any(k in h["seen"] for k in keys) else "never"), ""
+        return ("started" if any(k in h["seen"] for k in keys) else "never" if h["ok"] else "no_data"), ""
 
     def alerts_of(self, who):
         uid = (self.hist_ids.get(str(who).lower()) or "").split("|")[0] if self.src == "tracearr" else ""   # the Tracearr person
@@ -503,7 +671,8 @@ class Facts:
         return [top["key"]]
 
     def person(self, who, e):
-        """(state, at) of one user for this title: watched / started / never; "no_data" without a link."""
+        """(state, at) of one user for this title: watched / started / never; "no_data" without a link. Old or failed
+        reads can still tell that somebody watched it, never that they did not."""
         ov = self.overlays.get(str(who).lower())
         keys = self.keys_of(e)
         hist = self._hist_state(who, keys) if keys else None
@@ -517,9 +686,16 @@ class Facts:
                 best = "watched"
             elif any(s and (s[0] or s[2]) for s in states):
                 best = "started"
-        rank = {"never": 0, "started": 1, "watched": 2}
+        rank = {"no_data": 0, "never": 0, "started": 1, "watched": 2}
         if hist and rank[hist[0]] > rank[best]:
             best = hist[0]
+        there = {n for k in keys for n in ("px", "jf", "em", "si") if self.items[k].get(n)}
+        if best == "never" and not there & self.sees.get(str(who).lower(), set()):
+            return "no_data", at   # 0.9.8: it is only on a server their watch data says nothing about
+        if best == "never" and (str(who).lower() in self.stale or (hist and hist[0] == "no_data")):
+            return "no_data", at
+        if best == "watched" and e["seasons"] and len({self.items[k].get("season") for k in keys}) < len(set(e["seasons"])):
+            best = "started"   # a season asked for is not in the library yet
         return best, at
 
     def last_any(self, e):
@@ -543,6 +719,8 @@ class Facts:
         if plan.get("postponed_by") and plan.get("due", "") > now()[:10]:
             out.append("postponed by %s" % plan["postponed_by"])
         top = self.items.get(e["key"])
+        if not top:   # a review or a note on it could not be seen
+            out.append("not found in the library")
         refs = set()
         if top:
             refs.add(top.get("ref"))
@@ -552,18 +730,20 @@ class Facts:
                 refs.add(k.get("ref"))
         refs.discard(None)
         refs.discard("")
-        if refs & self.rated:
-            out.append("rated or reviewed")
-        if refs & self.drafts:
-            out.append("a review being written")
-        if refs & self.noted:
-            out.append("a note")
+        if refs & (self.rated | self.drafts | self.noted):   # 0.9.8: one wording: a note and a draft are nobody else's business
+            out.append("rated, reviewed or noted")
         if top and top["level"] == "show":
             for ov in self.overlays.values():
                 s = [ov.get(k) for k in self.keys_of(e)]
                 if any(x and x[2] for x in s) and not all(x and x[0] for x in s):
                     out.append("someone is watching it")
                     break
+            else:
+                try:
+                    if self._halfway(self.keys_of(e) or [top["key"]]):
+                        out.append("someone is watching it")
+                except Exception:  # noqa: BLE001
+                    out.append("the viewing history could not be read")
         return out
 
 
@@ -603,14 +783,20 @@ def _piece(p, e, f):
         if op == "eq":                      # equal at the precision of that source (7.5 = 7.46…7.54 on IMDb)
             return abs(v - n) < RATING_SOURCES.get(src, {"step": 0.1})["step"] / 2 + 1e-9
         return {"lt": v < n, "le": v <= n, "ge": v >= n, "gt": v > n}[op]
-    people = [f.person(o, e) for o in e["owners"]]
+    people = [f.person(o, e) for o in e.get("everyone") or e["owners"]]
     if any(s == "no_data" for s, _ in people):
         return False                    # never on a guess
+    if not people and k in ("watched", "not_started"):
+        return False                    # nobody left who asked for it
     if k == "watched":
         return all(s == "watched" for s, _ in people)
     if k == "not_started":
         return _days_since(e["arrived"]) > p["n"] and all(s == "never" for s, _ in people)
     if k == "nobody":
+        if not f.plays_ok or not f.hist_ok:
+            return False                # 0.9.8: a history not read never says that nobody watched
+        if any((f.items.get(x) or {}).get(n) for x in f.keys_of(e) for n in f.blind):
+            return False                # nor does a link not read: whose it is may have (the admins are told: tell_links)
         last = f.last_any(e) or e["arrived"]
         return _days_since(last) > p["n"]
     return False
@@ -694,7 +880,7 @@ def _trigger(e, plan, f, rules):
             return "%d days after it arrived" % int(plan["days"]), NOTICE_DAYS
         return None
     if mode == "watched":
-        people = [f.person(o, e) for o in e["owners"]]
+        people = [f.person(o, e) for o in e.get("everyone") or e["owners"]]
         if people and all(s == "watched" for s, _ in people):
             return "watched by who asked", NOTICE_DAYS
         return None
@@ -711,6 +897,35 @@ def _owners_text(e):
 def _notify(who, title, body, link, dkey):
     from .notify import event   # 0.8.10: through the user's What to tell you (bell and channels)
     event(who, "care", title, body, link, dkey)
+
+
+def tell_links():
+    """Once a day: the links to the media servers not read for two days. The admins are told once for each time a link
+    stops; when none of a server's links is read, the server is named instead of its users."""
+    from .medialinks import NAMES
+    from .notify import event
+    limit = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat(timespec="seconds")
+    with db() as c:
+        links = c.execute("SELECT owner, server, read_at, read_error, linked FROM media_links").fetchall()
+    by = {}
+    for o, s, at, err, linked in links:
+        by.setdefault(s, []).append((o, at or "", err or "", str(at or linked or "") < limit))
+    admins = _admins()
+    for s, rows in by.items():
+        old, name = [r for r in rows if r[3]], NAMES.get(s, s)
+        if not old:
+            continue
+        wait = 'Until then Library care never says "nobody watched it" of a title on %s.' % name
+        if len(old) == len(rows) > 1:
+            told = [("links:%s:%s" % (s, max(r[1] for r in old)), "%s: no link has been read for two days" % name,
+                     "Check that %s answers (Settings \u203a Integrations). %s" % (name, wait))]
+        else:
+            told = [("link:%s:%s:stopped:%s" % (s, o.lower(), at), "%s's link to %s has stopped working" % (o, name),
+                     "It has not been read for two days%s. Ask them to link again, or remove the link in Settings \u203a Users if they no longer use it. %s"
+                     % (" (%s)" % err.rstrip(".")[:150] if err else "", wait)) for o, at, err, _old in old]
+        for dkey, title, body in told:
+            for a in admins:
+                event(a, "care", title, body, "#/settings/users", dkey, rule="admin_care")
 
 
 def _admins():
@@ -733,11 +948,27 @@ def _fmt_day(iso):
 
 
 # ---------------------------------------------------------------- the daily run
+def _local_day(iso):
+    """The day of a stored time (UTC) where the server is."""
+    try:
+        return datetime.fromisoformat(str(iso or "")).astimezone().date().isoformat()
+    except ValueError:
+        return ""
+
+
+def _protected(e, f, ps):
+    """What keeps this title, on this line or on any other of the same title."""
+    out = f.protected(e, ps.get(e["ref"]) or {})
+    for ref in e.get("with") or ():
+        out += [x for x in f.protected(e, ps.get(ref) or {}) if x not in out]
+    return out
+
+
 def tick():
     """From the scheduler loop: once a day at the admin's hour."""
     s = settings()
     t = datetime.now()
-    if not s.get("setup") or t.hour != int(s.get("hour", 4)) or str(s.get("last_run") or "")[:10] == t.date().isoformat():
+    if not s.get("setup") or t.hour != int(s.get("hour", 4)) or _local_day(s.get("last_run")) == t.date().isoformat():
         return
     _save(last_run=now())   # once a day, whatever happens below
     run()
@@ -758,6 +989,8 @@ def _run(preview):
     preview = preview or bool(s.get("preview_only", True))
     today = date.today().isoformat()
     ok, why = watch_ok()
+    if not preview:
+        _close_gone()
     ents = entities()
     if ents is None or not ok:
         msg = why or "Radarr / Sonarr could not be read"
@@ -768,14 +1001,19 @@ def _run(preview):
                         "Nothing was deleted; next try tomorrow. %s." % msg, "#/discover/requests/care", "care-stop:" + today)
         return {"stopped": msg}
     f, ps, rules = Facts(), plans(), s["rules"]
-    planned, due, would, dropped = [], [], [], []
+    planned, due, would, dropped, waiting = [], [], [], [], 0
     for e in ents:
         plan = ps.get(e["ref"]) or {}
-        prot = f.protected(e, plan)
+        prot = _protected(e, f, ps)
         if plan.get("due"):
-            if prot:
+            if plan.get("postponed_by") and plan["due"] > today:
+                continue   # "I'm still watching": its new date stands
+            if prot or (plan.get("notified") and str(plan["notified"])[:19] < e["since"]):   # added again after the notice: it starts over
                 if not preview:
                     _put_plan(e["ref"], due="", notified="", why="", held="")
+                continue
+            if plan.get("held") == "guard":
+                waiting += 1   # stopped by the big batch guard: only an admin lets it go, also when fewer are left
                 continue
             if plan["due"] <= today:
                 # 0.8.13 (hardening): on the day, deleted only if its plan or an active rule still asks for it (the rule
@@ -795,7 +1033,7 @@ def _run(preview):
             if r.get("state") == "preview" or (preview and r.get("state") == "on"):
                 if matches(r, e, f):
                     would.append((r["id"], e["ref"], e["size"]))
-    result = {"at": now(), "looked_after": len(ents), "planned": len(planned), "due": len(due), "deleted": 0, "held": 0,
+    result = {"at": now(), "looked_after": len(ents), "planned": len(planned), "due": len(due), "deleted": 0, "held": waiting,
               "size_deleted": 0, "preview": preview, "dropped": len(dropped)}
     if preview:
         result["would"] = would
@@ -819,25 +1057,38 @@ def _run(preview):
     if due and s.get("guard", True) and len(due) > threshold:
         for e in due:
             _put_plan(e["ref"], held="guard")
-        result["held"] = len(due)
+        result["held"] += len(due)
         for a in _admins():
             _notify(a, "Library care stopped a big batch", "%d titles (%d%% of %d) were due at once. Nothing was deleted: look at them in "
                     "Library care › Leaving soon." % (len(due), 100 * len(due) // max(1, len(ents)), len(ents)),
                     "#/discover/requests/care-soon", "care-guard:" + today)
-        log("security", "Library care held %d titles due at once (guard %d%%)" % (len(due), int(s.get("guard_pct") or 20)), "warning", user="")
+        log("security", "Library care held %d titles due at once (guard %d%%)" % (len(due), int(s.get("guard_pct") or 20)), "warn", user="")
     elif due and s.get("ask_first", True):
         for e in due:
             _put_plan(e["ref"], held="ask")
-        result["held"] = len(due)
+        result["held"] += len(due)
     else:
         for e in due:
+            fresh = plans()   # "Don't delete" or "I'm still watching" pressed while the run was going
+            if not (fresh.get(e["ref"]) or {}).get("due") or _protected(e, f, fresh):
+                continue
+            s = settings()   # 0.9.8: and the settings: Preview or a rule switched off stops what is not deleted yet
+            if s.get("preview_only", True):
+                log("app", "Library care: back in Preview during the daily run, it stopped after %d of %d" % (result["deleted"], len(due)), user="")
+                break
+            if s.get("ask_first", True):
+                _put_plan(e["ref"], held="ask")
+                result["held"] += 1
+                continue
+            if not _trigger(e, fresh[e["ref"]], f, s["rules"]):
+                continue
             try:
                 delete(e, "daily run", (ps.get(e["ref"]) or {}).get("why") or "")
                 result["deleted"] += 1
                 result["size_deleted"] += e["size"]
             except Exception as ex:  # noqa: BLE001
                 from .util import safe_error
-                log("app", "Library care could not delete %s: %s" % (e["title"], safe_error(ex)), "warning", user="")
+                log("app", "Library care could not delete %s: %s" % (e["title"], safe_error(ex)), "warn", user="")
     _save(last_result=result)
     if result["deleted"] or result["planned"] or result["held"]:
         for a in _admins():
@@ -857,6 +1108,7 @@ def delete(e, by, why, exclude=False, tell=True):
     exclude: also on Radarr / Sonarr's list exclusions (only a Delete now with the box ticked; a whole series only)."""
     from . import arr
     exclude = bool(exclude) and not (e["app"] == "sonarr" and e["seasons"])
+    log("app", "Library care is about to delete %s in %s, by %s" % (_label(e), "Radarr" if e["app"] == "radarr" else "Sonarr", by), user=by if by != "daily run" else "")   # written first: whatever happens next, there is a trace
     if e["app"] == "radarr":
         arr.radarr_delete(e["arr_key"], exclude)
     else:
@@ -874,9 +1126,15 @@ def delete(e, by, why, exclude=False, tell=True):
         else:
             c.execute("DELETE FROM care_added WHERE id = ?", (int(e["ref"][1:]),))
         c.execute("DELETE FROM care_plan WHERE ref = ?", (e["ref"],))
+        for ref in e.get("with") or () if not e["seasons"] else ():   # the whole title is gone: its other lines too
+            if ref[0] == "r":
+                c.execute("UPDATE requests SET state = 'removed', reason = ? WHERE id = ?", (("Removed by Library care: %s" % why)[:300], int(ref[1:])))
+            else:
+                c.execute("DELETE FROM care_added WHERE id = ?", (int(ref[1:]),))
+            c.execute("DELETE FROM care_plan WHERE ref = ?", (ref,))
         c.commit()
     log("security", "Library care deleted %s (%s, %s) in %s: %s, by %s" % (_label(e), gb(e["size"]), _owners_text(e),
-        "Radarr" if e["app"] == "radarr" else "Sonarr", why or "Delete now", by), "warning", user=by if by != "daily run" else "")
+        "Radarr" if e["app"] == "radarr" else "Sonarr", why or "Delete now", by), "warn", user=by if by != "daily run" else "")
     for who in (e["owners"] if tell else []):   # 0.8.10: a delete by hand may leave who asked untold
         _notify(who, "%s was removed" % _label(e), "To free space%s. You can request it again." % ((" (%s)" % why) if why else ""),
                 "#/discover/requests", "care-gone:%s" % e["ref"])
@@ -894,6 +1152,50 @@ def removed_before(kind, ext_id):
         r = c.execute("SELECT at, why FROM care_history WHERE kind = ? AND ext_id = ? AND ref LIKE 'r%' ORDER BY id DESC LIMIT 1",
                       (kind, int(ext_id))).fetchone()
     return {"at": r[0], "why": r[1]} if r else None
+
+
+def removed_direct(app, arr_id):
+    """The same for a title no request asked for: added by a list or by hand, then deleted here."""
+    with db() as c:
+        return bool(arr_id) and c.execute("SELECT 1 FROM care_history WHERE app = ? AND ext_id = ? AND ref NOT LIKE 'r%' LIMIT 1", (app, int(arr_id))).fetchone() is not None
+
+
+_asked_at = {}   # user -> when the password was last given for a large delete by hand
+_hand_lock = threading.Lock()
+_under_way = {}  # 0.9.8: user -> titles they are deleting right now, counted before Radarr / Sonarr answer
+
+
+def by_hand(who):
+    """Titles this user deleted by hand in the last day, since the password was last asked: a large delete made of small
+    ones is a large delete."""
+    day = max((datetime.now(timezone.utc) - timedelta(days=1)).isoformat(timespec="seconds"), _asked_at.get(who.lower(), ""))
+    with db() as c:
+        n = c.execute("SELECT COUNT(*) FROM care_history WHERE by = ? COLLATE NOCASE AND at > ?", (who[:64], day)).fetchone()[0]
+    return n + _under_way.get(who.lower(), 0)
+
+
+def start_by_hand(who, n, total, sure=False):
+    """0.9.8: n titles are about to be deleted by hand. False when that makes a large delete and the password was not
+    given (sure): two requests at once count together. After True, end_by_hand() when they are done."""
+    with _hand_lock:
+        before = by_hand(who)
+        if not sure and guard_needed(n + before, total + before):
+            return False
+        _under_way[who.lower()] = _under_way.get(who.lower(), 0) + n
+        return True
+
+
+def end_by_hand(who, n):
+    with _hand_lock:
+        left = _under_way.get(who.lower(), 0) - n
+        if left > 0:
+            _under_way[who.lower()] = left
+        else:
+            _under_way.pop(who.lower(), None)
+
+
+def confirmed(who):
+    _asked_at[who.lower()] = now()
 
 
 def guard_needed(n_titles, total):
@@ -932,7 +1234,7 @@ def overview():
         titles.append({"ref": e["ref"], "title": e["title"], "label": _label(e), "year": e["year"], "kind": e["kind"], "app": e["app"],
                        "seasons": e["seasons"], "owners": e["owners"], "list": e["list"], "source": e["source"], "size": e["size"],
                        "arrived": e["arrived"][:10], "key": e["key"], "poster": _poster(e, f), "people": people,
-                       "last_any": f.last_any(e)[:10], "protected": f.protected(e, plan),
+                       "last_any": f.last_any(e)[:10], "protected": _protected(e, f, ps),
                        "no_data": any(p["state"] == "no_data" for p in people),
                        "plan": {k: plan.get(k, "") for k in ("mode", "days", "due", "why", "held", "postponed_by")} if plan else {"mode": "keep"}})
         total += e["size"]
@@ -1039,7 +1341,7 @@ def set_plan(by, ref, mode, days):
     if mode == "watched":
         f = Facts()
         if any(f.person(o, e)[0] == "no_data" for o in e["owners"]):
-            return "Who asked has no Plex / Jellyfin / Emby link: Reviewarr cannot see when it is watched"
+            return "Reviewarr cannot see when it is watched: who asked has no Plex / Jellyfin / Emby link, or it could not be read lately"
     _drop_plan(ref)
     _put_plan(ref, mode=mode, days=days if mode == "after" else 0, set_by=by, set_at=now())
     log("app", "Library care plan for %s: %s%s by %s" % (_label(e), mode, (" %d days" % days) if mode == "after" else "", by))
@@ -1078,10 +1380,12 @@ def move_date(by, ref, day):
         return "Choose a date"
     if d <= date.today() or d > date.today() + timedelta(days=MAX_DAYS):
         return "Choose a date after today"
-    ps = plans()
-    if not ps.get(ref, {}).get("due") or not find(ref):
+    ps, e = plans(), find(ref)
+    was = ps.get(ref, {}).get("due")
+    if not was or not e:
         return "Title not found"
     _put_plan(ref, due=d.isoformat(), held="", set_by=by, set_at=now())
+    log("app", "Library care: %s leaves on %s instead of %s (by %s)" % (_label(e), d.isoformat(), was, by))
     return None
 
 
@@ -1121,5 +1425,20 @@ def delete_now(by, refs, why="Delete now", exclude=False):
 def forget_user(who):
     """A deleted user: their names leave the plans (postponed_by); the history keeps what was deleted."""
     with db() as c:
-        c.execute("UPDATE care_plan SET postponed_by = '' WHERE postponed_by = ?", (who,))
+        c.execute("UPDATE care_plan SET postponed_by = '' WHERE postponed_by = ? COLLATE NOCASE", (who,))
+        c.execute("UPDATE care_added SET owner = '' WHERE owner = ? COLLATE NOCASE", (who,))
         c.commit()
+    named = []
+
+    def turn_off(s):   # a rule about their requests would act on those of whoever gets the same name
+        for r in s.get("rules") or []:
+            pieces = [p for it in (r.get("spec") or {}).get("items") or [] for p in (it.get("items") or [it])]
+            if r.get("state") != "off" and any(p.get("p") == "asked_by" and str(p.get("v")).lower() == who.lower() for p in pieces):
+                r["state"] = "off"
+                named.append(r["name"])
+    from .settings import change_section
+    change_section("care", turn_off)
+    if named:
+        for a in _admins():
+            _notify(a, "Library care: a rule was turned off", "%s named %s, whose account was deleted." % (", ".join(named)[:200], who),
+                    "#/discover/requests/care", "care-rule:%s:%s" % (who.lower(), now()))

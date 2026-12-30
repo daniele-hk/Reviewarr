@@ -3,6 +3,8 @@ import re
 import secrets
 import urllib.parse
 
+from .util import listing, text
+
 SECTIONS = ("movie", "show", "anime")
 PLACEHOLDERS = ("imdb", "tmdb", "mal", "anilist", "title", "year")
 # the most used sites; each user picks the sections, adds others and chooses the default per section
@@ -39,7 +41,7 @@ def prefs(p):
 
 
 def check_url(url):
-    url = (url or "").strip()
+    url = text(url).strip()
     if len(url) > 300 or not re.fullmatch(r"https?://[^\s\"'<>]+", url):
         raise ValueError("Use an address that starts with https:// (or http://)")
     bad = set(re.findall(r"\{([^}]*)\}", url)) - set(PLACEHOLDERS)
@@ -54,7 +56,7 @@ def save(p, data):
     cur = (p or {}).get("review_buttons") or {}
     out = {"sections": {}, "custom": [], "defaults": {}}
     custom = []
-    for c in (data.get("custom") if "custom" in data else cur.get("custom") or [])[:MAX_CUSTOM]:
+    for c in listing(data.get("custom") if "custom" in data else cur.get("custom"))[:MAX_CUSTOM]:
         if not isinstance(c, dict):
             continue
         name = str(c.get("name") or "").strip()[:30]
@@ -62,12 +64,12 @@ def save(p, data):
             raise ValueError("Give the site a name")
         custom.append({"id": c.get("id") if re.fullmatch(r"c[0-9a-f]{8}", str(c.get("id") or "")) else "c" + secrets.token_hex(4),
                        "name": name, "url": check_url(c.get("url")),
-                       "sections": [s for s in (c.get("sections") or []) if s in SECTIONS]})
+                       "sections": [s for s in listing(c.get("sections")) if isinstance(s, str) and s in SECTIONS]})
     out["custom"] = custom
     ids = {b["id"] for b in BUILTIN if not b.get("posted_only")} | {c["id"] for c in custom}
     sec = data.get("sections") if "sections" in data else cur.get("sections") or {}
     sec = sec if isinstance(sec, dict) else {}   # 0.8.7: a list or a number is no object (no server error)
-    out["sections"] = {k: [s for s in v if s in SECTIONS] for k, v in sec.items() if k in {b["id"] for b in BUILTIN} and isinstance(v, list)}
+    out["sections"] = {k: [s for s in v if isinstance(s, str) and s in SECTIONS] for k, v in sec.items() if k in {b["id"] for b in BUILTIN} and isinstance(v, list)}
     d = data.get("defaults") if "defaults" in data else cur.get("defaults") or {}
     d = d if isinstance(d, dict) else {}
     out["defaults"] = {k: v for k, v in d.items() if k in SECTIONS and isinstance(v, str) and v in ids}

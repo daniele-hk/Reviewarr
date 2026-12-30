@@ -15,6 +15,8 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
+from .netguard import NetError
+from .room import Share
 from .secretbox import get_secret
 from .util import DATA, listing, mapping, now, read_json, safe_error, text, urlopen, write_json
 
@@ -186,6 +188,7 @@ def interval(item, entry, today):
 _asked = {}   # IMDb id -> when it was asked
 _asked_lock = threading.Lock()
 ASKED_MAX = 50
+_outside = Share(DAY_CAP)
 ASKED_AGAIN = timedelta(days=7)
 
 
@@ -206,7 +209,7 @@ def ask(item):
     if time.time() < state["until"] or not left():
         return False
     with _asked_lock:
-        if imdb not in _asked and len(_asked) >= ASKED_MAX:
+        if imdb not in _asked and (len(_asked) >= ASKED_MAX or not _outside.take()):
             return False
         _asked.setdefault(imdb, time.time())
     if not lock.locked():
@@ -235,21 +238,22 @@ def todo(at=None):
     with _asked_lock:
         asked = sorted(_asked, key=_asked.get)
     new, again, seen = [], [], set(asked)
-    for i in list(lib["items"].values()) + everyone():
+    mine = len(lib["items"])
+    for n, i in enumerate(list(lib["items"].values()) + everyone()):   # the library first, then what the users added by hand
         imdb = i.get("imdb") or ""
         if i["level"] not in ("movie", "show") or imdb in seen or not re.fullmatch(r"tt\d{5,12}", imdb):
             continue
         seen.add(imdb)
         e = state["items"].get(imdb)
         if not e or not e.get("f"):
-            new.append((str(_released(i) or ""), imdb))
+            new.append((n < mine, str(_released(i) or ""), imdb))
             continue
         try:
             if at - datetime.fromisoformat(e["f"]) >= interval(i, e, at.date()):
                 again.append((e["f"], imdb))
         except (TypeError, ValueError):
             again.append(("", imdb))
-    return asked + [x for _, x in sorted(new, reverse=True)] + [x for _, x in sorted(again)]
+    return asked + [x for _, _, x in sorted(new, reverse=True)] + [x for _, x in sorted(again)]
 
 
 def left(at=None):
@@ -258,6 +262,9 @@ def left(at=None):
     if state["day"] != day:
         state.update(day=day, sent=0)
     return max(0, DAY_CAP - state["sent"])
+
+
+ODD_MAX = 5   # unreadable answers in one step after which it is the service, not the title
 
 
 def refresh(only=""):
@@ -277,6 +284,8 @@ def refresh(only=""):
             return 0
         stamp, problem = at.isoformat(timespec="seconds"), []
 
+        odd = []
+
         def one(imdb):
             if problem:   # the first refusal stops the step
                 return None
@@ -284,6 +293,11 @@ def refresh(only=""):
             try:
                 return imdb, fetch(imdb, k)
             except Exception as e:  # noqa: BLE001
+                its_own = (isinstance(e, ValueError) and not isinstance(e, NetError)) or (getattr(e, "code", 0) or 0) >= 500
+                if its_own and not isinstance(e, Refused):
+                    odd.append(imdb)   # an answer that cannot be read: of this title, unless many are
+                    if len(odd) < ODD_MAX:
+                        return None
                 problem.append(e)
                 return None
         with ThreadPoolExecutor(max_workers=WORKERS) as pool:
@@ -293,6 +307,10 @@ def refresh(only=""):
             with _asked_lock:
                 _asked.pop(imdb, None)
             done += 1
+        for imdb in odd if len(odd) < ODD_MAX else ():   # it waits its turn again; what was known of it stays
+            state["items"][imdb] = dict(state["items"].get(imdb) or {"nf": 1}, f=stamp)
+            with _asked_lock:   # that date counts for a page just opened too: it was asked again every 20 seconds
+                _asked.pop(imdb, None)
         before, state["error"] = state["error"], ""
         if problem:
             e = problem[0]

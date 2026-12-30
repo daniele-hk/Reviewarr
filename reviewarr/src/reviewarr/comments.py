@@ -21,9 +21,13 @@ DDL = """CREATE TABLE IF NOT EXISTS review_comments (id INTEGER PRIMARY KEY AUTO
          spoiler INTEGER NOT NULL DEFAULT 0, parent INTEGER NOT NULL DEFAULT 0)"""
 MAX_TEXT = 1000
 MAX_ON_REVIEW = 500    # a ceiling against a script, not a quota
+MAX_BY_ONE = 100       # of them, by the same person: nobody can take all the places
 EXCERPT = 200          # how much of a comment a notice shows
 LINK = "#/review/"
 COVERED = "Contains spoilers: open it to read."
+# 0.9.8: a notice (n) about a comment is there only while the comment is and its review is shared
+READABLE = ("EXISTS (SELECT 1 FROM review_comments k WHERE k.owner != '' AND k.id = CAST(substr(n.dkey, 9) AS INTEGER) AND "  # nosec B608 (fixed text)
+            "k.sid IN (" + shared.READ + "))")
 
 
 class Refused(Exception):
@@ -45,9 +49,23 @@ def add_table(c):
 
 
 def sweep(c):
-    """After reviews were deleted: the comments of the ones that are gone go too."""
+    """After reviews were deleted: the comments of the ones that are gone go too, and the notices about them."""
     c.execute("DELETE FROM review_comments WHERE sid NOT IN (SELECT sid FROM reviews UNION SELECT sid FROM review_older)")
     _prune(c)
+    c.execute("DELETE FROM notices WHERE kind = 'comment' AND CAST(substr(dkey, 9) AS INTEGER) NOT IN (SELECT id FROM review_comments WHERE owner != '')")
+
+
+def told():
+    """The condition the notices (n) shown or counted must meet: see READABLE."""
+    return "(n.kind != 'comment' OR %s)" % READABLE if shared.on() else "n.kind != 'comment'"
+
+
+def readable(dkey):
+    """Whether the comment of this notice can still be read by the others."""
+    if not shared.on():
+        return False
+    with db() as c:
+        return c.execute("SELECT 1 FROM (SELECT ? AS dkey) n WHERE " + READABLE, (dkey or "",)).fetchone() is not None  # nosec B608 (fixed text)
 
 
 def _prune(c):
@@ -63,7 +81,8 @@ def leave(c, who):
 
 def clean(v):
     """Plain text: no control characters, no more than one empty line in a row."""
-    s = re.sub(r"[^\S\n]*\n", "\n", str(v).replace("\r\n", "\n").replace("\r", "\n"))
+    # line by line, no expression: one that looked for spaces before a line end took quadratic time on a long run of them
+    s = "\n".join(line.rstrip() for line in str(v).replace("\r\n", "\n").replace("\r", "\n").split("\n"))
     s = re.sub(r"[\x00-\x09\x0b-\x1f\x7f\u202a-\u202e\u2066-\u2069]", " ", s)
     return re.sub(r"\n{3,}", "\n\n", s).strip()
 
@@ -82,8 +101,7 @@ def counts(sids):
 def wrote(name):
     """Whether this user has a comment the others can read: then their photo is shown beside it (shared.seen)."""
     with db() as c:
-        return c.execute("SELECT 1 FROM review_comments WHERE owner = ? AND sid IN (SELECT sid FROM reviews WHERE shared = 1 "
-                         "UNION SELECT sid FROM review_older WHERE shared = 1)", (name,)).fetchone() is not None
+        return c.execute("SELECT 1 FROM review_comments WHERE owner = ? AND sid IN (" + shared.READ + ")", (name,)).fetchone() is not None  # nosec B608 (fixed text)
 
 
 def _review(sid):
@@ -93,17 +111,30 @@ def _review(sid):
     return r
 
 
-def listing(sid, me, admin):
-    """The comments of a shared review, the first written first; the page puts each under the one it answers ("parent")."""
+def listing(sid, me, admin, opened=True):
+    """The comments of a shared review, the first written first; the page puts each under the one it answers ("parent").
+    0.9.8: the words of a spoiler are sent only to who wrote it; the others ask for them when they uncover it (words())."""
     from .routes_me import has_photo
     r = _review(sid)
+    if not opened and r["spoilers"] != "no" and r["name"].lower() != me.lower():   # they may tell the story too: they come with its words
+        raise Refused("Open the review first: it may contain spoilers", 403)
     with db() as c:
         rows = c.execute("SELECT k.id, COALESCE(u.username, ''), k.body, k.at, k.edited, k.spoiler, k.parent FROM review_comments k LEFT JOIN users u ON u.username = k.owner WHERE k.sid = ? ORDER BY k.id", (sid,)).fetchall()
     author, me, photo = r["name"].lower(), me.lower(), {}
     for n in {r[1] for r in rows if r[1]}:
         photo[n] = has_photo(n)
-    return [{"id": i, "parent": up, "gone": True} if not n else {"id": i, "parent": up, "name": n, "photo": photo[n], "body": b, "at": at, "edited": ed, "spoiler": bool(sp), "author": n.lower() == author,
+    return [{"id": i, "parent": up, "gone": True} if not n else {"id": i, "parent": up, "name": n, "photo": photo[n], "body": b if not sp or n.lower() == me else None, "at": at, "edited": ed, "spoiler": bool(sp), "author": n.lower() == author,
              "mine": n.lower() == me, "can_delete": bool(admin or n.lower() == me)} for i, n, b, at, ed, sp, up in rows]
+
+
+def words(sid, cid):
+    """The words of one comment, for who uncovers it."""
+    _review(sid)
+    with db() as c:
+        k = c.execute("SELECT body FROM review_comments WHERE id = ? AND sid = ? AND owner != ''", (cid, sid)).fetchone()
+    if not k:
+        raise Refused("Comment not found", 404)
+    return k[0]
 
 
 def _checked(text, spoiler):
@@ -111,6 +142,8 @@ def _checked(text, spoiler):
         raise Refused("Say whether it contains spoilers")
     if not isinstance(text, str):
         raise Refused("Write something first")
+    if len(text) > MAX_TEXT * 4:   # before any work on it (the clean-up below may still make a longer text fit)
+        raise Refused("A comment can be up to %d characters long" % MAX_TEXT)
     text = clean(text)
     if not text:
         raise Refused("Write something first")
@@ -127,13 +160,19 @@ def add(sid, me, text, spoiler=False, parent=0):
     with db() as c:
         if c.execute("SELECT COUNT(*) FROM review_comments WHERE sid = ?", (sid,)).fetchone()[0] >= MAX_ON_REVIEW:
             raise Refused("This review has too many comments")
+        if c.execute("SELECT COUNT(*) FROM review_comments WHERE sid = ? AND owner = ?", (sid, me)).fetchone()[0] >= MAX_BY_ONE:
+            raise Refused("You already wrote %d comments under this review" % MAX_BY_ONE)
         if parent:
             up = c.execute("SELECT u.username FROM review_comments k JOIN users u ON u.username = k.owner WHERE k.id = ? AND k.sid = ?", (parent, sid)).fetchone()
             if not up:
                 raise Refused("The comment you are answering is not there any more", 404)
             to = up[0]
         before = [x[0] for x in c.execute("SELECT DISTINCT u.username FROM review_comments k JOIN users u ON u.username = k.owner WHERE k.sid = ?", (sid,))]
-        cid = c.execute("INSERT INTO review_comments (sid, owner, body, at, spoiler, parent) VALUES (?,?,?,?,?,?)", (sid, me, text, now(), int(spoiler), parent)).lastrowid
+        done = c.execute("INSERT INTO review_comments (sid, owner, body, at, spoiler, parent) SELECT ?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM users WHERE username = ?)",
+                         (sid, me, text, now(), int(spoiler), parent, me))
+        if not done.rowcount:   # deleted while the comment was on its way: it would pass to whoever gets the name
+            raise Refused("Sign in again", 401)
+        cid = done.lastrowid
         c.commit()
     _tell(r, me, cid, _excerpt(text, spoiler), before, to)
     return cid
@@ -188,10 +227,13 @@ def notice_text(who, link, dkey):
 
 
 def remove(sid, cid, me, admin):
-    """Who wrote it, or an admin. Its notices go with it. Returns who had written it."""
-    _review(sid)
+    """Who wrote it, or an admin. Its notices go with it. Returns who had written it. Who wrote it can take it back
+    also while the review cannot be read (made private, sharing switched off)."""
     with db() as c:
         k = c.execute("SELECT owner FROM review_comments WHERE id = ? AND sid = ? AND owner != ''", (cid, sid)).fetchone()
+    if not k or me.lower() != k[0].lower():
+        _review(sid)
+    with db() as c:
         if not k:
             raise Refused("Comment not found", 404)
         if not admin and me.lower() != k[0].lower():

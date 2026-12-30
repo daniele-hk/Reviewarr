@@ -43,7 +43,7 @@ async function plexwlAllow(box, body, opts) {
 function plexwlShow(left) {
   const box = plexwl.box; if (!box || !document.body.contains(box)) return;
   box.innerHTML = `<span class="small muted">${esc("Waiting for plex.tv… " + Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0") + " left · ")}</span><a href="#" data-wl="no">Cancel</a>
-    ${plexwl.url ? `<div class="small muted" style="margin-top:4px">Window blocked or closed? <a href="${esc(plexwl.url)}" target="_blank" rel="noopener noreferrer">Open plex.tv again</a></div>` : ""}`;
+    ${plexwl.url ? `<div class="small muted" style="margin-top:4px">Window blocked or closed? <a href="${esc(safeHref(plexwl.url))}" target="_blank" rel="noopener noreferrer">Open plex.tv again</a></div>` : ""}`;
   box.querySelector("[data-wl=no]").onclick = async e => { e.preventDefault(); const base = plexwl.base; plexwlStop(); await api(base + "/cancel", {}); plexwlDone(); };
 }
 

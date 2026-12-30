@@ -72,7 +72,9 @@ async function setLook() {
   $("av-up").onclick = () => $("av-file").click();
   $("av-file").onchange = async () => {
     const f = $("av-file").files[0]; if (!f) return;
-    const fd = new FormData(); fd.append("file", await avatarSquare(f).catch(() => f) || f);   // 0.8.15: a sharp 384 px square
+    const square = await avatarSquare(f).catch(() => null);   // 0.8.15: a sharp 384 px square; never the file as it is
+    if (!square) { toast("This file is not a picture the browser can read", true); return; }
+    const fd = new FormData(); fd.append("file", square);
     const r = await api("/api/me/avatar", fd);
     if (!r.ok) { toast(r.msg || "Upload failed", true); return; }
     HAS_AVATAR = true; setAvatar(); setLook(); toast("Photo updated");
@@ -214,6 +216,7 @@ async function setSignin() {
       ${srow("Signed in as", "", `<b class="whoami">${esc(u.me)}</b>`)}
       ${srow("Current password", "", '<input type="password" id="p-cur" autocomplete="current-password" class="sinp">')}
       ${srow("New password", esc(PW_HINT) + ". Changing it signs you out on your other devices.", '<input type="password" id="p-new" autocomplete="new-password" class="sinp">')}
+      ${u.mfa ? srow("Two-factor code", "From your authenticator app, or a recovery code.", '<input type="text" id="p-code" autocomplete="one-time-code" class="sinp">') : ""}
       ${srow("", "", '<span class="row" style="gap:12px;align-items:center"><button class="btn-p" id="p-save">Change password</button><span class="msg" id="p-msg"></span></span>')}</div>
     <div class="panel"><h3>Two-factor authentication</h3>
       ${u.mfa ? srow("Status", `Sign-in asks for a code from your authenticator app. Recovery codes left: <b>${esc(u.recovery_left)}</b>.`, '<span class="ok">● On</span>')
@@ -225,9 +228,9 @@ async function setSignin() {
     <div class="panel"><h3>Where you are signed in</h3><p class="note">Every browser or phone signed in to your account. End the ones you do not recognise.</p><div id="sess"></div></div>`;
   renderSessions();
   $("p-save").onclick = async () => {
-    const r = await api("/api/users/password", { current: $("p-cur").value, new: $("p-new").value });
+    const r = await api("/api/users/password", { current: $("p-cur").value, new: $("p-new").value, code: $("p-code") ? $("p-code").value : "" });
     $("p-msg").textContent = r.ok ? "Password changed." : (r.msg || "Could not change it");
-    if (r.ok) { $("p-cur").value = $("p-new").value = ""; }
+    if (r.ok) { $("p-cur").value = $("p-new").value = ""; if ($("p-code")) $("p-code").value = ""; }
   };
   if (u.mfa) {
     $("m-off").onclick = async () => {
@@ -236,7 +239,7 @@ async function setSignin() {
       toast("Two-factor authentication is off"); await refreshAuth(); setSignin();
     };
     $("m-new").onclick = async () => {
-      const r = await api("/api/mfa/recovery", { code: $("m-code").value });
+      const r = await api("/api/mfa/recovery", { password: $("m-pass").value, code: $("m-code").value });
       if (!r.ok) { $("m-msg").textContent = r.msg; return; }
       showCodes(r.recovery);
     };
@@ -330,11 +333,10 @@ async function renderReviewButtons(fresh) {
 }
 
 /* 0.8.15: the photo is cut to a square and scaled down here, in halves with smoothing, to 384 px (sharp at 52 px on
-   a high-density screen): a large photo shown at 30 px by the browser looked grainy. A small one is sent as it is. */
+   a high-density screen): a large photo shown at 30 px by the browser looked grainy. 0.9.8: a small one is drawn again too: what the file says of the place and the camera stays here. */
 async function avatarSquare(file) {
   const img = await createImageBitmap(file);
-  const side = Math.min(img.width, img.height), N = 384;
-  if (side <= N) return file;
+  const side = Math.min(img.width, img.height), N = Math.min(384, side);
   let c = document.createElement("canvas"), w = side;
   c.width = c.height = side;
   let g = c.getContext("2d");
@@ -348,5 +350,5 @@ async function avatarSquare(file) {
   g = out.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(c, 0, 0, N, N);
   const blob = await new Promise(res => out.toBlob(res, "image/webp", 0.92));
   return blob && blob.type === "image/webp" ? new File([blob], "avatar.webp", { type: "image/webp" })
-    : await new Promise(res => out.toBlob(b => res(b ? new File([b], "avatar.jpg", { type: "image/jpeg" }) : file), "image/jpeg", 0.92));
+    : await new Promise(res => out.toBlob(b => res(b ? new File([b], "avatar.jpg", { type: "image/jpeg" }) : null), "image/jpeg", 0.92));
 }

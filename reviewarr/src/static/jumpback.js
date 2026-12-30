@@ -15,7 +15,7 @@ function jumpRoute(h) {   // called with the new hash by the router: leaving the
 }
 function jumpBackHTML() {
   return jumpFrom && String(current || "").startsWith(jumpFrom.scope)
-    ? '<a class="jumpback" href="' + esc(jumpFrom.back) + '">← Go back to ' + esc(jumpFrom.label) + "</a>" : "";
+    ? '<a class="jumpback" href="' + esc(safeHref(jumpFrom.back)) + '">← Go back to ' + esc(jumpFrom.label) + "</a>" : "";
 }
 
 /* ======================================================================

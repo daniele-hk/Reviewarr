@@ -17,7 +17,7 @@ from flask import has_request_context, request
 from .secretbox import get_secret
 from .library import personal, plex_eps_seen, plex_watched, plex_watched_at  # viewing data of the Plex account: admins only
 from .settings import integ, load_settings, update_section
-from .util import HISTORY_DB, now, safe_error
+from .util import HISTORY_DB, finite, now, safe_error
 
 tautulli_lock = threading.Lock()
 _tt_next = [0.0]
@@ -69,6 +69,9 @@ def tautulli_get(cmd, **params):
     if resp.get("result") != "success":
         raise TautulliError(safe_error(resp.get("message") or "Tautulli returned an error"))
     return resp.get("data")
+
+
+REV = 3   # of the whole reading: a lower one in the settings = everything is read again
 
 
 def hdb():
@@ -125,6 +128,12 @@ def plays_count():
     return n
 
 
+def check_plays():
+    """Raises when the viewing history cannot be read: plays_count() says 0 then, which is not "nobody watched"."""
+    with closing(hdb()) as c:
+        c.execute("SELECT MAX(started) FROM plays WHERE watched = 1 AND dup = 0").fetchone()
+
+
 def history_source():
     from .tracearr import source
     return source()
@@ -138,11 +147,12 @@ def tautulli_sync(full=False):
             last = c.execute("SELECT MAX(started) FROM plays WHERE source != 'builtin'").fetchone()[0]   # 0.8.13: its own plays only
             before = dict(c.execute("SELECT row_id, watched FROM plays"))
             params = {"length": PAGE, "order_column": "date", "order_dir": "desc", "include_activity": 0}
-            if (load_settings()["tautulli"].get("rev") or 0) < 3:
+            if (load_settings()["tautulli"].get("rev") or 0) < REV:
                 full = True   # 0.8.13: player and direct play / transcode; 0.8.16: device, sittings, server: read everything once
             if last and not full:
                 params["after"] = (datetime.fromtimestamp(last) - timedelta(days=2)).strftime("%Y-%m-%d")
             start = fetched = new = new_watched = 0
+            partial = False
             from .tracearr import _key_maps, keys_for
             kmap = _key_maps()   # 0.8.13: Plex ids are no longer the library's keys
             server = server_name()
@@ -150,12 +160,15 @@ def tautulli_sync(full=False):
                 d = tautulli_get("get_history", start=start, **params) or {}
                 rows = d.get("data") or []
                 for r in rows:
-                    if r.get("media_type") not in ("movie", "episode"):
+                    if not isinstance(r, dict) or r.get("media_type") not in ("movie", "episode"):
                         continue
                     rid = r.get("row_id") or r.get("id")
                     if rid is None:
                         continue
-                    rid, w = int(rid), 1 if float(r.get("watched_status") or 0) >= 1 else 0
+                    uid = str(r.get("user_id") or "")
+                    if not re.fullmatch(r"[0-9]{1,15}", str(rid)) or not int(rid) or not re.fullmatch(r"[0-9]{0,20}", uid):
+                        continue   # its own ids are plain numbers, far below the ones Reviewarr gives
+                    rid, w = int(rid), 1 if _float(r.get("watched_status")) >= 1 else 0
                     raw = [str(r.get(n) or "")[:20] for n in ("rating_key", "parent_rating_key", "grandparent_rating_key")]
                     dec = {"direct play": "direct play", "copy": "direct stream", "transcode": "transcode"}.get(str(r.get("transcode_decision") or "").lower(), "")
                     # 0.8.16: a play read again keeps its quality (asked apart, quality_tick): no INSERT OR REPLACE.
@@ -170,20 +183,27 @@ def tautulli_sync(full=False):
                               "year=excluded.year, started=excluded.started, duration=excluded.duration, percent=excluded.percent, "
                               "watched=excluded.watched, server_type=excluded.server_type, raw_key=excluded.raw_key, raw_parent=excluded.raw_parent, "
                               "raw_grand=excluded.raw_grand, player=excluded.player, platform=excluded.platform, decision=excluded.decision, "
-                              "device=excluded.device, server=excluded.server, segments=excluded.segments, source='tautulli', dup=0", (
-                        rid, str(r.get("user_id") or ""), r.get("friendly_name") or r.get("user") or "", r["media_type"],
+                              "device=excluded.device, server=excluded.server, segments=excluded.segments, source='tautulli', dup=0 "
+                              "WHERE COALESCE(plays.source, '') IN ('', 'tautulli')", (
+                        rid, uid, r.get("friendly_name") or r.get("user") or "", r["media_type"],
                         keys_for("plex", raw[0], kmap), keys_for("plex", raw[1], kmap), keys_for("plex", raw[2], kmap),
                         r.get("title") or "", r.get("grandparent_title") or "", str(r.get("year") or ""),
-                        int(r.get("started") or r.get("date") or 0), int(r.get("duration") or r.get("play_duration") or 0),
-                        int(r.get("percent_complete") or 0), w, "plex", raw[0], raw[1], raw[2],
+                        _int(r.get("started") or r.get("date")), _int(r.get("duration") or r.get("play_duration")),
+                        min(100, _int(r.get("percent_complete"))), w, "plex", raw[0], raw[1], raw[2],
                         str(r.get("product") or r.get("player") or "")[:80], str(r.get("platform") or "")[:60], dec,
                         str(r.get("player") or r.get("product") or "")[:80], server, max(1, _int(r.get("group_count")))))
                     new += rid not in before
                     new_watched += bool(w and not before.get(rid))
                 fetched += len(rows)
                 start += len(rows)
-                if len(rows) < PAGE or start >= int(d.get("recordsFiltered") or 0):
+                if len(rows) < PAGE or start >= _int(d.get("recordsFiltered")):
                     break
+                # 0.9.8: each page is kept before the next is asked: the history stayed locked for everybody while Tautulli
+                # answered. Until the last one the reading counts as half done: cut here, the next one starts over
+                if not partial:
+                    update_section("tautulli", rev=0)
+                    partial = True
+                c.commit()
             from .playlog import mark_dups
             mark_dups(c)   # 0.8.13: a play Reviewarr recorded too counts once
             c.commit()
@@ -194,7 +214,7 @@ def tautulli_sync(full=False):
                      for u in tautulli_get("get_users") or [] if u.get("user_id") is not None]
         except (TautulliError, KeyError, TypeError):
             pass
-        update_section("tautulli", last_sync=now(), error="", rev=3, **({"users": users} if users else {}))
+        update_section("tautulli", last_sync=now(), error="", rev=REV, **({"users": users} if users else {}))
         if new or full:
             from .logs import log
             log("app", "Tautulli sync: %d plays read, %d new%s" % (fetched, new, " (full resync)" if full else ""), user="", ip="")
@@ -229,11 +249,15 @@ def tautulli_tick():
     return res
 
 
-def _int(v):
+def _float(v):
     try:
-        return max(0, int(float(v or 0)))
-    except (TypeError, ValueError):
+        return finite(float(v or 0)) or 0
+    except (TypeError, ValueError, OverflowError):
         return 0
+
+
+def _int(v):
+    return max(0, int(_float(v)))
 
 
 def server_name():
@@ -368,6 +392,7 @@ def plays_rows(uid=""):
 
 
 def iso_ts(ts):
+    ts = min(max(float(ts or 0), 0), 4102444800)   # 1970-2100: one odd row must not break a page
     return datetime.fromtimestamp(ts, timezone.utc).isoformat(timespec="seconds")
 
 

@@ -5,12 +5,13 @@ its SHA-256 is kept, valid 72 hours, one per user (a new one replaces the old), 
 the link only, never a password. Emails go through the admin's own email channel (Settings › Notifications), to the
 address Tracearr knows for that person; Reviewarr never keeps that address.
 
-The import (admins, with their password): the people Tracearr knows become Reviewarr users (role user, never admin),
+The import (admins; no password asked again, it only makes normal users): the people Tracearr knows become Reviewarr users (role user, never admin),
 each linked to their Tracearr person, each with an invite. A Reviewarr user with the same name is never linked on its
 own: the admin ticks it."""
 import hashlib
 import re
 import secrets
+import sqlite3
 import time
 
 from .db import db
@@ -32,15 +33,27 @@ def _hash(token):
 
 
 def create(username, by):
-    """A new invite for this user (the old one stops working); returns the token (shown or sent once, never kept)."""
+    """A new invite for this user (the old one stops working); returns the token (shown or sent once, never kept), "" when
+    the user is gone or who makes it is no longer an admin."""
     token = secrets.token_urlsafe(32)
     with db() as c:
         _ensure(c)
-        c.execute("DELETE FROM invites WHERE username = ?", (username,))
-        c.execute("INSERT INTO invites (hash, username, created, expires, by) VALUES (?,?,?,?,?)",
-                  (_hash(token), username, now(), time.time() + HOURS * 3600, by))
+        n = c.execute("INSERT INTO invites (hash, username, created, expires, by) SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM users WHERE username = ?) "
+                      "AND EXISTS (SELECT 1 FROM users WHERE username = ? AND role = 'admin')",
+                      (_hash(token), username, now(), time.time() + HOURS * 3600, by, username, by)).rowcount
+        if n:
+            c.execute("DELETE FROM invites WHERE username = ? AND hash != ?", (username, _hash(token)))
         c.commit()
-    return token
+    return token if n else ""   # deleted meanwhile: the link would open the next account of that name
+
+
+def still_admin(name):
+    """Asked again for each person of an import: it takes a while, and the role may have gone meanwhile."""
+    from .auth import get_user
+    return (get_user(name) or {}).get("role") == "admin"
+
+
+NOT_ADMIN = "Not made: you are no longer an admin"
 
 
 def who(token):
@@ -58,11 +71,11 @@ def who(token):
 def accept(token, password):
     """Sets the password of the invited user and uses the invite up. (ok, message or username)."""
     from werkzeug.security import generate_password_hash
-    from .auth import end_sessions, get_user, password_problem
+    from .auth import end_sessions, forget_waits, get_user, password_problem
     name = who(token)
     if not name or not get_user(name):
         return False, "This invite is not valid any more: ask an admin for a new one"
-    problem = password_problem(password)
+    problem = password_problem(password, name)
     if problem:
         return False, problem
     with db() as c:
@@ -73,6 +86,7 @@ def accept(token, password):
         c.execute("UPDATE users SET pw = ?, must_change = 0, temp_until = '' WHERE username = ?", (generate_password_hash(password), name))
         c.commit()
     end_sessions(name)
+    forget_waits(name)
     log("security", "Invite used: %s chose a password" % name, user=name)
     return True, name
 
@@ -83,6 +97,16 @@ def forget(username):
     with db() as c:
         _ensure(c)
         n = c.execute("DELETE FROM invites WHERE username = ?", (username,)).rowcount
+        c.commit()
+    return n
+
+
+def forget_by(admin):
+    """0.9.8: drops the unused invites this admin made, when they lose the role: a link to somebody else's account, kept
+    aside, would still have opened it. Returns how many."""
+    with db() as c:
+        _ensure(c)
+        n = c.execute("DELETE FROM invites WHERE by = ? COLLATE NOCASE", (admin,)).rowcount
         c.commit()
     return n
 
@@ -126,7 +150,7 @@ def send(admin, to, username, link):
 
 # ---------------------------------------------------------------- the people of Tracearr
 def _suggest(name, taken):
-    base = re.sub(r"[^a-z0-9_.-]", "", (name or "").lower().replace(" ", "."))[:28].strip(".-") or "user"
+    base = re.sub(r"[^a-z0-9_.-]", "", (name or "").split("@")[0].lower().replace(" ", "."))[:28].strip(".-") or "user"
     base = base if len(base) >= 3 else (base + "user")[:6]
     cand, n = base, 2
     while cand.lower() in taken:
@@ -150,6 +174,8 @@ def people():
         users = c.execute("SELECT username, COALESCE(tracearr_user, '') FROM users").fetchall()
     taken = {u.lower() for u, _ in users}
     linked = {t: u for u, t in users if t}
+    from .history import owners
+    own = owners()   # by the Plex account they linked, or were given
     out = []
     for r in rows:
         ident = tracearr.identity_row(r)
@@ -158,18 +184,40 @@ def people():
         names = {ident["name"].lower(), str(r.get("username") or "").lower()}
         same = "" if ident["id"] in linked else next((u for u, t in users if not t and u.lower() in names), "")
         out.append({"id": ident["id"], "name": ident["name"], "accounts": [a for a in ident["accounts"] if not a["removed"]],
-                    "linked": linked.get(ident["id"], ""), "same": same,   # never linked on its own: the admin ticks it
+                    "linked": linked.get(ident["id"]) or own.get("plex:%s" % (ident["plex"] or "-"), ""), "same": same,   # never linked on its own: the admin ticks it
                     "username": _suggest(ident["name"], taken), "email": _mask(r.get("email"))})
     return out
 
 
 def import_people(admin, picks, email, base_url):
+    from . import tracearr
+    from .medialinks import CLAIM
+    from .notify import EMAIL_RE
+    with CLAIM:   # one import at a time, and nobody links an account meanwhile
+        results = _import(admin, picks, base_url)
+    for res in results if email else ():   # then the emails: a slow mail server kept everybody from linking an account
+        if not res.get("link"):
+            continue
+        try:
+            addr = (tracearr.tr_get("/users/" + res["id"]) or {}).get("email")
+        except tracearr.TracearrError as e:
+            res["mail"] = str(e)
+            continue
+        if isinstance(addr, str) and EMAIL_RE.fullmatch(addr):
+            ok, msg = send(admin, addr, res["username"], res["link"])
+            res["mailed"], res["mail"] = ok, ("Sent to %s" % _mask(addr)) if ok else msg
+        else:
+            res["mailed"], res["mail"] = False, "Tracearr knows no address"
+    return results
+
+
+def _import(admin, picks, base_url):
     """picks: [{id, username, link_to?}] chosen by the admin. Creates the users (or links the existing one the admin
-    ticked), makes an invite for each new one and, with email, sends it. Returns one result per pick."""
+    ticked) and makes an invite for each new one. Returns one result per pick."""
     from werkzeug.security import generate_password_hash
     from . import tracearr
-    from .auth import USERNAME_RE, get_user
-    from .notify import EMAIL_RE
+    from .auth import INVITED, USERNAME_RE, get_user
+    from .history import _hdb_names, owners
     results = []
     with db() as c:
         linked = {t for (t,) in c.execute("SELECT tracearr_user FROM users WHERE COALESCE(tracearr_user, '') != ''")}
@@ -177,8 +225,15 @@ def import_people(admin, picks, email, base_url):
         pid = str(p.get("id") or "").lower()
         res = {"id": pid, "username": "", "ok": False}
         results.append(res)
+        if not still_admin(admin):
+            res["msg"] = NOT_ADMIN
+            continue
         if not tracearr.UUID.fullmatch(pid) or pid in linked:
             res["msg"] = "Already linked" if pid in linked else "Unknown person"
+            continue
+        theirs = owners().get("plex:%s" % ((_hdb_names().get(pid) or {}).get("plex") or "-"))
+        if theirs and theirs.lower() != str(p.get("link_to") or "").strip().lower():
+            res["msg"] = "This person's Plex account belongs to %s already" % theirs
             continue
         target = str(p.get("link_to") or "").strip()
         if target:   # the admin ticked "same person" on an existing user: link only
@@ -200,25 +255,23 @@ def import_people(admin, picks, email, base_url):
         if get_user(name):
             res["msg"] = "That username already exists"
             continue
-        with db() as c:   # a password nobody knows: only the invite opens the account
-            c.execute("INSERT INTO users (username, pw, created, role, tracearr_user) VALUES (?,?,?,?,?)",
-                      (name, generate_password_hash(secrets.token_urlsafe(32)), now(), "user", pid))
-            c.commit()
-        from . import onboard
+        try:
+            with db() as c:   # a password nobody knows: only the invite opens the account
+                c.execute("INSERT INTO users (username, pw, created, role, tracearr_user, temp_until) VALUES (?,?,?,?,?,?)",
+                          (name, generate_password_hash(secrets.token_urlsafe(32)), now(), "user", pid, INVITED))
+                c.commit()
+        except sqlite3.IntegrityError:   # taken in the meantime
+            res["msg"] = "That username already exists"
+            continue
+        from . import leavers, onboard
+        leavers.start_clean(name)
         onboard.mark_new(name)   # 0.8.18: the light setup at the first sign-in
         linked.add(pid)
         token = create(name, admin)
+        if not token:
+            res["msg"] = NOT_ADMIN
+            continue
         link = base_url.rstrip("/") + "/#/invite/" + token
         log("security", "User %s created from Tracearr by %s (invite)" % (name, admin))
         res.update(ok=True, username=name, link=link, hours=HOURS)
-        if email:
-            try:
-                addr = (tracearr.tr_get("/users/" + pid) or {}).get("email")
-            except tracearr.TracearrError as e:
-                addr, res["mail"] = None, str(e)
-            if isinstance(addr, str) and EMAIL_RE.fullmatch(addr):
-                ok, msg = send(admin, addr, name, link)
-                res["mailed"], res["mail"] = ok, ("Sent to %s" % _mask(addr)) if ok else msg
-            elif "mail" not in res:
-                res["mailed"], res["mail"] = False, "Tracearr knows no address"
     return results

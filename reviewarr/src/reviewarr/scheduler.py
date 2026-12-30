@@ -14,6 +14,38 @@ from .tmdb import tmdb_refresh
 from .util import give_back, local_now, lock
 
 _daily = {"at": 0.0}
+_told = {}   # (job, kind of error) -> when it was last written
+
+
+def failed(name, e):
+    """0.9.8: a job of the background that breaks leaves a line in the event log, once every six hours for the same error."""
+    try:
+        t, key = time.time(), (str(name)[:60], type(e).__name__)
+        if t - _told.get(key, -1e9) < 6 * 3600:
+            return
+        if len(_told) > 200:
+            _told.clear()
+        _told[key] = t
+        from .logs import log
+        from .util import describe
+        log("app", "Background job not finished (%s): %s" % (key[0], describe(e)), "error", user="", ip="")
+    except Exception:  # noqa: BLE001  nosec B110  (telling it never stops the loop)
+        pass
+
+
+def _name(job):
+    """Which job it is: the lambda below that only looks at a pause is named by hand."""
+    return getattr(job, "told", "") or "%s.%s" % (str(getattr(job, "__module__", "")).rsplit(".", 1)[-1], getattr(job, "__name__", "job"))
+
+
+def _unless(what, job, *args):
+    """The job, unless an admin paused that work."""
+    from .activity import paused
+
+    def run():
+        return paused(what) or job(*args)
+    run.told = _name(job)
+    return run
 
 
 def scheduler_tick(at=None):
@@ -52,8 +84,14 @@ def daily_cleanup():
         c.execute("DELETE FROM draft_more WHERE updated < ?", (limit,))
         c.commit()
     images.clean_cache(load_settings()["images"]["keep_days"])
-    from . import notify
+    from . import leavers, notify
     notify.cleanup()
+    leavers.tick()
+    try:
+        from .care import tell_links
+        tell_links()
+    except Exception as e:  # noqa: BLE001  the cleanup goes on
+        failed("the check of the links", e)
 
 
 def _ratings():
@@ -74,6 +112,8 @@ def tidy_memory():
     if time.time() - _tidied["at"] < 300:
         return
     _tidied["at"] = time.time()
+    from . import importer
+    importer.sweep()
     give_back()
 
 
@@ -86,8 +126,8 @@ def _loop():
             from . import images, tmdb
             if images.sources()[0] == "tmdb" and tmdb.key():
                 images.start_refresh()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as e:  # noqa: BLE001
+            failed("artwork", e)
     while True:
         from .tmdb import flush_meta
         from .notify import tick as notify_tick
@@ -95,17 +135,17 @@ def _loop():
         from .likeness import tick as keywords_tick   # 0.8.5: TMDB keywords for More like this
         from .news import tick as news_tick
         from .trailers import warm_tick
-        from .activity import paused
         from .reqs import tick as requests_tick   # 0.8.7: approved requests followed in Radarr / Sonarr
         from .reqlists import tick as lists_tick   # 0.8.7: requests from lists, once a day each
         from .care import tick as care_tick   # 0.8.9: Library care, once a day at the admin's hour
-        for job in (scheduler_tick, backups.backup_tick, lambda: paused("tmdb") or tmdb_refresh(25), _ratings, tautulli_tick, tracearr_tick, daily_cleanup,
-                    flush_meta, lambda: paused("notify") or notify_tick(),
-                    collections_tick, lambda: paused("tmdb") or keywords_tick(), news_tick, warm_tick, requests_tick, lists_tick, care_tick, tidy_memory):
+        from .medialinks import expire_silo
+        for job in (scheduler_tick, backups.backup_tick, _unless("tmdb", tmdb_refresh, 25), _ratings, tautulli_tick, tracearr_tick, daily_cleanup,
+                    flush_meta, _unless("notify", notify_tick),
+                    collections_tick, _unless("tmdb", keywords_tick), news_tick, warm_tick, requests_tick, lists_tick, care_tick, expire_silo, tidy_memory):
             try:
                 job()
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as e:  # noqa: BLE001
+                failed(_name(job), e)
         time.sleep(20)
 
 
@@ -125,8 +165,8 @@ def _mal_loop():
             mal.tick(force=busy)
             if mal.state["error"] and "connect" in mal.state["error"].lower():
                 busy = False   # MAL unreachable: wait before trying again
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as e:  # noqa: BLE001
+            failed("MyAnimeList", e)
         time.sleep(5 if busy else 60)
 
 
@@ -137,18 +177,18 @@ def _feeds_loop():
     while True:
         try:
             feeds.tick()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as e:  # noqa: BLE001
+            failed("news feeds", e)
         try:   # once a day: old cached pictures go (Settings › System)
             from . import system
             system.tick()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as e:  # noqa: BLE001
+            failed("old pictures", e)
         try:   # 0.9.0: once a day, whether a newer version is out
             from . import updates
             updates.tick()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as e:  # noqa: BLE001
+            failed("updates", e)
         time.sleep(60)
 
 
@@ -161,8 +201,14 @@ def _plays_loop():
         started = time.time()
         try:
             playlog.tick()
-        except Exception:  # noqa: BLE001
-            pass
+            playlog.state["loop_error"] = ""
+        except Exception as e:  # noqa: BLE001  said once in the log: the recording may have stopped
+            from .util import safe_error
+            said = safe_error(e)
+            if playlog.state.get("loop_error") != said:
+                playlog.state["loop_error"] = said
+                from .logs import log
+                log("app", "The viewing history was not recorded: %s" % said, "error", user="", ip="")
         time.sleep(max(5.0, playlog.POLL - (time.time() - started)))
 
 
@@ -173,8 +219,8 @@ def _warm_loop():
     while True:
         try:
             warmup.run()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as e:  # noqa: BLE001
+            failed("reading ahead", e)
         time.sleep(3 * 3600 + 60)   # a minute after Discover's rows are due
 
 

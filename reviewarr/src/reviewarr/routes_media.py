@@ -6,9 +6,9 @@ from urllib.parse import quote
 
 from flask import Blueprint, jsonify, request
 
-from . import colls, mal, reviewlinks
-from .auth import admin_required, is_admin, outbound, outbound_slot, owner, too_often
-from .db import get_prefs, set_prefs
+from . import colls, images, mal, netguard, reviewlinks
+from .auth import admin_required, is_admin, outbound, outbound_slot, owner, tmdb_often, too_often
+from .db import change_prefs, get_prefs
 from .library import lib
 from .logs import log
 from .util import json_body, write_file
@@ -81,6 +81,8 @@ def mal_retry():
 
 
 @bp.get("/api/mal/search")
+@admin_required   # only Fix match uses it; each search waits its turn at MyAnimeList
+@outbound
 def mal_search():
     try:
         return jsonify(ok=True, results=[{k: r[k] for k in ("id", "title", "title_en", "type", "year", "score")} for r in mal.search(request.args.get("q", ""))])
@@ -217,6 +219,8 @@ def collection_page():
     m = re.fullmatch(r"([mas])(\d{1,10})", cid)
     if not m:
         return jsonify(found=False), 404
+    if tmdb_often():
+        return jsonify(found=False, msg="Too many pages at once: wait a minute"), 429
     who = owner()
     page = colls.movie_collection_page(m.group(2), who) if m.group(1) == "m" else colls.anime_franchise_page(m.group(2), who) if m.group(1) == "a" \
         else colls.show_timeline_page(m.group(2), who)
@@ -236,7 +240,7 @@ def collection_replay():
     """The plays of a timeline page for "Replay your journey" (yours: the Tautulli user set in Settings)."""
     cid = request.args.get("id") or ""
     m = re.fullmatch(r"([mas])(\d{1,10})", cid)
-    if not m:
+    if not m or tmdb_often():
         return jsonify(plays=[], total=0)
     who = owner()
     page = colls.movie_collection_page(m.group(2), who) if m.group(1) == "m" else colls.anime_franchise_page(m.group(2), who) if m.group(1) == "a" \
@@ -248,6 +252,8 @@ def collection_replay():
 def collection_faces():
     """'Faces of the saga' (movie collections), loaded after the page: the first time it reads each movie from TMDB."""
     cid = request.args.get("id") or ""
+    if tmdb_often():
+        return jsonify(items=[])
     m = re.fullmatch(r"m(\d{1,10})", cid)
     if m:
         return jsonify(items=colls.faces(m.group(1)))
@@ -293,7 +299,7 @@ def news_get():
         mw = serverstats.most_watched(7)
         items = []
         for x in mw["items"]:
-            it = find(x["key"])
+            it = find(x["key"], listed=True)
             if it:
                 items.append({"title": x["title"], "link": "#/title/" + quote(x["key"], safe=""), "poster": img_url(it),
                               "note": "%d %s · %d %s" % (x["people"], "person" if x["people"] == 1 else "people", x["views"], "view" if x["views"] == 1 else "views"),
@@ -364,13 +370,15 @@ def my_feeds():
 
 
 @bp.post("/api/me/feeds")
+@outbound   # looks up the name of every new address
 def my_feeds_set():
     from . import feeds
+    if too_often("feeds-save", 20, 60):
+        return jsonify(ok=False, msg="Too many changes at once: wait a minute"), 429
     try:
         rows = feeds.save_user_feeds(owner(), body(), is_admin())
     except feeds.FeedError as e:
         return jsonify(ok=False, msg=str(e)), 400
-    threading.Thread(target=feeds.tick, kwargs={"force": True}, daemon=True).start()
     return jsonify(ok=True, items=[{k: f[k] for k in ("id", "name", "url", "lang", "on", "builtin", "ok", "error", "checked", "topic")} for f in rows])
 
 
@@ -540,7 +548,7 @@ def headlines_read():
 def headlines_img():
     """The picture stored with a headline (the browser only sends the headline id, never an address)."""
     from flask import Response
-    from . import feeds, netguard
+    from . import feeds
     gid = request.args.get("id") or ""
     feed = feeds.visible(owner(), gid) if re.fullmatch(r"[0-9a-f]{24}", gid) else None
     if not feed:
@@ -634,7 +642,7 @@ def discover_get():
     try:
         rows = rows + dscrows.extra_rows(kind, who, discover._have(), reg.get("cinema", ""), reg.get("digital") or reg.get("cinema") or "")
     except Exception as e:  # noqa: BLE001  extra rows never break the page
-        log("discover", "Discover extra rows not read (%s)" % type(e).__name__, "warning")
+        log("discover", "Discover extra rows not read (%s)" % type(e).__name__, "warn")
     editing = request.args.get("edit") == "1" and is_admin()
     rows = dscrows.arrange(kind, rows, editing)
     blocked = dschide.blocked_ids()
@@ -656,6 +664,8 @@ def discover_more():
     q = request.args.get("q") or ""
     if q and too_often("dsc-search", 60, 60):
         return jsonify(ok=False, msg="Too many searches at once: try again in a minute"), 429
+    if too_often("dsc-list", 240, 60):   # far more than a person scrolls
+        return jsonify(ok=False, msg="Too many pages at once: wait a minute"), 429
     try:
         page = min(max(int(request.args.get("page") or 1), 1), 20)
     except ValueError:
@@ -663,7 +673,7 @@ def discover_more():
     try:
         return jsonify(ok=True, what=what, q=q, page=page, **dscrows.more(what, owner(), q, page))
     except Exception as e:  # noqa: BLE001
-        log("discover", "Discover more not read (%s)" % type(e).__name__, "warning")
+        log("discover", "Discover more not read (%s)" % type(e).__name__, "warn")
         return jsonify(ok=False, msg="TMDB did not answer. Try again in a moment."), 502
 
 
@@ -709,6 +719,8 @@ def discover_list():
         return jsonify(ok=False, msg="Unknown list"), 400
     if f["src"] == "search" and too_often("dsc-search", 60, 60):   # 0.8.8: words from Ctrl+K, a new TMDB / AniList query each
         return jsonify(ok=False, msg="Too many searches at once: try again in a minute"), 429
+    if too_often("dsc-list", 240, 60):
+        return jsonify(ok=False, msg="Too many pages at once: wait a minute"), 429
     try:
         page = int(request.args.get("page") or 1)
     except ValueError:
@@ -722,7 +734,7 @@ def discover_list():
         else:
             items, pages, total = dsclist.grid(kind, f, page, reg.get("cinema", ""), reg.get("digital") or reg.get("cinema") or "")
     except Exception as e:  # noqa: BLE001
-        log("discover", "Discover list not read (%s)" % type(e).__name__, "warning")
+        log("discover", "Discover list not read (%s)" % type(e).__name__, "warn")
         return jsonify(ok=False, msg="TMDB or AniList did not answer. Try again in a moment."), 502
     have = discover._have()
     mine, blocked = dschide.hidden_ids(who), dschide.blocked_ids()
@@ -757,16 +769,22 @@ def discover_sets_save():
     from . import dsclist
     b = json_body()
     who = owner()
-    p = get_prefs(who)
     args = b.get("filters") if isinstance(b.get("filters"), dict) else {}
+    args, sets = {k: str(v)[:200] for k, v in list(args.items())[:30] if isinstance(k, str)}, None
+
+    def change(p):
+        nonlocal sets
+        sets = dsclist.save_set(p, b.get("name"), b.get("kind"), args)
+        if sets is None:
+            return False
+        p["dsc_sets"] = sets
+        return True
     try:
-        sets = dsclist.save_set(p, b.get("name"), b.get("kind"), {k: str(v)[:200] for k, v in list(args.items())[:30] if isinstance(k, str)})
+        change_prefs(who, change)
     except ValueError:
         return jsonify(ok=False, msg="Give the filter a name"), 400
     if sets is None:
         return jsonify(ok=False, msg="You can keep %d filters: delete one first" % dsclist.MAX_SETS), 400
-    p["dsc_sets"] = sets
-    set_prefs(who, p)
     return jsonify(ok=True, sets=sets)
 
 
@@ -775,10 +793,8 @@ def discover_sets_delete():
     from . import dsclist
     b = json_body()
     who = owner()
-    p = get_prefs(who)
     name = str(b.get("name") or "").strip().lower()
-    p["dsc_sets"] = [s for s in dsclist.sets_of(p) if s.get("name", "").lower() != name]
-    set_prefs(who, p)
+    p = change_prefs(who, lambda p: p.update(dsc_sets=[s for s in dsclist.sets_of(p) if s.get("name", "").lower() != name]))
     return jsonify(ok=True, sets=p["dsc_sets"])
 
 
@@ -862,6 +878,8 @@ def discover_watch():
     item = find(str(request.args.get("key") or "")[:40])
     if not item or not item.get("external") or not str(item.get("tmdb") or "").isdigit():
         return jsonify(ok=False, msg="Title not found"), 404
+    if tmdb_often():
+        return jsonify(ok=False, msg="Too many pages at once: wait a minute"), 429
     reg = user_regions(owner())
     region = reg.get("digital") or reg.get("cinema") or ""
     kind = "movie" if item["level"] == "movie" else "show"
@@ -905,6 +923,9 @@ def person_filmography():
     from concurrent.futures import ThreadPoolExecutor
 
     from . import arr, extras
+    if tmdb_often():
+        return jsonify(found=False, tmdb=True, msg="Too many pages at once: wait a minute"), 429
+    netguard.waits()
     with ThreadPoolExecutor(max_workers=1) as pool:   # 0.6.5: Radarr's list is read while TMDB answers, not after
         radarr = pool.submit(arr.radarr_tmdb_ids) if arr.configured("radarr") else None
         p = extras.person_full((request.args.get("name") or "").strip()[:120])
@@ -943,8 +964,8 @@ def go_imdb():
     """Opens a TMDB title on IMDb (its IMDb id is looked up only when you click), or on TMDB when IMDb does not know it."""
     from flask import redirect
     from . import tmdb
-    from .auth import current_user
-    if not current_user():   # outside /api: signed-in users only (it uses the TMDB key)
+    from .auth import closed
+    if closed():   # outside /api, with the same rules (it uses the TMDB key)
         return redirect("/")
     kind = "tv" if request.args.get("kind") in ("tv", "show") else "movie"
     tid = request.args.get("tmdb") or ""
@@ -952,11 +973,13 @@ def go_imdb():
         return redirect("https://www.imdb.com/")
     imdb = ""
     try:
+        if tmdb_often():
+            return redirect("https://www.themoviedb.org/%s/%s" % (kind, tid))
         if kind == "movie":
             imdb = tmdb.movie_info(tid).get("imdb") or ""
         else:
             imdb = tmdb.tv_imdb(tid)
-    except Exception:  # noqa: BLE001
+    except (Exception, netguard.Busy):  # noqa: BLE001  a page of its own: TMDB's rather than "busy"
         imdb = ""
     if re.fullmatch(r"tt\d{5,12}", imdb or ""):
         return redirect("https://www.imdb.com/title/%s/" % imdb)
@@ -991,7 +1014,7 @@ def arr_img():
             resp = Response(status=404)
             resp.headers["Cache-Control"] = "private, max-age=300"
             return resp
-    resp = send_file(f, mimetype="image/png" if u.endswith(".png") else "image/webp" if u.endswith(".webp") else "image/jpeg", max_age=30 * 86400)
+    resp = send_file(f, mimetype=images.type_of(f), max_age=30 * 86400)
     resp.headers["Cache-Control"] = "private, max-age=%d" % (30 * 86400)
     return resp
 
@@ -1023,7 +1046,7 @@ def mal_img():
             resp = Response(status=404)
             resp.headers["Cache-Control"] = "private, max-age=300"
             return resp
-    resp = send_file(f, mimetype="image/webp" if u.endswith(".webp") else "image/jpeg", max_age=30 * 86400)
+    resp = send_file(f, mimetype=images.type_of(f), max_age=30 * 86400)
     resp.headers["Cache-Control"] = "private, max-age=%d" % (30 * 86400)
     return resp
 
@@ -1039,10 +1062,9 @@ def review_buttons_get():
 @bp.post("/api/me/review-buttons")
 def review_buttons_set():
     who = owner()
-    p = get_prefs(who)
+    data = body()
     try:
-        p = reviewlinks.save(p, body())
+        p = change_prefs(who, lambda p: reviewlinks.save(p, data))
     except ValueError as e:
         return jsonify(ok=False, msg=str(e)), 400
-    set_prefs(who, p)
     return jsonify(ok=True, **reviewlinks.prefs(p))

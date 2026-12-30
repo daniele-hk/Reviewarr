@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 
 from . import emby, jellyfin, plex, silo
 from .db import db, review_rows
-from .util import LIB_PATH, SCAN_HISTORY_PATH, give_back, lock, now, read_json, safe_error, write_json
+from .util import LIB_PATH, SCAN_HISTORY_PATH, change_json, give_back, lock, now, read_json, safe_error, write_json
 
 NEW_DAYS = 30
 lib = {"scanned_at": None, "machine": "", "jf_server": "", "em_server": "", "items": {}, "keys": 0}
@@ -20,7 +20,7 @@ _by_ref = {"stamp": None, "map": {}}
 def load_lib():
     data = read_json(LIB_PATH, {})
     lib.update(scanned_at=data.get("scanned_at"), machine=data.get("machine", ""), jf_server=data.get("jf_server", ""),
-               em_server=data.get("em_server", ""), items=data.get("items", {}), keys=data.get("keys", 0))
+               em_server=data.get("em_server", ""), items=data.get("items", {}), keys=data.get("keys", 0), split=data.get("split", 0))
     from . import keys
     try:   # 0.8.13: once, the keys of an older library move to server-neutral keys (backup first)
         keys.migrate(lib)
@@ -150,9 +150,7 @@ def apply_kind(items):
 
 
 def set_auto_kind(key, anime):
-    ov = read_json(KIND_AUTO_PATH, {})
-    ov[str(key)] = bool(anime)
-    write_json(KIND_AUTO_PATH, ov)
+    change_json(KIND_AUTO_PATH, lambda ov: ov.update({str(key): bool(anime)}))
     i = lib["items"].get(str(key))
     if i and str(key) not in kind_overrides():
         i["anime"] = bool(anime)
@@ -160,12 +158,7 @@ def set_auto_kind(key, anime):
 
 def set_kind(key, anime):
     """anime True / False moves the title; None goes back to what the library says."""
-    ov = kind_overrides()
-    if anime is None:
-        ov.pop(str(key), None)
-    else:
-        ov[str(key)] = bool(anime)
-    write_json(KIND_PATH, ov)
+    ov = change_json(KIND_PATH, lambda d: d.pop(str(key), None) if anime is None else d.update({str(key): bool(anime)}))
     i = lib["items"].get(str(key))
     if i and anime is not None:
         i["anime"] = bool(anime)
@@ -174,9 +167,7 @@ def set_kind(key, anime):
 
 def set_kinds(keys, anime):
     """0.9.5: set_kind for many titles, written once."""
-    ov = kind_overrides()
-    ov.update({str(k): bool(anime) for k in keys})
-    write_json(KIND_PATH, ov)
+    change_json(KIND_PATH, lambda ov: ov.update({str(k): bool(anime) for k in keys}))
     for k in keys:
         if str(k) in lib["items"]:
             lib["items"][str(k)]["anime"] = bool(anime)
@@ -277,7 +268,7 @@ JF_FIELDS = jellyfin.SERVER.fields
 PLEX_FIELDS = ("px", "thumb", "art", "rating", "pg")   # what a Plex title brings to the same title of another server
 # never taken from another server's copy of a title: what places it in the library, and the other servers' own fields
 KEEP = {"key", "level", "source", "show_key", "season_key", "season", "episode", "section", "anime", "watched", "watched_at",
-        "eps_seen", "new_at", "jf", "jf_p", "jf_b", "em", "em_p", "em_b", "si", "si_p", "si_b", "px", "thumb", "art", "rating"}
+        "eps_seen", "new_at", "new_seen", "jf", "jf_p", "jf_b", "em", "em_p", "em_b", "si", "si_p", "si_b", "px", "thumb", "art", "rating"}
 
 
 def merge_jellyfin(items, jf_items, fields=JF_FIELDS):
@@ -539,10 +530,21 @@ def section_of(i):
     return "anime" if i.get("anime") else i["level"]
 
 
+def _maybe_watched(i):
+    """In a library saved before 0.9.8: was this title new because it had just been watched? (It arrived well before.)"""
+    try:
+        return bool(i.get("watched")) and datetime.fromisoformat(i["new_at"]) - datetime.fromisoformat(i["added"]) > timedelta(days=3)
+    except (KeyError, TypeError, ValueError):
+        return bool(i.get("watched"))
+
+
 def new_keys(who):
     with db() as c:
         seen = dict(c.execute("SELECT key, at FROM seen WHERE owner = ?", (who,)))
-    own = {k for k, i in lib["items"].items() if i.get("new_at") and seen.get(k, "") < i["new_at"]}
+    with viewing_as(who):   # what the server account has just watched is new only to who sees that account's marks
+        mine = server_account()
+    old = not mine and not lib.get("split")   # a library saved before 0.9.8: new_at was also "just watched"
+    own = {k for k, i in lib["items"].items() if not (old and _maybe_watched(i)) and seen.get(k, "") < max(i.get("new_at") or "", (i.get("new_seen") or "") if mine else "")}
     rolled = set(own)
     for k in own:
         i = lib["items"][k]
@@ -775,6 +777,45 @@ EXT_RE = re.compile(r"tmdb:movie:(\d{1,10})")
 
 
 def external_item(key):
+    """A title from outside the library (_external_item). 0.9.8: whatever route asks for it, a web request is answered from
+    what is kept when it can; a new title is one of the 60 a minute of its user, and waits only in a place of its own.
+    A request that saves something never needs the title read again: the page it comes from has just read it."""
+    from flask import has_request_context, request
+    from . import netguard
+    if not has_request_context():
+        return _external_item(key)
+    item = None
+    with netguard.kept_only() as k:
+        try:
+            item = _external_item(key)
+            if not k.stale or (item and request.method not in ("GET", "HEAD")):
+                return item
+        except netguard.Busy:
+            pass
+    from .auth import outbound_slot, too_often
+    if too_often("item-ext", 60, 60):
+        if item:
+            return item
+        raise netguard.Busy("Too many pages at once: wait a minute")
+    if request.method in ("GET", "HEAD"):
+        return _external_item(key) or item
+    with outbound_slot():   # refused at once when there is no place: nothing was saved yet
+        return _external_item(key) or item
+
+
+def kept_item(key):
+    """An outside title for a list of many: only what is kept. The others are read in the background, for the next time."""
+    from . import netguard
+    from .diary import _ask
+    try:
+        with netguard.kept_only():
+            return _external_item(key)
+    except netguard.Busy:
+        _ask(str(key))
+        return None
+
+
+def _external_item(key):
     """A movie that is not in the media server (for example only in Radarr), described by TMDB.
     It looks like a library item, so its page, review and draft work the same way. key: 'tmdb:movie:<id>'."""
     m = EXT_RE.fullmatch(str(key or ""))
@@ -831,14 +872,16 @@ def any_item(key):
     return item
 
 
-def find(key=None, ref=None):
+def find(key=None, ref=None, listed=False):
+    """listed: one of many titles of a list (kept_item)."""
+    external_item = kept_item if listed else globals()["external_item"]
     item = any_item(key) if key else None
     if item is None and key and str(key).startswith(("tmdb:", "mal:")):
         item = external_item(key)
     if item is None and ref:
         from .keys import alias_ref
         item = by_ref().get(ref) or by_ref().get(alias_ref(ref))
-    if item is None and ref and str(ref).startswith(("tmdb:", "mal:")):
+    if item is None and ref and ref != key and str(ref).startswith(("tmdb:", "mal:")):
         item = external_item(ref)
     if item is None and ref:
         from . import manual
@@ -872,7 +915,9 @@ def diff_libs(old, new):
     return out
 
 
-def mark_new(old, new, stamp):
+def mark_new(old, new, stamp, split=True):
+    """new_at: the title arrived. new_seen: the server account has just watched it. split=False: the old library was
+    saved before 0.9.8, when both were new_at: a watched title counts as just watched."""
     if not old:
         return
     old_levels = {i["level"] for i in old.values()}
@@ -882,10 +927,12 @@ def mark_new(old, new, stamp):
         if o is None:
             if n["level"] in old_levels:
                 n["new_at"] = stamp
-        elif n["watched"] and not o.get("watched"):
-            n["new_at"] = stamp
-        elif o.get("new_at") and o["new_at"] >= limit:
-            n["new_at"] = o["new_at"]
+            continue
+        for f in ("new_at", "new_seen"):
+            if o.get(f) and o[f] >= limit:
+                n["new_seen" if f == "new_at" and not split and _maybe_watched(o) else f] = o[f]
+        if n["watched"] and not o.get("watched"):
+            n["new_seen"] = stamp
 
 
 def history_entry(trigger, started, ok, items=0, diff=None, error="", jf=None, em=None, si=None, px=None):
@@ -1140,6 +1187,12 @@ def scan(include_episodes=True, trigger="manual", fresh=False):
         give_back()
 
 
+def _half(what, e):
+    """A last step of the scan that broke: the titles are saved, the log says what is missing."""
+    from .scheduler import failed
+    failed("scan, " + what, e)
+
+
 def _scan(include_episodes, trigger, fresh):
     started = time.time()
 
@@ -1219,7 +1272,8 @@ def _scan(include_episodes, trigger, fresh):
         except Exception as e:  # noqa: BLE001
             _log("Could not move the data of titles that changed key: %s" % safe_error(e), "warn")
         diff = diff_libs(lib["items"], items)
-        mark_new(lib["items"], items, now())
+        mark_new(lib["items"], items, now(), split=bool(lib.get("split")))
+        lib["split"] = 1
         msg = "Scan complete: %d items" % len(items)
         if diff:
             parts = ["%d %s" % (len(diff[k]), label) for k, label in
@@ -1239,16 +1293,16 @@ def _scan(include_episodes, trigger, fresh):
             try:   # 0.8.3: titles added by hand that reached the library move there
                 from . import manual
                 manual.absorb(items)
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as e:  # noqa: BLE001
+                _half("titles added by hand", e)
             try:
                 backfill_review_genres()
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as e:  # noqa: BLE001
+                _half("genres of the reviews", e)
             try:
                 add_history(history_entry(trigger, started, True, len(items), diff, jf=jf_stats, em=em_stats, si=si_stats, px=px_stats))
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as e:  # noqa: BLE001
+                _half("history of the scans", e)
             scan_state.update(status="done", msg=msg)
             scan_state["total"] = max(scan_state["total"], scan_state["done"])
         _log("%s (%s, %.0f s)" % (msg, trigger, time.time() - started))

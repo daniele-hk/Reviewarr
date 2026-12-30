@@ -90,8 +90,9 @@ function histImportConfirm(imp, name, map, n, who) {
     $("hi-no").onclick = () => histImportConfirm(imp, name, map, n, who);
     $("hi-yes").onclick = async () => {
       $("hi-yes").disabled = true; $("hi-msg").textContent = "Importing…";
-      const r = await api("/api/history/import", { map, stop, confirm: true });
-      if (!r.ok) { $("hi-msg").textContent = r.msg || "Could not import"; $("hi-yes").disabled = false; return; }
+      let r = await api("/api/history/import", { map, stop, confirm: true });
+      if (r.need === "shared" && await ask(r.msg + ". Do they share that account?", "They share it")) r = await api("/api/history/import", { map, stop, confirm: true, shared: true });
+      if (!r.ok) { if ($("hi-msg")) { $("hi-msg").textContent = r.msg || "Could not import"; $("hi-yes").disabled = false; } else toast("Not imported", true); return; }
       closeModal();
       toast(Number(r.imported).toLocaleString() + " plays imported" + (r.skipped ? " · " + Number(r.skipped).toLocaleString() + " were already in Reviewarr" : ""));
       setHistory();

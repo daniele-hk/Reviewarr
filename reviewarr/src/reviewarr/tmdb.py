@@ -5,6 +5,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from . import netguard
 from .util import urlopen as _urlopen
 from datetime import datetime, timedelta, timezone
 
@@ -73,7 +74,13 @@ def _meta_get(k, max_age):
     with _meta_lock:
         v = _meta_load().get(k)
     v = json.loads(v) if v else None
-    if v and _time.time() - v.get("at", 0) < max_age:
+    if not v:
+        return None
+    age, only = _time.time() - v.get("at", 0), netguard.kept()
+    if age < max_age:
+        return v
+    if only and age < 365 * 86400:   # 0.9.8: nobody may be asked now: better old than nothing
+        only.stale = True
         return v
     return None
 
@@ -159,7 +166,8 @@ def fetch_image(path, size):
     with _urlopen(urllib.request.Request("https://image.tmdb.org/t/p/%s%s" % (size, path)), timeout=20) as r:
         ctype = r.headers.get("Content-Type", "")
         data = r.read(6 * 1024 * 1024 + 1)
-    if not ctype.startswith("image/") or len(data) > 6 * 1024 * 1024:
+    from .feeds import picture_type
+    if not ctype.startswith("image/") or not picture_type(data) or len(data) > 6 * 1024 * 1024:
         raise ValueError("not an image")
     return data
 
@@ -173,6 +181,7 @@ def ahead(jobs, workers=6):
     from concurrent.futures import ThreadPoolExecutor
     if len(jobs) < 2:   # one alone gains nothing
         return
+    netguard.waits()
     with ThreadPoolExecutor(max_workers=min(workers, len(jobs))) as pool:
         for fn, arg in jobs:
             pool.submit(fn, arg)
@@ -243,8 +252,9 @@ def _pick_trailer(videos, orig):
 def prefetch(ids, workers=6):
     """Reads the details of several movies at once (a big collection opened for the first time)."""
     from concurrent.futures import ThreadPoolExecutor
-    ids = [i for i in dict.fromkeys(ids) if i]
+    ids = [i for i in dict.fromkeys(ids) if i and not _movie_kept(int(i))] if key() else []
     if len(ids) > 1:
+        netguard.waits()   # the page stands still until they are back
         with ThreadPoolExecutor(max_workers=workers) as ex:
             list(ex.map(movie_info, ids))
 
@@ -259,6 +269,20 @@ def _made(d):
             "companies": [x.get("name") for x in d.get("production_companies") or [] if x.get("name")][:4]}
 
 
+def _movie_kept(tid):
+    """What movie_info keeps of a movie, while it is still good; else None."""
+    hit = _meta_get("movie:%s" % tid, 30 * 86400)
+    if hit and (hit.get("info") or {}).get("v") == 4:   # older entries lack writers, budget, gross, photos (3), certification, countries (4)
+        inf = hit.get("info") or {}
+        old = (inf.get("released") or "9999") < (_dt.date.today() - _dt.timedelta(days=365)).isoformat()
+        if old or _time.time() - (inf.get("at") or 0) < 3 * 86400:
+            return inf
+        if netguard.kept():
+            netguard.kept().stale = True
+            return inf
+    return None
+
+
 def movie_info(tmdb_id):
     """Details of a movie that may not be in the library (title page, Soon in theaters, collections).
     Cached 3 days for recent movies (dates and ratings still move), 30 days for movies out for more than a year."""
@@ -266,12 +290,9 @@ def movie_info(tmdb_id):
         return {}
     tid = int(tmdb_id)
     ck = "movie:%s" % tid
-    hit = _meta_get(ck, 30 * 86400)
-    if hit and (hit.get("info") or {}).get("v") == 4:   # older entries lack writers, budget, gross, photos (3), certification, countries (4)
-        inf = hit.get("info") or {}
-        old = (inf.get("released") or "9999") < (_dt.date.today() - _dt.timedelta(days=365)).isoformat()
-        if old or _time.time() - (inf.get("at") or 0) < 3 * 86400:
-            return inf
+    inf = _movie_kept(tid)
+    if inf:
+        return inf
     try:
         d = tmdb_get("/movie/%s" % tid, language="en-US", append_to_response="release_dates,videos,external_ids,credits",
                      include_video_language="en,null")
@@ -377,6 +398,11 @@ def movie_cast(tmdb_id):
     return out
 
 
+def _count(p):
+    n = p.get("total_episode_count")
+    return n if isinstance(n, int) and not isinstance(n, bool) else 0
+
+
 def tv_cast(tmdb_id):
     """The main cast of a show over all its seasons, with how many episodes each one is in (TMDB). Cached 7 days."""
     if not key() or not tmdb_id:
@@ -389,8 +415,8 @@ def tv_cast(tmdb_id):
         d = tmdb_get("/tv/%s/aggregate_credits" % int(tmdb_id), language="en-US")
     except Exception:  # noqa: BLE001
         return []
-    cast = sorted(d.get("cast") or [], key=lambda p: -(p.get("total_episode_count") or 0))[:9]
-    out = [{"name": p.get("name") or "", "role": ((p.get("roles") or [{}])[0].get("character") or "Actor")[:40], "n": p.get("total_episode_count") or 0,
+    cast = sorted(d.get("cast") or [], key=lambda p: -_count(p))[:9]
+    out = [{"name": p.get("name") or "", "role": ((p.get("roles") or [{}])[0].get("character") or "Actor")[:40], "n": _count(p),
             "photo": "/api/tmdb-img?p=" + p["profile_path"] if p.get("profile_path") else ""} for p in cast if p.get("name")]
     _meta_put(ck, {"c": out})
     return out
@@ -690,7 +716,19 @@ def _genre_map():
     return _genres["map"]
 
 
+# the countries of Settings (app.js, COUNTRIES): any two letters used to start a list of their own
+COUNTRIES = frozenset("IT US GB DE FR ES CH AT NL BE PT IE SE NO DK FI PL CZ GR CA MX BR AR AU NZ JP KR IN ZA".split())
+THEATERS_KEPT = 12        # lists in memory
+_theaters_turn = threading.Lock()
+
+
 def _build_theaters(region):
+    """One country at a time, whoever asks."""
+    with _theaters_turn:
+        _read_theaters(region)
+
+
+def _read_theaters(region):
     from concurrent.futures import ThreadPoolExecutor
     today = datetime.now().date()
     end = today + timedelta(days=92)
@@ -739,12 +777,15 @@ def _build_theaters(region):
 def theaters(region):
     """{'items': [...], 'building': bool, 'error': str}. Starts a rebuild when the list is older than 6 hours."""
     region = (region or "").upper()
+    region = region if region in COUNTRIES else ""
     if not key():
         return {"items": [], "building": False, "error": "", "enabled": False}
     with _theaters_lock:
         cur = _theaters.get(region)
         stale = not cur or _time.time() - cur["at"] > 6 * 3600
         if stale and not (cur and cur.get("building")):
+            for old in sorted((r for r, t in _theaters.items() if r != region and not t.get("building")), key=lambda r: _theaters[r]["at"])[:max(0, len(_theaters) + 1 - THEATERS_KEPT)]:
+                del _theaters[old]
             _theaters[region] = dict(cur or {"at": 0, "items": [], "error": ""}, building=True)
             threading.Thread(target=_build_theaters, args=(region,), daemon=True).start()
         cur = dict(_theaters[region])

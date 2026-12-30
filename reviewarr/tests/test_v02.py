@@ -50,10 +50,10 @@ def test_security_log_and_access(anon):
     msgs = " | ".join(e["msg"] for e in ev)
     assert "Failed sign-in for morgan" in msgs and "Keys saved: tmdb_key" in msgs and "First admin" in msgs
     assert "tmdb-SECRET-value-1" not in client.get("/api/logs").get_data(as_text=True)
-    post(client, "/api/users", {"username": "guest", "password": "password1!", "role": "user"})
+    post(client, "/api/users", {"username": "guest", "password": "Guest-word-1!", "role": "user"})
     g = client.application.test_client()
     g.csrf = g.get("/api/auth/status").json["csrf"]
-    login(g, "guest", "password1!")
+    login(g, "guest", "Guest-word-1!")
     assert g.get("/api/logs").status_code == 403 and g.get("/api/security").status_code == 403
 
 
@@ -122,10 +122,10 @@ def test_prefs_per_device_and_account(anon):
     m = client.get("/api/me/prefs?device=mobile").json
     assert d["ui"]["queueMode"] == "banner" and d["ui"]["lib"]["movie"]["mode"] == "list" and m["ui"]["queueMode"] == "grid"
     assert d["accent"] == "violet"
-    post(client, "/api/users", {"username": "guest", "password": "password1!", "role": "user"})
+    post(client, "/api/users", {"username": "guest", "password": "Guest-word-1!", "role": "user"})
     g = client.application.test_client()
     g.csrf = g.get("/api/auth/status").json["csrf"]
-    login(g, "guest", "password1!")
+    login(g, "guest", "Guest-word-1!")
     assert g.get("/api/me/prefs?device=desktop").json["ui"] == {}   # each account has its own
 
 

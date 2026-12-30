@@ -111,6 +111,8 @@ def init_db(path=None):
                        source TEXT NOT NULL DEFAULT '', at TEXT)""")
         if "device" not in [r[1] for r in c.execute("PRAGMA table_info(sessions)")]:   # 0.8.0: the known device a session made
             c.execute("ALTER TABLE sessions ADD COLUMN device TEXT DEFAULT ''")
+        if "born" not in [r[1] for r in c.execute("PRAGMA table_info(sessions)")]:   # 0.9.8: when the account it belongs to was made
+            c.execute("ALTER TABLE sessions ADD COLUMN born TEXT NOT NULL DEFAULT ''")
         if "sent" not in [r[1] for r in c.execute("PRAGMA table_info(channels)")]:   # 0.4.5: how many notifications went out
             c.execute("ALTER TABLE channels ADD COLUMN sent INTEGER NOT NULL DEFAULT 0")
         fcols = [r[1] for r in c.execute("PRAGMA table_info(follows)")]
@@ -127,6 +129,8 @@ def init_db(path=None):
                        read_error TEXT NOT NULL DEFAULT '', PRIMARY KEY (owner, server))""")
         if "scopes" not in [r[1] for r in c.execute("PRAGMA table_info(media_links)")]:   # 0.8.13: a Silo key's scopes ('' = unknown)
             c.execute("ALTER TABLE media_links ADD COLUMN scopes TEXT NOT NULL DEFAULT ''")
+        if "server_id" not in [r[1] for r in c.execute("PRAGMA table_info(media_links)")]:   # 0.9.8: the server that gave the key
+            c.execute("ALTER TABLE media_links ADD COLUMN server_id TEXT NOT NULL DEFAULT ''")
         c.execute("""CREATE TABLE IF NOT EXISTS media_watched (owner TEXT NOT NULL COLLATE NOCASE, server TEXT NOT NULL,
                        ext TEXT NOT NULL, watched INTEGER NOT NULL DEFAULT 0, watched_at TEXT NOT NULL DEFAULT '',
                        unplayed INTEGER NOT NULL DEFAULT -1, PRIMARY KEY (owner, server, ext))""")
@@ -160,11 +164,13 @@ def init_db(path=None):
         c.execute(REQ_VOTES)
         c.execute(REQ_USER)
         c.execute("CREATE INDEX IF NOT EXISTS requests_title ON requests (kind, ext_id)")
-        for col in ("source", "in_lib_at"):   # 0.8.7 delivery 2: where a request came from; 0.8.8: when it reached the library
+        for col in ("source", "in_lib_at", "perm", "adding"):   # 0.9.8: the permission it needed; when it was being added   # 0.8.7 delivery 2: where a request came from; 0.8.8: when it reached the library
             try:
                 c.execute("ALTER TABLE requests ADD COLUMN %s TEXT NOT NULL DEFAULT ''" % col)  # nosec B608 (fixed names)
             except Exception:  # noqa: BLE001  already there
                 pass
+        from .leavers import DDL as LEAVERS_DDL   # 0.9.8: deleted accounts still being cleaned
+        c.execute(LEAVERS_DDL)
         from .issues import DDL as ISSUES_DDL   # 0.8.8: issue reports
         c.execute(ISSUES_DDL)
         from .comments import add_table as comments_table   # 0.9.7: comments under shared reviews
@@ -230,13 +236,36 @@ def get_review(ref, owner):
 def get_prefs(owner):
     with db() as c:
         r = c.execute("SELECT data FROM prefs WHERE owner = ?", (owner,)).fetchone()
+    return _prefs(r)
+
+
+def _prefs(r):
+    """Always an object: a damaged row is an empty one, for its user only."""
     try:
-        return json.loads(r[0]) if r else {}
-    except ValueError:
+        p = json.loads(r[0]) if r else {}
+    except (ValueError, TypeError, RecursionError):
         return {}
+    return p if isinstance(p, dict) else {}
+
+
+def change_prefs(owner, change):
+    """0.9.8: the only way to change some preferences: read, changed and written in one transaction, so two saves at the
+    same moment both count (the slower one used to put back what the other had just changed). `change` gets them and edits
+    them in place; it answers False to leave them as they are. Nothing slow in it (no network, no other write).
+    Returns the preferences."""
+    with db() as c:
+        c.execute("BEGIN IMMEDIATE")
+        r = c.execute("SELECT data FROM prefs WHERE owner = ?", (owner,)).fetchone()
+        p = _prefs(r)
+        if change(p) is not False:
+            c.execute("INSERT INTO prefs (owner, data) VALUES (?, ?) ON CONFLICT(owner) DO UPDATE SET data = excluded.data",
+                      (owner, json.dumps(p)))
+            c.commit()
+    return p
 
 
 def set_prefs(owner, data):
+    """All of them at once (tests, a new account): what is there is replaced. See change_prefs."""
     with db() as c:
         c.execute("INSERT INTO prefs (owner, data) VALUES (?, ?) ON CONFLICT(owner) DO UPDATE SET data = excluded.data",
                   (owner, json.dumps(data)))

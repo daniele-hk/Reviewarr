@@ -5,7 +5,9 @@
    The Posted on marks show outside Select only when the user turns them on (Settings › Reviews › Writing).
    ====================================================================== */
 async function viewReviews() {
+  const still = pageStill();
   let j = await api("/api/reviews");
+  if (!still()) return;
   let all = j.reviews || [], sites = j.sites || [];
   const kinds = [["all", "All"], ["movie", "Movies"], ["show", "Shows"], ["season", "Seasons"], ["episode", "Episodes"], ["anime", "Anime"]];
   const match = (r, k) => k === "all" || (k === "anime" ? r.anime : r.level === k);
@@ -69,8 +71,8 @@ async function viewReviews() {
         ${lpPanel(`${lpLine("Show", `<div class="chips" id="rk">${kindsOn.map(chip).join("")}${np}</div>`)}${lpLine("Sort by", sortSel)}${lpLine("View", views)}${selecting ? "" : lpLine("Export", expSel)}
           <div class="lpgo">${selecting ? "" : selBtn}<button type="button" class="btn-p" id="lpgo">Show ${esc(plural(vis.length, "review"))}</button></div>`)}`;
     page.innerHTML = `${bar}<div id="rbody" class="${selecting ? "selecting" : ""}">${body}</div>
-      ${selecting ? `<div class="actbar"><b id="rselc">${sel.size} selected</b><button type="button" id="rall">${allLabel()}</button><span style="flex:1"></span>
-        <button type="button" data-b="posted">Posted on ▾</button><button type="button" data-b="tags">Tags ▾</button>${people ? '<button type="button" data-b="who">Who reads ▾</button><button type="button" data-b="spoil">Spoilers ▾</button>' : ""}<button type="button" data-b="export">Export</button><button type="button" class="btn-d btn-r" data-b="delete">Delete</button></div>` : ""}`;
+      ${selecting ? `<div class="actbar"><b id="rselc">${esc(selText())}</b><button type="button" id="rall">${allLabel()}</button><span style="flex:1"></span>
+        <button type="button" data-b="posted">Posted on ▾</button><button type="button" data-b="tags">Tags ▾</button>${people || all.some(r => r.shared) ? '<button type="button" data-b="who">Who reads ▾</button>' : ""}${people ? '<button type="button" data-b="spoil">Spoilers ▾</button>' : ""}<button type="button" data-b="export">Export</button><button type="button" class="btn-d btn-r" data-b="delete">Delete</button></div>` : ""}`;
     const pickKind = e => { const c = e.target.closest("[data-k]"); if (c) { setPref("rvKind", c.dataset.k); render(); } };
     $("rk").onclick = pickKind;
     if (phone) {
@@ -93,32 +95,36 @@ async function viewReviews() {
       e.preventDefault();
       const ref = c.dataset.ref;
       if (sel.has(ref)) sel.delete(ref); else sel.add(ref);
-      c.classList.toggle("sel", sel.has(ref)); $("rselc").textContent = sel.size + " selected"; $("rall").textContent = allLabel();
+      c.classList.toggle("sel", sel.has(ref)); $("rselc").textContent = selText(); $("rall").textContent = allLabel();
     };
     // one button: Select all (what the filters show) until all of it is selected, then Deselect all (empties the selection)
     $("rall").onclick = () => { if (allIn()) sel.clear(); else vis.forEach(r => sel.add(r.ref)); render(); };
     page.querySelector(".actbar").onclick = e => {
       const b = e.target.closest("[data-b]"); if (!b) return;
       if (!sel.size) { toast("Select some reviews first", true); return; }
-      ({ who: () => shBulkWho(sel.size, sendShare), spoil: () => shBulkSpoilers(sel.size, sendShare), posted: bulkPosted, tags: bulkTags, export: bulkExport, delete: bulkDelete })[b.dataset.b]();
+      ({ who: () => shBulkWho(sel.size, sendShare, unseen()), spoil: () => shBulkSpoilers(sel.size, sendShare, unseen()), posted: bulkPosted, tags: bulkTags, export: bulkExport, delete: bulkDelete })[b.dataset.b]();
     };
   }
+  const unseen = () => { const v = new Set(vis.map(r => r.ref)); return [...sel].filter(k => !v.has(k)).length; };   // chosen, and hidden by the filters
+  const selText = () => sel.size + " selected" + (unseen() ? " · " + unseen() + " hidden" : "");
   const chosen = () => all.filter(r => sel.has(r.ref));
+  const seen = () => Object.fromEntries(chosen().map(r => [r.ref, r.updated || ""]));   // 0.9.8: one changed since is left as it is
+  const late = r => r.stale ? " · " + plural(r.stale, "review") + " changed after this page was opened, left as they were" : "";
   async function send(action, add, remove) {
-    const r = await api("/api/reviews/bulk", { refs: [...sel], action, add, remove });
+    const r = await api("/api/reviews/bulk", { refs: [...sel], action, add, remove, seen: seen() });
     if (!r.ok) { toast(r.msg || "Could not change them", true); return false; }
     closeModal();
     const why = action === "posted" ? " where a site does not fit the title (left out there)" : " would go over 20 tags (left as they were)";
-    toast((action === "delete" ? plural(r.changed, "review") + " deleted" : plural(r.changed, "review") + " changed") + (r.skipped ? " · " + plural(r.skipped, "review") + why : ""), !!r.skipped && action === "tags");
+    toast((action === "delete" ? plural(r.changed, "review") + " deleted" : plural(r.changed, "review") + " changed") + (r.skipped ? " · " + plural(r.skipped, "review") + why : "") + late(r), !!r.stale || !!r.skipped && action === "tags");
     if (action === "delete") refreshQueueCount();   // app.js
     await reload();
     return true;
   }
   async function sendShare(action, args) {
-    const r = await api("/api/reviews/bulk", { refs: [...sel], action, ...args });
+    const r = await api("/api/reviews/bulk", { refs: [...sel], action, ...args, seen: seen() });
     if (!r.ok) { toast(r.msg || "Could not change them", true); return; }
     closeModal();
-    toast(plural(r.changed, "review") + (action === "spoilers" ? " marked" : args.shared ? " shared" : " private") + (r.skipped ? " · " + r.skipped + " without words left out" : ""));
+    toast(plural(r.changed, "review") + (action === "spoilers" ? " marked" : args.shared ? " shared" : " private") + (r.skipped ? " · " + r.skipped + " without words left out" : "") + late(r), !!r.stale);
     await reload();
   }
   function bulkPosted() {

@@ -26,9 +26,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import VERSION
+from . import VERSION, netguard
 from .jellyfin import MediaServer, _int, _list, _num, _str, iso_of
-from .util import safe_error
+from .util import safe_error, scan_on
 from .util import urlopen as _urlopen  # noqa: F401  (replaced by the tests; used through SERVER.mod)
 
 CID = r"[A-Za-z0-9][A-Za-z0-9._-]{0,159}"
@@ -56,6 +56,7 @@ RATING_SCOPES = ("ratings:write", "watch:write")   # 0.8.13: a personal key's sc
 
 def _pace():
     """At most PER_SECOND requests a second to Silo, whatever thread asks."""
+    netguard.waits()
     with _pace_lock:
         wait = _pace_at[0] + 1.0 / PER_SECOND - time.monotonic()
         if wait > 0:
@@ -144,6 +145,7 @@ class SiloServer(MediaServer):
             batch = _list(d.get("items"))
             yield batch
             seen += len(batch)
+            scan_on(seen)
             page = d.get("page") if isinstance(d.get("page"), dict) else {}
             cursor = _str(page.get("next_cursor"), 8192)
             if not paged or not (page.get("has_more") is True and cursor and batch) or (limit and seen >= limit):
@@ -498,7 +500,7 @@ class SiloServer(MediaServer):
         return out
 
     def profiles(self, account):
-        """The profiles of a Silo account (admin key): [{id, name, primary}], the primary one first."""
+        """The profiles of a Silo account (admin key): [{id, name, primary, pin}], the primary one first."""
         if not ACCOUNT.fullmatch(account or ""):
             raise ValueError("not a Silo account id")
         out = []
@@ -506,7 +508,7 @@ class SiloServer(MediaServer):
             for p in batch:
                 pid = _str(p.get("id"), 128)
                 if ACCOUNT.fullmatch(pid):
-                    out.append({"id": pid, "name": _str(p.get("name"), 100), "primary": p.get("is_primary") is True})
+                    out.append({"id": pid, "name": _str(p.get("name"), 100), "primary": p.get("is_primary") is True, "pin": p.get("has_pin") is True})
         out.sort(key=lambda p: not p["primary"])
         return out
 
@@ -600,7 +602,8 @@ class SiloServer(MediaServer):
         with self.mod._urlopen(req, timeout=20) as r:
             ctype = r.headers.get("Content-Type", "")
             data = r.read(6 * 1024 * 1024 + 1)
-        if not ctype.startswith("image/") or len(data) > 6 * 1024 * 1024:
+        from .feeds import picture_type
+        if not ctype.startswith("image/") or not picture_type(data) or len(data) > 6 * 1024 * 1024:
             raise ValueError("not an image")
         return data
 
@@ -634,6 +637,16 @@ def _profile_headers(profile, profile_token=""):
     if profile_token:
         h["X-Profile-Token"] = profile_token
     return h
+
+
+SAID = {"permission_denied": "permission denied", "profile_verification_required": "the profile asks for its PIN", "not_found": "it does not know this title",
+        "rate_limited": "too many requests", "validation_error": "it does not accept this value"}
+
+
+def short_reason(why):
+    """What a user reads of problem_of: one of the reasons known here, never the server's own words (they are in the log)."""
+    said = SAID.get(str(why or "").split(" - ")[0])
+    return " · Silo says: " + said if said else ""
 
 
 def problem_of(e):

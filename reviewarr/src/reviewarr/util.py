@@ -1,8 +1,11 @@
+import contextlib
+import contextvars
 import json
 import os
 import re
 import tempfile
 import threading
+import unicodedata
 from datetime import datetime, timezone
 
 DATA = os.environ.get("DATA_DIR", "/data")
@@ -53,12 +56,51 @@ def give_back():
         _libc["trim"](0)
 
 
+def finite(v):
+    """A number of another server's answer, or None: not a text, not true / false, and not the endless ones JSON lets through."""
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) and abs(v) < 1e15 else None
+
+
+SCAN_MAX = 1000000   # titles of one library: a server that never says "that was the last page" would be read for ever
+
+
+def scan_on(n):
+    """Called with the titles read so far: raises when there are too many (a scan cut short would look like titles removed)."""
+    if n > SCAN_MAX:
+        raise ValueError("the server keeps sending titles without an end")
+
+
 def read_json(path, default):
     try:
         with open(path, encoding="utf-8") as f:
             return json.load(f)
     except (OSError, ValueError):
         return default
+
+
+def read_choices(path):
+    """0.9.8: a JSON file of choices made by people, about to be written again. {} when it is not there; when it is there
+    but cannot be read now, OSError: nothing is saved over it. Damaged for good: kept aside as .damaged, and logged."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            d = json.load(f)
+    except FileNotFoundError:
+        return {}
+    except ValueError:
+        os.replace(path, path + ".damaged")
+        from .logs import log
+        log("app", "%s was damaged: kept aside as %s.damaged, and started again" % ((os.path.basename(path),) * 2), "error", user="")
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
+def change_json(path, change):
+    """Reads such a file, lets change(data) alter it and writes it, all under the lock: two saves at once are both kept."""
+    with lock:
+        d = read_choices(path)
+        change(d)
+        write_json(path, d)
+        return d
 
 
 _write_locks = {}
@@ -114,12 +156,46 @@ def write_json(path, data, private=False, dump=json.dumps):
             raise
 
 
+DEEP = 60   # lists and objects one inside the other: the pages send three or four
+
+
+def _too_deep(v):
+    level = [v] if isinstance(v, (dict, list)) else []
+    for _ in range(DEEP):
+        if not level:
+            return False
+        level = [x for o in level for x in (o.values() if isinstance(o, dict) else o) if isinstance(x, (dict, list))]
+    return bool(level)
+
+
 def json_body():
     """The JSON body of the request when it is an object, else {} (a list, a number or broken JSON gave 500s:
     audit 0.7.0)."""
-    from flask import request
-    b = request.get_json(silent=True)
+    from flask import abort, request
+    try:
+        b = request.get_json(silent=True)
+    except RecursionError:   # lists inside lists, thousands deep
+        return {}
+    if _too_deep(b):   # newer versions of Python read them all the same, and stumble later on
+        return {}
+    if b and _HALF.search(request.get_data()):   # half of an emoji: Python reads it, then nothing can store it
+        try:
+            json.dumps(b, ensure_ascii=False).encode()
+        except UnicodeEncodeError:
+            abort(400, "The text holds a broken character (half of an emoji): delete it and try again")
     return b if isinstance(b, dict) else {}
+
+
+_HALF = re.compile(rb"\\u[dD][89a-fA-F]")
+
+
+def plain_title(t):
+    """A title to compare: small letters and digits of every alphabet, with single spaces and without accents. "" when
+    nothing is left: such a title is like no other."""
+    t = unicodedata.normalize("NFKD", str(t or "")).casefold()
+    if not t.isascii():   # é is e; the marks of other alphabets (Japanese, Hindi...) make another letter, and stay
+        t = unicodedata.normalize("NFC", re.sub("[\u0300-\u036f]", "", t))
+    return " ".join("".join(ch if unicodedata.category(ch)[0] in "LNM" else " " for ch in t).split())
 
 
 def text(v, n=None):
@@ -144,7 +220,7 @@ def whole(v, default=None, lo=0, hi=10 ** 9):
     huge numbers, booleans and lists gave 500s: audit 0.8.0)."""
     if isinstance(v, bool):
         return default
-    if isinstance(v, str) and v.strip().lstrip("-").isdigit() and len(v.strip()) < 12:
+    if isinstance(v, str) and re.fullmatch(r"-?[0-9]{1,11}", v.strip()):   # not isdigit(): it is true for "²" too
         v = int(v.strip())
     return v if isinstance(v, int) and lo <= v <= hi else default
 
@@ -157,14 +233,47 @@ _URL_SECRET = re.compile(r"(?i)((?:api_?key|apikey|token|x-plex-token|key|access
 _BEARER = re.compile(r"(?i)(bearer\s+)[A-Za-z0-9._\-]+")
 
 
+# 0.9.8: what a user chooses (a key of their own, the address of a channel) is always masked in the lines their own request, or
+# the sending to that channel, writes. In everybody's lines only when it looks like a key, and up to a number of them: any
+# text would be a way to blacken words of the log.
+_KEY_LIKE = re.compile(r"(?=[^0-9]*[0-9])(?=[^A-Za-z]*[A-Za-z])[A-Za-z0-9_\-]{20,}")
+MAX_OWN = 500
+_own_everywhere = set()
+_masked_here = contextvars.ContextVar("redact_here", default=())
+
+
+@contextlib.contextmanager
+def masking(values):
+    old = _masked_here.set(_masked_here.get() + tuple(v for v in values if v and len(v) >= 6))
+    try:
+        yield
+    finally:
+        _masked_here.reset(old)
+
+
+def register_own(value):
+    """A secret typed or stored by a user: masked until this web request ends, and everywhere when it looks like a key."""
+    from flask import g, has_request_context
+    if value and _KEY_LIKE.fullmatch(value) and len(_own_everywhere) < MAX_OWN:
+        _own_everywhere.add(value)
+        register_secret(value)
+    if value and len(value) >= 6 and has_request_context():
+        g.setdefault("rv_masked", set()).add(value)
+
+
+def _own_values():
+    from flask import g, has_request_context
+    return set(_masked_here.get()) | (g.get("rv_masked", set()) if has_request_context() else set())
+
+
 def register_secret(value):
-    if value and len(value) >= 6:
+    if value and len(value) >= 6 and (len(_secret_values) < 5000 or value in _secret_values):
         _secret_values.add(value)
 
 
 def redact(text):
     text = str(text or "")
-    for v in sorted(_secret_values, key=len, reverse=True):
+    for v in sorted(_secret_values | _own_values(), key=len, reverse=True):
         text = text.replace(v, "***")
     text = _URL_SECRET.sub(r"\1***", text)
     return _BEARER.sub(r"\1***", text)
@@ -264,10 +373,11 @@ def _verbose_failure(req, url, e):
         import urllib.parse
         from .logs import log
         u = urllib.parse.urlsplit(url)
+        at = u.netloc.rpartition("@")[2]   # never a name and password written in the address
         method = req.get_method() if hasattr(req, "get_method") else "GET"
         code = getattr(e, "code", None)
         what = ("HTTP %s %s" % (code, getattr(e, "reason", "") or "")) if code else describe(e)
-        log("app", "Detail: %s %s%s failed: %s" % (method, u.netloc, u.path[:160], what), "warn")
+        log("app", "Detail: %s %s%s failed: %s" % (method, at, u.path[:160], what), "warn")
     except Exception:  # noqa: BLE001
         pass
 

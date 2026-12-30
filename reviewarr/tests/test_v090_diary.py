@@ -579,8 +579,8 @@ def test_a_slow_site_costs_a_page_a_few_seconds_at_most(client, monkeypatch):
 def test_the_diary_is_prepared_in_the_background():
     import os
     d = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "static")
-    js = {n: open(os.path.join(d, n + ".js"), encoding="utf-8").read() for n in ("app", "diary", "diarybook", "diarypage")}
-    assert js["app"].count("diaryAhead()") == 2 and "await DY.prepare()" in js["diary"] and "DY.prepare = async" in js["diarybook"]
+    js = {n: open(os.path.join(d, n + ".js"), encoding="utf-8").read() for n in ("app", "signin", "diary", "diarybook", "diarypage")}
+    assert (js["app"] + js["signin"]).count("diaryAhead()") == 2 and "await DY.prepare()" in js["diary"] and "DY.prepare = async" in js["diarybook"]
     assert "async function flush() {\n  await null;" in js["diarypage"].replace("\r\n", "\n")
 
 

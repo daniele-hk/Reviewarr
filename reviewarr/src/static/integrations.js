@@ -240,10 +240,17 @@ function wireDrawer(s, it) {
     if (r.ok && box._models) box._models(true);   // a key that works: its models fill the menu
   };
   $("dr-save").onclick = async () => {
+    let confirmed = {};
     let r = await api("/api/settings/integrations", collect(box));
     if (r.reauth) {
       const c = await confirmAuth("Sending the stored key to a new address");
+      confirmed = c || {};
       r = c ? await api("/api/settings/integrations", Object.assign(collect(box), c)) : { ok: false, msg: "Not confirmed" };
+    }
+    if (r.need === "silo_same") {   // Silo has no identity of its own: only who runs it knows
+      const same = await ask("Is the new address the same Silo server, only moved? The linked accounts and the viewing history stay.", "Same server");
+      const other = !same && await ask("Is it another Silo server? The Silo links of every user are removed and the history recorded from the old one is set aside: on a new server the same account numbers belong to other people.", "Another server", true);
+      r = same || other ? await api("/api/settings/integrations", Object.assign(collect(box), confirmed, { silo_same: !!same })) : { ok: false, msg: "Not saved" };
     }
     if (!r.ok) { msg(r.msg || "Could not save", "bad"); return; }
     toast(it.name + " saved"); poll(); setIntegrations();

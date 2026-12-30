@@ -74,7 +74,7 @@ You need Docker, on a 64-bit x86 or ARM machine (amd64 or arm64).
 
 ### Docker Compose
 
-1. Put [`docker-compose.yml`](reviewarr/deploy/docker-compose.yml) in a folder of its own.
+1. Put [`docker-compose.yml`](reviewarr/deploy/docker-compose.yml) in a folder of its own. **On a rented or public server**, first change its port line to `"127.0.0.1:8099:8099"`: with the line as it is, anybody could open Reviewarr, and create the admin, before you. Then reach it through a tunnel, a VPN or a [reverse proxy with HTTPS](reviewarr/deploy/SECURITY.md).
 2. In that folder, create the data folder and start Reviewarr:
 
    ```sh
@@ -120,8 +120,10 @@ On Unraid: Docker › reviewarr › Apply update. What changed is in the [change
 From 0.9.6 every image is signed by GitHub when it is built. If you want to check that yours really comes from this repository, use the [GitHub CLI](https://cli.github.com):
 
 ```sh
-gh attestation verify oci://ghcr.io/daniele-hk/reviewarr:latest --repo daniele-hk/reviewarr
+gh attestation verify oci://ghcr.io/daniele-hk/reviewarr:X.Y.Z --repo daniele-hk/reviewarr --signer-workflow daniele-hk/reviewarr/.github/workflows/build.yml --source-ref refs/tags/vX.Y.Z
 ```
+
+Put the version you install in place of `X.Y.Z` (both times): without the last part a test build would pass too.
 
 ## Help and feedback
 

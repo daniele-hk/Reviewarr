@@ -3,12 +3,13 @@ import hashlib
 import json
 import os
 import re
+import secrets
 
 from flask import Blueprint, Response, jsonify, request, send_file
 
-from .auth import admin_required, current_user, is_admin, outbound, owner
+from .auth import admin_required, current_user, is_admin, outbound, owner, too_often
 from . import libfilters, shared
-from .db import get_prefs, set_prefs
+from .db import change_prefs, get_prefs
 from .logs import log
 from .util import DATA, json_body, mapping, text
 
@@ -84,13 +85,12 @@ def prefs_get():
 def prefs_set():
     b = json_body()
     who = owner()
-    p = get_prefs(who)
+    p, ui, device = {}, None, "desktop"   # what to write, all checked first
     if "ui" in b:
         device = text(b.get("device")) if text(b.get("device")) in DEVICES else "desktop"
         ui = _clean_ui(b["ui"])
         if len(json.dumps(ui)) > 16000:
             return jsonify(ok=False, msg="Too many preferences"), 400
-        p.setdefault("ui", {})[device] = ui
     if "accent" in b:
         acc = b["accent"].lower() if isinstance(b["accent"], str) else None
         if not valid_accent(acc):
@@ -102,12 +102,13 @@ def prefs_set():
         except ValueError:
             return jsonify(ok=False, msg="Unknown look"), 400
     if "regions" in b:
+        from .tmdb import COUNTRIES
         r = mapping(b.get("regions"))
         clean = {}
         for k in ("cinema", "digital"):
             v = str(r.get(k) or "").upper()
-            if v and not re.fullmatch(r"[A-Z]{2}", v):
-                return jsonify(ok=False, msg="Use a two letter country code"), 400
+            if v and v not in COUNTRIES:
+                return jsonify(ok=False, msg="Choose a country of the list"), 400
             clean[k] = v
         p["regions"] = clean
     if "formats" in b:   # 0.8.2: how dates and times are written for this user, on every device
@@ -131,7 +132,12 @@ def prefs_set():
             p["filters"] = libfilters.clean(b.get("filters"))
         except ValueError:
             return jsonify(ok=False, msg="This filter cannot be saved"), 400
-    set_prefs(who, p)
+
+    def change(cur):
+        cur.update(p)
+        if ui is not None:
+            cur["ui"] = dict(mapping(cur.get("ui")), **{device: ui})
+    change_prefs(who, change)
     return jsonify(ok=True)
 
 
@@ -145,6 +151,46 @@ def _avatar_path(name):
         if os.path.exists(base + "." + ext):
             return base + "." + ext
     return None
+
+
+def picture_size(data):
+    """(width, height) a JPG, PNG or WebP says it has, None when it is not really one."""
+    try:
+        if data[:8] == b"\x89PNG\r\n\x1a\n" and data[12:16] == b"IHDR":
+            return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+        if data[:2] == b"\xff\xd8":
+            i = 2
+            while i + 9 < len(data) and data[i] == 0xFF:
+                mark = data[i + 1]
+                if mark in range(0xC0, 0xD0) and mark not in (0xC4, 0xC8, 0xCC):
+                    return int.from_bytes(data[i + 7:i + 9], "big"), int.from_bytes(data[i + 5:i + 7], "big")
+                i += 1 if mark == 0xFF else 2 + int.from_bytes(data[i + 2:i + 4], "big")
+        if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+            if data[12:16] == b"VP8X":
+                return int.from_bytes(data[24:27], "little") + 1, int.from_bytes(data[27:30], "little") + 1
+            if data[12:16] == b"VP8L" and data[20] == 0x2F:
+                n = int.from_bytes(data[21:25], "little")
+                return (n & 0x3FFF) + 1, (n >> 14 & 0x3FFF) + 1
+            if data[12:16] == b"VP8 " and data[23:26] == b"\x9d\x01\x2a":
+                return int.from_bytes(data[26:28], "little") & 0x3FFF, int.from_bytes(data[28:30], "little") & 0x3FFF
+    except IndexError:
+        pass
+    return None
+
+
+def right_size(data, kind):
+    """What is wrong with the sides of a picture (_kind: its type), or ""."""
+    size = picture_size(data) if kind else None
+    if kind and kind[0] == "png" and data[12:16] != b"IHDR":
+        size = (1, 1)   # no browser draws it: nothing to measure
+    if not size:
+        return "Use a JPG, PNG or WebP image"
+    if not all(0 < n <= PHOTO_SIDE for n in size):
+        return "The image has too many pixels: at most %d on a side" % PHOTO_SIDE
+    return ""
+
+
+PHOTO_SIDE = 4096   # the page sends at most 384: a small file can say it has thousands of pixels, for the browser of who looks
 
 
 def _kind(data):
@@ -167,25 +213,37 @@ def avatar_set():
     if len(data) > MAX_AVATAR:
         return jsonify(ok=False, msg="The image must be 2 MB or smaller"), 400
     kind = _kind(data)
-    if not kind:
-        return jsonify(ok=False, msg="Use a JPG, PNG or WebP image"), 400
+    wrong = right_size(data, kind)
+    if wrong:
+        return jsonify(ok=False, msg=wrong), 400
+    if too_often("avatar", 20, 60):
+        return jsonify(ok=False, msg="Too many photos at once: wait a minute"), 429
     os.makedirs(AVATAR_DIR, exist_ok=True)
-    _remove_avatar(owner())
     path = _avatar_base(owner()) + "." + kind[0]
-    with open(path, "wb") as out:
-        out.write(data)
+    tmp = "%s.%s.tmp" % (path, secrets.token_hex(6))
+    try:   # the old one goes only when the new one is there
+        with open(tmp, "wb") as out:
+            out.write(data)
+        os.replace(tmp, path)
+    except OSError:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        return jsonify(ok=False, msg="The photo could not be saved, try again"), 500
+    _remove_avatar(owner(), keep=kind[0])
     log("app", "Profile photo updated")
     return jsonify(ok=True)
 
 
-def _remove_avatar(name):
-    old = _avatar_path(name)
-    if old:
-        try:
-            os.remove(old)
-        except OSError:
-            return False
-    return True
+def _remove_avatar(name, keep=""):
+    ok = True
+    for ext in ("jpg", "png", "webp"):   # all of them: two uploads at once may leave two
+        old = _avatar_base(name) + "." + ext
+        if ext != keep and os.path.exists(old):
+            try:
+                os.remove(old)
+            except OSError:
+                ok = False
+    return ok
 
 
 @bp.post("/api/me/avatar/delete")
@@ -215,6 +273,7 @@ def send_photo(name):
     ext = path.rsplit(".", 1)[1]
     resp = send_file(path, mimetype={"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}[ext], max_age=300)
     resp.headers["Content-Disposition"] = "inline"
+    resp.headers["Cache-Control"] = "private, max-age=300"   # never in a cache shared by several people
     return resp
 
 
@@ -243,6 +302,7 @@ def _plextv(who):
 
 
 @bp.post("/api/me/plextv/start")
+@outbound
 def plextv_start():
     """Allow on plex.tv (Settings › My servers): a PIN; app.plex.tv opens in a new tab. Only the watchlist key, no list."""
     from . import plexwl
@@ -257,6 +317,7 @@ def plextv_start():
 
 
 @bp.post("/api/me/plextv/check")
+@outbound
 def plextv_check():
     """Asked every few seconds until plex.tv says yes (or the PIN expires)."""
     from . import plexwl
@@ -283,6 +344,7 @@ def plextv_cancel():
 
 
 @bp.post("/api/me/plextv/remove")
+@outbound
 def plextv_remove():
     """Takes the permission away: the watchlist button stops writing on Plex (a linked Plex watchlist list too)."""
     from . import plexwl, watchlists
@@ -293,6 +355,7 @@ def plextv_remove():
 
 
 @bp.post("/api/me/media/jellyfin")
+@outbound
 def media_link_jellyfin():
     """Your Jellyfin name and password: sent to the admin's Jellyfin only, never kept. Wrong ones are counted like
     sign-ins (a counter of their own, so they never lock your Reviewarr sign-in)."""
@@ -300,6 +363,7 @@ def media_link_jellyfin():
 
 
 @bp.post("/api/me/media/jellyfin/qc/start")
+@outbound
 def media_qc_start():
     """0.8.13 Link Jellyfin with a Quick Connect code (typed in Jellyfin, signed in there as yourself)."""
     from .medialinks import LinkError, start_qc
@@ -310,8 +374,11 @@ def media_qc_start():
 
 
 @bp.post("/api/me/media/jellyfin/qc/check")
+@outbound
 def media_qc_check():
     from .medialinks import LinkError, check_qc
+    if too_often("link-check", 60, 60):   # the window asks every two seconds
+        return jsonify(ok=False, msg="Too many checks at once: wait a minute"), 429
     try:
         state, detail = check_qc(owner())
     except LinkError as e:
@@ -329,6 +396,7 @@ def media_qc_cancel():
 
 
 @bp.post("/api/me/media/silo/start")
+@outbound
 def media_silo_start():
     """0.8.13 Link Silo: a code to approve in Silo, signed in there as yourself (nothing is typed here)."""
     from .medialinks import LinkError, start_silo
@@ -339,9 +407,12 @@ def media_silo_start():
 
 
 @bp.post("/api/me/media/silo/check")
+@outbound
 def media_silo_check():
     """Asked every few seconds by the Link Silo window until the code is approved (or expires)."""
     from .medialinks import LinkError, check_silo
+    if too_often("link-check", 60, 60):   # the window asks every two seconds
+        return jsonify(ok=False, msg="Too many checks at once: wait a minute"), 429
     try:
         state, detail = check_silo(owner())
     except LinkError as e:
@@ -354,6 +425,7 @@ def media_silo_check():
 
 
 @bp.post("/api/me/media/silo/profile")
+@outbound
 def media_silo_profile():
     """The profile of your Silo account to link, when it has several."""
     from .medialinks import LinkError, choose_silo
@@ -367,6 +439,7 @@ def media_silo_profile():
 
 
 @bp.post("/api/me/media/silo/cancel")
+@outbound
 def media_silo_cancel():
     from .medialinks import cancel_silo
     cancel_silo(owner())
@@ -374,6 +447,7 @@ def media_silo_cancel():
 
 
 @bp.post("/api/me/media/emby")
+@outbound
 def media_link_emby():
     """0.8.11 (experimental): the same for Emby, with its own counter."""
     return _link_by_password("emby")
@@ -388,7 +462,8 @@ def _link_by_password(server):
     if not name or not pw:
         return jsonify(ok=False, msg="Type your %s username and password" % NAMES[server]), 400
     counter = server + "-link:" + who.lower()
-    wait = throttled(counter)
+    account_counter = server + "-link:account:" + name.lower()   # guesses on one account, whoever makes them
+    wait = throttled(counter) or throttled(account_counter)
     if wait:
         return jsonify(ok=False, msg=wait), 429
     try:
@@ -396,8 +471,9 @@ def _link_by_password(server):
     except LinkError as e:
         if getattr(e, "wrong_password", False):
             failed(counter, "%s link" % NAMES[server])
+            failed(account_counter, "%s link" % NAMES[server], say=False)
         return jsonify(ok=False, msg=str(e)), 400
-    succeeded(counter)
+    succeeded(account_counter)   # not the user's own counter: their account must not reopen the guesses on others
     return jsonify(ok=True, account=account)
 
 
@@ -408,6 +484,7 @@ def _server_arg(b):
 
 
 @bp.post("/api/me/media/read")
+@outbound
 def media_read():
     from .medialinks import read
     server = _server_arg(json_body())
@@ -418,13 +495,14 @@ def media_read():
 
 
 @bp.post("/api/me/media/unlink")
+@outbound
 def media_unlink():
     from .medialinks import unlink
-    server = _server_arg(json_body())
-    if not server or not unlink(owner(), server):
+    server, notes = _server_arg(json_body()), []
+    if not server or not unlink(owner(), server, notes):
         return jsonify(ok=False, msg="Not linked"), 400
     log("security", "%s account unlinked by its user" % server.capitalize())
-    return jsonify(ok=True)
+    return jsonify(ok=True, note=" ".join(notes))
 
 
 @bp.post("/api/users/media/unlink")
@@ -440,13 +518,15 @@ def users_media_unlink():
     problem = reauth_problem(b, "unlink a media server account")
     if problem:
         return jsonify(ok=False, msg=problem, reauth=True), 403
-    if not unlink(target["username"], server):
+    notes = []
+    if not unlink(target["username"], server, notes):
         return jsonify(ok=False, msg="Not linked"), 400
     log("security", "%s account of %s unlinked by an admin" % (server.capitalize(), target["username"]), "warn")
-    return jsonify(ok=True)
+    return jsonify(ok=True, note=" ".join(notes))
 
 
 @bp.post("/api/me/media/plex/start")
+@outbound
 def media_plex_start():
     """Sign-in with plex.tv: a PIN for this user, and the page of app.plex.tv to open (in their browser)."""
     from .medialinks import LinkError, start_plex
@@ -458,9 +538,12 @@ def media_plex_start():
 
 
 @bp.post("/api/me/media/plex/check")
+@outbound
 def media_plex_check():
     """Asked every few seconds by the Link Plex window until plex.tv says yes (or the PIN expires)."""
     from .medialinks import LinkError, check_plex
+    if too_often("link-check", 60, 60):   # the window asks every two seconds
+        return jsonify(ok=False, msg="Too many checks at once: wait a minute"), 429
     try:
         state, detail = check_plex(owner())
     except LinkError as e:
@@ -515,19 +598,19 @@ def _own_ai_body():
         if model and not integrations._MODEL_ID.match(model):
             return b, provider, None, None, None, (jsonify(ok=False, msg="That model name does not look valid"), 400)
     if key:
-        from .util import register_secret
-        register_secret(key)   # never in a log line, even if the request fails
+        from .util import register_own
+        register_own(key)   # never in a line this request writes, even if it fails
     return b, provider, key, url, model, None
 
 
 def _own_key_to_new_address(who, provider, key, url):
     """A stored key of this user going to an address it was never sent to, without being typed again."""
     from . import aikeys
-    from .netguard import origin
+    from .netguard import elsewhere
     if provider != "compatible" or url is None or key:
         return False
     stored = aikeys.stored_url(who)
-    return bool(aikeys.stored_key(who, provider)) and bool(stored) and origin(url.strip()) != origin(stored)
+    return bool(aikeys.stored_key(who, provider)) and bool(stored) and elsewhere(url, stored)
 
 
 @bp.post("/api/me/ai/key")
@@ -536,6 +619,8 @@ def own_ai_key_save():
     from .auth import reauth_problem
     from .secretbox import MasterKeyError
     who = owner()
+    if too_often("ai-key", 10, 60):
+        return jsonify(ok=False, msg="Too many changes at once: wait a minute"), 429
     b, provider, key, url, model, err = _own_ai_body()
     if err:
         return err
@@ -547,6 +632,7 @@ def own_ai_key_save():
         return jsonify(ok=False, msg="Enter the address first."), 400
     if provider != "compatible" and not key and not aikeys.stored_key(who, provider):
         return jsonify(ok=False, msg="Enter the key first."), 400
+    before = (True, aikeys.stored_url(who), aikeys.status(who)[provider]["model"])
     try:
         problem = aikeys.save(who, provider, key=key, url=url, model=model)
     except MasterKeyError:
@@ -554,7 +640,8 @@ def own_ai_key_save():
         return jsonify(ok=False, msg="Keys cannot be stored: the master key is missing or unreadable. Ask an admin."), 500
     if problem:
         return jsonify(ok=False, msg=problem), 400
-    log("security", "Own AI settings saved: %s%s" % (ai.API[provider], ", new key" if key else ""))
+    if before != (key is None, aikeys.stored_url(who), aikeys.status(who)[provider]["model"]):   # a save that changes nothing leaves no line
+        log("security", "Own AI settings saved: %s%s" % (ai.API[provider], ", new key" if key else ""))
     return jsonify(ok=True, own=aikeys.status(who), choices=ai.choices(who))
 
 
@@ -565,8 +652,8 @@ def own_ai_key_remove():
     provider = str(json_body().get("provider") or "")
     if provider not in aikeys.PROVIDERS:
         return jsonify(ok=False, msg="Unknown provider"), 400
-    aikeys.remove(who, provider)
-    log("security", "Own AI key removed: %s" % ai.API[provider], "warn")
+    if aikeys.remove(who, provider):
+        log("security", "Own AI key removed: %s" % ai.API[provider], "warn")
     return jsonify(ok=True, own=aikeys.status(who), choices=ai.choices(who))
 
 
