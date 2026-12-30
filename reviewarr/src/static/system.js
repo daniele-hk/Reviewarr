@@ -74,7 +74,11 @@ async function actLoad() {
   if (!document.hidden) {
     const j = await api("/api/admin/activity");
     if (!$("actbox")) return;
-    if (j.rows) { ACT.rows = j.rows; actRender(); }
+    if (j.rows) {
+      ACT.rows = j.rows; actRender();
+      // 0.9.9: a scan seen here first (any start: by hand, on schedule): the bar at the top asks at once, not at its next turn
+      if (j.rows.some(r => r.id === "scan" && r.state === "running") && ((STATE || {}).scan || {}).status !== "running") poll();
+    }
   }
   ACT.timer = setTimeout(actLoad, 3000);
 }
@@ -103,7 +107,7 @@ function actStart() {
     t.disabled = true;
     if (t.dataset.pzon) { ACT.ask = ""; r = await api(`/api/admin/activity/${encodeURIComponent(t.dataset.pzon)}/pause`, { on: true }); if (r.ok) toast("Paused until you resume it"); }
     else if (t.dataset.pz) { r = await api(`/api/admin/activity/${encodeURIComponent(t.dataset.pz)}/pause`, { on: false }); if (r.ok) toast("Resumed"); }
-    else if (t.dataset.run) { r = await api(`/api/admin/activity/${encodeURIComponent(t.dataset.run)}/run`, {}); toast(r.msg || (r.ok ? "Started" : "Could not start it"), !r.ok); }
+    else if (t.dataset.run) { r = await api(`/api/admin/activity/${encodeURIComponent(t.dataset.run)}/run`, {}); toast(r.msg || (r.ok ? "Started" : "Could not start it"), !r.ok); if (r.ok) poll(); }
     if (r && r.ok === false && !t.dataset.run) toast(r.msg || "Could not change it", true);
     actLoad();
   };

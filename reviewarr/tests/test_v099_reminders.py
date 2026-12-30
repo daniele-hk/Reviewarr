@@ -153,3 +153,12 @@ def test_the_message_says_what_to_do(client, monkeypatch):
     assert "may not change the watchlist" in watchlists._why("silo", no, OWNER, {"si": "x"})
     monkeypatch.setattr(medialinks, "silo_can_wish", lambda o: True)
     assert "link Silo again" not in watchlists._why("silo", no, OWNER, out)   # linking again would not help
+
+
+# ---------------------------------------------------------------- the pages
+def test_the_top_bar_and_more_like_this():
+    import os
+    here = os.path.join(os.path.dirname(__file__), "..", "src", "static")
+    app, system = (open(os.path.join(here, f), encoding="utf-8").read() for f in ("app.js", "system.js"))
+    assert 'if (r.ok) poll();' in system and 'r.id === "scan" && r.state === "running"' in system   # the bar follows Run now and any other start
+    assert "free - top <= TWIDE_HOLE" in app   # a row goes under the side box only when that leaves no hole

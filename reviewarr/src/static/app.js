@@ -845,6 +845,7 @@ function renderTitle() {
    beside it. When their pictures would start below the box anyway, they go under it (clear) and take the whole
    width; checked again whenever the review, the side box or the rows change size. */
 let twideObs = null;
+const TWIDE_HOLE = 120;   // px a row may move down to go under the side box
 function twideFit() {
   const g = document.querySelector(".tgrid2"), side = g && g.querySelector(".side2");
   const boxes = g ? [...g.querySelectorAll(".twide")] : [];
@@ -853,8 +854,9 @@ function twideFit() {
   const bottom = side.rvRect().bottom, free = bottom + (parseFloat(getComputedStyle(side).marginBottom) || 0);   // 0.9.7: its margin holds a row narrow too
   boxes.forEach(b => {
     const row = b.querySelector(".rowwrap"), top = b.rvRect().top;
-    // 0.8.15: a row that would not fit beside the box (it goes on past its bottom) moves under it whole: no half-and-half
-    if (row && top < free && (row.rvRect().top >= bottom - 40 || row.rvRect().bottom > bottom + 8)) b.classList.add("tclr");
+    // 0.8.15: a row that would not fit beside the box (it goes on past its bottom) moves under it whole: no half-and-half.
+    // 0.9.9: only a short way: with a long box it would leave a hole in the page, so it stays where it is, as wide as there is room
+    if (row && top < free && (row.rvRect().top >= bottom - 40 || (row.rvRect().bottom > bottom + 8 && free - top <= TWIDE_HOLE))) b.classList.add("tclr");
   });
 }
 function twideWatch() {
