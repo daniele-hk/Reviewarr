@@ -71,11 +71,25 @@ def moved(url, same):
 
 
 def restored(before):
-    """A full backup brought its own Silo address: the plays recorded here are not of its accounts."""
+    """A full backup brought its own Silo address: the plays recorded here are not of its accounts. Returns what was put
+    aside, for give_back()."""
     new = str(origin(integ("silo_url")) or "")
     update_section("siloserver", at=new or before)
-    if before and new and new != before:
-        _plays_aside()
+    return _plays_aside() if before and new and new != before else []
+
+
+def give_back(moved):
+    """The restore failed, or was undone: the plays put aside by restored() are again of today's accounts."""
+    from .playlog import _lock, mark_dups
+    from .tautulli import hdb, reset_counts
+    if not moved:
+        return
+    with _lock, closing(hdb()) as c:
+        c.executemany("UPDATE OR IGNORE plays SET row_id = ?, user_id = 'silo:' || substr(user_id, instr(user_id, '.') + 1) WHERE row_id = ? AND user_id LIKE ?",
+                      [(int(old), int(new), OLD + "%") for old, new in moved])
+        mark_dups(c)
+        c.commit()
+    reset_counts()
 
 
 def after_restore():
@@ -91,7 +105,7 @@ def set_aside():
     srvpeople.forget()
     links = _drop_links()
     update_section("siloserver", since=now())
-    log("security", "Another Silo server: %d links removed, %d plays set aside" % (links, _plays_aside()), "warn")
+    log("security", "Another Silo server: %d links removed, %d plays set aside" % (links, len(_plays_aside())), "warn")
 
 
 def _drop_links(before=""):
@@ -115,16 +129,18 @@ def _drop_links(before=""):
 
 
 def _plays_aside():
+    """[(row id before, row id now)] of the plays that changed name."""
     from .playlog import LIVE_DDL, _lock, mark_dups, row_id
     from .tautulli import hdb, reset_counts
     tag = "before-%s" % datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
     with _lock, closing(hdb()) as c:
         rows = c.execute("SELECT row_id, user_id FROM plays WHERE user_id LIKE 'silo:%' AND user_id NOT LIKE ?", (OLD + "%",)).fetchall()
+        moved = [(rid, row_id("silo", "%s:%s" % (tag, rid))) for rid, _uid in rows]
         c.executemany("UPDATE plays SET row_id = ?, user_id = ? WHERE row_id = ?",   # its own number too: the new server counts from 1 again
-                      [(row_id("silo", "%s:%s" % (tag, rid)), "silo:%s.%s" % (tag, uid[5:]), rid) for rid, uid in rows])
+                      [(new, "silo:%s.%s" % (tag, uid[5:]), rid) for (rid, new), (_rid, uid) in zip(moved, rows)])
         c.execute(LIVE_DDL)   # nothing was ever recorded: not there yet
         c.execute("DELETE FROM live_plays WHERE k LIKE 'silo|%'")
         mark_dups(c)
         c.commit()
     reset_counts()
-    return len(rows)
+    return moved

@@ -619,9 +619,10 @@ def backups_restore():
     denied = _confirm(b, "restore a backup")
     if denied:
         return denied
+    left = []
     try:
         saved, signed = backups.restore_local(b.get("name"), allow_unsigned=b.get("unsigned_ok") is True,
-                                              expect=str(b.get("fingerprint") or "")[:64])
+                                              expect=str(b.get("fingerprint") or "")[:64], left=left)
     except FileNotFoundError:
         backups.record("restore", False, "Backup not found.")
         return jsonify(ok=False, msg="Backup not found"), 404
@@ -630,13 +631,16 @@ def backups_restore():
         return jsonify(ok=False, unsigned=True, summary=e.summary, msg=UNSIGNED_MSG), 409
     except backups.Busy as e:
         return jsonify(ok=False, msg=str(e)), 409
+    except backups.HalfDone as e:
+        log("security", "Backup restored only in part: %s" % describe(e.__cause__ or e), "error")
+        return jsonify(ok=False, msg=str(e)), 500
     except (sqlite3.Error, OSError) as e:
         log("security", "Backup restore failed (%s): %s" % (b.get("name"), describe(e)), "error")
         backups.record("restore", False, "The backup file is damaged or cannot be read (the log has the details).")
         return jsonify(ok=False, msg="Restore failed: the backup file is damaged or cannot be read (the log has the details)"), 400
     log("security", "Backup restored: %s%s (previous state saved as %s)" % (b.get("name"), "" if signed else ", NOT signed by this Reviewarr, confirmed by the admin", saved), "warn")
     backups.record("restore", True, b.get("name"))
-    return jsonify(ok=True, saved_as=saved)
+    return jsonify(ok=True, saved_as=saved, left=left)
 
 
 @bp.post("/api/backups/export")

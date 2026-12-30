@@ -166,16 +166,19 @@ def sweep():
 
 
 def swap_people(pairs):
-    """pairs from others(): today's things go aside with today's account, those of the account that is back return."""
+    """pairs from others(): today's things go aside with today's account, those of the account that is back return. A name
+    whose things could not all be moved keeps them where they were. Turned round, (name, now, then), it undoes itself."""
     from contextlib import closing
     from .playlog import mark_dups
     from .tautulli import hdb, reset_counts
     at = time.time()
     for name, then, today in pairs:
+        moved = []
         try:
             for src, dest in list(zip(_files(name), _files(name, _tag(name, today)))) + list(zip(_files(name, _tag(name, then)), _files(name))):
                 if os.path.exists(src):
                     os.replace(src, dest)
+                    moved.append((src, dest))
                     os.utime(dest)   # kept for ASIDE_DAYS from now
             with closing(hdb()) as c:
                 me = "rv:" + name.lower()
@@ -193,3 +196,8 @@ def swap_people(pairs):
             reset_counts()
         except Exception as e:  # noqa: BLE001  the restore itself is done
             log("app", "After the restore: the files of %s could not be put aside (%s)" % (name, describe(e)), "warn")
+            for src, dest in reversed(moved):
+                try:
+                    os.replace(dest, src)
+                except OSError:
+                    pass

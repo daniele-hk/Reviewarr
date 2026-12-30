@@ -27,7 +27,7 @@ PHOTO = re.compile(r"avatars/[0-9a-f]{24}\.(?:jpg|png|webp)")
 RATINGS = re.compile(r"ratingsync/[0-9a-f]{40}\.csv")
 ICON = re.compile(r"channel_icons/([0-9]{1,12})\.(?:png|jpeg|gif)")
 ART = re.compile(r"artwork/([^/\\:\x00-\x1f]{1,200})/([^/\\:\x00-\x1f]{1,200}\.(?:jpg|jpeg|png|webp))", re.I)
-MOST_FILES, MOST_BYTES = 50000, 600 * MB   # of all of these together, the history apart
+MOST_FILES, MOST_BYTES = 50000, 600 * MB   # of all of these together, the two databases apart (each has its own limit)
 
 
 def limit_of(name):
@@ -109,7 +109,7 @@ def add(z, tmp, room):
 def check(infos):
     """The files beside the database and the settings: known names, once each, not too many nor too large together."""
     names = [i.filename for i in infos]
-    if len(names) != len(set(names)) or len(names) > MOST_FILES or sum(i.file_size for i in infos if i.filename != "history.db") > MOST_BYTES:
+    if len(names) != len(set(names)) or len(names) > MOST_FILES or sum(i.file_size for i in infos if i.filename not in ("reviews.db", "history.db")) > MOST_BYTES:
         raise ValueError("This is not a Reviewarr full backup")
 
 

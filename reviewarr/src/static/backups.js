@@ -76,13 +76,13 @@ async function setBackups() {
     const c = await api("/api/backups/check", { name });   // what it holds and whether it is signed, before the password
     if (!c.ok) { toast(c.msg || "The backup cannot be read", true); return; }
     if (!await restorePreview("Restore this backup?", c.summary, { unsigned: c.signed ? "" : c.msg,
-      what: "Reviews and users go back to that moment. The current state is saved first." })) return;
+      what: "Reviews and users go back to that moment" + ((c.summary || {}).settings ? ", and so do the settings the full backup had changed" : "") + ". The current state is saved first." })) return;
     const a = await confirmAuth("Restoring a backup"); if (!a) return;
     // an unsigned backup is restored only if it is still the file shown in the window (its fingerprint)
     const body = Object.assign({ name }, a, c.signed ? {} : { unsigned_ok: true, fingerprint: (c.summary || {}).fingerprint || "" });
     const r = await api("/api/backups/restore", body);
     if (!r.ok) { toast(r.unsigned ? "The backup changed after you checked it. Nothing was restored: try again." : r.msg || "Restore failed", true); setBackups(); return; }
-    toast("Backup restored"); await afterRestore();
+    toast("Backup restored" + ((r.left || []).length ? ". To set again by hand: " + r.left.join(", ") : "")); await afterRestore();
   };
   $("fx-go").onclick = fullBackup;
   $("fi-go").onclick = async () => {

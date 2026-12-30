@@ -82,6 +82,7 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - My reviews, the drafts and Home no longer wait for TMDB or MyAnimeList, one title after the other.
 - *Sign out* says so when the server did not answer.
 - **A full backup is now complete**: also the viewing history, what you corrected by hand (*Fix match*, the kind of a title), the photos, the ratings files and your own artwork. Coming back, these only add what is missing.
+- **Undoing a full restore** (the copy marked *before restore*) brings back the settings too, server addresses included, not only the database.
 - **A link that stopped working**: admins get a notice when a user's link to a media server has not been read for two days. Until it works again, or is removed, *Nobody watched it* leaves the titles of that server alone.
 - ***Most watched on the servers*** in Spotlight shows only when at least three people watched something in the week, and only titles that two or more of them finished.
 - **Notification channels on your home network** are for admins only, also the ones made before this version. The user gets a notice under the bell.

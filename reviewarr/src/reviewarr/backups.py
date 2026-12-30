@@ -25,7 +25,7 @@ from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 from . import fullbackup, secretbox, withdrawn
 from .db import init_db
 from .settings import effective, load_settings, save_settings, update_section
-from .util import BACKUP_DIR, DATA, DB_PATH, SETTINGS_PATH, local_now, lock, now, read_json
+from .util import BACKUP_DIR, DATA, DB_PATH, SETTINGS_PATH, local_now, lock, now, read_json, write_json
 
 BACKUP_RE = re.compile(r"^reviews-\d{8}-\d{6}(-[a-z]+)?\.db$")
 MAGIC = b"REVIEWARR-BACKUP-1\n"
@@ -234,6 +234,7 @@ def prune_backups(keep):
     for f in glob.glob(os.path.join(glob.escape(folder), "before-keys-*")):   # the copies of the move to today's keys: three months
         if re.fullmatch(r"before-keys-\d{8}-\d{6}", os.path.basename(f)) and os.path.isdir(f) and not os.path.islink(f) and time.time() - os.path.getmtime(f) > 90 * 86400:
             shutil.rmtree(f, ignore_errors=True)
+    _sweep_undo()
     try:   # signatures whose backup is gone (deleted by hand)
         for n in os.listdir(folder):
             if n.endswith(SIG_EXT) and BACKUP_RE.match(n[:-len(SIG_EXT)]) and not os.path.exists(os.path.join(folder, n[:-len(SIG_EXT)])):
@@ -449,7 +450,9 @@ def check_local(name):
         raise FileNotFoundError("Backup not found")
     with tempfile.TemporaryDirectory(dir=DATA, prefix=TMP_PREFIX) as tmp:
         copy, signed, at = _private_copy(path, tmp)
-        return signed, dict(_look(copy, at), undated=signed and not at)   # 0.9.8: signed before the name and the date were part of it
+        undo = _undo_of(name).get("settings") if signed else None
+        extra = {"settings": True, "integrations": _integration_changes(undo), "left": _take_settings(load_settings(), undo)} if undo else {}
+        return signed, dict(_look(copy, at), undated=signed and not at, **extra)   # 0.9.8: signed before the name and the date were part of it
 
 
 def _look(copy, at=""):
@@ -525,17 +528,99 @@ def _restore_db_from(path, old_key=None):
     from .leavers import after_restore
     after_restore()
     withdrawn.swap_people(pairs)
+    return saved, pairs
+
+
+def _settled():
+    """The restore got to its end: only now the pictures of the channels that are gone are deleted."""
+    from .notify import sweep_icons
+    try:
+        sweep_icons()
+    except OSError as e:
+        from .logs import log
+        log("app", "After the restore: %s" % type(e).__name__, "warn")
+
+
+# What a full backup changes beside the database (0.9.8): the settings of before, and the plays of Silo it put aside. Kept in
+# the data folder under the name of the safety copy, so restoring that copy undoes everything: today's keys never stay with
+# the addresses of the backup.
+UNDO_DIR = os.path.join(DATA, "before-restore")
+
+
+def _undo_path(name):
+    return os.path.join(UNDO_DIR, name + ".json")
+
+
+def _undo_of(name):
+    """{"settings", "silo"} kept with a safety copy, {} for any other backup."""
+    d = read_json(_undo_path(name), {}) if BACKUP_RE.match(name) else {}
+    return d if isinstance(d, dict) and isinstance(d.get("settings"), dict) else {}
+
+
+def _sweep_undo():
+    """What was kept with a safety copy goes with it."""
+    try:
+        names = os.listdir(UNDO_DIR)
+    except OSError:
+        return
+    here = {f["name"] for f in backup_files()}
+    for n in names:
+        if n.endswith(".json") and n[:-5] not in here:
+            try:
+                os.remove(os.path.join(UNDO_DIR, n))
+            except OSError:
+                pass
+
+
+def _bring(path, data, old_key=None, more=None, silo_back=(), left=None):
+    """The database at path and, with data, the settings that go with it. All or nothing: when it raises, everything is as
+    it was. more: called last (what else a full backup holds). silo_back: siloserver.give_back(). left: see import_full."""
+    if data is None and old_key is None:   # a daily backup: the database only
+        saved, _pairs = _restore_db_from(path)
+        _settled()
+        return saved
+    from . import siloserver
+    with secretbox.held():
+        before = load_settings()
+        saved, pairs = _restore_db_from(path, old_key=old_key)
+        if data is not None:
+            today, aside = load_settings(), []
+            try:
+                write_json(_undo_path(saved), {"settings": before}, private=True)
+                silo_was = siloserver._before()
+                cur = load_settings()   # the backup made just now wrote its date there
+                names = _take_settings(cur, data)
+                save_settings(cur)
+                aside = siloserver.restored(silo_was)
+                siloserver.give_back(silo_back)
+                if aside:
+                    write_json(_undo_path(saved), {"settings": before, "silo": aside}, private=True)
+                if more:
+                    more()
+            except Exception as e:   # 0.9.8: never the database of the backup with the settings of today
+                try:
+                    _put_back(saved, pairs)
+                    save_settings(today)
+                    siloserver.give_back(aside)
+                except Exception:  # noqa: BLE001
+                    raise HalfDone(saved) from e
+                raise
+            if left is not None:
+                left += names
+    _settled()
     return saved
 
 
-def _put_back(saved):
-    """The safety copy becomes the database again: the restore did not get to its end."""
+def _put_back(saved, pairs=()):
+    """The safety copy becomes the database again, and what was put aside for the accounts of the backup returns: the
+    restore did not get to its end."""
     path = backup_path(saved)
     with closing(sqlite3.connect(path)) as src, closing(sqlite3.connect(DB_PATH, timeout=15)) as dst:
         src.backup(dst)
     secretbox.clear_cache()
     from .leavers import after_restore
     after_restore()
+    withdrawn.swap_people([(name, today, then) for name, then, today in pairs])
 
 
 def _prepare(path, old_key):
@@ -569,10 +654,10 @@ def _prepare(path, old_key):
     return saved, pairs
 
 
-def restore_local(name, allow_unsigned=False, expect=""):
+def restore_local(name, allow_unsigned=False, expect="", left=None):
     """Restores a daily backup. One without this installation's signature raises Unsigned (with what it holds) unless
     the admin confirmed it after seeing that (allow_unsigned) and it is still that same file (expect: its fingerprint
-    from check_local)."""
+    from check_local). The safety copy of a full restore brings its settings back too (left: see import_full)."""
     path = backup_path(name)
     if not path:
         raise FileNotFoundError("Backup not found")
@@ -582,7 +667,8 @@ def restore_local(name, allow_unsigned=False, expect=""):
             fp = _fingerprint(copy)
             if not (allow_unsigned and isinstance(expect, str) and hmac.compare_digest(expect.encode(), fp.encode())):
                 raise Unsigned(_look(copy))
-        return _restore_db_from(copy), signed
+        undo = _undo_of(name) if signed else {}
+        return _bring(copy, undo.get("settings"), silo_back=undo.get("silo") or (), left=left), signed
 
 
 # --------------------------------------------------------------------------
@@ -776,7 +862,7 @@ def import_full(blob, master_text="", passphrase="", preview=False, left=None):
                         integrations=_integration_changes(data if isinstance(data, dict) else {}),
                         left=_take_settings(load_settings(), data if isinstance(data, dict) else {}),
                         made=str(made)[:40] if made else None)
-        cur = data = None
+        data = None
         if "settings.json" in names:   # read before anything is touched
             try:
                 data = json.loads(z.read("settings.json"))
@@ -784,27 +870,4 @@ def import_full(blob, master_text="", passphrase="", preview=False, left=None):
                 raise ValueError("The settings in this backup cannot be read") from None
             if not isinstance(data, dict):
                 raise ValueError("The settings in this backup cannot be read")
-            cur = load_settings()
-            names = _take_settings(cur, data)
-            if left is not None:
-                left += names
-        with secretbox.held():
-            saved = _restore_db_from(path, old_key=old_key)
-            if cur:
-                from . import siloserver
-                today = load_settings()
-                try:
-                    silo_was = siloserver._before()
-                    cur = load_settings()   # the backup made just now wrote its date there
-                    _take_settings(cur, data)
-                    save_settings(cur)
-                    siloserver.restored(silo_was)
-                    fullbackup.put_in(z, tmp)
-                except Exception as e:   # 0.9.8: never the database of the backup with the settings of today
-                    try:
-                        _put_back(saved)
-                        save_settings(today)
-                    except Exception:  # noqa: BLE001
-                        raise HalfDone(saved) from e
-                    raise
-    return saved
+        return _bring(path, data, old_key, more=lambda: fullbackup.put_in(z, tmp), left=left)

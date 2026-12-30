@@ -205,7 +205,7 @@ def test_a_restore_that_fails_at_the_settings_changes_nothing(client, monkeypatc
     _guest(client)
     real = backups.save_settings
     monkeypatch.setattr(backups, "save_settings", lambda s: (_ for _ in ()).throw(OSError(28, "No space left on device")))
-    monkeypatch.setattr(backups, "_put_back", lambda saved, put=backups._put_back: (put(saved), monkeypatch.setattr(backups, "save_settings", real)))
+    monkeypatch.setattr(backups, "_put_back", lambda *a, put=backups._put_back: (put(*a), monkeypatch.setattr(backups, "save_settings", real)))
     r = _import(client, blob)
     assert r.status_code == 400 and "space" in r.json["msg"] and "Nothing was changed" in r.json["msg"]
     assert auth.get_user("guest")
