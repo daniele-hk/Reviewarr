@@ -5,7 +5,7 @@ from .util import now
 
 MAX_CHARS = 5000      # one note
 MAX_PER_TITLE = 200   # a title with more refuses new ones (a script cannot fill the disk through one title)
-AI_CHARS = 3000       # what the assistant receives at most, newest notes first
+AI_CHARS = 5000       # what the assistant receives at most, newest notes first
 
 DDL = """CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL COLLATE NOCASE,
            ref TEXT NOT NULL, item_key TEXT NOT NULL DEFAULT '', label TEXT NOT NULL DEFAULT '', level TEXT NOT NULL DEFAULT '',
@@ -85,5 +85,5 @@ def for_ai(who, ref, typed=""):
         if size + len(t) > AI_CHARS:
             break
         out.append("- " + t.replace("\n", " "))
-        size += len(t)
+        size += len(t) + 3   # with its dash and its line
     return "\n".join(out)

@@ -152,6 +152,7 @@ function setSpyLit() {
   links.forEach(a => { if ($(a.dataset.sec).rvRect().top < zH() * 0.3) on = a; });
   const se = document.scrollingElement, bottom = se.scrollHeight - se.scrollTop - se.clientHeight < 4;
   if (setSpyPick && links.some(a => a.dataset.sec === setSpyPick)) on = links.find(a => a.dataset.sec === setSpyPick);
+  else if (se.scrollTop < 4) on = links[0];   // 0.9.9: at the top it is the first one, also on a tall screen where the whole page fits
   else if (bottom && links.length) on = links[links.length - 1];
   nav.querySelectorAll("[data-sec]").forEach(a => a.classList.toggle("on", a === on));
 }

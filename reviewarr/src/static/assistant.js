@@ -51,7 +51,7 @@ async function setAssistant() {
       <div id="as-web" ${esc(p.mode === "web" ? "" : "hidden")}>
         <span class="fl">Assistant</span><select id="as-provider">${Object.entries(a.web).map(([k, n]) => `<option value="${esc(k)}" ${k === p.provider ? "selected" : ""}>${esc(n)}${esc(k === "custom" ? " (your link)" : "")}</option>`).join("")}</select>
         <span class="fl">Chat or project link (optional)</span><input type="text" id="as-link" value="${esc(p.link)}" placeholder="https://… e.g. a Claude project or a custom GPT">
-        <div class="small muted" style="margin-top:4px">With a link the prompt is copied and you paste it there. Without, a new chat opens with the prompt already in it (Claude, ChatGPT, Perplexity).</div>
+        <div class="small muted" style="margin-top:4px">With a link the prompt is copied and you paste it there. Without, a new chat opens with the prompt already in it (Claude, ChatGPT, Perplexity); a very long prompt is copied, and you paste it.</div>
         <span class="fl">Button label</span><input type="text" id="as-label" value="${esc(p.label)}" maxlength="40" placeholder="${esc("Open " + a.web[p.provider])}">
       </div>
       <div id="as-api" ${esc(p.mode === "api" ? "" : "hidden")}>
@@ -60,7 +60,7 @@ async function setAssistant() {
         <div class="kl" id="as-own"></div>
         <div id="as-use"></div>
       </div>
-      <span class="fl">Your instructions</span><textarea id="as-ins" rows="6">${esc(p.instructions)}</textarea>
+      <span class="fl">Your instructions</span><textarea id="as-ins" rows="6">${esc(p.instructions)}</textarea><div class="small muted" id="as-insn" aria-live="polite"></div>
       <div class="row" style="gap:14px"><div style="flex:1;min-width:120px"><span class="fl">Min characters</span><input type="number" id="as-min" value="${esc(p.min_chars)}" min="100"></div>
         <div style="flex:1;min-width:120px"><span class="fl">Max characters</span><input type="number" id="as-max" value="${esc(p.max_chars)}" min="200"></div>
         <div style="flex:1;min-width:120px"><span class="fl">Language</span><input type="text" id="as-lang" value="${esc(p.language)}"></div></div>
@@ -138,10 +138,20 @@ async function setAssistant() {
   let mode = p.mode;
   $("as-mode").onclick = e => { const m = e.target.closest("[data-m]"); if (!m) return; mode = m.dataset.m; $("as-mode").querySelectorAll("span").forEach(s => s.classList.toggle("on", s === m)); $("as-web").hidden = mode !== "web"; $("as-api").hidden = mode !== "api"; };
   $("as-provider").onchange = e => { $("as-label").placeholder = "Open " + a.web[e.target.value]; };
+  textRoom($("as-ins"), $("as-insn"), a.limits.instructions);
   $("as-save").onclick = async () => {
     const r = await api("/api/me/assistant", { mode, provider: $("as-provider").value, link: $("as-link").value, label: $("as-label").value, api: $("as-apiprov") ? $("as-apiprov").value : "",
       instructions: $("as-ins").value, min_chars: $("as-min").value, max_chars: $("as-max").value, language: $("as-lang").value, samples: $("as-samples").checked });
     $("as-msg").textContent = r.ok ? "Saved." : (r.msg || "Could not save");
     if (r.ok) ASSIST = null;
   };
+}
+/* 0.9.9: how much of a text box is used. Over the limit the count turns red and says by how much: nothing is ever cut in silence */
+function textRoom(box, out, max) {
+  const show = () => {
+    const n = box.value.trim().length, over = n - max;
+    out.textContent = n.toLocaleString() + " of " + max.toLocaleString() + " characters" + (over > 0 ? " · too long by " + over.toLocaleString() + ": shorten it" : "");
+    out.classList.toggle("toolong", over > 0);
+  };
+  box.addEventListener("input", show); show();
 }

@@ -112,7 +112,7 @@ function renderEditor() {
       <div class="small muted">Your instructions from Settings, your rating and your notes go into the prompt${esc(ASSIST.prefs && ASSIST.prefs.samples ? ", with the start of your last two reviews as voice samples" : "")}.${esc(apiOn && aiWith() ? " Generate here sends it to " + aiWith() + "." : "")} The rating only sets the tone: it never appears in the text.</div>
       <div class="steps">
         <div><div style="font-weight:600;margin-bottom:6px"><span class="n">1</span>Your impressions (optional)</div>
-          <textarea id="e-notes" rows="4" placeholder="e.g. slow start, great ending, the lead was wasted">${esc(E.notes)}</textarea>${impSwitchHTML()}${qnAiSwitch()}
+          <textarea id="e-notes" rows="4" placeholder="e.g. slow start, great ending, the lead was wasted">${esc(E.notes)}</textarea><div class="small muted" id="e-notesn" aria-live="polite"></div>${impSwitchHTML()}${qnAiSwitch()}
           <div class="row" style="margin-top:8px"><button class="btn-p" id="ai-web">Copy prompt &amp; ${esc(ASSIST.label)} ↗</button>${apiOn ? `<button id="ai-api">Generate here</button>` : ""}<button class="btn-g btn-s" id="ai-copy" title="Only copy the prompt">Copy prompt</button></div></div>
         <div><div style="font-weight:600;margin-bottom:6px"><span class="n">2</span>Paste the answer</div>
           <textarea id="e-paste" rows="4" placeholder="TITLE: … REVIEW: …  or: first line = title, the rest = review"></textarea>
@@ -149,7 +149,7 @@ function renderEditor() {
   wirePosted();
   $("e-title").oninput = e => { E.title = e.target.value; edDone(); touch(); };
   $("e-body").oninput = e => { E.body = e.target.value; $("e-count").innerHTML = counterHTML(); edDone(); touch(); };
-  if ($("e-notes")) $("e-notes").oninput = e => { E.notes = e.target.value; touch(); };
+  if ($("e-notes")) { $("e-notes").oninput = e => { E.notes = e.target.value; touch(); }; textRoom($("e-notes"), $("e-notesn"), ASSIST.limits.notes); }   // assistant.js
   $("e-save").onclick = saveReview;
   datePicker($("e-dp"), isoDay(new Date()), v => { E.written = v; });
   if ($("e-cancel")) $("e-cancel").onclick = async () => {

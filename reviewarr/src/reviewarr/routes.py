@@ -1793,7 +1793,7 @@ def me_assistant():
     from . import aikeys
     who = owner()
     p = ai.ai_prefs(who)
-    return jsonify(prefs=p, web={k: v["name"] for k, v in ai.WEB.items()}, api=ai.api_available(), api_names=ai.API,
+    return jsonify(prefs=p, limits={"instructions": ai.INSTRUCTIONS_MAX, "notes": ai.NOTES_MAX}, web={k: v["name"] for k, v in ai.WEB.items()}, api=ai.api_available(), api_names=ai.API,
                    label=ai.button_label(p), own=aikeys.status(who), choices=ai.choices(who),
                    shared_left=ai.shared_left(who) if ai.api_available() else None)
 
@@ -1828,6 +1828,9 @@ def review_prompt():
         rating = parse_rating(b.get("rating"))
     except (TypeError, ValueError):
         return jsonify(ok=False, msg="Invalid rating"), 400
+    long = ai.notes_problem(text(b.get("notes")))
+    if long:
+        return jsonify(ok=False, msg=long), 400
     prompt = ai.build_prompt(item, who, _with_quick_notes(b, who, item), rating)
     p = ai.ai_prefs(who)
     url, prefilled = ai.web_target(p, prompt)
@@ -1852,6 +1855,9 @@ def review_draft():
         rating = parse_rating(b.get("rating"))
     except (TypeError, ValueError):
         return jsonify(ok=False, msg="Invalid rating"), 400
+    long = ai.notes_problem(text(b.get("notes")))
+    if long:
+        return jsonify(ok=False, msg=long), 400
     p = ai.ai_prefs(who)
     if p["api"] == aikeys.ASK:
         return jsonify(ok=False, msg="You removed the key Generate here used. Choose another one in Settings › Review assistant."), 409
@@ -1865,13 +1871,13 @@ def review_draft():
             return jsonify(ok=False, msg=ai.limit_message(left[1])), 429
         aikeys.count_draft(who, choice)
     try:
-        title, text = ai.draft_via_api(choice, ai.build_prompt(item, who, _with_quick_notes(b, who, item), rating), who)
+        title, words = ai.draft_via_api(choice, ai.build_prompt(item, who, _with_quick_notes(b, who, item), rating), who)
     except ai.NotAnswered as e:
         aikeys.uncount_draft(who, choice)   # nothing written: it does not count
         return jsonify(ok=False, msg=str(e)), 502
     except RuntimeError as e:   # the provider answered, with nothing to use: it is billed all the same
         return jsonify(ok=False, msg=str(e)), 502
-    return jsonify(ok=True, title=title, body=text)
+    return jsonify(ok=True, title=title, body=words)
 
 
 @bp.post("/api/parse-draft")

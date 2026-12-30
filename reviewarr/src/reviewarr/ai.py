@@ -16,6 +16,8 @@ from .util import safe_error, text, whole
 DEFAULT_INSTRUCTIONS = ("Write in the first person, in a natural and personal voice, without spoilers. "
                         "Never use hyphens or dashes of any kind. Put the title of the work, and any other title "
                         "you mention, in double quotes.")
+INSTRUCTIONS_MAX = 12000   # characters. Longer texts are refused with a message, never cut (0.9.9)
+NOTES_MAX = 5000   # the impressions typed for one draft: as many as a draft and a quick note keep
 DEFAULT_AI = {"mode": "web", "provider": "claude", "link": "", "label": "", "language": "English",
               "instructions": DEFAULT_INSTRUCTIONS, "min_chars": 800, "max_chars": 2000, "samples": True,
               "api": "", "push_rating": True, "dislike_upto": 5, "like_from": 6,   # 0.8.13: Jellyfin / Emby thumbs
@@ -56,7 +58,11 @@ def save_ai_prefs(owner, b):
     if "language" in b:
         p["language"] = text(b.get("language")).strip()[:40] or "English"
     if "instructions" in b:
-        p["instructions"] = text(b.get("instructions")).strip()[:4000] or DEFAULT_INSTRUCTIONS
+        words = text(b.get("instructions")).strip()
+        if len(words) > INSTRUCTIONS_MAX:
+            errors.append("Your instructions are too long: %s characters, at most %s. Nothing was saved." % (format(len(words), ","), format(INSTRUCTIONS_MAX, ",")))
+        else:
+            p["instructions"] = words or DEFAULT_INSTRUCTIONS
     for k, lo, hi in (("min_chars", 100, 20000), ("max_chars", 200, 20000)):
         if k in b:
             n = whole(b[k], None, -10 ** 9, 10 ** 9)
@@ -82,6 +88,12 @@ def save_ai_prefs(owner, b):
         return None, errors[0]
     change_prefs(owner, lambda prefs: prefs.update(ai=p))
     return p, None
+
+
+def notes_problem(typed):
+    """Why these impressions cannot go to the assistant, or "" (0.9.9: they were cut without a word)."""
+    n = len(typed.strip())
+    return "" if n <= NOTES_MAX else "Your impressions are too long: %s characters, at most %s." % (format(n, ","), format(NOTES_MAX, ","))
 
 
 def shared():
@@ -170,7 +182,7 @@ def build_prompt(item, who, notes="", rating=None, kind_override=None):
         lines.append("My rating: %s/10. Use it only to set the tone: never write the rating, a score or a "
                      "number out of ten in the review." % fmt_rating(float(rating)))
     if notes.strip():
-        lines += ["", "What I want to say (my own impressions, build the review around them):", notes.strip()[:3000]]
+        lines += ["", "What I want to say (my own impressions, build the review around them):", notes.strip()[:2 * NOTES_MAX + 500]]   # the impressions and the quick notes, each within its own limit
     if p["samples"]:
         mine = [r for r in review_rows(who) if r["body"] and r["ref"] != item["ref"]][:2]
         if mine:

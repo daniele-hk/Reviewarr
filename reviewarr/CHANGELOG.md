@@ -6,6 +6,8 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 
 ### Better
 - **Recently added** on Home (it was *New since the last scan*) always shows the last titles that reached the library, the newest first. They no longer leave the row once opened.
+- **Review assistant**: your instructions can be up to 12,000 characters (they were cut at 4,000) and your impressions up to 5,000. A count shows how much you used, and nothing is cut without telling you.
+- **Calendar**: a month shows only its own weeks, without a last row that belongs to the next month.
 - Updated components.
 
 ### Fixed
@@ -13,6 +15,8 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Silo watchlist**: titles that are not in the library can be added again. Link Silo again once, in *Settings › My servers*.
 - **Home**, *Recently reviewed*: the rating of the first review is on the right, like the others.
 - **Title pages**: *More like this* stays under the cast, with no empty space in between.
+- **Title pages**: a background picture that could not be loaded no longer leaves a broken icon, and is tried again by itself.
+- **Settings**: on a tall screen the list of sections starts from the first one, not from the last.
 - The bar at the top shows a scan as soon as it starts, also from *Settings › System*.
 
 ## 0.9.8 · 2026-12-30 · Security

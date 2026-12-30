@@ -86,7 +86,8 @@ async function calDraw(arg) {
   let startDay, days;
   if (mode === "week") { startDay = new Date(calWeek); days = 7; }
   else if (mode === "day") { startDay = new Date(calDay); days = 31; }   // a month ahead: an empty day can point to the next release
-  else { startDay = new Date(calMonth); startDay.setDate(1 - ((calMonth.getDay() + 6) % 7)); days = 42; }
+  else { startDay = new Date(calMonth); const lead = (calMonth.getDay() + 6) % 7; startDay.setDate(1 - lead);
+    days = 7 * Math.ceil((lead + new Date(calMonth.getFullYear(), calMonth.getMonth() + 1, 0).getDate()) / 7); }   // 0.9.9: only the weeks that hold a day of the month (4 to 6)
   const calUrl = "/api/calendar?start=" + isoDay(startDay) + "&days=" + days + (mode === "day" ? "&trailers=" + isoDay(calDay) : "");
   const n = ++calAsked, still = pageStill(), j = await api(calUrl);
   if (n !== calAsked || !still()) return;   // another month, or another page, was asked meanwhile
@@ -117,7 +118,7 @@ async function calDraw(arg) {
   } else {
     title = calMonth.toLocaleDateString(undefined, { month: "long", year: "numeric" });
     let grid = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(d => `<div class="wd">${d}</div>`).join("");
-    for (let i = 0; i < 42; i++) {
+    for (let i = 0; i < days; i++) {
       const d = new Date(startDay); d.setDate(startDay.getDate() + i);
       const k = isoDay(d), evs = byDay[k] || [], shown = evs.slice(0, 4), hidden = evs.slice(4);
       grid += `<div class="cd ${d.getMonth() !== calMonth.getMonth() ? "out" : ""} ${esc(k === today ? "today" : "")}"><div class="n">${d.getDate()}</div>${shown.map(cevHTML).join("")}
