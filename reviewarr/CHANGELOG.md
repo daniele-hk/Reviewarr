@@ -24,7 +24,7 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **New users**: a password you give them is only a first one, they choose their own when they sign in.
 - **Plex, Jellyfin, Emby and Silo**: if another server answers at your address, Reviewarr asks an admin or waits until users link again.
 - **A link that stopped working**: admins get a notice after two days.
-- **Notification channels on your home network** are for admins only.
+- **Notifications**: everybody keeps Discord, Telegram, ntfy.sh and email. Only a notification server inside your home network is reserved for admins.
 - ***Most watched on the servers*** shows only when enough people watched something in the week.
 
 ### Better
