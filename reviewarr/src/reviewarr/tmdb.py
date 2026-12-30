@@ -804,6 +804,8 @@ def tmdb_lookup(imdb):
     ends = {}
     if isinstance(last.get("season_number"), int) and isinstance(last.get("episode_number"), int) and _re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(last.get("air_date") or "")):
         ends[str(last["season_number"])] = {"date": last["air_date"], "ep": last["episode_number"]}
+        if last.get("episode_type") == "finale":   # 0.9.9
+            ends[str(last["season_number"])]["finale"] = True
     seasons = {str(s["season_number"]): s["episode_count"] for s in (d.get("seasons") or [])
                if isinstance(s, dict) and isinstance(s.get("season_number"), int) and isinstance(s.get("episode_count"), int)}
     return {"tmdb_id": found[0]["id"], "status": d.get("status", ""), "next": nxt.get("air_date") or "",

@@ -51,6 +51,7 @@ _sleep = time.sleep   # replaced by the tests
 PER_SECOND = 15       # Silo's standard tier allows 20 requests a second per key: Reviewarr stays below it
 _pace_lock, _pace_at = threading.Lock(), [0.0]
 KEY_RE = re.compile(r"sa_[A-Za-z0-9_-]{8,200}")
+REQUEST_SCOPE = "requests"   # 0.9.9: titles the library does not have go on the watchlist only with this one (Silo may make a request of them)
 RATING_SCOPES = ("ratings:write", "watch:write")   # 0.8.13: a personal key's scope that may set ratings (Silo 3339: watch:write)
 
 
@@ -367,16 +368,16 @@ class SiloServer(MediaServer):
         self.offered = sorted(n for n in names if n)[:40]   # 0.8.13: written to the event log at Link Silo (which scope does what)
         return next((n for n in RATING_SCOPES if n in names), "")
 
-    def personal_key(self, token, acting_profile, profile, label, device, rate="", scopes_out=None, profile_token="", account_ok=False):
+    def personal_key(self, token, acting_profile, profile, label, device, rate="", scopes_out=None, profile_token="", account_ok=False, wish=False):
         """With the session of the user's own sign-in: a key of their own, bound to their profile, that may only read
         what that profile watched (scope watch:read), and set its ratings when Silo offers that scope (rate, 0.8.13).
         Silo lets any account make one once the admin turned on personal keys (user_keys_enabled). 0.8.13: refused
         with the writing scope, a read-only key is asked; refused again and account_ok (an admin of Silo whose chosen
-        profile is the account's primary one), an account key acting through that profile. Otherwise raises."""
+        profile is the account's primary one), an account key acting through that profile. Otherwise raises.
+        wish (0.9.9): also the watchlist for titles outside the library, asked first and left out when refused."""
         want = ["watch:read"] + ([rate] if rate in RATING_SCOPES else [])
-        tries = [(want, profile)] + ([(["watch:read"], profile)] if len(want) > 1 else [])
-        if account_ok:
-            tries += [(want, None)] + ([(["watch:read"], None)] if len(want) > 1 else [])
+        steps = ([want + [REQUEST_SCOPE]] if wish and len(want) > 1 else []) + [want] + ([["watch:read"]] if len(want) > 1 else [])
+        tries = [(s, bind) for bind in ([profile, None] if account_ok else [profile]) for s in steps]
         last, why = None, ""
         for scopes, bind in tries:
             body = {"label": label[:60], "scopes": scopes}

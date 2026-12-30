@@ -7,6 +7,11 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 ### Better
 - Updated components.
 
+### Fixed
+- **Review reminders** wait until a season is really over: a show or an anime you follow week by week is no longer taken for finished. Reminders sent too early go away.
+- **Silo watchlist**: titles that are not in the library can be added again. Link Silo again once, in *Settings › My servers*.
+- **Home**, *Recently reviewed*: the rating of the first review is on the right, like the others.
+
 ## 0.9.8 · 2026-12-30 · Security
 
 ### Before you update

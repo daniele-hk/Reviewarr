@@ -1090,7 +1090,8 @@ def due_for(who, at=None):
         since = now()
         change_prefs(who, lambda p: p.setdefault("notify", {}).update(since=since))
     from datetime import timezone
-    from .tmdb import season_airing
+    from . import airing   # a show still on air is up to date, not finished: no reminder before its last episode
+    airing.drop_early(who, today)
     recent_limit = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat(timespec="seconds")
     plex_mine = _plex_account_of(who)   # what Plex says was watched belongs to the server's account (its admins)
     if (r["review"]["on"] or r["season"]["on"]) and plex_mine:
@@ -1100,10 +1101,10 @@ def due_for(who, at=None):
             if not w or w < since[:19] or w < recent_limit or i["ref"] in reviewed or status_of(i) != "watched":
                 continue
             wd = _d(w)
-            if r["review"]["on"] and i["level"] in ("movie", "show") and wd and (today - wd).days >= r["review"]["days"]:
+            if r["review"]["on"] and i["level"] in ("movie", "show") and wd and (today - wd).days >= r["review"]["days"] and not airing.to_come(i, today):
                 new("review", "review", "Time to review %s?" % i["label"],
                     "You finished it %d days ago and it has no review yet." % (today - wd).days, "#/title/%s" % i["key"], "rev:%s" % i["ref"])
-            if r["season"]["on"] and i["level"] == "season" and not season_airing(i):   # an ongoing season is not finished
+            if r["season"]["on"] and i["level"] == "season" and not airing.to_come(i, today):
                 new("season", "season", "Season finished: %s" % i["label"], "You watched the whole season. Ready to write about it?",
                     "#/title/%s" % i["key"], "season:%s" % i["ref"])
     from . import manual
@@ -1114,7 +1115,8 @@ def due_for(who, at=None):
     if r["review"]["on"]:
         for i in byhand:
             w = (i.get("watched_at") or "")[:10]
-            if w and w >= since[:10] and w >= recent_limit[:10] and _d(w) and (today - _d(w)).days >= r["review"]["days"]:
+            if (w and w >= since[:10] and w >= recent_limit[:10] and _d(w) and (today - _d(w)).days >= r["review"]["days"]
+                    and not airing.to_come(i, today, manual.items(who))):
                 new("review", "review", "Time to review %s?" % i["label"],
                     "You watched it %d days ago and it has no review yet." % (today - _d(w)).days, "#/title/%s" % i["key"], "rev:%s" % i["ref"])
     if r["season"]["on"]:   # built on the user's own reviews and TMDB: every user, not only the Plex account

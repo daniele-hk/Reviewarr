@@ -90,8 +90,12 @@ def _plex_key_of(owner, token, item):
     return plex.plextv_key(token, _kind(item), _tmdb(item), item.get("title") or "", item.get("year"))
 
 
-def _why(server, e):
+def _why(server, e, owner="", item=None):
     code = getattr(e, "code", None)
+    if server == "silo" and code == 403 and (item or {}).get("external"):   # not in the library: a permission of its own
+        from .medialinks import silo_can_wish
+        return ("Silo does not let your profile ask for titles outside the library" if silo_can_wish(owner) else
+                "for titles outside the library your Silo link needs one more permission (link Silo again in Settings › My servers)")
     if code in (401, 403):
         return ("your Silo link may not change the watchlist (link Silo again)" if server == "silo"
                 else "plex.tv refused the key: " + PLEX_ALLOW)
@@ -128,7 +132,7 @@ def set_on(owner, item, on):
                 with _lock:
                     _plex.pop(owner.lower(), None)
         except Exception as e:  # noqa: BLE001
-            msg = _why(s, e)
+            msg = _why(s, e, owner, item)
             log("app", "%s watchlist of %s (%s): %s" % (NAMES[s], owner, "add" if on else "remove", msg), "warn")
             out.append({"server": s, "name": NAMES[s], "ok": False, "msg": msg})
             continue

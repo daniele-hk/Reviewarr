@@ -531,6 +531,7 @@ def _finish_silo(owner, account, name, admin, pick, profs, token="", ptoken="", 
         try:   # 0.8.13: able to set the profile's ratings too, when this Silo offers that scope
             rate = MB["silo"].rating_scope(token, acting, device, ptoken)
             secret = MB["silo"].personal_key(token, acting, pick["id"], "Reviewarr (%s)" % owner, device, rate=rate, scopes_out=scopes,
+                                             wish=bool(rate) and silo.REQUEST_SCOPE in (getattr(MB["silo"], "offered", None) or []),
                                              profile_token=ptoken, account_ok=bool(admin) and pick["id"] == primary and acting == primary)
         except Exception as e:  # noqa: BLE001
             why = getattr(e, "reason_text", "") or (silo.problem_of(e) if hasattr(e, "read") else "")
@@ -681,6 +682,14 @@ def silo_can_write(owner):
     if not r or not r[0]:
         return None
     return "watch:write" in r[0].split()
+
+
+def silo_can_wish(owner):
+    """0.9.9: True when the user's Silo key may put titles outside the library on the watchlist, False when it was made
+    without that permission, None when unknown."""
+    with db() as c:
+        r = c.execute("SELECT scopes FROM media_links WHERE owner = ? AND server = 'silo'", (owner,)).fetchone()
+    return silo.REQUEST_SCOPE in r[0].split() if r and r[0] else None
 
 
 def link_token(owner, server):

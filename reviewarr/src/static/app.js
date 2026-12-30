@@ -675,7 +675,7 @@ async function viewHome(soft) {
   if (j.recent.length) {
     const [f, ...rest] = j.recent;
     h += `<div class="panel"><a class="feat" href="${titleHref(f)}"><div class="bg" style="${grad(f.label + " bd", 110)}">${f.backdrop ? `<img loading="lazy" src="${esc(f.backdrop)}" alt="">` : ""}</div><div class="in">${poster(f.poster, f.label)}<div style="min-width:0;flex:1">
-      <div class="row" style="gap:8px">${rbadge(f.rating)}<span class="small muted">${esc(LEVEL[f.level] || "")} · ${esc(ago(f.updated))}</span></div><h4>${esc(f.title || f.label)}</h4><div class="small muted">${esc(f.label)}</div>${f.excerpt ? `<p>${esc(f.excerpt)}</p>` : ""}</div></div></a>
+      <div class="small muted">${esc(LEVEL[f.level] || "")} · ${esc(ago(f.updated))}</div><h4>${esc(f.title || f.label)}</h4><div class="small muted">${esc(f.label)}</div>${f.excerpt ? `<p>${esc(f.excerpt)}</p>` : ""}</div>${f.rating != null ? rbadge(f.rating) : '<span class="rbadge none" title="No rating">–</span>'}</div></a>
       ${rest.map(r => `<a class="rrow rrow2" href="${titleHref(r)}">${poster(r.poster, r.label)}<div class="rr-t"><b>${esc(r.label)}</b><small>${esc(ago(r.updated))}</small></div>
         <i class="rr-q">${r.title ? "“" + esc(r.title) + "”" : ""}</i>${r.rating != null ? rbadge(r.rating) : '<span class="rbadge none" title="No rating">–</span>'}</a>`).join("")}</div>`;
   } else h += j.start && j.library_n ? '<div class="empty">The last reviews you wrote show here.</div>' : j.library_n ? emptyGo("No reviews yet. Pick something you watched to start.", ["#/queue", "Open To review"]) : emptyGo("No reviews yet. Do you keep them somewhere else?", ["#/discover/requests/sync-reviews", "Import my reviews"]);

@@ -368,6 +368,38 @@ def _series_ids():
         return []
 
 
+def series_facts(show):
+    """0.9.9 What Sonarr knows of a show: {"ended", "seasons": {n: {"next": an episode has a date to come, "total": episodes,
+    the ones to come too}}}, or None (no Sonarr, not there, no answer). One list for every show, kept 10 minutes; a
+    failure too, so a Sonarr that is off is not asked again for each one."""
+    if not configured("sonarr"):
+        return None
+
+    def load():
+        out = {}
+        try:
+            rows = _get("sonarr", "series")
+        except Exception as e:  # noqa: BLE001
+            errors["sonarr"] = safe_error(e)
+            return out
+        for s in rows if isinstance(rows, list) else []:
+            if not isinstance(s, dict):
+                continue
+            seasons = {}
+            for x in s.get("seasons") or []:
+                st = (x.get("statistics") or {}) if isinstance(x, dict) else None
+                if isinstance(st, dict) and isinstance(x.get("seasonNumber"), int):
+                    total = st.get("totalEpisodeCount")
+                    seasons[x["seasonNumber"]] = {"next": bool(st.get("nextAiring")), "total": total if isinstance(total, int) else 0}
+            facts = {"ended": s.get("status") == "ended", "seasons": seasons}
+            for name in ("tvdb", "tmdb"):
+                if s.get(name + "Id"):
+                    out[(name, str(s[name + "Id"]))] = facts
+        return out
+    d = _cached("series:facts", 600, load)
+    return next((d[k] for k in (("tvdb", str(show.get("tvdb") or "")), ("tmdb", str(show.get("tmdb") or ""))) if k in d), None)
+
+
 def air_time(show, season, episode, day):
     """0.8.19 When an episode goes on air ('2026-12-09T02:00:00Z') from Sonarr, or ''. A season is asked once and kept a
     day. day: the date the library has; a Sonarr date more than a day away is another numbering of the episodes: ''."""
