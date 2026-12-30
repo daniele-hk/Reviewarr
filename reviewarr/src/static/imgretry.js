@@ -10,6 +10,7 @@
   let going = 0;
   const WAITS = [3000, 10000, 30000], tried = new WeakMap();
   const missing = im => {
+    im.classList.remove("asking");
     const gone = new Event("error");
     gone.reallyMissing = true;
     im.dispatchEvent(gone);
@@ -27,7 +28,7 @@
       try { const r = await fetch(src, { credentials: "same-origin", cache: tried.has(im) ? "reload" : "default" }); status = r.status; await r.blob(); } catch (err) { /* no connection: missing */ }
       if (status !== 429) {
         if (im.getAttribute("src") !== src) return;
-        if (status === 200) { came.set(im, src); im.classList.remove("bad"); im.src = src; return; }
+        if (status === 200) { came.set(im, src); im.classList.remove("bad"); im.addEventListener("load", () => im.classList.remove("asking"), { once: true }); im.src = src; return; }
         missing(im);
         if (!status || status >= 500) later(im, src);
         return;
@@ -45,8 +46,9 @@
   window.addEventListener("error", e => {
     const im = e.target, src = im instanceof HTMLImageElement ? im.getAttribute("src") || "" : "";
     if (!OURS.test(src) || e.reallyMissing) return;
-    if (came.get(im) === src) { came.delete(im); later(im, src); return; }   // it arrived and cannot be drawn
+    if (came.get(im) === src) { came.delete(im); im.classList.remove("asking"); later(im, src); return; }   // it arrived and cannot be drawn
     e.stopImmediatePropagation();
+    im.classList.add("asking");   // not drawn meanwhile: the browser would show its broken icon
     line.push([im, src]);
     next();
   }, true);

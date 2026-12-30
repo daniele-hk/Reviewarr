@@ -37,11 +37,16 @@ window.addEventListener("hashchange", e => {
   const was = (e.oldURL.split("#")[1] || ""), now = location.hash;
   if (/^#\/recap\//.test(now) && !/^\/(recap|title|ref|person)\//.test(was)) recapFrom = "#" + (was || "/home");
 });
+/* 0.9.9: the style of the show is on only while the show is: its short names also match pieces of other pages (the names
+   of the themes in Settings moved to the right once a year had been watched) */
+let recapSheet = null;
+const recapStyle = on => { if (recapSheet) recapSheet.disabled = !on; };
 function recapLoad() {
   if (recapReady) return recapReady;
   const add = (tag, set) => new Promise((ok, no) => { const e = document.createElement(tag); set(e); e.onload = ok; e.onerror = no; document.head.appendChild(e); });
   recapReady = (async () => {
-    const css = add("link", e => { e.rel = "stylesheet"; e.href = "/static/recap.css?" + RECAP_V; });
+    let link;
+    const css = add("link", e => { link = e; e.rel = "stylesheet"; e.href = "/static/recap.css?" + RECAP_V; }).then(() => { recapSheet = link.sheet; recapStyle(false); });
     await diaryLoad();   // diary.js: the pages of the Diary are drawn by the Diary; its fonts too
     for (const f of ["recapcard", "recapposter", "recapshow"]) await add("script", e => { e.src = "/static/" + f + ".js?" + RECAP_V; });
     await css;
@@ -59,5 +64,7 @@ async function viewRecap(arg) {
   const house = isAdmin() ? await api("/api/recap/house?year=" + year) : null;
   if (current !== "recap/" + year) return;   // already somewhere else
   page.innerHTML = "";
-  leaveHook = RC.open(j, house && house.ok ? house : null);
+  recapStyle(true);
+  const close = RC.open(j, house && house.ok ? house : null);
+  leaveHook = async () => { try { await close(); } finally { recapStyle(false); } };
 }

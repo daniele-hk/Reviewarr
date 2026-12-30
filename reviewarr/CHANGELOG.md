@@ -8,6 +8,8 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Recently added** on Home (it was *New since the last scan*) always shows the last titles that reached the library, the newest first. They no longer leave the row once opened.
 - **Review assistant**: your instructions can be up to 12,000 characters (they were cut at 4,000) and your impressions up to 5,000. A count shows how much you used, and nothing is cut without telling you.
 - **Calendar**: a month shows only its own weeks, without a last row that belongs to the next month.
+- **To review** on the phone and the tablet has the layout of the Library: a search, the groups in one row, and sorting, views and cover size under *Filters*.
+- **Settings**: every switch has the same look, in the accent colour you chose.
 - Updated components.
 
 ### Fixed
@@ -17,6 +19,7 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Title pages**: *More like this* stays under the cast, with no empty space in between.
 - **Title pages**: a background picture that could not be loaded no longer leaves a broken icon, and is tried again by itself.
 - **Settings**: on a tall screen the list of sections starts from the first one, not from the last.
+- **Your year in review**: closing it no longer leaves small changes on other pages, such as the names of the themes out of place.
 - The bar at the top shows a scan as soon as it starts, also from *Settings › System*.
 
 ## 0.9.8 · 2026-12-30 · Security

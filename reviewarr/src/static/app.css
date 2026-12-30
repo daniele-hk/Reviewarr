@@ -137,6 +137,7 @@ code{background:var(--bg2);padding:1px 6px;border-radius:5px;font-size:13px}
 .secret{display:flex;gap:8px;align-items:center}
 .secret input{flex:1}
 .src{font-size:11px;white-space:nowrap}
+.asking{visibility:hidden}   /* imgretry.js */
 .toolong{color:var(--bad);font-weight:600}
 
 /* ---------- title page ---------- */
@@ -247,9 +248,9 @@ code{background:var(--bg2);padding:1px 6px;border-radius:5px;font-size:13px}
 .ai .steps{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:12px}
 .ai .n{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--acc);color:var(--onacc);font-size:11px;font-weight:800;margin-right:6px}
 .switch{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--mute);cursor:pointer;user-select:none}
-.switch i{width:34px;height:20px;border-radius:99px;background:var(--line);position:relative;transition:.2s;flex:none}
-.switch i::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:.2s}
-.switch.on i{background:var(--ok)} .switch.on i::after{left:16px}
+.switch i{width:38px;height:22px;border-radius:99px;background:var(--bg2);border:1px solid var(--line);position:relative;transition:background .15s;flex:none}   /* 0.9.9: the same look as .tog, in the accent colour */
+.switch i::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:var(--mute);transition:transform .15s,background .15s}
+.switch.on i{background:var(--accbg);border-color:var(--acc)} .switch.on i::after{transform:translateX(16px);background:var(--acc)}
 .saved{font-size:12px;color:var(--dim)}
 
 /* reviews */
@@ -3170,7 +3171,7 @@ body.obopen{overflow:hidden}
   /* collections and franchises: the name alone, never over the one beside it */
   .coll{min-width:0}.coll b{overflow-wrap:anywhere;text-align:center;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.coll small{display:none}
   .mtop .ic .bellb{padding:0}}
-@media (max-width:600px){.two :is(#lbody .grid,.szd .grid,.cgrid2){grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:600px){.two :is(#lbody .grid,.szd .grid,.cgrid2){grid-template-columns:repeat(2,minmax(0,1fr))}.two #qbody.szd .grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 /* 0.9.6 Settings › Users: Invite someone (invite.js) */
 .uhead{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px}.uhead h3{margin:0}.uhead .sp{flex:1}
 #modalbox .row>.sp{flex:1}.invmore{margin-top:12px}.invmore summary{cursor:pointer;color:var(--mute);font-size:14px}.invopt{display:flex;gap:9px;align-items:center;margin-top:10px;font-size:14px;cursor:pointer}#iv-pwbox{margin-top:10px}

@@ -59,3 +59,17 @@ def test_calendar_index_and_backdrops():
     assert "nth-child(43)" not in _static("app.css")   # the corners follow the last week, whatever its number
     assert ".hero .bd img.bad" in _static("app.css")
     assert "se.scrollTop < 4" in _static("settings.js")
+
+
+def test_the_style_of_the_year_in_review_is_on_only_with_the_show():
+    """recap.css has short names (.src, .film, .done...) that other pages use too."""
+    js = _static("recap.js")
+    assert "recapSheet = link.sheet; recapStyle(false)" in js   # off as soon as it is read
+    assert js.index("recapStyle(true)") < js.index("RC.open(") < js.index("finally { recapStyle(false)")
+    assert "recap.css" not in _static("index.html")
+
+
+def test_to_review_has_the_panel_of_the_phone_and_one_look_for_switches():
+    js, css = _static("queue.js"), _static("app.css")
+    assert "lpPanel(" in js and 'lpLine("Cover size", sizeSlider())' in js and 'id="qq"' in js
+    assert ".switch.on i{background:var(--accbg);border-color:var(--acc)}" in css and ".tog input:checked+i{background:var(--accbg);border-color:var(--acc)}" in css
