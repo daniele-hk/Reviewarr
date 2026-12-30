@@ -2,6 +2,11 @@
 
 Versions 0.x are beta. 1.0.0 will be the first stable release.
 
+## 0.9.9 · Not released yet
+
+### Better
+- Updated components.
+
 ## 0.9.8 · 2026-12-30 · Security
 
 ### Before you update
