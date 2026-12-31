@@ -172,7 +172,7 @@ def test_the_other_pages_keep_their_controls_on_the_phone():
     bar = reviews[reviews.index("const bar = !phone"):reviews.index("page.innerHTML = `${bar}", reviews.index("const bar = !phone"))]
     computer, phone = bar.split('class="lprow"')
     for part in (computer, phone):
-        for piece in ("${search}", "sortSel", "views", "selBtn", "expSel", 'id="rk"', "${np}"):
+        for piece in ("${search}", "sortSel", "views", "selBtn", "expSel", 'id="rk"', "${np("):
             assert piece in part, piece
     discover = read("discover.js")
     bar = discover[discover.index("const bar = !phone"):discover.index("page.innerHTML = '<h1")]

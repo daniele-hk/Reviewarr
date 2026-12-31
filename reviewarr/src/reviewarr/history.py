@@ -355,7 +355,7 @@ def picker():
     users = []
     for u in _users():
         where = sorted({labels.get(i, ("", ""))[1] for i, n in own.items() if n == u["username"] and labels.get(i)} - {""})
-        users.append({"id": "u:" + u["username"], "name": u["username"] + (" · " + ", ".join(where) if where else ""), "group": "users"})
+        users.append({"id": "u:" + u["username"], "name": u["username"], "where": ", ".join(where), "group": "users"})
     others = [dict(p, group="others") for p in tautulli_users_raw() + people() if p["id"] not in own]
     return users + others
 

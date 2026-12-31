@@ -1170,10 +1170,12 @@ def api_reviews():
     tm = tag_map(who)
     from . import reviewstack
     asked = shared.unanswered(who) if shared.on() else set()
+    noted = qnotes.counts(who)   # 0.9.9: how many quick notes each title has
     many = reviewstack.counts(who)   # 0.8.19: My reviews keeps one row per title, with how many reviews it has
     for r in rows:
         r["tags"] = tm.get(r["ref"], [])
         r["count"] = many.get(r["ref"], 1)
+        r["notes"] = noted.get(r["ref"], 0)
         r["covered"] = r["ref"] in asked   # 0.9.7: shared, and no word yet about spoilers
         i = find(r["plex_key"], r["ref"], listed=True)
         r["key"] = i["key"] if i else ""

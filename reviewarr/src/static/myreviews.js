@@ -13,7 +13,7 @@ async function viewReviews() {
   const match = (r, k) => k === "all" || (k === "anime" ? r.anime : r.level === k);
   let people = !!j.people;   // sharedreviews.js: the admin's switch
   let q = "", inText = new Set(), selecting = false, sel = new Set(), vis = [];
-  let onlyCov = false;   // only the shared ones that still need the spoiler answer
+  let onlyCov = false, onlyNotes = false;   // only the shared ones that still need the spoiler answer; only the titles with quick notes
   const allIn = () => vis.length > 0 && vis.every(r => sel.has(r.ref));
   const allLabel = () => allIn() ? "Deselect all" : "Select all " + vis.length;
   async function reload() {
@@ -35,8 +35,10 @@ async function viewReviews() {
   function render() {
     const kind = pref("rvKind", "all"), sort = pref("rvSort", "updated"), mode = pref("rvMode", "cards");
     const notPosted = pref("rvNotPosted", false), covered = all.filter(r => r.covered).length;
+    const nNotes = qnShowMarks() ? all.filter(r => r.notes).length : 0;
     if (!covered || !people) onlyCov = false;
-    vis = all.filter(r => match(r, kind) && (!notPosted || !(r.posted || []).length) && (!onlyCov || r.covered)
+    if (!nNotes) onlyNotes = false;
+    vis = all.filter(r => match(r, kind) && (!notPosted || !(r.posted || []).length) && (!onlyCov || r.covered) && (!onlyNotes || r.notes)
       && (!q || inText.has(r.ref) || (r.label + " " + (r.title || "") + " " + (r.body || "")).toLowerCase().includes(q.toLowerCase())));
     const key = sort === "name" ? r => (r.label || "").toLowerCase() : sort === "rating" ? r => (r.rating == null ? -1 : r.rating) : sort === "created" ? r => r.created || "" : r => r.updated || "";
     vis = vis.sort((a, b) => { const x = key(a), y = key(b); return sort === "name" ? (x < y ? -1 : x > y ? 1 : 0) : (x < y ? 1 : x > y ? -1 : 0); });
@@ -46,38 +48,47 @@ async function viewReviews() {
     const showMarks = pref("rvPostedMarks", false);
     const nNot = all.filter(r => !(r.posted || []).length).length;
     const eye = r => people && r.shared ? `<span class="sh-on" title="${esc(r.covered ? "Shared, but covered: say whether it contains spoilers" : "Shared with the people here")}">${ico("eye")}${r.covered ? " spoilers?" : ""}</span>` : "";
-    const marks = r => eye(r) + pmarks(r);
-    const pmarks = r => selecting || showMarks ? (postedMarks(r.posted, sites) || (selecting ? '<span class="dim small">not posted</span>' : "")) : "";
+    const marks = (r, room = 200) => eye(r) + pmarks(r, room);
+    // a card has one line for its marks: what the eye, the tags and the date leave free on the narrowest one
+    const cardRoom = r => 156 - (eye(r) ? (r.covered ? 84 : 24) : 0) - ((r.tags || []).length ? 34 : 0);
+    const listRoom = r => lpOn() ? 160 - (eye(r) ? (r.covered ? 84 : 24) : 0) - (qnShort(r) ? 48 : 0) : 200;
+    const pmarks = (r, room) => selecting || showMarks ? (postedMarks(r.posted, sites, room) || (selecting ? '<span class="dim small">not posted</span>' : "")) : "";
     // in Select every view carries the review's ref and a tick; clicks pick instead of opening
     const pick = (html, cls, r) => !selecting ? html : html.replace(`class="${cls}"`, () => `class="${cls}${sel.has(r.ref) ? " sel" : ""}" data-ref="${esc(r.ref)}"`)
       .replace(">", '><span class="rcchk" aria-hidden="true">✓</span>');
     let body;
     if (!vis.length) body = all.length ? '<div class="empty">No review matches.</div>' : emptyGo("No reviews yet. Pick something you watched to start.", ["#/queue", "Open To review"]);
-    else if (mode === "list") body = `<div class="panel blist">${vis.map(r => pick(listRow(asItem(r), (r.title || "(no title)") + " · " + fmtDate(r.created) + rvMany(r), { status: LEVEL[r.level] || "", noPill: true, score: r.rating })
-      .replace("</small></div>", () => "</small>" + (marks(r) ? `<span class="rlm">${marks(r)}</span>` : "") + "</div>"), "row2", r)).join("")}</div>`;
+    else if (mode === "list") body = `<div class="panel blist">${vis.map(r => pick(listRow(asItem(r), (r.title || "(no title)") + " · " + fmtDate(r.created) + rvMany(r), { status: LEVEL[r.level] || "", noPill: true, score: r.rating, note: qnShort(r) })
+      .replace('<span class="qnlm">', () => `<span class="qnlm" ${r.key ? `data-qnopen="${esc(r.key)}"` : ""} title="${esc(plural(r.notes, "quick note"))}">`)
+      .replace("</small></div>", () => "</small>" + (marks(r) || qnPill(r) ? `<span class="rlm${marks(r) ? "" : " qnonly"}">${marks(r, listRoom(r))}${qnPill(r)}</span>` : "") + "</div>"), "row2", r)).join("")}</div>`;
     else if (mode === "banner") body = `<div class="banners">${vis.map(r => pick(bannerCard(asItem(r), (LEVEL[r.level] || "") + " · " + fmtDate(r.created) + (r.rating != null ? " · " + fmtN(r.rating) + "/10" : "") + rvMany(r), (r.title ? r.title + " · " : "") + (r.body || ""),
-      `<a class="btn btn-p btn-s" href="${titleHref(r)}">Read</a>${marks(r)}`), "bn", r)).join("")}</div>`;
+      `<a class="btn btn-p btn-s" href="${titleHref(r)}">Read</a>${marks(r)}${qnPill(r)}`), "bn", r)).join("")}</div>`;
     else body = `<div class="rcards">${vis.map(r => `<a class="rc${sel.has(r.ref) ? " sel" : ""}" data-ref="${esc(r.ref)}" href="${titleHref(r)}">${selecting ? `<span class="rcchk" aria-hidden="true">✓</span>` : ""}${poster(r.poster, r.label)}<div class="tx">
-        <div class="row" style="gap:8px">${r.rating != null ? `<span class="score ${esc(mrc(r.rating))}" style="font-size:18px">${fmtN(r.rating)}</span>` : ""}<span class="small muted" title="${esc(r.label)}">${esc(r.label)} · ${esc(LEVEL[r.level] || "")}${esc(rvMany(r))}</span></div>
+        <div class="row" style="gap:8px">${r.rating != null ? `<span class="score ${esc(mrc(r.rating))}" style="font-size:18px">${fmtN(r.rating)}</span>` : ""}<span class="small muted" title="${esc(r.label)}">${esc(r.label)} · ${esc(LEVEL[r.level] || "")}${esc(rvMany(r))}</span>${qnPill(r)}</div>
         <h4>${esc(r.title || "(no title)")}</h4><p>${esc(r.body || "")}</p>
-        <div class="ft">${marks(r)}${(r.tags || []).slice(0, 3).map(t => `<span class="pill">#${esc(t)}</span>`).join("")}<span style="margin-left:auto">${esc(fmtDate(r.created))}</span></div></div></a>`).join("")}</div>`;
+        <div class="ft">${marks(r, cardRoom(r))}${(r.tags || []).length ? `<span class="pmore" title="${esc(r.tags.map(t => "#" + t).join(", "))}"># ${esc(r.tags.length)}</span>` : ""}<span class="when">${esc(fmtDate(r.created))}</span></div></div></a>`).join("")}</div>`;
     const phone = lpOn(), chip = ([k, l]) => `<button type="button" class="chip ${esc(kind === k ? "on" : "")}" data-k="${esc(k)}">${esc(l)}<b>${esc(all.filter(r => match(r, k)).length)}</b></button>`;
     const kindsOn = kinds.filter(([k]) => !["season", "episode"].includes(k) || kind === k || all.some(r => match(r, k)));   // 0.9.6: seasons and episodes only when there are some
-    const np = `<button type="button" class="chip ${esc(notPosted ? "on" : "")}" id="rnp" title="Reviews not marked as posted on any site">Not posted<b>${esc(nNot)}</b></button>${covered && people ? `<button type="button" class="chip ${esc(onlyCov ? "on" : "")}" id="rcov" title="Shared reviews the others see covered, until you say whether they contain spoilers">Spoilers?<b>${esc(covered)}</b></button>` : ""}`;
+    // 0.9.9: the filters that are not a kind of title, together under one pill; the next ones go here too
+    const more = [["np", "Not posted", nNot, notPosted, "Reviews not marked as posted on any site"], ["notes", "With notes", nNotes, onlyNotes, "Titles with quick notes"],
+      ["cov", "Spoilers?", people ? covered : 0, onlyCov, "Shared reviews the others see covered, until you say whether they contain spoilers"]].filter(x => x[0] === "np" || x[2]);
+    const lit = more.filter(x => x[3]), flip = k => { if (k === "np") setPref("rvNotPosted", !notPosted); else if (k === "notes") onlyNotes = !onlyNotes; else onlyCov = !onlyCov; render(); };
+    const moreRow = cls => more.map(([k, l, n, on, tip]) => `<button type="button" class="${esc((cls + (on ? " on" : "")).trim())}" data-f="${esc(k)}" aria-pressed="${esc(String(!!on))}" title="${esc(tip)}">${esc(l)}<b>${esc(n)}</b></button>`).join("");
+    const np = phone => phone ? moreRow("chip") : pillMenu("rmore", lit.length > 1 ? lit.length + " filters" : lit.length ? lit[0][1] : "More filters", `<span class="pilll tick">${moreRow("")}</span>`, { on: !!lit.length });
     const search = `<input type="search" id="rq" placeholder="Search reviews…" value="${esc(q)}">`, views = viewSwitch("rmode", mode, ["cards", "list", "banner"], {});
     const sortSel = `<select id="rs" aria-label="Sort by">${[["updated", "Last edited"], ["created", "Date written"], ["name", "Title"], ["rating", "My rating"]].map(([k, l]) => `<option value="${esc(k)}" ${esc(sort === k ? "selected" : "")}>${esc((phone ? "" : "Sort: ") + l)}</option>`).join("")}</select>`;
     const expSel = `<select id="rx" aria-label="Export"><option value="">${esc(phone ? "Choose a file…" : "Export…")}</option><option value="md">Markdown (zip, for Obsidian)</option><option value="csv">CSV</option><option value="json">JSON</option></select>`;
     const selBtn = `<button type="button" class="${esc(selecting ? "btn-p" : "")}" id="rsel" title="Pick reviews and change them together">${esc(selecting ? "Done" : phone ? "Select reviews" : "Select")}</button>`;
     // 0.9.5, the phone: the search, four groups, and the panel of libphone.js for the rest
-    const top = ["all", "movie", "show", "anime"], tags = [[!top.includes(kind) && (kinds.find(x => x[0] === kind) || [])[1], "kind"], [notPosted && "Not posted anywhere", "np"], [onlyCov && "Spoilers?", "cov"]].filter(x => x[0]);
+    const top = ["all", "movie", "show", "anime"], tags = [[!top.includes(kind) && (kinds.find(x => x[0] === kind) || [])[1], "kind"], ...lit.map(x => [x[1], x[0]])].filter(x => x[0]);
     const box = $("lpbox"), at = box ? box.scrollTop : 0;
     const sub = `<p class="sub">${esc(plural(all.length, "review"))}${avg ? " · average " + esc(avg) : ""}</p>`;
     const bar = !phone ? `<div class="lhead"><h1 class="h1">My reviews</h1><span class="sp"></span>${views}${selBtn}${selecting ? "" : expSel}</div>${sub}
-        <div class="bar rvbar"><div class="chips" id="rk">${kindsOn.map(chip).join("")}${np}</div><span class="sp"></span>${search}${sortSel}</div>`
+        <div class="bar rvbar"><div class="chips" id="rk">${kindsOn.map(chip).join("")}${np(false)}</div><span class="sp"></span>${search}${sortSel}</div>`
       : `<h1 class="h1">My reviews</h1>${sub}<div class="lprow">${search}<button type="button" id="lpopen" aria-haspopup="dialog">${ico("filter")} Filters${tags.length ? `<em>${esc(tags.length)}</em>` : ""}</button>${selecting ? selBtn : ""}</div>
         <div class="lpst four" id="rktop">${kinds.filter(x => top.includes(x[0])).map(chip).join("")}</div>
         ${tags.length ? `<div class="chips lptags" id="rtags">${tags.map(([l, k]) => `<button type="button" class="chip on" data-off="${esc(k)}" aria-label="${esc("Remove the filter " + l)}">${esc(l)} ✕</button>`).join("")}</div>` : ""}
-        ${lpPanel(`${lpLine("Show", `<div class="chips" id="rk">${kindsOn.map(chip).join("")}${np}</div>`)}${lpLine("Sort by", sortSel)}${lpLine("View", views)}${selecting ? "" : lpLine("Export", expSel)}
+        ${lpPanel(`${lpLine("Show", `<div class="chips" id="rk">${kindsOn.map(chip).join("")}</div>`)}${lpLine("Only", `<div class="chips" id="rmore">${np(true)}</div>`)}${lpLine("Sort by", sortSel)}${lpLine("View", views)}${selecting ? "" : lpLine("Export", expSel)}
           <div class="lpgo">${selecting ? "" : selBtn}<button type="button" class="btn-p" id="lpgo">Show ${esc(plural(vis.length, "review"))}</button></div>`)}`;
     page.innerHTML = `${bar}<div id="rbody" class="${selecting ? "selecting" : ""}">${body}</div>
       ${selecting ? `<div class="actbar"><b id="rselc">${esc(selText())}</b><button type="button" id="rall">${allLabel()}</button><span style="flex:1"></span>
@@ -87,12 +98,11 @@ async function viewReviews() {
     if (phone) {
       lpPanelWire(); $("lpbox").scrollTop = at;
       $("rktop").onclick = pickKind;
-      if ($("rtags")) $("rtags").onclick = e => { const c = e.target.closest("[data-off]"); if (c) { if (c.dataset.off === "cov") onlyCov = false; else if (c.dataset.off === "np") setPref("rvNotPosted", false); else setPref("rvKind", "all"); render(); } };
-      $("lpreset").onclick = () => { onlyCov = false; setPref("rvKind", "all"); setPref("rvNotPosted", false); render(); };
+      if ($("rtags")) $("rtags").onclick = e => { const c = e.target.closest("[data-off]"); if (c) { if (c.dataset.off !== "kind") { flip(c.dataset.off); return; } setPref("rvKind", "all"); render(); } };
+      $("lpreset").onclick = () => { onlyCov = onlyNotes = false; setPref("rvKind", "all"); setPref("rvNotPosted", false); render(); };
     }
     lpRedraw("rbody", render);
-    $("rnp").onclick = () => { setPref("rvNotPosted", !notPosted); render(); };
-    if ($("rcov")) $("rcov").onclick = () => { onlyCov = !onlyCov; render(); };
+    $("rmore").onclick = e => { const f = e.target.closest("[data-f]"); if (f) flip(f.dataset.f); };
     const rq = $("rq"); rq.oninput = debounce(() => { q = rq.value; findText(); findDraw(); }, 250);
     $("rs").onchange = e => { setPref("rvSort", e.target.value); render(); };
     if ($("rmode")) $("rmode").onclick = e => { const m = e.target.closest("[data-m]"); if (m) { setPref("rvMode", m.dataset.m); render(); } };

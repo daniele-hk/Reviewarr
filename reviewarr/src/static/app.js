@@ -1084,8 +1084,7 @@ async function viewStats() {
   const pctText = p => p.pct ? p.pct + "%" : p.n ? "<1%" : "0%";
   const parts = hb.parts.map(p => Object.assign({}, p, { w: p.pct >= 1 ? Math.max(p.pct, 9) : 0 }));
   page.innerHTML = `<h1 class="h1">Stats</h1><p class="sub">${s.period === "all" ? "Everything you watched" : "Your " + esc(s.period) + " in movies, shows and reviews"}${s.source === "plex" ? " · based on the last watch date kept by the media server (connect Tautulli for every viewing)" : s.source === "none" ? "" : " · viewing history from Tautulli, reviews and ratings from your Reviewarr account"}</p>
-  <div class="bar"><div class="chips" id="speriod"><span class="chip ${esc(s.period === "all" ? "on" : "")}" data-p="all">All time</span>${s.years.map(y => `<span class="chip ${String(y) === s.period ? "on" : ""}" data-p="${y}">${y}</span>`).join("")}</div>
-    <span class="sp"></span>${s.users.length > 1 ? `<span class="small muted" title="Viewing history comes from ${esc(s.history || "Tautulli")}: these are the people of your media servers, not Reviewarr accounts">Plays of</span><select id="suser" title="Each Reviewarr user with all their accounts, then the people of your servers without a Reviewarr account">${histPickerOptions(s.users, s.user === "all" || !s.user ? "all" : (s.users.some(u => String(u.id) === String(s.user)) ? s.user : s.me))}</select>` : ""}</div>
+  <div class="bar statbar">${yearPills(s.years, s.period)}<span class="sp"></span>${s.users.length > 1 ? `<span class="small muted" title="Viewing history comes from ${esc(s.history || "Tautulli")}: these are the people of your media servers, not Reviewarr accounts">Plays of</span>${peoplePill(s.users, s.user === "all" || !s.user ? "all" : (s.users.some(u => String(u.id) === String(s.user)) ? s.user : s.me))}` : ""}</div>
   ${statRings(s)}
   ${empty ? (s.start ? startBox(s.start, "Your numbers and charts show here.") : '<div class="empty">Nothing watched in this period yet.</div>') : `<div class="dash">
    <div class="panel c12"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Activity</h3><span class="hleg">Less <i style="background:var(--bg2)"></i><i style="background:color-mix(in srgb,var(--acc) 22%,var(--bg2))"></i><i style="background:color-mix(in srgb,var(--acc) 45%,var(--bg2))"></i><i style="background:color-mix(in srgb,var(--acc) 72%,var(--bg2))"></i><i style="background:var(--acc2)"></i> More</span></div>
@@ -1113,8 +1112,8 @@ async function viewStats() {
    ${(s.about || []).length ? `<div class="panel aboutp" id="aboutp"><div class="row" style="justify-content:space-between"><h3 style="margin:0">About you</h3><span class="small muted">Curiosities, always in a new combination · point at them to pause</span></div>
      <div class="cur" id="cur"></div></div>` : ""}
   </div>`}`;
-  $("speriod").onclick = e => { const c = e.target.closest("[data-p]"); if (c) { statPeriod = c.dataset.p; viewStats(); } };
-  if ($("suser")) $("suser").onchange = e => { statUser = e.target.value; viewStats(); };
+  $("speriod").onclick = e => { const c = e.target.closest("[data-p]"); if (c) { pillShut(); statPeriod = c.dataset.p; viewStats(); } };
+  if ($("suser")) $("suser").onclick = e => { const c = e.target.closest("[data-who]"); if (c) { pillShut(); hideTip(); statUser = c.dataset.who; viewStats(); } };
   if (empty) return;
   syncArrows(page);
   // review habits: a ring and its line in the legend light up together

@@ -301,10 +301,19 @@ const siteColor = c => /^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(c || "") ? c : "#647
    short names keep them discreet, the full name is in the tooltip */
 const SITE_SHORT = { letterboxd: "LB", rt: "RT", mal: "MAL", anilist: "AL" };
 const siteShort = s => SITE_SHORT[s.id] || (s.name.length > 8 ? s.name.slice(0, 7) + "…" : s.name);
-function postedMarks(ids, sites) {
+/* room (0.9.9, lists): how many pixels the marks may take; the ones that do not fit become +N, with their names in the tooltip */
+function postedMarks(ids, sites, room = 0) {
   const by = new Map((sites || []).map(s => [s.id, s]));
-  const m = (ids || []).map(id => by.get(id)).filter(Boolean)
+  const on = (ids || []).map(id => by.get(id)).filter(Boolean), wide = s => 18 + 6 * siteShort(s).length;
+  let n = on.length;
+  if (room) {
+    n = Math.min(n, 3);
+    const total = () => on.slice(0, n).reduce((t, s) => t + wide(s), 0) + (n < on.length ? 30 : 0);
+    while (n > 1 && total() > room) n--;
+  }
+  const m = on.slice(0, n)
     .map(s => `<span class="pm" style="--c:${esc(siteColor(s.color))}" title="Posted on ${esc(s.name)}">${esc(siteShort(s))}</span>`);
+  if (n < on.length) m.push(`<span class="pmore" title="${esc("Also posted on " + on.slice(n).map(s => s.name).join(", "))}">+${esc(on.length - n)}</span>`);
   return m.length ? `<span class="pms">${m.join("")}</span>` : "";
 }
 const SECTION_WORD = { movie: "movies", show: "shows", anime: "anime" };

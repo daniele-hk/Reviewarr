@@ -254,10 +254,13 @@ function qnPencil(t) {
   if (!t.key) return "";
   return `<span class="qnpen ${esc(t.notes ? "has" : "")}" data-qnk="${esc(t.key)}" title="${esc(t.notes ? "Add note · " + plural(t.notes, "note") : "Add note")}"><i>✎</i>${esc(t.notes || "")}</span>`;
 }
-/* To review: the notes of a title, unless turned off in Settings › Profile & look */
+/* To review and My reviews: the notes of a title, unless turned off in Settings › Profile & look */
 const qnShowMarks = () => pref("queueNotes", true) !== false;
 const qnMark = i => (i.notes && qnShowMarks() ? "✎ " + plural(i.notes, "note") : "");
 const qnShort = i => (i.notes && qnShowMarks() ? "✎ " + i.notes : "");
+/* My reviews (0.9.9): the same as a small pill; the link around it opens the title, this one with the notes open */
+const qnPill = i => (qnShort(i) ? `<span class="qnpill" ${i.key ? `data-qnopen="${esc(i.key)}"` : ""} title="${esc(plural(i.notes, "quick note"))}">${esc(qnShort(i))}</span>` : "");
+document.addEventListener("click", e => { const p = e.target.closest("[data-qnopen]"); if (p && !p.closest(".selecting")) qnOpenNext = p.dataset.qnopen; });
 
 /* a click outside the box closes it (as Esc does), saving first */
 document.addEventListener("mousedown", e => {

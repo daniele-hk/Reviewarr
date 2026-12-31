@@ -18,6 +18,10 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 
 ### Fixed
 - **My reviews**: every card has the same height, also with a very long title.
+- **My reviews** shows which titles have quick notes (✎ with the number): press it to open them. *Not posted* and the new *With notes* are together under *More filters*.
+- **My reviews**: many *Posted on* marks no longer make a card taller; the ones that do not fit become *+3*, with their names when you point at it.
+- **Stats**: with more than five years the older ones are under *Earlier*; on the phone the years and the person are in one row. *Plays of* shows only the name, and the linked accounts when you point at it.
+- **Support**: a new look, with buttons easy to see in every theme.
 - **Discover**: the two labels under the title are readable in the light themes.
 - **Review reminders** wait until a season is really over: a show or an anime you follow week by week is no longer taken for finished. Reminders sent too early go away.
 - **Silo watchlist**: titles that are not in the library can be added again. Link Silo again once, in *Settings › My servers*.

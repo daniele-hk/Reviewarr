@@ -162,10 +162,10 @@ async function histLoad() {
   if ($("hq-next")) $("hq-next").onclick = () => { histQ.page = j.page + 1; histLoad(); };
 }
 
-/* 0.8.13: "Plays of" in Stats and History: All, then each Reviewarr user (all their accounts), then the
+/* 0.8.13: "Plays of" in History (Stats: peoplePill in pillmenu.js): All, then each Reviewarr user (all their accounts), then the
    people of the servers without a Reviewarr account (admins only see this) */
 function histPickerOptions(list, cur, allLabel = "All users") {
-  const opt = p => `<option value="${esc(p.id)}" ${esc(String(p.id) === String(cur) ? "selected" : "")}>${esc(p.name)}</option>`;
+  const opt = p => `<option value="${esc(p.id)}" ${esc(String(p.id) === String(cur) ? "selected" : "")}>${esc(p.name + (p.where ? " · " + p.where : ""))}</option>`;
   const users = list.filter(p => p.group === "users"), others = list.filter(p => p.group !== "users");
   return `<option value="all" ${esc(cur === "all" ? "selected" : "")}>${esc(allLabel)}</option>` +
     (users.length ? `<optgroup label="Reviewarr users">${users.map(opt).join("")}</optgroup>` : "") +
