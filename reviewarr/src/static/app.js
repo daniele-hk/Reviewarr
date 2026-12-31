@@ -1110,7 +1110,7 @@ async function viewStats() {
    <div class="panel c6 eqh"><h3>Hot takes</h3><div class="small muted" style="margin-bottom:6px">Where you disagree most with the IMDb audience</div>
      ${s.hot_takes.length ? `<div class="takewin" id="takes" style="${s.hot_takes.length < 6 ? "height:auto" : ""}"><div class="takelist">${s.hot_takes.slice(0, 6).map(takeHTML).join("")}</div></div>` : '<div class="small muted">No big disagreements: you and the IMDb audience mostly agree.</div>'}</div>
    <div class="panel c6 eqh ppl" id="ppl"></div>
-   ${(s.about || []).length ? `<div class="panel aboutp" id="aboutp"><div class="row" style="justify-content:space-between"><h3 style="margin:0">About you</h3><span class="small muted">${esc(s.about.length)} curiosities, always in a new combination · point at them to pause</span></div>
+   ${(s.about || []).length ? `<div class="panel aboutp" id="aboutp"><div class="row" style="justify-content:space-between"><h3 style="margin:0">About you</h3><span class="small muted">Curiosities, always in a new combination · point at them to pause</span></div>
      <div class="cur" id="cur"></div></div>` : ""}
   </div>`}`;
   $("speriod").onclick = e => { const c = e.target.closest("[data-p]"); if (c) { statPeriod = c.dataset.p; viewStats(); } };
@@ -1151,7 +1151,7 @@ async function viewStats() {
     const groups = [...new Set(s.about.map(c => c.group))];
     const pool = {}, shown = {};
     groups.forEach(g => { pool[g] = shuffle(s.about.filter(c => c.group === g)); shown[g] = pool[g].splice(0, 2); });
-    const cardHTML = c => `<div class="curc" title="${esc(c.title + " · " + c.text)}"><span class="ic">${esc(c.icon)}</span><b>${esc(c.title)}</b><small>${esc(c.text)}</small></div>`;
+    const cardHTML = c => `<div class="curc" title="${esc(c.title + " · " + c.text)}"><span class="ic">${esc(c.icon)}</span><span class="tx"><b>${esc(c.title)}</b><small>${esc(c.text)}</small></span></div>`;
     $("cur").innerHTML = groups.map(g => `<div class="curg"><h5>${esc(g)}</h5>${shown[g].map(cardHTML).join("")}</div>`).join("");
     let paused = false, last = "";
     // 0.8.9: only a card under the mouse stops the changes (over the rest of the box they go on)

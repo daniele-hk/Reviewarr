@@ -413,7 +413,7 @@ def test_how_you_finish_and_the_curiosities(client, tr):
     f = tracearr.finish_split(ID1)
     assert (f["one"], f["many"], f["left"]) == (9, 1, 1)
     cur = dict(tracearr.curiosities(ID1))
-    assert cur["1 left half-way"].endswith("Civil War stopped at 41%")
+    assert cur["1 left half-way"].endswith("like Civil War (41%)")
     assert "Past Lives" in cur["4 sittings"] and "100% in 4K" in cur and "Mostly on Apple TV" in cur
     update_section("watch", source="tautulli")
     assert tracearr.finish_split(ID1) is None and tracearr.curiosities(ID1) == []

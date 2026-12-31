@@ -275,5 +275,6 @@ def test_guide_jumps_below_the_search_bar():
 
 def test_about_you_cards_same_size():
     css = _read("app.css")
-    assert "-webkit-line-clamp:3" in css and "height:calc(12.5px * 1.45 * 3)" in css
-    assert ".curc b{display:block;font-size:19px;line-height:1.3;margin:6px 0 3px;white-space:nowrap" in css
+    # 0.9.9: one line each for the title and the text, so every card has the same height
+    assert ".curc small{display:block;color:var(--mute);font-size:13px;line-height:1.45;white-space:nowrap" in css
+    assert ".curc b{display:block;font-size:16px;line-height:1.3;margin:0 0 1px;white-space:nowrap" in css

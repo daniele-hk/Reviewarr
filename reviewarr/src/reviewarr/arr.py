@@ -679,7 +679,8 @@ def care_status(app):
                 f = m.get("movieFile") or {}
                 out[m["tmdbId"]] = {"id": m.get("id"), "size": int(m.get("sizeOnDisk") or 0), "has_file": bool(m.get("hasFile")),
                                     "added": str(f.get("dateAdded") or m.get("added") or "")[:19], "seasons": {},
-                                    "since": str(m.get("added") or "")[:19], "tmdb": m.get("tmdbId"), "imdb": str(m.get("imdbId") or "")}
+                                    "since": str(m.get("added") or "")[:19], "tmdb": m.get("tmdbId"), "imdb": str(m.get("imdbId") or ""),
+                                    "poster": fanart_of(m, ("poster",))}
         return out
     for x in _get("sonarr", "series"):
         if not x.get("tvdbId"):
@@ -692,7 +693,7 @@ def care_status(app):
                 seasons[se["seasonNumber"]] = (int(ss.get("sizeOnDisk") or 0), int(ss.get("episodeFileCount") or 0))
         out[x["tvdbId"]] = {"id": x.get("id"), "size": int(st.get("sizeOnDisk") or 0), "has_file": int(st.get("episodeFileCount") or 0) > 0,
                             "added": str(x.get("added") or "")[:19], "seasons": seasons, "tmdb": x.get("tmdbId"),
-                            "since": str(x.get("added") or "")[:19], "imdb": str(x.get("imdbId") or "")}
+                            "since": str(x.get("added") or "")[:19], "imdb": str(x.get("imdbId") or ""), "poster": fanart_of(x, ("poster",))}
     return out
 
 

@@ -633,16 +633,15 @@ def curiosities(uid):
     left = [m for m in movies.values() if not m["done"] and 5 <= m["pct"] < 85 and m["last"] >= y0]
     if left:
         ex = max(left, key=lambda m: m["last"])
-        out.append(("%d left half-way" % len(left), "movie%s you started this year and never finished; %s stopped at %d%%"
-                    % ("" if len(left) == 1 else "s", ex["title"], ex["pct"])))
+        out.append(("%d left half-way" % len(left), "unfinished this year, like %s (%d%%)" % (ex["title"], ex["pct"])))
     long = max((m for m in movies.values() if m["seg"] >= 3), key=lambda m: m["seg"], default=None)
     if long:
-        out.append(("%d sittings" % long["seg"], "for %s, your longest movie to get through" % long["title"]))
+        out.append(("%d sittings" % long["seg"], "to get through %s" % long["title"]))
     with_res = [r for r in rows if r[8]]
     if len(with_res) >= 10:
         k4 = sum(1 for r in with_res if str(r[8]).lower() in ("4k", "8k", "2160p", "4320p"))   # 0.8.16: heights too
         if k4 * 10 >= len(with_res):
-            out.append(("%d%% in 4K" % round(100 * k4 / len(with_res)), "of what you play, on the best screen of the house"))
+            out.append(("%d%% in 4K" % round(100 * k4 / len(with_res)), "of what you play"))
     devs = {}
     for r in rows:
         if r[9]:

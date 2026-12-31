@@ -7,13 +7,18 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 ### Better
 - **Recently added** on Home (it was *New since the last scan*) always shows the last titles that reached the library, the newest first. They no longer leave the row once opened.
 - **Review assistant**: your instructions can be up to 12,000 characters (they were cut at 4,000) and your impressions up to 5,000. A count shows how much you used, and nothing is cut without telling you. The chat opens with the prompt already written also when it is long.
-- **Calendar**: a month shows only its own weeks, without a last row that belongs to the next month.
-- **To review** on the phone and the tablet has the layout of the Library: a search, the groups in one row, and sorting, views and cover size under *Filters*.
+- **Calendar**: a month shows only its own weeks, and the days of the other months are faded, with the name of their month.
+- **To review** on the phone and the tablet has the layout of the Library: a search, the groups in one row, and sorting, views and cover size under *Filters*. The search is on the computer too.
+- **To review** shows every title, with *Show more* after the first 600 (the oldest were left out without a word).
+- **About you** in Stats: up to 21 new curiosities (the director and the actor you watch most, shows on hold, a year ago today, your hidden gem...), all shorter, in smaller cards.
+- **Stats on the phone**: *Hot takes* shows the whole title where it fits, and the numbers of *Watch time* are in one row.
 - **Settings**: every switch has the same look, in the accent colour you chose.
 - **Faster**: Home and the pages with many titles open sooner on a big library, My reviews downloads much less, and an open page asks the server for new covers only when some are on their way.
 - Updated components.
 
 ### Fixed
+- **My reviews**: every card has the same height, also with a very long title.
+- **Discover**: the two labels under the title are readable in the light themes.
 - **Review reminders** wait until a season is really over: a show or an anime you follow week by week is no longer taken for finished. Reminders sent too early go away.
 - **Silo watchlist**: titles that are not in the library can be added again. Link Silo again once, in *Settings › My servers*.
 - **Home**, *Recently reviewed*: the rating of the first review is on the right, like the others.
@@ -22,6 +27,7 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Settings**: on a tall screen the list of sections starts from the first one, not from the last.
 - **Your year in review**: closing it no longer leaves small changes on other pages, such as the names of the themes out of place.
 - The bar at the top shows a scan as soon as it starts, also from *Settings › System*.
+- **Library care**: a title you added by hand shows its cover also when it is not in the library yet, and a title without a file says *not downloaded yet* instead of *arrived*.
 
 ## 0.9.8 · 2026-12-30 · Security
 

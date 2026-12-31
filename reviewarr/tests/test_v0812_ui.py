@@ -144,5 +144,6 @@ def test_drag_follows_the_pointer_on_the_window_in_one_go():
     assert ".srcrow.dragging{" in css and "scale:1.025" in css
 
 
-def test_out_of_month_entries_keep_the_panel_colour():
-    assert ".calgrid .cd.out .cev{background:var(--panel)}" in read("app.css")
+def test_out_of_month_days_are_faded_until_pointed_at():   # 0.9.9: they stood out as much as the days of the month
+    css = read("app.css")
+    assert ".calgrid .cd.out>*{opacity:.42" in css and ".calgrid .cd.out:is(:hover,:focus-within)>*{opacity:1}" in css

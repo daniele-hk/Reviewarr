@@ -276,8 +276,9 @@ def test_every_drawn_icon_has_its_symbol():
 def test_next_title_follows_the_list_on_screen():
     """Both pages leave the titles as they show them (after filters and sort), and the trail keeps the way back to them."""
     read = lambda n: (STATIC / n).read_text(encoding="utf-8")
-    assert 'nextList("queue", vis)' in read("queue.js") and 'nextList("reviews", vis)' in read("myreviews.js")
+    assert 'nextList("queue", found)' in read("queue.js") and 'nextList("reviews", vis)' in read("myreviews.js")
     assert read("myreviews.js").index("vis = vis.sort(") < read("myreviews.js").index('nextList("reviews", vis)')
+    assert "vis = found.slice(0, queueMax)" in read("queue.js")   # 0.9.9: Next goes on after the titles drawn so far
     assert "nextTaken(h)" in read("jumpback.js")
 
 

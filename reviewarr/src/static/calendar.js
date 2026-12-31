@@ -121,7 +121,8 @@ async function calDraw(arg) {
     for (let i = 0; i < days; i++) {
       const d = new Date(startDay); d.setDate(startDay.getDate() + i);
       const k = isoDay(d), evs = byDay[k] || [], shown = evs.slice(0, 4), hidden = evs.slice(4);
-      grid += `<div class="cd ${d.getMonth() !== calMonth.getMonth() ? "out" : ""} ${esc(k === today ? "today" : "")}"><div class="n">${d.getDate()}</div>${shown.map(cevHTML).join("")}
+      const out = d.getMonth() !== calMonth.getMonth(), num = d.getDate() + (out ? " " + d.toLocaleDateString(undefined, { month: "short" }) : "");   // 0.9.9: "26 Oct", and the whole day faded (app.css)
+      grid += `<div class="cd ${esc(out ? "out" : "")} ${esc(k === today ? "today" : "")}"><div class="n">${esc(num)}</div>${shown.map(cevHTML).join("")}
         ${hidden.length ? `<span class="more2" tabindex="0">+${hidden.length} more<span class="pop">${hidden.map(cevHTML).join("")}</span></span>` : ""}</div>`;
     }
     const monthEvents = events.filter(e => parseDay(e.date).getMonth() === calMonth.getMonth() && e.date >= today);

@@ -28,7 +28,7 @@ def test_about_you_tells_how_you_watch(client):
     cards = stats.about_you(plays, {}, lambda i: None, "tautulli")
     titles = {c["title"] for c in cards}
     texts = " | ".join(c["text"] for c in cards)
-    assert "Night owl" in titles and "Christmas Day" in titles and "Cliffhanger effect" in titles
+    assert "Night owl" in titles and "Christmas Day" in titles and "from a season finale to the next season" in texts
     assert any(c["title"].endswith("in a day") for c in cards) and "fastest season (Night Show S" in texts
     assert "Comfort show" in titles and "Japan 100%" in titles
     facts = [{"icon": "flame", "value": "9 episodes", "label": "Binge record · Night Show"}, {"icon": "star", "value": "8/10", "label": "Your most common rating"}]

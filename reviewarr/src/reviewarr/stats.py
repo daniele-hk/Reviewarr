@@ -323,7 +323,7 @@ def dashboard(who, period="", uid=""):
     your_people = {role: [person(n, role, c) for n, c in sorted(cnt.items(), key=lambda kv: (-kv[1], kv[0])) if c >= 2][:6]
                    for role, cnt in people.items()}
 
-    about = merge_curiosities(_about_cached(who, uid, plays, reviews, score, source) + _tracearr_cards(uid), facts)
+    about = merge_curiosities(_about_cached(who, uid, plays, reviews, score, source) + _own_cards(who) + _tracearr_cards(uid), facts)
     habits["finish"] = _finish(uid, period) if uid != NOBODY else None   # 0.8.10 v55 B1 (Tracearr)
     hours = [0] * 24
     for p in sel:
@@ -500,7 +500,7 @@ def _facts(sel, by_top, tops, gcount, gscore, period, source, score, reviews, pl
         add("star", g, "The genre you rate lowest · %.1f average" % a)
     finished = [k for k, i in tops.items() if i and i["level"] == "show" and status_of(i) == "watched"]
     if finished:
-        add("check", "%d shows" % len(finished), "Watched to the last episode")
+        add("check", "%d show%s" % (len(finished), "" if len(finished) == 1 else "s"), "Watched to the last episode")
     years = [(int(i["year"]), i) for k, i in tops.items() if i and str(i.get("year") or "").isdigit()]
     if years:
         y, i = min(years, key=lambda x: x[0])
@@ -510,7 +510,7 @@ def _facts(sel, by_top, tops, gcount, gscore, period, source, score, reviews, pl
         add("chart", "The %ds" % dec[0], "Your favourite decade · %d titles" % dec[1])
     hours = sum(p["secs"] for p in sel) / 3600
     if hours >= 48:
-        add("clock", "%.1f days" % (hours / 24), "Of non-stop screen time (%d hours)" % hours)
+        add("clock", "%d days" % round(hours / 24), "Of non-stop screen time (%d hours)" % hours)
     wk = Counter(p["dt"].weekday() for p in sel)
     weekend = round(100 * (wk[5] + wk[6]) / (sum(wk.values()) or 1))
     add("calendar", "%d%%" % weekend, "Of your plays happen at the weekend")
@@ -578,10 +578,6 @@ def _human(secs):
     return "%d minutes" % max(1, round(secs / 60))
 
 
-def _clock(dt):
-    return dt.strftime("%H:%M")
-
-
 _about_cache = {}   # 0.8.14: {(who, uid): (stamp, cards)}: the curiosities walk every play several times
 
 
@@ -615,8 +611,7 @@ def about_you(plays, reviews, score, source):
         night = [p for p in plays if p["dt"].hour >= 22 or p["dt"].hour < 4]
         pct = round(100 * len(night) / len(plays))
         if pct >= 15:
-            late = max((p for p in plays if p["dt"].hour < 5), key=lambda p: p["dt"].hour * 60 + p["dt"].minute, default=None)
-            add(0, "🌙", "Night owl", "%d%% of your plays start after 22:00%s" % (pct, "; latest: %s" % _clock(late["dt"]) if late else ""))
+            add(0, "🌙", "Night owl", "%d%% of your plays start after 22:00" % pct)
         else:
             morning = round(100 * sum(1 for p in plays if 6 <= p["dt"].hour < 12) / len(plays))
             if morning >= 20:
@@ -625,8 +620,7 @@ def about_you(plays, reviews, score, source):
         slot = Counter((p["dt"].weekday(), next(b for b, _ in blocks if b <= p["dt"].hour < b + 6)) for p in plays).most_common(1)[0][0]
         name = dict(blocks)[slot[1]]
         add(0, "☀️" if slot[1] in (6, 12) else "🛋️", "%s %s" % (WEEKDAYS[slot[0]], name),
-            "your cosiest slot: %s to %s on %ss" % ({0: "midnight"}.get(slot[1], "%d:00" % slot[1]),
-                                                   {24: "midnight"}.get(slot[1] + 6, "%d:00" % (slot[1] + 6)), WEEKDAYS[slot[0]]))
+            "your cosiest slot, %s to %s" % ({0: "midnight"}.get(slot[1], "%d:00" % slot[1]), {24: "midnight"}.get(slot[1] + 6, "%d:00" % (slot[1] + 6))))
         total = sum(weight(p) for p in plays) or 1
         wend = round(100 * sum(weight(p) for p in plays if p["dt"].weekday() >= 5) / total)
         add(0, "📅", "Weekend warrior" if wend >= 40 else "Weekday viewer", "%d%% of your %s on Saturday and Sunday" % (wend, unit))
@@ -667,7 +661,7 @@ def about_you(plays, reviews, score, source):
                     if nxt and (nxt["dt"] - p["dt"]).days < 60:
                         waits.append((nxt["dt"] - p["dt"]).total_seconds())
         if len(waits) >= 2:
-            add(1, "🪝", "Cliffhanger effect", "after a season finale you start the next season within %s, on average" % _human(sum(waits) / len(waits)))
+            add(1, "🪝", _human(sum(waits) / len(waits)), "from a season finale to the next season")
         seasons = defaultdict(list)
         for p, i in eps:
             seasons[(i["show_key"], int(i["season"]))].append(p["dt"])
@@ -683,10 +677,10 @@ def about_you(plays, reviews, score, source):
         if pauses:
             gap, show = max(pauses)
             if gap >= 60 * 86400:
-                add(1, "⏳", _human(gap), "your longest pause in the middle of a show (%s)" % ((items.get(show) or {}).get("title") or ""))
+                add(1, "⏳", _human(gap), "your longest pause: %s" % ((items.get(show) or {}).get("title") or ""))
         streak = _streak({p["dt"].date() for p in plays})
         if streak >= 3:
-            add(1, "📆", "%d days in a row" % streak, "your longest streak of days with something watched")
+            add(1, "📆", "%d days in a row" % streak, "your longest streak")
         sessions = {}
         for show, rows in by_show.items():
             starts = [rows[0][0]["dt"]] + [b["dt"] for (a, _), (b, _) in zip(rows, rows[1:]) if (b["dt"] - a["dt"]).days > 30]
@@ -695,7 +689,7 @@ def about_you(plays, reviews, score, source):
         if sessions:
             show = max(sessions, key=lambda k: len(sessions[k]))
             st = sessions[show]
-            add(1, "🔁", "Comfort show", "%s: you come back to it every %s" % ((items.get(show) or {}).get("title") or "",
+            add(1, "🔁", "Comfort show", "%s, back every %s" % ((items.get(show) or {}).get("title") or "",
                                                                              _human((st[-1] - st[0]).total_seconds() / (len(st) - 1))))
         fresh = []
         firsts = {}
@@ -710,7 +704,7 @@ def about_you(plays, reviews, score, source):
             if 0 <= gap <= 120:
                 fresh.append(gap)
         if len(fresh) >= 2:
-            add(1, "🎬", _human(max(1, sum(fresh) / len(fresh)) * 86400), "from a movie's release to your watch, on average (new releases)")
+            add(1, "🎬", _human(max(1, sum(fresh) / len(fresh)) * 86400), "from a new film's release to your watch")
         # ---- what you watch
         def share(year):
             sel = [p for p in plays if p["dt"].year == year]
@@ -764,17 +758,18 @@ def about_you(plays, reviews, score, source):
         films = [(items.get(k) or {}).get("minutes") or 0 for k in firsts]
         if films and max(films):
             k = max(firsts, key=lambda k: (items.get(k) or {}).get("minutes") or 0)
-            add(2, "🎞️", _fmt_dur(items[k]["minutes"] * 60), "the longest film you watched (%s)" % items[k]["title"])
+            add(2, "🎞️", _fmt_dur(items[k]["minutes"] * 60), "your longest film: %s" % items[k]["title"])
         sel = [p for p in plays if p["dt"].year == now_y]
         if len(sel) >= 5:
             new = sum(1 for p in sel if str((items.get(p["top"]) or {}).get("year") or "") == str(now_y))
-            add(2, "🆕", "%d%% this year" % round(100 * new / len(sel)), "of what you watched this year came out this year")
+            if new:
+                add(2, "🆕", "%d%% new" % max(1, round(100 * new / len(sel))), "of this year's plays came out this year")
     # ---- how you review
     rv = [r for r in reviews.values() if (r["body"] or "").strip()]
     if rv:
         words = [(len(r["body"].split()), r) for r in rv]
         longest = max(words, key=lambda x: x[0])
-        add(3, "✍️", "%d words" % round(sum(w for w, _ in words) / len(words)), "your average review; longest: %d (%s)" % (longest[0], longest[1]["label"] or longest[1]["title"] or ""))
+        add(3, "✍️", "%d words" % round(sum(w for w, _ in words) / len(words)), "your average review, the longest has %d" % longest[0])
     by_month = defaultdict(list)
     for r in reviews.values():
         if r["rating"] is not None and (r["created"] or "")[5:7].isdigit():
@@ -793,8 +788,7 @@ def about_you(plays, reviews, score, source):
     if len(pairs) >= 3:
         diff = sum(p[0] for p in pairs) / len(pairs)
         far = max(pairs, key=lambda p: abs(p[0]))
-        add(3, "🤝", "%+.1f vs IMDb" % diff, "you rate %s than the audience; furthest apart: %s (you %g, IMDb %.1f)" % (
-            "a little higher" if diff > 0 else "a little lower", far[3], far[1], far[2]))
+        add(3, "🤝", "%+.1f vs IMDb" % diff, "furthest apart: %s (you %g, IMDb %.1f)" % (far[3], far[1], far[2]))
     last_play = {}
     for p in plays:
         i = items.get(p["top"])
@@ -812,15 +806,24 @@ def about_you(plays, reviews, score, source):
         if before:
             delays.append((created - max(before)).total_seconds())
     if len(delays) >= 2:
-        add(3, "🕰️", _human(sum(delays) / len(delays)), "between watching and reviewing, on average; quickest: %s" % _human(min(delays)))
+        add(3, "🕰️", _human(sum(delays) / len(delays)), "from watching to the review, on average")
+    from . import aboutyou   # 0.9.9
+    for card in aboutyou.from_plays(plays, items) + aboutyou.from_reviews(reviews, items):
+        add(*card)
     return cards
+
+
+def _own_cards(who):
+    from . import aboutyou
+    from .routes import queue_items
+    return [{"group": GROUPS[g], "icon": icon, "title": t, "text": x} for g, icon, t, x in aboutyou.own(who, len(queue_items(who)))]
 
 
 FACT_GROUP = {"calendar": 0, "moon": 0, "clock": 0, "flame": 1, "repeat": 1, "check": 1, "bolt": 2, "film": 2, "tag": 2, "spark": 2,
               "chart": 2, "star": 3}
 FACT_EMOJI = {"flame": "🔥", "clock": "⏱️", "repeat": "🔁", "film": "🎞️", "bolt": "⚡", "calendar": "📅", "tag": "🏷️", "spark": "✨",
               "moon": "🌙", "check": "✅", "chart": "📊", "star": "⭐"}
-SAME_AS_ABOUT = ("Binge record", "Longest movie", "Of your plays happen at the weekend", "Your favourite decade", "Plays started after midnight")
+SAME_AS_ABOUT = ("Binge record", "Longest movie", "Of your plays happen at the weekend", "Your favourite decade", "Plays started after midnight", "Your longest review")
 
 
 def merge_curiosities(about, facts):
@@ -830,7 +833,7 @@ def merge_curiosities(about, facts):
     for f in facts:
         if any(f["label"].startswith(s) for s in SAME_AS_ABOUT):
             continue
-        out.append({"group": GROUPS[FACT_GROUP.get(f["icon"], 2)], "icon": FACT_EMOJI.get(f["icon"], "✨"), "title": f["value"], "text": f["label"]})
+        out.append({"group": GROUPS[FACT_GROUP.get(f["icon"], 2)], "icon": FACT_EMOJI.get(f["icon"], "✨"), "title": f["value"], "text": f["label"][:1].lower() + f["label"][1:]})
     return out
 
 

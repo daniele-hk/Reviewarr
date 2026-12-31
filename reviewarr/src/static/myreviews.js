@@ -58,7 +58,7 @@ async function viewReviews() {
     else if (mode === "banner") body = `<div class="banners">${vis.map(r => pick(bannerCard(asItem(r), (LEVEL[r.level] || "") + " · " + fmtDate(r.created) + (r.rating != null ? " · " + fmtN(r.rating) + "/10" : "") + rvMany(r), (r.title ? r.title + " · " : "") + (r.body || ""),
       `<a class="btn btn-p btn-s" href="${titleHref(r)}">Read</a>${marks(r)}`), "bn", r)).join("")}</div>`;
     else body = `<div class="rcards">${vis.map(r => `<a class="rc${sel.has(r.ref) ? " sel" : ""}" data-ref="${esc(r.ref)}" href="${titleHref(r)}">${selecting ? `<span class="rcchk" aria-hidden="true">✓</span>` : ""}${poster(r.poster, r.label)}<div class="tx">
-        <div class="row" style="gap:8px">${r.rating != null ? `<span class="score ${esc(mrc(r.rating))}" style="font-size:18px">${fmtN(r.rating)}</span>` : ""}<span class="small muted">${esc(r.label)} · ${esc(LEVEL[r.level] || "")}${esc(rvMany(r))}</span></div>
+        <div class="row" style="gap:8px">${r.rating != null ? `<span class="score ${esc(mrc(r.rating))}" style="font-size:18px">${fmtN(r.rating)}</span>` : ""}<span class="small muted" title="${esc(r.label)}">${esc(r.label)} · ${esc(LEVEL[r.level] || "")}${esc(rvMany(r))}</span></div>
         <h4>${esc(r.title || "(no title)")}</h4><p>${esc(r.body || "")}</p>
         <div class="ft">${marks(r)}${(r.tags || []).slice(0, 3).map(t => `<span class="pill">#${esc(t)}</span>`).join("")}<span style="margin-left:auto">${esc(fmtDate(r.created))}</span></div></div></a>`).join("")}</div>`;
     const phone = lpOn(), chip = ([k, l]) => `<button type="button" class="chip ${esc(kind === k ? "on" : "")}" data-k="${esc(k)}">${esc(l)}<b>${esc(all.filter(r => match(r, k)).length)}</b></button>`;

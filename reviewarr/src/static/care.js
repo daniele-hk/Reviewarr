@@ -120,7 +120,7 @@ function carePlanText(t) {
 function careRow(t) {
   const due = t.plan && t.plan.due;
   return '<div class="crow" data-ref="' + esc(t.ref) + '">' + poster(t.poster, t.title) +
-    '<div class="ct"><b>' + (t.key ? '<a href="#/title/' + esc(encodeURIComponent(t.key)) + '">' + esc(t.label) + "</a>" : esc(t.label)) + "</b><small>arrived " + esc(careDay(t.arrived)) + " · " + esc(t.app === "radarr" ? "Radarr" : "Sonarr") + (t.kind === "anime" ? " · anime" : "") + "</small></div>" +
+    '<div class="ct"><b>' + (t.key ? '<a href="#/title/' + esc(encodeURIComponent(t.key)) + '">' + esc(t.label) + "</a>" : esc(t.label)) + "</b><small>" + esc(t.has_file === false ? "added " : "arrived ") + esc(careDay(t.arrived)) + " · " + esc(t.app === "radarr" ? "Radarr" : "Sonarr") + (t.kind === "anime" ? " · anime" : "") + "</small></div>" +
     '<div class="cw">' + careAsked(t) + "</div>" +
     '<div class="cs">' + esc(careSize(t.size)) + "</div>" +
     '<div class="cpp">' + carePeople(t) + (t.last_any ? '<br><span class="small muted">last watched ' + esc(careDay(t.last_any)) + "</span>" : "") + "</div>" +
@@ -344,7 +344,7 @@ function careDeleteAsk(t, leaving) {
 function carePlanAsk(t) {
   const p = t.plan || {}, mode = p.mode || "keep", days = p.days || 90;
   const noWatch = t.no_data || t.list;
-  modal('<h3 style="margin-top:0">' + esc(t.label) + '</h3><p class="note">' + esc(t.list ? "Added by " + careFrom(t) : "Asked by " + t.owners.join(", ")) + " · " + esc(careSize(t.size)) + " · arrived " + esc(careDay(t.arrived)) + "</p>" +
+  modal('<h3 style="margin-top:0">' + esc(t.label) + '</h3><p class="note">' + esc(t.list ? "Added by " + careFrom(t) : "Asked by " + t.owners.join(", ")) + " · " + esc(careSize(t.size)) + " · " + esc(t.has_file === false ? "added " : "arrived ") + esc(careDay(t.arrived)) + "</p>" +
     '<div class="cplanbox"><label><input type="radio" name="cpm" value="keep"' + (mode === "keep" || mode === "spare" ? " checked" : "") + "> <b>Keep</b> <span class=\"small muted\">· the rules still apply</span></label>" +
     '<label><input type="radio" name="cpm" value="after"' + (mode === "after" ? " checked" : "") + "> <b>Delete</b> after " + careDaysHTML("pdays", days, "") + " from its arrival</label>" +
     '<label' + (noWatch ? ' class="dis"' : "") + '><input type="radio" name="cpm" value="watched"' + (mode === "watched" ? " checked" : "") + (noWatch ? " disabled" : "") + "> <b>Delete once who asked has watched it</b> <span class=\"small muted\">· " +

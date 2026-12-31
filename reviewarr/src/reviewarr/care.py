@@ -402,7 +402,7 @@ def entities():
         first.append(by_mal.get(r["ext_id"]) if r["kind"] == "anime" else by_tmdb.get((r["kind"], str(r["ext_id"]))))
         key = _find_key(r["app"], r["arr_id"], st, first, by_tmdb)
         out.append({"ref": "r%d" % r["id"], "kind": r["kind"], "app": r["app"], "arr_id": r["arr_id"], "arr_key": st["id"],
-                    "seasons": r["seasons"], "title": r["title"], "year": r["year"], "poster": r["poster"],
+                    "seasons": r["seasons"], "title": r["title"], "year": r["year"], "poster": r["poster"] or st.get("poster") or "",
                     "owners": [r["owner"]] + reqs.votes(r["id"]), "source": r["source"] or "", "list": False,
                     "size": _size(st, r["seasons"]), "has_file": st["has_file"],
                     "arrived": _arrived_at(st, r["arrived_at"], st["added"], r["at"]), "since": st.get("since") or "", "key": key})
@@ -412,7 +412,7 @@ def entities():
             continue
         kk = "movie" if app == "radarr" else "show"
         out.append({"ref": "a%d" % aid, "kind": kind, "app": app, "arr_id": arr_id, "arr_key": st["id"], "seasons": [],
-                    "title": title, "year": year, "poster": poster, "owners": [who] if who else [], "source": source, "list": True,
+                    "title": title, "year": year, "poster": poster or st.get("poster") or "", "owners": [who] if who else [], "source": source, "list": True,
                     "size": st["size"], "has_file": st["has_file"], "arrived": _arrived_at(st, st["added"], at), "since": st.get("since") or "",
                     "key": _find_key(app, arr_id, st, [by_tmdb.get((kk, str(tmdb_id or "")))], by_tmdb)})
     return _together(out)
@@ -720,7 +720,7 @@ class Facts:
             out.append("postponed by %s" % plan["postponed_by"])
         top = self.items.get(e["key"])
         if not top:   # a review or a note on it could not be seen
-            out.append("not found in the library")
+            out.append("not found in the library" if e.get("has_file", True) else "not downloaded yet")   # 0.9.9
         refs = set()
         if top:
             refs.add(top.get("ref"))
@@ -1204,6 +1204,11 @@ def guard_needed(n_titles, total):
 
 
 # ---------------------------------------------------------------- what the pages show
+def _pic(p):
+    """The address of a kept poster: a TMDB path, or (0.9.9: a title added by hand has none) the picture Radarr / Sonarr have."""
+    return p if p.startswith("/api/arr-img?u=") else "/api/tmdb-img?p=" + p if p.startswith("/") else ""
+
+
 def _poster(e, f):
     top = f.items.get(e["key"])
     if top:
@@ -1212,7 +1217,7 @@ def _poster(e, f):
             return img_url(top) or ""
         except Exception:  # noqa: BLE001
             pass
-    return "/api/tmdb-img?p=" + e["poster"] if e["poster"].startswith("/") else ""
+    return _pic(e["poster"])
 
 
 def overview():
@@ -1233,7 +1238,7 @@ def overview():
         people = [{"user": o, "state": f.person(o, e)[0], "at": f.person(o, e)[1][:10]} for o in e["owners"]]
         titles.append({"ref": e["ref"], "title": e["title"], "label": _label(e), "year": e["year"], "kind": e["kind"], "app": e["app"],
                        "seasons": e["seasons"], "owners": e["owners"], "list": e["list"], "source": e["source"], "size": e["size"],
-                       "arrived": e["arrived"][:10], "key": e["key"], "poster": _poster(e, f), "people": people,
+                       "arrived": e["arrived"][:10], "has_file": bool(e["has_file"]), "key": e["key"], "poster": _poster(e, f), "people": people,
                        "last_any": f.last_any(e)[:10], "protected": _protected(e, f, ps),
                        "no_data": any(p["state"] == "no_data" for p in people),
                        "plan": {k: plan.get(k, "") for k in ("mode", "days", "due", "why", "held", "postponed_by")} if plan else {"mode": "keep"}})
@@ -1290,7 +1295,7 @@ def history(limit=200):
         except ValueError:
             owners, seasons = [], []
         out.append({"id": hid, "title": title, "year": year, "kind": kind, "app": app, "owners": owners, "seasons": seasons,
-                    "size": size, "at": at, "why": why, "by": by, "poster": "/api/tmdb-img?p=" + poster if poster.startswith("/") else ""})
+                    "size": size, "at": at, "why": why, "by": by, "poster": _pic(poster)})
     return out
 
 
