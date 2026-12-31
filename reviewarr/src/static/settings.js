@@ -188,8 +188,8 @@ async function setSecurityLog() {
   $("sbox").insertAdjacentHTML("beforeend", '<div class="panel" id="logpart"><h3>Event log</h3><div class="lartfirst" style="margin-bottom:10px"><label class="tog"><input type="checkbox" id="lg-verbose"><i></i></label><div><b>Detailed log</b><div class="small muted">Also writes down every request to another app or service that fails or is refused (Silo, Plex, Jellyfin, TMDB...), with its answer. For when something does not work; turn it off afterwards, the log fills faster.</div></div></div><div id="evlog"></div></div>');
   const j = await api("/api/logs?limit=1");   // whether the detailed log is on
   if ($("lg-verbose")) {
-    $("lg-verbose").checked = !!(j && j.verbose);
-    $("lg-verbose").onchange = async e => { const r = await api("/api/logs/verbose", { on: e.target.checked }); toast(r.ok ? (r.verbose ? "Detailed log on" : "Detailed log off") : r.msg, !r.ok); };
+    $("lg-verbose").checked = !!j.verbose; $("lg-verbose").disabled = j.verbose === undefined;   // 0.9.9: could not be read: not shown as off and ready
+    $("lg-verbose").onchange = async e => { const r = await api("/api/logs/verbose", { on: e.target.checked }); toast(r.ok ? (r.verbose ? "Detailed log on" : "Detailed log off") : r.msg, !r.ok); if (!r.ok) e.target.checked = !e.target.checked; };
   }
   await setLogs();
 }

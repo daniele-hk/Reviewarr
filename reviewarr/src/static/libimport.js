@@ -24,6 +24,7 @@ async function importReviews(box, cfg = {}) {
   const st = { info: null, plan: {}, options: {}, prev: null, policy: "mine", choices: {}, at: 0, seq: 0, full: {}, open: {} };
   if (!cfg.setup) {
     const s = await api("/api/import/status");
+    if (s.away) return boxFailed(box, s.msg, () => importReviews(box, cfg));   // an import may be going on
     if (s.state === "running") return impProgress(box, cfg);
     if (s.report) return impReport(box, s, cfg);
     const p = await api("/api/import/pending");   // the file is kept on the server for an hour
@@ -253,13 +254,14 @@ function impCompare(st) {
 async function impStartSaved() {
   if (!impSaved) return { ok: false };
   const j = await api("/api/import/start", { plan: impSaved.plan, options: impSaved.options, edits: impSaved.edits || {}, policy: "mine", choices: {} });
-  impSaved = null;
+  if (j.ok) impSaved = null;   // 0.9.9: not taken: the choices stay
   return j;
 }
 
 async function impProgress(box, cfg) {
   const s = await api("/api/import/status");
   if (!box.isConnected) return;
+  if (s.away) { setTimeout(() => impProgress(box, cfg), 4000); return; }   // 0.9.9: one answer lost is not the end of the import
   if (s.state !== "running") return impReport(box, s, cfg);
   const pct = s.total ? Math.round(s.done * 100 / s.total) : 0;
   box.innerHTML = `<div class="impfound"><div class="hd"><b>${esc("Importing " + s.name)}</b><span class="small muted">${esc(s.done.toLocaleString() + " of " + s.total.toLocaleString())}</span></div>

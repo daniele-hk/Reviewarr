@@ -44,11 +44,6 @@ def collect_plays(uid="", since=0):
     Reviewarr recorded itself, and Tracearr's or Tautulli's), else from the library's watched dates.
     since (0.9.9): the plays before that time are not needed (they may be there all the same)."""
     out = []
-    try:
-        from .playlog import dups_once
-        dups_once()
-    except Exception:  # noqa: BLE001
-        pass
     use = bool(plays_count() and uid != NOBODY)
     ck = None
     if use:   # 0.8.14: the plays read and turned into dates once, until the history or the library changes

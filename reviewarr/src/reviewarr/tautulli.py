@@ -76,6 +76,9 @@ REV = 3   # of the whole reading: a lower one in the settings = everything is re
 
 def hdb():
     c = sqlite3.connect(HISTORY_DB, timeout=15)
+    # 0.9.9: a large write stays in memory until its commit. Written out before, it closed the history to everybody, also to
+    # the reads of the very job that was writing (playlog.mark_parts asks who is who): 15 seconds lost for each user
+    c.execute("PRAGMA cache_spill = OFF")
     c.execute("""CREATE TABLE IF NOT EXISTS plays (
                    row_id INTEGER PRIMARY KEY, user_id TEXT, user TEXT, media_type TEXT, rating_key TEXT, parent_key TEXT,
                    grand_key TEXT, title TEXT, show_title TEXT, year TEXT, started INTEGER, duration INTEGER, percent INTEGER,
@@ -87,6 +90,7 @@ def hdb():
             c.execute("ALTER TABLE plays ADD COLUMN %s %s" % (name, ddl))  # nosec B608 (fixed names)
     c.execute("CREATE INDEX IF NOT EXISTS plays_key_started ON plays(rating_key, started)")
     c.execute("CREATE INDEX IF NOT EXISTS plays_user ON plays(user_id)")
+    c.execute("CREATE INDEX IF NOT EXISTS plays_title ON plays(title, show_title)")   # 0.9.9: playlog.mark_dups
     return c
 
 
@@ -297,32 +301,39 @@ def quality_tick(limit=QUALITY_BATCH, seconds=QUALITY_SECONDS):
     connection (Tautulli down); a play Tautulli has no data for is not asked again."""
     if history_source() != "tautulli" or not tautulli_lock.acquire(blocking=False):
         return 0
-    done, until = 0, time.time() + seconds
+    until, got = time.time() + seconds, []
     try:
         with closing(hdb()) as c:
             ids = [r for (r,) in c.execute("SELECT row_id FROM plays WHERE source = 'tautulli' AND q_read = 0 "
                                            "ORDER BY started DESC LIMIT ?", (int(limit),))]
+        try:   # 0.9.9: all asked first, then written at once: the history stayed locked while Tautulli answered
             for rid in ids:
                 if time.time() > until:
                     break
                 try:
-                    q = _quality(tautulli_get("get_stream_data", row_id=rid))
+                    got.append((rid, _quality(tautulli_get("get_stream_data", row_id=rid))))
                 except TautulliError as e:
                     if str(e).startswith(("Could not reach", "Tautulli answered HTTP")):
-                        c.commit()
                         raise
-                    q = None   # nothing for that play (Tautulli said so): not asked again
+                    got.append((rid, None))   # nothing for that play (Tautulli said so): not asked again
+        finally:
+            _keep_quality(got)
+    finally:
+        tautulli_lock.release()
+    return len(got)
+
+
+def _keep_quality(got):
+    if got:
+        with closing(hdb()) as c:
+            for rid, q in got:
                 if q:
                     c.execute("UPDATE plays SET q_read = 1, src_res = ?, resolution = ?, vcodec = ?, scodec = ?, "
                               "decision = CASE WHEN ? != '' THEN ? ELSE decision END WHERE row_id = ?",
                               (q["src_res"], q["resolution"], q["vcodec"], q["scodec"], q["decision"], q["decision"], rid))
                 else:
                     c.execute("UPDATE plays SET q_read = 1 WHERE row_id = ?", (rid,))
-                done += 1
             c.commit()
-    finally:
-        tautulli_lock.release()
-    return done
 
 
 NOBODY = "-"   # matches no Tautulli user: a Reviewarr user not linked to one sees no history

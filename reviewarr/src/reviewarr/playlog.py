@@ -163,11 +163,14 @@ def mark_dups(c):
     # Plex writes the mark in its history as a play of its own: no player, no live session behind it. It is the same
     # view as that play, finished up to a day before (the push may wait), also when the two servers' copies were not
     # joined into one title (then the same title, kind and show tell it).
-    c.execute("UPDATE plays SET dup = 1 WHERE est = 1 AND dup = 0 AND server_type = 'plex' AND EXISTS (SELECT 1 FROM plays b WHERE "
-              "NOT rv_two(b.user_id, plays.user_id) AND b.est = 0 AND b.dup = 0 AND b.row_id != plays.row_id AND b.server_type NOT IN ('plex', '') AND b.watched = 1 "
-              "AND ((plays.rating_key != '' AND b.rating_key = plays.rating_key) OR (b.title = plays.title AND b.title != '' "
-              "AND b.media_type = plays.media_type AND b.show_title = plays.show_title)) "
-              "AND b.started + b.duration BETWEEN plays.stopped - 86400 AND plays.stopped + 3600)")
+    # 0.9.9: two questions, each with its own index: as one, every play was compared with every other (minutes with years of history)
+    c.execute("UPDATE plays SET dup = 1 WHERE est = 1 AND dup = 0 AND server_type = 'plex' AND ("
+              "EXISTS (SELECT 1 FROM plays b WHERE plays.rating_key != '' AND b.rating_key = plays.rating_key "
+              "AND b.est = 0 AND b.dup = 0 AND b.row_id != plays.row_id AND b.server_type NOT IN ('plex', '') AND b.watched = 1 "
+              "AND b.started + b.duration BETWEEN plays.stopped - 86400 AND plays.stopped + 3600 AND NOT rv_two(b.user_id, plays.user_id)) "
+              "OR EXISTS (SELECT 1 FROM plays b WHERE b.title = plays.title AND b.title != '' AND b.show_title = plays.show_title AND b.media_type = plays.media_type "
+              "AND b.est = 0 AND b.dup = 0 AND b.row_id != plays.row_id AND b.server_type NOT IN ('plex', '') AND b.watched = 1 "
+              "AND b.started + b.duration BETWEEN plays.stopped - 86400 AND plays.stopped + 3600 AND NOT rv_two(b.user_id, plays.user_id)))")
     mark_parts(c)
 
 
@@ -277,7 +280,8 @@ _dups_checked = []
 
 
 def dups_once():
-    """Once after a start: the duplicates marked again with today's rule (an update may change it)."""
+    """Once after a start: the duplicates marked again with today's rule (an update may change it). 0.9.9: by the background
+    thread (scheduler.py), never by a page: the first one opened after an update waited for all of it."""
     if _dups_checked:
         return
     _dups_checked.append(True)

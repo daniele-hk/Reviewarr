@@ -49,4 +49,4 @@ def test_the_menus_are_loaded_and_close():
 def test_a_card_of_my_reviews_keeps_one_line_of_marks():
     css, js = read("app.css"), read("myreviews.js")
     assert re.search(r"\.rc \.ft\{[^}]*white-space:nowrap", css) and ".rc .ft .pms{flex:0 1 auto;min-width:0;flex-wrap:nowrap;overflow:hidden}" in css
-    assert "marks(r, cardRoom(r))" in js and '"With notes"' in js and "qnShowMarks() ? all.filter" in js
+    assert "marks(r, cardRoom(r))" in js and '"With notes"' in js and "nNotes = all.filter" in js

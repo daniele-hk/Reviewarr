@@ -12,6 +12,7 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Review assistant**: your instructions can be up to 12,000 characters (they were cut at 4,000) and your impressions up to 5,000. A count shows how much you used, and nothing is cut without telling you. The chat opens with the prompt already written also when it is long.
 - **Calendar**: a month shows only its own weeks, and the days of the other months are faded, with the name of their month. The days of the week are written in full, and they and the numbers are centred.
 - **To review** on the phone and the tablet has the layout of the Library: a search, the groups in one row, and sorting, views and cover size under *Filters*. The search is on the computer too.
+- **To review** has *More filters* too, as *My reviews*: *Rated* and the new *With notes*, which work together with movies, shows and anime.
 - **To review** shows every title, with *Show more* after the first 600 (the oldest were left out without a word).
 - **About you** in Stats: up to 21 new curiosities (the director and the actor you watch most, shows on hold, a year ago today, your hidden gem...), all shorter, in smaller cards.
 - **Stats on the phone**: *Hot takes* shows the whole title where it fits, and the numbers of *Watch time* are in one row.
@@ -22,7 +23,9 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - Updated components.
 
 ### Fixed
-- **After an update** the first page no longer stays on *Loading*: Home opens at once, and *Coming up* fills in when Radarr, Sonarr and TMDB have answered. A page that takes more than 12 seconds offers a button to open it again.
+- **After an update** the first page no longer stays on *Loading*: Reviewarr compared the whole viewing history with itself before showing it, which took minutes with years of plays. It now takes under a second, in the background. Home opens at once, and *Coming up* fills in when Radarr, Sonarr and TMDB have answered. A page that takes more than 12 seconds offers a button to open it again.
+- **Viewing history**: with many plays, a sync no longer keeps the history busy for the other pages.
+- **With notes** in *My reviews* stays when the ✎ marks are turned off in Settings.
 - **Two devices**: tags, custom filters of the library, review sites, feeds and the words of the Diary keep what was added on the other device. For the instructions of the assistant Reviewarr asks which text to keep.
 - **Review assistant**: instructions you typed and did not save are still there when you come back.
 - **Spotlight**: when your feeds could not be read, adding one no longer removes the others.
@@ -30,6 +33,8 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Notifications**: the page goes on working when the server does not answer after a test, what you typed for a new channel stays, and a long error no longer goes past the edge on the phone.
 - *Everything is in order*, *No plays here yet* and similar lines no longer show when the server did not answer.
 - Pressing *Save* twice no longer makes two channels or two filters.
+- **Imports**: one lost answer no longer shows an import still running as finished, and the choices made in the introduction stay when it could not start.
+- **Settings**: *Delete from title pages* and *Detailed log* no longer look off when their state could not be read.
 - **Small screens**: long folders and titles stay inside the page in Settings and in *Library sync*.
 - **Quick notes**: a note open on two devices is never written over: both texts are kept.
 - **Comments**: what you are writing is still there when you come back to the review.

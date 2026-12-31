@@ -20,7 +20,8 @@ async function maybeOnboard() {   // after every sign-in (app.js)
 
 /* See the introduction again (the guide and Settings): from Home, so the pages it borrows (media.js, account.js) are not open */
 async function obAgain() {
-  await api("/api/onboard", { action: "again" });
+  const r = await api("/api/onboard", { action: "again" });
+  if (!r.ok) { toast(r.msg || "It could not be opened", true); return; }
   if (current.split("/")[0] !== "home" && current !== "") { location.hash = "#/home"; await new Promise(r => setTimeout(r, 300)); }
   maybeOnboard();
 }
@@ -304,7 +305,7 @@ function obReady(box) {
       <li>${esc("Bring your reviews from Letterboxd or any CSV (Media hub › Library sync › Reviews).")}</li></ul>
     ${reading ? `<div class="obbg"><span>⏳</span><span><b>${esc(reading)}</b> ${esc("The first time takes a few minutes (a large library can take longer). Look around meanwhile: titles appear as they are read.")}</span></div>` : ""}`;
   obFoot({ back: true, go: "Open Reviewarr", fn: async () => {
-    if (OB.saved.length) await api("/api/scan", {});
+    if (OB.saved.length) { const s = await api("/api/scan", {}); if (s.away) { toast(s.msg, true); return false; } }
     if (OB.lib === "file" && impSaved) { const r = await impStartSaved(); if (!r.ok && r.msg) toast(r.msg, true); }
     obClose(true); go("home");
     return false;

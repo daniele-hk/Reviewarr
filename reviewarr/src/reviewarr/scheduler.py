@@ -196,7 +196,12 @@ def _plays_loop():
     """0.8.13: the viewing history Reviewarr records itself (playlog.py), in its own thread: a slow media server never
     holds back scans and backups, and the look at what is playing keeps its pace (about every 45 s)."""
     from . import playlog
-    time.sleep(15)
+    time.sleep(3)
+    try:   # 0.9.9: here, and no longer inside the first page opened after a start
+        playlog.dups_once()
+    except Exception as e:  # noqa: BLE001
+        failed("the copies in the viewing history", e)
+    time.sleep(12)
     while True:
         started = time.time()
         try:

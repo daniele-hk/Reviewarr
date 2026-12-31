@@ -109,7 +109,7 @@ async function viewCollection(id) {
   page.querySelectorAll("[data-mfix]").forEach(a => { a.onclick = async e => {
     e.preventDefault();
     const it = await api("/api/item?key=" + encodeURIComponent(a.dataset.mfix));
-    if (it.found) malFixModal(it, () => viewCollection(id));
+    if (it.found) malFixModal(it, () => viewCollection(id)); else toast(it.msg || "This title could not be opened", true);
   }; });
 }
 

@@ -37,9 +37,8 @@ async function viewReviews(soft) {
   function render() {
     const kind = pref("rvKind", "all"), sort = pref("rvSort", "updated"), mode = pref("rvMode", "cards");
     const notPosted = pref("rvNotPosted", false), covered = all.filter(r => r.covered).length;
-    const nNotes = qnShowMarks() ? all.filter(r => r.notes).length : 0;
+    const nNotes = all.filter(r => r.notes).length;   // whatever the marks on the covers (Settings) say
     if (!covered || !people) onlyCov = false;
-    if (!nNotes) onlyNotes = false;
     vis = all.filter(r => match(r, kind) && (!notPosted || !(r.posted || []).length) && (!onlyCov || r.covered) && (!onlyNotes || r.notes)
       && (!q || inText.has(r.ref) || (r.label + " " + (r.title || "") + " " + (r.body || "")).toLowerCase().includes(q.toLowerCase())));
     const key = sort === "name" ? r => (r.label || "").toLowerCase() : sort === "rating" ? r => (r.rating == null ? -1 : r.rating) : sort === "created" ? r => r.created || "" : r => r.updated || "";
@@ -74,7 +73,7 @@ async function viewReviews(soft) {
     const kindsOn = kinds.filter(([k]) => !["season", "episode"].includes(k) || kind === k || all.some(r => match(r, k)));   // 0.9.6: seasons and episodes only when there are some
     // 0.9.9: the filters that are not a kind of title, together under one pill; the next ones go here too
     const more = [["np", "Not posted", nNot, notPosted, "Reviews not marked as posted on any site"], ["notes", "With notes", nNotes, onlyNotes, "Titles with quick notes"],
-      ["cov", "Spoilers?", people ? covered : 0, onlyCov, "Shared reviews the others see covered, until you say whether they contain spoilers"]].filter(x => x[0] === "np" || x[2]);
+      ["cov", "Spoilers?", people ? covered : 0, onlyCov, "Shared reviews the others see covered, until you say whether they contain spoilers"]].filter(x => x[0] !== "cov" || x[2]);
     const lit = more.filter(x => x[3]), flip = k => { if (k === "np") setPref("rvNotPosted", !notPosted); else if (k === "notes") onlyNotes = !onlyNotes; else onlyCov = !onlyCov; render(); };
     const moreRow = cls => more.map(([k, l, n, on, tip]) => `<button type="button" class="${esc((cls + (on ? " on" : "")).trim())}" data-f="${esc(k)}" aria-pressed="${esc(String(!!on))}" title="${esc(tip)}">${esc(l)}<b>${esc(n)}</b></button>`).join("");
     const np = phone => phone ? moreRow("chip") : pillMenu("rmore", lit.length > 1 ? lit.length + " filters" : lit.length ? lit[0][1] : "More filters", `<span class="pilll tick">${moreRow("")}</span>`, { on: !!lit.length });
