@@ -64,6 +64,7 @@ code{background:var(--bg2);padding:1px 6px;border-radius:5px;font-size:13px}
 .h1{font-size:24px;font-weight:750;letter-spacing:-.02em;margin:0 0 4px}
 .sub{color:var(--mute);margin:0 0 22px}
 .h2{display:flex;align-items:center;gap:10px;font-size:16px;font-weight:700;margin:30px 0 12px}
+#gsbox~.h2,#gsbox~.half2 .h2{font-size:18px}   /* 0.9.9: the headings of Home */
 .h2 .more{margin-left:auto;font-size:13px;color:var(--ink);font-weight:550;cursor:pointer}
 .empty{color:var(--mute);padding:26px;text-align:center;border:1px dashed var(--line);border-radius:var(--r)}
 .banner{display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:var(--accbg);border:1px solid color-mix(in srgb,var(--acc) 35.0%,transparent);border-radius:var(--r);padding:12px 16px;margin-bottom:18px}
@@ -200,8 +201,13 @@ code{background:var(--bg2);padding:1px 6px;border-radius:5px;font-size:13px}
   .rvfront{padding:14px 14px}
 }
 @media (prefers-reduced-motion:reduce){.rvedge{transition:none}}   /* the swap itself checks it too (reviewstack.js) */
-.big{font-size:34px;font-weight:850;color:var(--ink);line-height:1;white-space:nowrap}
+.big,.stub .score{font-size:34px;font-weight:850;line-height:1;white-space:nowrap}.big{color:var(--ink)}
 .big small{font-size:15px;color:var(--mute);font-weight:600}
+/* 0.9.9: a review is a page of a magazine: a larger title, a large first letter, the rating and its day as a stamp at the right end, never beside the title */
+.stamp{flex:none;margin:0 6px 0 auto;transform:rotate(-6deg);border:3px double currentColor;border-radius:9px;padding:4px 11px 5px;text-align:center;opacity:.92}
+.stamp b{display:block;font-size:24px;line-height:1.15;font-weight:800}.stamp b small{font-size:14px;font-weight:700}.stamp span{display:block;font-size:11px;letter-spacing:.06em;text-transform:uppercase;font-weight:700;line-height:1.3;white-space:nowrap}
+.rev.mag h3{font-size:28px;line-height:1.2;letter-spacing:-.01em;margin:18px 0 10px;text-wrap:balance;overflow-wrap:anywhere}
+.rev.mag .body.cap::first-letter{float:left;font-size:3.1em;line-height:.84;padding:6px 9px 0 0;font-weight:700;color:var(--ink)}
 .rev h3{font-family:var(--serif);font-size:24px;font-weight:600;margin:16px 0 8px;line-height:1.3}
 .rev .body{font-family:var(--serif);font-size:18px;line-height:1.85;color:var(--c-d9dce4);max-width:68ch;white-space:pre-wrap;text-wrap:pretty}
 .tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
@@ -267,14 +273,14 @@ code{background:var(--bg2);padding:1px 6px;border-radius:5px;font-size:13px}
 .opold p{margin:6px 0 0;white-space:pre-wrap;font-size:14px;color:var(--text2);overflow-wrap:anywhere}.opbtns{flex-wrap:wrap;gap:8px}
 
 /* reviews */
-.rcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));grid-auto-rows:1fr;gap:16px}   /* 0.9.9: every row as tall as the others */
-.rc{display:flex;gap:14px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px;cursor:pointer;transition:border-color .15s;min-width:0}
+.rcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(max(430px,calc((100% - 40px) / 3)),1fr));grid-auto-rows:1fr;gap:18px}   /* 0.9.9: every row as tall as the others */
+.rc{position:relative;display:flex;gap:18px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px 0 16px 16px;cursor:pointer;transition:border-color .15s;min-width:0}
 .rc:hover{border-color:var(--line2)}
-.rc .poster{width:84px;flex:none}.rc .poster .ph{font-size:11px;padding:6px}
-.rc .tx{min-width:0;display:flex;flex-direction:column;gap:4px;flex:1}
+.rc .poster{width:96px;flex:none}.rc .poster .ph{font-size:11px;padding:6px}
+.rc .tx{min-width:0;display:flex;flex-direction:column;gap:8px;flex:1}
 .rc h4{margin:0;font-family:var(--serif);font-size:18px;font-weight:600;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.rc .tx>.row{flex-wrap:nowrap}.rc .tx>.row>.muted{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rc p{margin:0;color:var(--mute);font-size:13px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.rcl{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rc p{margin:0;color:var(--mute);font-size:13px;line-height:1.55;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .rc .ft{margin-top:auto;display:flex;gap:6px;align-items:center;white-space:nowrap;font-size:12px;color:var(--dim)}
 /* Posted on (0.6.9): pills in the editor that light up in the site's colour; tiny marks only where the review was posted */
 .posted{display:flex;gap:8px;flex-wrap:wrap}
@@ -283,9 +289,14 @@ code{background:var(--bg2);padding:1px 6px;border-radius:5px;font-size:13px}
 .ps:focus-visible{outline:2px solid var(--c);outline-offset:2px}
 .ps.on{color:var(--text);border-color:var(--c);background:color-mix(in srgb,var(--c) 22%,transparent);box-shadow:0 0 12px color-mix(in srgb,var(--c) 35%,transparent)}
 .rvh{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px}.rvh>b{font-weight:600}
-.pms{display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center}.rc .ft>*{flex:none}.rc .ft .pms{flex:0 1 auto;min-width:0;flex-wrap:nowrap;overflow:hidden}.rc .ft .when{margin-left:auto}
+.pms{display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center}.rc .ft>*{flex:none}.rc .ft .sh-on{margin-left:0}.rc .ft .pms{flex:0 1 auto;min-width:0;flex-wrap:nowrap;overflow:hidden}
+/* 0.9.9: a review is a cinema ticket: a dashed line, two notches, and the rating with its day on the stub */
+.stub{position:relative;flex:none;width:98px;margin:-16px 0;padding:0 8px;border-left:2px dashed var(--line2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center}
+.stub .when{font-size:12px;color:var(--dim);line-height:1.35}.stub .qnpill{position:absolute;top:14px}
+.stub::before,.stub::after{content:"";position:absolute;left:-9px;width:14px;height:7px;background:var(--bg);border:1px solid var(--line)}
+.stub::before{top:-1px;border-top:0;border-radius:0 0 8px 8px}.stub::after{bottom:-1px;border-bottom:0;border-radius:8px 8px 0 0}
 .pmore{font-size:11px;font-weight:600;line-height:15px;color:var(--mute);background:var(--bg2);border-radius:99px;padding:0 7px;white-space:nowrap}
-.qnpill{font-size:12px;font-weight:700;color:var(--amber);background:color-mix(in srgb,var(--amber) 13%,transparent);border-radius:99px;padding:1px 8px;white-space:nowrap}.rc .row .qnpill{margin-left:auto;flex:none}.bn .row .qnpill{margin-left:4px}.qnpill:hover{background:color-mix(in srgb,var(--amber) 26%,transparent)}
+.qnpill{font-size:12px;font-weight:700;color:var(--amber);background:color-mix(in srgb,var(--amber) 13%,transparent);border-radius:99px;padding:1px 8px;white-space:nowrap}.bn .row .qnpill{margin-left:4px}.qnpill:hover{background:color-mix(in srgb,var(--amber) 26%,transparent)}
 .blist .qnlm[data-qnopen]{color:var(--amber);font-weight:700}.blist .rlm .qnpill{margin-left:6px}.blist .rlm.qnonly .qnpill{margin-left:0}@media (min-width:821px){.blist .rlm .qnpill,.blist .rlm.qnonly{display:none}}
 .pm{font-size:9.5px;font-weight:600;letter-spacing:.02em;line-height:13px;padding:0 6px;border-radius:20px;white-space:nowrap;cursor:default;
   color:color-mix(in srgb,var(--c) 55%,var(--text));border:1px solid color-mix(in srgb,var(--c) 55%,transparent);background:color-mix(in srgb,var(--c) 12%,transparent)}
@@ -360,7 +371,7 @@ th{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--dim)
   .rev .body{font-size:18px}
   .ai .steps{grid-template-columns:1fr}
   .rcards,.cols2{grid-template-columns:1fr}
-  .rc .poster{width:64px}
+  .rc{gap:12px;padding-left:12px}.rc .poster{width:64px}.rc .tx{gap:5px}.stub{width:70px;padding:0 4px}.stub .score{font-size:24px}
   .bar input[type=search]{max-width:none}
   table .hide-m{display:none}
   .bnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:20;background:rgba(var(--bg2-rgb),.97);backdrop-filter:blur(12px);border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}

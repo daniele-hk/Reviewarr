@@ -92,7 +92,7 @@ async function viewDiscoverList(kind, qs) {
   sw.onkeydown = e => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); sw.click(); } };
   page.querySelectorAll(".dlchip button").forEach(b => { b.onclick = () => goWith(Object.fromEntries(b.dataset.clear.split(",").map(k => [k, ""]))); });
   page.querySelectorAll(".dlf").forEach(b => { b.onclick = () => dlFilterDialog(b.dataset.f, kind, f, first, goWith); });
-  page.querySelectorAll("[data-del]").forEach(b => { b.onclick = async () => { await api("/api/discover/sets/delete", { name: b.dataset.del }); viewDiscoverList(kind, qs); }; });
+  page.querySelectorAll("[data-del]").forEach(b => { b.onclick = async () => { if (await took("/api/discover/sets/delete", { name: b.dataset.del }, "Could not delete it")) viewDiscoverList(kind, qs); }; });
   if ($("dlsave")) $("dlsave").onclick = () => dlSave(kind, P, () => viewDiscoverList(kind, qs));
 }
 

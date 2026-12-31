@@ -383,7 +383,7 @@ function careWire(scope) {
     if (!r.ok) { toast(r.msg || "Wrong password", true); return false; }
     viewRequests(scope); return true;
   });
-  const lockb = $("care-lockbtn"); if (lockb) lockb.onclick = async () => { await api("/api/care/lock", {}); viewRequests(scope); };
+  const lockb = $("care-lockbtn"); if (lockb) lockb.onclick = async () => { if (await took("/api/care/lock", {})) viewRequests(scope); };
   const find = el => { const row = el.closest("[data-ref]"); return row && CARE.titles.find(t => t.ref === row.dataset.ref); };
   main.onclick = async e => {
     const cf = e.target.closest("[data-cf]");

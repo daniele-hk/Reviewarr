@@ -5,6 +5,9 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 ## 0.9.9 · Not released yet
 
 ### Better
+- **My reviews**: every review is a cinema ticket, with your rating, the day and the quick notes on the stub. At most three in a row, with more room.
+- **The page of a review** looks like the page of a magazine: a larger title, a large first letter, and your rating with its day as a stamp.
+- **Home**: the headings are a little larger.
 - **Recently added** on Home (it was *New since the last scan*) always shows the last titles that reached the library, the newest first. They no longer leave the row once opened.
 - **Review assistant**: your instructions can be up to 12,000 characters (they were cut at 4,000) and your impressions up to 5,000. A count shows how much you used, and nothing is cut without telling you. The chat opens with the prompt already written also when it is long.
 - **Calendar**: a month shows only its own weeks, and the days of the other months are faded, with the name of their month. The days of the week are written in full, and they and the numbers are centred.
@@ -19,6 +22,9 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - Updated components.
 
 ### Fixed
+- **Quick notes**: a note open on two devices is never written over: both texts are kept.
+- **Comments**: what you are writing is still there when you come back to the review.
+- Following a whole saga, and the other changes made with one click, say so when they could not be saved.
 - **Reviews and quick notes**: what you write while the server does not answer is no longer lost. The editor says *Not saved yet, trying again…*, it is saved by itself as soon as possible, and closing the tab asks first.
 - **The same review on two devices**: a review or a draft left open on one device no longer replaces a newer one written on another. Reviewarr shows the newer text and asks which one to keep.
 - **Diary**: a page you arranged while the server does not answer is saved by itself as soon as possible. The same for the views and orders you pick.

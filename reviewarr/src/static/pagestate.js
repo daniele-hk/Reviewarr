@@ -29,3 +29,10 @@ function tabName() {
   const name = home || !h ? "" : current === "support" ? "Support" : /^(title|ref)\//.test(current) && T && page.querySelector(".hero") ? T.label || T.title : h.textContent;
   document.title = (name ? String(name).replace(/\s+/g, " ").trim().slice(0, 120) + " · " : "") + "Reviewarr";
 }
+
+/* a change made with a click: true when the server took it, else it says why nothing changed */
+async function took(path, data, msg) {
+  const r = await api(path, data);
+  if (r.ok === false) toast(r.msg || msg || "Could not save", true);
+  return r.ok !== false;
+}

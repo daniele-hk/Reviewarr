@@ -7,6 +7,13 @@
    sharedreviews.js helpers at call time.
    ====================================================================== */
 const CM_MAX = 1000, CM_DEEP = 3;   // after four levels the answers go on straight down, with the name they answer
+/* 0.9.9: a comment written and not sent yet stays in the memory of the page: another page can be opened, it is here on the way back */
+const cmKept = new Map();   // where it goes -> { text, sp, told }
+window.addEventListener("hashchange", () => {
+  const x = [...cmKept.values()].filter(k => !k.told);
+  if (x.length) toast("Your comment is not sent yet: it stays under that review while Reviewarr is open");
+  x.forEach(k => { k.told = true; });
+});
 let CM = null;   // the page open now: { url, items, form: { edit | reply: id }, flip: spoilers turned over by a click, shut: folded ones }
 const cmCount = n => ico("say") + " " + esc(n ? plural(n, "comment") : "Comment");
 const cmBoxHTML = () => '<section class="cm-box" id="cmbox"></section>';
@@ -92,18 +99,24 @@ function cmGlide(el, mid) {
 /* a form that sends to `url`; done() once the server has taken it, before the list is drawn again */
 function cmWire(form, url, more, done) {
   const page0 = CM, text = form.querySelector("textarea"), send = form.querySelector("[data-cgo]"), msg = form.querySelector(".msg");
+  const slot = url + "|" + (more.parent || ""), kept = cmKept.get(slot), first = text.value;
+  if (kept) { text.value = kept.text; cmMark(form, kept.sp); form.classList.add("on"); }
+  const keep = () => { if (text.value.trim() && text.value !== first) cmKept.set(slot, { text: text.value, sp: form.classList.contains("sp") }); else cmKept.delete(slot); };
+  form._forget = () => cmKept.delete(slot);
   const say = m => { msg.textContent = m; form.classList.toggle("miss", !!m); };
   text.oninput = () => {
     const was = text.offsetHeight; cmSize(form);
     if (text.offsetHeight > was) form.scrollIntoView({ block: "nearest" });   // one more line: the button under it stays in view
     if (text.value.trim()) say("");
+    keep();
   };
   cmSize(form);
-  form.querySelector("[data-csp]").onclick = () => { cmMark(form, !form.classList.contains("sp")); text.focus(); };
+  form.querySelector("[data-csp]").onclick = () => { cmMark(form, !form.classList.contains("sp")); keep(); text.focus(); };
   send.onclick = async () => {
     if (!text.value.trim()) { say("Write something first."); text.focus(); return; }
     send.disabled = true;
     const r = await api(url, Object.assign({ text: text.value, spoiler: form.classList.contains("sp") }, more));
+    if (r.ok) cmKept.delete(slot);
     if (CM !== page0 || !$("cmlist")) return;
     send.disabled = false;
     if (!r.ok) { say(r.msg || "Could not send it"); return; }   // the words stay in the box
@@ -129,6 +142,8 @@ async function cmStart(sid, cid, opened) {   // opened: the review was covered, 
   CM = { url, items: r.items, form: {}, flip: new Set(), shut: new Set(), words: new Map() };
   const me = HAS_AVATAR ? `<i class="sh-av"><img src="/api/avatar/${esc(encodeURIComponent(ME.user))}" alt=""></i>` : shFace({ name: ME.user });
   box.innerHTML = `<div class="h2">Comments <span class="pill" id="cmn"></span><button type="button" class="linkbtn cm-all" id="cmall"></button></div><div class="cm-new" id="cmnew">${me}${cmForm("new", "", false)}</div><div id="cmlist"></div>`;
+  const open = [...cmKept.keys()].find(k => k.startsWith(url + "/") || (k.startsWith(url + "|") && k !== url + "|"));   // an answer or a change being written
+  if (open) { const id = Number(open.startsWith(url + "|") ? open.slice(url.length + 1) : open.slice(url.length + 1, -1)); if (CM.items.some(c => c.id === id && !c.gone)) CM.form = open.startsWith(url + "|") ? { reply: id } : { edit: id }; }
   cmDraw();
   const f = $("cmnew").querySelector(".cm-form");
   cmWire(f, url, {}, () => cmNewClose(true));
@@ -168,7 +183,7 @@ async function cmStart(sid, cid, opened) {   // opened: the review was covered, 
       return;
     }
     if (d.cfold) { if (!CM.shut.delete(id)) CM.shut.add(id); }
-    else CM.form = d.cedit ? { edit: id } : d.crep ? { reply: id } : {};
+    else { if ("cx" in d) { const w = b.closest(".cm-form"); if (w && w._forget) w._forget(); } CM.form = d.cedit ? { edit: id } : d.crep ? { reply: id } : {}; }
     cmDraw();
     if (d.cedit || d.crep) { const t = $("cmlist").querySelector("textarea"); t.focus({ preventScroll: true }); t.setSelectionRange(t.value.length, t.value.length); cmGlide(t.closest(".cm-form")); }
   };

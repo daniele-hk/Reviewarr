@@ -102,7 +102,7 @@ function impEdit(box, st, cfg) {
     ${note ? `<p class="small muted" style="margin:0 0 10px">${esc(note)}</p>` : ""}${cols}
     <div class="impfound"><div class="impwhat">${ticks.join("")}</div></div>
     <div id="impv"></div>`;
-  if ($("impx")) $("impx").onclick = async () => { await api("/api/import/cancel", {}); impLast = null; impDrop(box, st, cfg); };
+  if ($("impx")) $("impx").onclick = async () => { if (!await took("/api/import/cancel", {}, "Could not stop it")) return; impLast = null; impDrop(box, st, cfg); };
   box.querySelectorAll("[data-col]").forEach(s => s.onchange = () => { st.plan[s.dataset.col] = s.value; s.className = s.value === "ignore" ? "" : "q"; impPreview(box, st, cfg); });
   box.querySelectorAll("[data-opt]").forEach(t => t.onchange = () => {
     st.options[t.dataset.opt] = t.checked;
@@ -190,7 +190,7 @@ function impList(box, st, cfg) {
     st.open[k] = !st.open[k];
     impList(box, st, cfg);
   });
-  if ($("impcancel")) $("impcancel").onclick = async () => { await api("/api/import/cancel", {}); impLast = null; impDrop(box, st, cfg); };
+  if ($("impcancel")) $("impcancel").onclick = async () => { if (!await took("/api/import/cancel", {}, "Could not stop it")) return; impLast = null; impDrop(box, st, cfg); };
   if ($("impgo")) $("impgo").onclick = async () => {
     $("impgo").disabled = true;
     const j = await api("/api/import/start", { plan: st.plan, options: st.options, edits: st.edits, policy: st.policy, choices: st.choices });
@@ -266,7 +266,7 @@ async function impProgress(box, cfg) {
     <div class="impbar"><i style="width:${esc(pct)}%"></i></div>
     <p class="small muted" style="margin:8px 0 0">${esc("Titles not in your library are looked up on TMDB, so a large file takes a while. You can leave this page: it goes on.")}</p>
     <p style="margin:10px 0 0"><button class="btn-g btn-s" id="impstop">${esc("Stop")}</button></p></div>`;
-  $("impstop").onclick = async () => { await api("/api/import/cancel", {}); };
+  $("impstop").onclick = async () => { await took("/api/import/cancel", {}, "Could not stop it"); };
   setTimeout(() => impProgress(box, cfg), 1500);
 }
 
@@ -282,6 +282,6 @@ function impReport(box, s, cfg) {
     ${r.full ? `<p class="msg bad">${esc("Stopped before the end. " + r.full)}</p>` : ""}
     ${nf ? `<details style="margin-top:10px"><summary class="small muted">${esc("Not found: not in your library" + ((r.missing || 0) > 300 ? " (the first 300)" : "") + ". Add them from Search, or turn on Titles with TMDB.")}</summary><ul class="small impnf">${nf}</ul></details>` : ""}
     <p style="margin:12px 0 0;display:flex;gap:8px;flex-wrap:wrap"><button class="btn-p btn-s" id="impmore">${esc("Import another file")}</button><a class="btn btn-g btn-s" href="#/reviews">${esc("Open My reviews")}</a></p></div>`;
-  $("impmore").onclick = async () => { await api("/api/import/clear", {}); importReviews(box, cfg); };
+  $("impmore").onclick = async () => { if (await took("/api/import/clear", {})) importReviews(box, cfg); };
   if (cfg.onDone) cfg.onDone(s);
 }

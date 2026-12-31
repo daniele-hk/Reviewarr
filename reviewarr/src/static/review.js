@@ -21,11 +21,10 @@ function renderRead() {
     $("goedit").onclick = () => { E.tab = "edit"; renderTab(); };
     return;
   }
-  box.innerHTML = rvWrap(`<div class="rev">${shAskHTML(rv)}
-    <div class="head">${rv.rating != null ? `<div class="big ${esc(mrc(rv.rating))}">${fmtN(rv.rating)}<small> /10</small></div>` : ""}<div><div class="rvh"><b>${esc(LEVEL[T.level] || "")} review</b>${postedMarks(rv.posted, T.posted_sites)}${shMark(rv)}</div>
-      <div class="saved">Written ${esc(fmtDate(rv.created))}${rv.updated && rv.updated !== rv.created ? " · edited " + esc(fmtDate(rv.updated)) : ""} · ${plural(Array.from(rv.body || "").length, "character")}${esc(rvCountText())}</div></div></div>
+  box.innerHTML = rvWrap(`<div class="rev mag">${shAskHTML(rv)}
+    <div class="head"><div>${rvHeadHTML(rv)}</div>${rv.rating != null ? `<div class="stamp score ${esc(mrc(rv.rating))}"><b>${esc(fmtN(rv.rating))}<small>/10</small></b><span>${esc(fmtDate(rv.created))}</span></div>` : ""}</div>
     <h3>${rv.title ? esc(rv.title) : '<span class="dim">(no title)</span>'}</h3>
-    <div class="body">${rv.body ? esc(rv.body) : '<span class="dim">(no text)</span>'}</div>
+    <div class="body${esc(/^[\p{L}\p{N}]/u.test(rv.body || "") && Array.from(rv.body).length > 200 ? " cap" : "")}">${rv.body ? esc(rv.body) : '<span class="dim">(no text)</span>'}</div>
     <div class="tools"><button class="btn-g" id="r-again" title="${esc("Write a new review of this title: this one stays")}">${esc((T.more_drafts || {}).again ? "Continue your new review · draft" : "＋ Review it again")}</button><span style="flex:1"></span>
       <button id="c-t">Copy title</button><button id="c-b">Copy review</button><button id="c-a">Copy both</button></div></div>`);
   rvWire(box);
@@ -71,6 +70,13 @@ async function saveDraft(keep) {
   if (!r.ok || E !== e || e.target !== target) { if (r.ok) rvKeepDraft(t, target, { ...d, updated: r.at }); return; }
   e.savedAt = new Date(); unsentShow(); const s = $("e-saved"); if (s) s.textContent = "● Draft saved automatically · " + e.savedAt.toLocaleTimeString();
   rvKeepDraft(t, target, { ...d, updated: r.at });
+}
+/* above the title: what it is and how long, then where it was posted, who reads it, the last change. The day it was written is on the stamp;
+   without a rating there is no stamp, and it is said here */
+function rvHeadHTML(rv) {
+  const n = plural(Array.from(rv.body || "").length, "character"), day = s => fmtDate(s), changed = rv.updated && day(rv.updated) !== day(rv.created);
+  const more = [rv.rating == null ? "Written " + day(rv.created) : "", changed ? "Edited " + day(rv.updated) : ""].filter(Boolean).join(" · "), marks = postedMarks(rv.posted, T.posted_sites) + shMark(rv);
+  return `<div class="rvh"><b>${esc(LEVEL[T.level] || "")} review</b><span class="saved">${esc(n)}</span></div>${marks || more ? `<div class="rvh rvm">${marks}${more ? `<span class="saved">${esc(more)}</span>` : ""}</div>` : ""}`;
 }
 /* the service "Generate here" writes with: the one chosen in Settings, else the first that is ready (the user's own come first) */
 function aiWith() {

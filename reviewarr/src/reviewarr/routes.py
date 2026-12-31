@@ -1548,7 +1548,11 @@ def api_notes_save():
     who = owner()
     if room.full(who):
         return jsonify(ok=False, msg=room.FULL), 400
-    note, err = qnotes.save(who, item, text(b.get("body"), qnotes.MAX_CHARS), nid)
+    words = text(b.get("body"), qnotes.MAX_CHARS)
+    other = qnotes.newer(who, item["ref"], nid, words, b.get("seen"))
+    if other:   # 0.9.9: changed on another page or device: never written over
+        return jsonify(ok=False, need="newer", msg="This note was changed on another page or device", note=other), 409
+    note, err = qnotes.save(who, item, words, nid)
     if err:
         return jsonify(ok=False, msg=err), 404 if err == "Note not found" else 400
     return jsonify(ok=True, note=note, notes=qnotes.for_ref(who, item["ref"]))

@@ -95,8 +95,8 @@ def test_unsaved_words_stay_in_memory_and_go_with_the_session():
     assert "localStorage" not in js and "sessionStorage" not in js and "indexedDB" not in js
     assert "!ME.user" in js   # nothing is sent for nobody
     again = app[app.index("function startAgain("):app.index("async function refreshAuth(")]
-    assert again.index("UNSENT.clear()") < again.index("location.reload()")
-    assert "ME.user !== tabUser) { UNSENT.clear();" in app   # somebody else signed in: never sent in their name
+    assert again.index("forgetWords()") < again.index("location.reload()")
+    assert "ME.user !== tabUser) { forgetWords();" in app   # somebody else signed in: never sent in their name
 
 
 def test_a_failed_reading_of_the_assistant_is_not_kept():

@@ -84,8 +84,14 @@ async function viewCollection(id) {
   if ($("fall")) $("fall").onclick = async ev => {
     ev.stopPropagation();
     const on = !comingParts.every(p => p.followed);
-    for (const p of comingParts) await api("/api/follow", { kind: "movie", tmdb: p.tmdb, title: p.title, year: p.year, on });
-    toast(on ? "Following " + plural(comingParts.length, "movie") + " of " + j.name : "You stopped following them"); viewCollection(id);
+    let done = 0, bad = null;   // 0.9.9: what the server really took is what is said
+    for (const p of comingParts) {
+      const r = await api("/api/follow", { kind: "movie", tmdb: p.tmdb, title: p.title, year: p.year, on });
+      if (r.ok) done++; else { bad = r; if (r.away) break; }
+    }
+    if (bad) toast((bad.msg || "Could not change it") + (done ? " · " + done + " of " + plural(comingParts.length, "movie") + " done" : ""), true);
+    else toast(on ? "Following " + plural(done, "movie") + " of " + j.name : "You stopped following them");
+    if (done) viewCollection(id);
   };
   // the synopsis opens downwards smoothly; the poster stays where it is
   if ($("chmore")) $("chmore").onclick = e => { e.preventDefault(); const s = $("chsyn"), open = !s.classList.contains("open");

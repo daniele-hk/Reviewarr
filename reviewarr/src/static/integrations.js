@@ -293,7 +293,7 @@ function wireDrawer(s, it) {
       box.innerHTML = `<div class="nflist">${Object.keys(groups).map(g => `<div class="nfg"><b>${esc(g)}</b><div class="chips">${groups[g].map(x => `<span class="chip" data-nf="${esc(x.key)}">${esc(x.level === "season" ? "Season " + x.season : x.level === "movie" ? "Movie" + (x.year ? " " + x.year : "") : "Show")} · Fix</span>`).join("")}<span class="chip nfno" data-nfno="${esc(groups[g].map(x => x.key).join("|"))}" title="Not anime, or MyAnimeList has no entry: it leaves this list">Not on MAL</span></div></div>`).join("")}</div>`;
       box.onclick = async e => {
         const no = e.target.closest("[data-nfno]");
-        if (no) { for (const k of no.dataset.nfno.split("|")) await api("/api/mal/match", { key: k, mal: 0 }); toast("Marked as not on MyAnimeList"); api("/api/mal/status").then(show); showNotFound(); return; }
+        if (no) { let ok = true; for (const k of no.dataset.nfno.split("|")) ok = ok && await took("/api/mal/match", { key: k, mal: 0 }); if (ok) toast("Marked as not on MyAnimeList"); api("/api/mal/status").then(show); showNotFound(); return; }
         const c = e.target.closest("[data-nf]"); if (!c) return; const x = r.items.find(i => i.key === c.dataset.nf); malFixModal(x, () => { api("/api/mal/status").then(show); showNotFound(); });
       };
     };
@@ -301,7 +301,7 @@ function wireDrawer(s, it) {
     const showManual = async () => {
       const r = await api("/api/mal/manual"), box = $("malnf"); if (!box) return;
       box.innerHTML = `<div class="nflist">${(r.items || []).map(x => `<div class="nfg"><b>${esc(x.label)}</b><div class="chips"><span class="small muted" style="align-self:center">${x.mal ? "→ " + esc(x.mal_title || "MAL " + x.mal) : "Not on MAL"}</span><span class="chip" data-undo="${esc(x.key)}" title="Forget your choice: Reviewarr matches it again by itself">↺ Back to automatic</span></div></div>`).join("") || '<div class="small muted">Nothing set by hand.</div>'}</div>`;
-      box.onclick = async e => { const c = e.target.closest("[data-undo]"); if (!c) return; await api("/api/mal/match", { key: c.dataset.undo, reset: true }); toast("Back to automatic"); api("/api/mal/status").then(show); showManual(); };
+      box.onclick = async e => { const c = e.target.closest("[data-undo]"); if (!c) return; if (!await took("/api/mal/match", { key: c.dataset.undo, reset: true })) return; toast("Back to automatic"); api("/api/mal/status").then(show); showManual(); };
     };
     api("/api/mal/status").then(show);
     const run = async all => {

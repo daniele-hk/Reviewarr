@@ -30,6 +30,15 @@ def counts(who):
         return {r[0]: r[1] for r in c.execute("SELECT ref, COUNT(*) FROM notes WHERE owner = ? GROUP BY ref", (who,))}
 
 
+def newer(who, ref, note_id, body, seen):
+    """0.9.9: the note as it is now, when it was changed since the page that saves over it read it (seen: the last change it
+    knew) and says something else; else None. Nothing sent: not checked."""
+    if note_id is None or not isinstance(seen, str):
+        return None
+    n = next((x for x in for_ref(who, ref) if x["id"] == note_id), None)
+    return n if n and n["updated"] != seen and n["body"].strip() != body.strip() else None
+
+
 def save(who, item, body, note_id=None):
     """Creates a note (note_id None) or rewrites one of the user's own. An empty text deletes the note.
     Returns (note or None, error or None)."""

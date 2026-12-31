@@ -349,6 +349,6 @@ async function onboardHome() {
     <div class="gsbar"><i style="width:${esc(Math.round(done * 100 / lines.length))}%"></i></div>
     <div class="gsl">${lines.map(([t, ok, to]) => ok ? `<div class="d"><span class="c">✓</span>${esc(t)}</div>`
       : `<div><span class="o">○</span><a data-gs="${esc(to)}" role="button" tabindex="0">${esc(t + " ›")}</a></div>`).join("")}</div></div>`;
-  $("gsx").onclick = async () => { await api("/api/onboard", { action: "close" }); box.innerHTML = ""; };
+  $("gsx").onclick = async () => { if (await took("/api/onboard", { action: "close" })) box.innerHTML = ""; };
   box.querySelectorAll("[data-gs]").forEach(a => a.onclick = () => { const to = a.dataset.gs; if (to.startsWith("#/")) location.hash = to; else obOpen(s, to); });
 }

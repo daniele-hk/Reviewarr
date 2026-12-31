@@ -81,7 +81,7 @@ async function setLook() {
     if (!r.ok) { toast(r.msg || "Upload failed", true); return; }
     HAS_AVATAR = true; setAvatar(); setLook(); toast("Photo updated");
   };
-  if ($("av-del")) $("av-del").onclick = async () => { await api("/api/me/avatar/delete", {}); HAS_AVATAR = false; setAvatar(); setLook(); };
+  if ($("av-del")) $("av-del").onclick = async () => { if (!await took("/api/me/avatar/delete", {}, "Could not remove the picture")) return; HAS_AVATAR = false; setAvatar(); setLook(); };
 }
 /* ---------------- Look (0.8.12): mode, a theme for each mode, accent, two light-mode comforts ---------------- */
 const LOOK_INFO = {

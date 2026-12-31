@@ -227,7 +227,7 @@ const tabs = window.BroadcastChannel ? new BroadcastChannel("reviewarr") : null;
 if (tabs) tabs.onmessage = async () => {
   const had = ME && ME.user;
   await refreshAuth();
-  if (ME.user && !$("login").hidden) { UNSENT.clear(); location.reload(); }   // the sign-in box of this tab is of no use any more
+  if (ME.user && !$("login").hidden) { forgetWords(); location.reload(); }   // the sign-in box of this tab is of no use any more
   else if (had && !ME.user) poll();   // signed out: it opens the sign-in box
 };
 const tellTabs = () => { if (tabs) tabs.postMessage("who"); };
@@ -244,7 +244,7 @@ const pageGone = () => new Promise(() => {});
 async function pageApi(url) { const still = pageStill(), j = await api(url); return still() ? j : pageGone(); }
 /* signed out, here or by itself: the page starts again, so no window, answer or text of the one before stays in memory */
 function startAgain(msg) {
-  forgetDevice(); UNSENT.clear();
+  forgetDevice(); forgetWords();
   try { sessionStorage.clear(); if (msg && msg !== "Login required") sessionStorage.setItem("rv.said", msg); } catch (e) { /* storage off */ }
   document.body.classList.add("boot"); page.innerHTML = "";
   location.reload();
@@ -253,7 +253,7 @@ async function refreshAuth() {
   const a = await api("/api/auth/status");
   CSRF = a.csrf || CSRF; VERSION = a.version || VERSION;
   ME = { user: a.user, role: a.role, required: true, mfa: !!a.mfa, onboard: !!a.onboard, setup: !!a.setup, must_change: !!a.must_change, code_only: !!a.code_only, code_name: !!a.code_name };
-  if (ME.user && tabUser && ME.user !== tabUser) { UNSENT.clear(); try { sessionStorage.clear(); } catch (e) { /* storage off */ } location.reload(); await new Promise(() => {}); }   // somebody else signed in: nothing the pages of the one before kept in memory stays
+  if (ME.user && tabUser && ME.user !== tabUser) { forgetWords(); try { sessionStorage.clear(); } catch (e) { /* storage off */ } location.reload(); await new Promise(() => {}); }   // somebody else signed in: nothing the pages of the one before kept in memory stays
   tabUser = ME.user || tabUser;
   if (ME.user) document.body.classList.remove("boot");   // index.html: the empty app is not shown before the sign-in box
   $("meName").textContent = ME.user || "Signed out";
@@ -1242,7 +1242,7 @@ async function saveIntegrations(root, msgEl, then) {
 function wireClear(root, after) {
   root.querySelectorAll("[data-clear]").forEach(b => b.onclick = async () => {
     if (!await ask("Remove the stored value? Anything using it stops working.", "Remove", true)) return;
-    await api("/api/settings/integrations", { clear: [b.dataset.clear] }); after();
+    if (await took("/api/settings/integrations", { clear: [b.dataset.clear] }, "Could not remove it")) after();
   });
 }
 
@@ -1310,7 +1310,7 @@ async function masterKeyModal(fromSettings) {
     $("mk-copy").onclick = () => copy(r.key, "Master key");
   };
   if ($("mk-later")) $("mk-later").onclick = () => { sessionStorage.setItem("rv.later", "1"); closeModal(); };
-  $("mk-ok").onclick = async () => { await api("/api/security/ack", {}); ME.onboard = false; closeModal(); if (fromSettings) { const l = $("logpart"); if (l) l.remove(); setSecurityLog(); } };
+  $("mk-ok").onclick = async () => { if (!await took("/api/security/ack", {})) return; ME.onboard = false; closeModal(); if (fromSettings) { const l = $("logpart"); if (l) l.remove(); setSecurityLog(); } };
 }
 
 /* HELP: see help.js */
@@ -1561,7 +1561,7 @@ function wireNotifications() {
   };
   sbox().onchange = e => {
     const en = e.target.closest("[data-en]"), on = e.target.closest("[data-ron]"), dd = e.target.closest("[data-rdays]");
-    if (en) api("/api/notify/channels/enable", { id: Number(en.dataset.en), on: en.checked }).then(r => { if (r.ok) { NOTIF.channels = r.channels; renderNotifications(); } });
+    if (en) api("/api/notify/channels/enable", { id: Number(en.dataset.en), on: en.checked }).then(r => { if (r.ok) NOTIF.channels = r.channels; else toast(r.msg || "Could not change it", true); renderNotifications(); });
     if (on) saveRules({ [on.dataset.ron]: { on: on.checked } });
     if (dd) saveRules({ [dd.dataset.rdays]: { days: Number(dd.value) } });
     if (["q-on", "q-from", "q-to"].includes(e.target.id)) saveRules({ quiet: { on: $("q-on").checked, from: $("q-from").value, to: $("q-to").value } });

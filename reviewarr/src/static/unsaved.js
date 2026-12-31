@@ -5,11 +5,13 @@
    forgets it, like everything else of the page.
    Uses app.js / review.js helpers at call time (api, T, E, ME, toast, rvKeepDraft...), so it loads before them.
    ====================================================================== */
-const UNSENT = new Map();   // key -> { path, data, name, sent (what to do once it is saved), refused, d + ref + target for a draft }
+const UNSENT = new Map();   // key -> { path, data (or send), name, sent (what to do once it is saved), refused, d + ref + target for a draft }
 let unsentT = 0, unsentWait = 0, unsentRun = null;
 const draftKey = (ref, t) => "draft|" + ref + "|" + (t ? rvDraftKey(t) : "");   // reviewstack.js
 const noteKey = (ref, id) => "note|" + ref + "|" + (id == null ? "" : id);
 
+/* somebody signed out, or somebody else signed in: nothing is sent in another name */
+function forgetWords() { UNSENT.clear(); cmKept.clear(); }   // comments.js
 function unsentWhat(x, first) {   // first: at the start of a sentence
   const s = x.what || "what you wrote about " + x.name;
   return first ? s[0].toUpperCase() + s.slice(1) : s;
@@ -36,7 +38,7 @@ function unsentTry() {
 async function unsentSend() {
   for (const [key, x] of [...UNSENT]) {
     if (!ME.user || x.refused || UNSENT.get(key) !== x) continue;
-    const r = await api(x.path, x.data);
+    const r = await (x.send ? x.send() : api(x.path, x.data));
     if (UNSENT.get(key) !== x) continue;   // replaced or thrown away meanwhile
     if (r.ok) { UNSENT.delete(key); unsentWait = 0; if (x.sent) x.sent(r); if (!x.quiet) toast("Saved: " + unsentWhat(x)); }
     else if (r.away) { unsentSoon(); break; }
@@ -63,6 +65,6 @@ function unsentTell(key) {
   if (x) toast(x.refused ? unsentWhat(x, true) + " was not saved: " + x.refused : unsentWhat(x, true) + " is not saved yet: keep Reviewarr open, it tries again by itself", true);
 }
 window.addEventListener("online", () => { if (UNSENT.size) { unsentWait = 0; unsentTry(); } });
-window.addEventListener("beforeunload", e => { if ([...UNSENT.values()].some(x => !x.quiet)) { e.preventDefault(); e.returnValue = ""; } });
+window.addEventListener("beforeunload", e => { if (cmKept.size || [...UNSENT.values()].some(x => !x.quiet)) { e.preventDefault(); e.returnValue = ""; } });
 /* the tab is left or closed in the second before a draft goes out by itself */
 document.addEventListener("visibilitychange", () => { if (!document.hidden) return; if (E && E.fresh) saveDraft(true); if (prefsFresh) sendPrefs(true); });

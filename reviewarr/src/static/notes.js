@@ -125,6 +125,21 @@ function qnCountUpdate() {
   const n = qnCount();
   b.innerHTML = ico("note") + " Note" + (n ? `<span class="cnt">${esc(n)}</span>` : "");
 }
+/* 0.9.9: one note open on two devices. A note that says something this page never had is left as it is, and what is written
+   here becomes a note of its own: both are kept. The same when the note was deleted meanwhile. */
+const qnKnown = new Set(), qnSay = (id, body) => id + "|" + String(body || "").trim();
+async function qnSend(data) {
+  let r = await api("/api/notes", data);
+  if (r.need === "newer" && qnKnown.has(qnSay(data.id, r.note.body))) { data.seen = r.note.updated; r = await api("/api/notes", data); }
+  if (!r.ok && data.id != null && (r.need === "newer" || r.msg === "Note not found") && data.body.trim()) {
+    data.id = null;
+    const other = r.need === "newer";
+    r = await api("/api/notes", data);
+    if (r.ok) toast(other ? "This note was changed on another device: both are kept" : "This note was deleted on another device: what you wrote is a new one");
+  }
+  if (r.ok && r.note) qnKnown.add(qnSay(r.note.id, r.note.body));
+  return r;
+}
 /* saves the box now (one save at a time: a new note is created once, then rewritten) */
 function qnFlush() {
   clearTimeout(qnTimer);
@@ -133,13 +148,15 @@ function qnFlush() {
     qnDirty = false;
     const sent = QN.text;
     if (!sent.trim() && QN.id == null) return;
-    const t = T, slot = noteKey(t.ref, QN.id), data = { key: t.key, ref: t.ref, id: QN.id, body: sent };
+    const t = T, slot = noteKey(t.ref, QN.id), data = { key: t.key, ref: t.ref, id: QN.id, body: sent }, was = (t.notes || []).find(n => n.id === QN.id), id0 = QN.id;
+    if (was) { data.seen = was.updated; qnKnown.add(qnSay(was.id, was.body)); }
+    if (id0 != null) qnKnown.add(qnSay(id0, sent));
     await dropUnsent(slot);
-    const r = await api("/api/notes", data);
-    if (r.away) keepUnsent(slot, { path: "/api/notes", data, name: t.label || t.title || "this title", sent: a => {   // unsaved.js
+    const r = await qnSend(data);
+    if (r.away) keepUnsent(slot, { send: () => qnSend(data), name: t.label || t.title || "this title", sent: a => {   // unsaved.js
       if (T !== t) return;
       T.notes = a.notes || [];
-      if (QN.key === t.key && QN.text === sent && QN.id === data.id) { QN.id = a.note ? a.note.id : null; qnDirty = false; }
+      if (QN.key === t.key && QN.text === sent && QN.id === id0) { QN.id = a.note ? a.note.id : null; qnDirty = false; }
       qnCountUpdate(); qnRedraw();
     } });
     if (!r.ok) { qnDirty = true; const s = $("qnst"); if (s) s.textContent = r.away ? "Not saved yet, trying again…" : r.msg || "Not saved"; return; }
