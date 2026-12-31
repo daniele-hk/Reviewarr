@@ -49,13 +49,15 @@ async function setLook() {
   wirePref("w-qnotes", "queueNotes", true, "To review and My reviews show your notes", "Notes hidden in To review and My reviews");
   wirePref("w-pmarks", "rvPostedMarks", false, "My reviews shows the Posted on marks", "Posted on marks hidden in My reviews");
   wirePref("w-hovertr", "hoverTrailers", true, "Trailers play on hover", "Trailers play on click");
-  const saveFormats = async () => {   // 0.8.2: the page is drawn again with the new style
+  const saveFormats = async one => {   // 0.8.2: the page is drawn again with the new style
+    const was = FORMATS; FORMATS = Object.assign({}, was, one);
     const r = await api("/api/me/prefs", { formats: FORMATS });
-    toast(r.ok ? "Dates and times updated" : r.msg, !r.ok);
-    if (r.ok) route();
+    toast(r.ok ? "Dates and times updated" : r.msg || "Could not save", !r.ok);
+    if (r.ok) { route(); return; }
+    FORMATS = was; if ($("w-date")) $("w-date").value = was.date;   // what is saved, not what was clicked
   };
-  $("w-time").onclick = e => { const o = e.target.closest("[data-m]"); if (!o) return; FORMATS.time = o.dataset.m; saveFormats(); };
-  $("w-date").onchange = e => { FORMATS.date = e.target.value; saveFormats(); };
+  $("w-time").onclick = e => { const o = e.target.closest("[data-m]"); if (!o) return; saveFormats({ time: o.dataset.m }); };
+  $("w-date").onchange = e => { saveFormats({ date: e.target.value }); };
   $("w-aud").onchange = async e => {   // 0.8.3: one source per section, the same on every device
     const sec = e.target.dataset.sec; if (!sec) return;
     const was = Object.assign({}, AUD_SRC); AUD_SRC[sec] = e.target.value;
@@ -66,8 +68,10 @@ async function setLook() {
   };
   wireLook();
   const saveRegions = async () => {
-    REGIONS = { cinema: $("rg-c").value, digital: $("rg-d").value };
-    const r = await api("/api/me/prefs", { regions: REGIONS }); toast(r.ok ? "Release dates updated" : r.msg, !r.ok);
+    const was = REGIONS; REGIONS = { cinema: $("rg-c").value, digital: $("rg-d").value };
+    const r = await api("/api/me/prefs", { regions: REGIONS }); toast(r.ok ? "Release dates updated" : r.msg || "Could not save", !r.ok);
+    if (r.ok) return;
+    REGIONS = was; if ($("rg-c")) { $("rg-c").value = was.cinema || ""; $("rg-d").value = was.digital || ""; }
   };
   $("rg-c").onchange = saveRegions; $("rg-d").onchange = saveRegions;
   if (!u.me) return;
@@ -295,7 +299,8 @@ const SEC_NAMES = { movie: "Movies", show: "Shows", anime: "Anime" };
 let RB = null;
 async function renderReviewButtons(fresh) {
   if (!RB || fresh !== false) RB = await api("/api/me/review-buttons");
-  const box = $("rbbox"); if (!box || !RB.buttons) return;
+  const box = $("rbbox"); if (!box) return;
+  if (!RB.buttons) { const msg = RB.msg; RB = null; box.innerHTML = "<h3>Review buttons</h3><div></div>"; return boxFailed(box.lastElementChild, msg, () => renderReviewButtons()); }
   const secChips = (b, attr) => RB.sections.map(s => `<span class="chip ${esc(b.sections.includes(s) ? "on" : "")}" data-${attr}="${esc(b.id)}" data-s="${s}">${esc(SEC_NAMES[s])}</span>`).join("");
   const initials = n => n.replace(/[^A-Za-z0-9 ]/g, "").split(/\s+/).map(w => w[0]).join("").slice(0, 3).toUpperCase() || "?";
   const icon = b => b.icon ? `<img class="rbic" src="/static/icons/${esc(b.icon)}.svg?v=${esc(VERSION)}" alt="">` : `<span class="rbic" style="background:${esc(siteColor(b.color))}">${esc(initials(b.name))}</span>`;
@@ -307,8 +312,10 @@ async function renderReviewButtons(fresh) {
         <details class="rbadd"><summary>+ Add another site</summary><div class="form" style="margin-top:10px"><input id="rb-name" placeholder="Name, for example Serializd" maxlength="30"><input id="rb-url" placeholder="https://… with {imdb} {tmdb} {mal} {anilist} {title} {year}">
           <div class="row"><div class="chips small" id="rb-secs">${RB.sections.map(s => `<span class="chip ${s === "movie" ? "on" : ""}" data-s="${s}">${SEC_NAMES[s]}</span>`).join("")}</div><span class="sp"></span><button class="btn-p" id="rb-add">Add</button></div>
           <div class="small muted">The placeholders become the title's ids; a site is left out on titles that miss one.</div><div class="msg" id="rb-msg"></div></div></details>`;
-  const send = async data => {
-    const r = await api("/api/me/review-buttons", data);
+  const send = async make => {   // 0.9.9: the change is made on what is saved now, so a site added on another device stays
+    const now = await api("/api/me/review-buttons");
+    if (now.buttons) RB = now;
+    const r = now.buttons ? await api("/api/me/review-buttons", make()) : now;
     if (!r.ok) { const m = $("rb-msg"); if (m) m.textContent = r.msg || "Could not save"; else toast(r.msg || "Could not save", true); return false; }
     RB = Object.assign(RB, r); renderReviewButtons(false); toast("Review buttons saved"); return true;
   };
@@ -316,20 +323,27 @@ async function renderReviewButtons(fresh) {
   box.onclick = e => {
     const c = e.target.closest("[data-rsec]");
     if (c) {
-      const b = RB.buttons.find(x => x.id === c.dataset.rsec), s = c.dataset.s;
-      const secs = b.sections.includes(s) ? b.sections.filter(x => x !== s) : b.sections.concat(s);
-      if (b.builtin) { const all = {}; RB.buttons.filter(x => x.builtin).forEach(x => { all[x.id] = x.id === b.id ? secs : x.sections; }); send({ sections: all }); }
-      else send({ custom: custom().map(x => x.id === b.id ? Object.assign(x, { sections: secs }) : x) });
+      const s = c.dataset.s, on = !c.classList.contains("on"), id = c.dataset.rsec;
+      send(() => {
+        const b = RB.buttons.find(x => x.id === id);
+        if (!b) return {};   // removed meanwhile
+        const secs = b.sections.filter(x => x !== s).concat(on ? s : []), all = {};
+        if (!b.builtin) return { custom: custom().map(x => x.id === id ? Object.assign(x, { sections: secs }) : x) };
+        RB.buttons.filter(x => x.builtin).forEach(x => { all[x.id] = x.id === id ? secs : x.sections; });
+        return { sections: all };
+      });
       return;
     }
     const d = e.target.closest("[data-rdel]");
-    if (d) { ask("Remove this site?", "Remove", true).then(ok => { if (ok) send({ custom: custom().filter(x => x.id !== d.dataset.rdel) }); }); return; }
+    if (d) { ask("Remove this site?", "Remove", true).then(ok => { if (ok) send(() => ({ custom: custom().filter(x => x.id !== d.dataset.rdel) })); }); return; }
     const ns = e.target.closest("#rb-secs [data-s]"); if (ns) ns.classList.toggle("on");
   };
-  box.onchange = e => { const s = e.target.closest("[data-rdef]"); if (s) send({ defaults: Object.assign({}, RB.defaults, { [s.dataset.rdef]: s.value }) }); };
+  box.onchange = e => { const s = e.target.closest("[data-rdef]"); if (s) { const k = s.dataset.rdef, v = s.value; send(() => ({ defaults: Object.assign({}, RB.defaults, { [k]: v }) })); } };
   $("rb-add").onclick = () => {
     const secs = [...document.querySelectorAll("#rb-secs .chip.on")].map(x => x.dataset.s);
-    send({ custom: custom().concat({ name: $("rb-name").value, url: $("rb-url").value, sections: secs }) });
+    const one = { name: $("rb-name").value, url: $("rb-url").value, sections: secs };
+    $("rb-add").disabled = true;
+    send(() => ({ custom: custom().concat(one) })).then(ok => { if (!ok && $("rb-add")) $("rb-add").disabled = false; });
   };
 }
 

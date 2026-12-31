@@ -296,7 +296,7 @@ def test_a_picture_is_sent_as_what_it_is(client, tmp_path):
 
 
 def test_a_photo_never_leaves_as_it_was():
-    app, acc = _js("app.js"), _js("account.js")
+    app, acc = _js("channels.js"), _js("account.js")   # 0.9.9: moved out of app.js
     up = app[app.index("async function uploadIcon("):app.index("function iconModal(")]
     assert "await redraw(file" in up and 'fd.append("file", file)' not in up
     assert "|| f)" not in acc and ": file)" not in acc[acc.index("async function avatarSquare("):]

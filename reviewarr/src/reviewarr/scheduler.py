@@ -215,7 +215,7 @@ def _plays_loop():
 def _warm_loop():
     """0.8.19: what Home, Calendar, Discover and Following ask other sites for, read ahead (warmup.py), in its own thread."""
     from . import warmup
-    time.sleep(10)
+    time.sleep(2)   # 0.9.9: soon after the start: the first page opened after an update finds it done, or nearly
     while True:
         try:
             warmup.run()

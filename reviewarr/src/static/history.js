@@ -35,6 +35,7 @@ async function setHistory() {
   const admin = isAdmin(), gen = setGen;
   const [s, imp] = admin ? await Promise.all([api("/api/settings"), api("/api/history/import")]) : [null, null];
   if (gen !== setGen || !sbox()) return;
+  if (admin && s.ok === false) return boxFailed(box, s.msg, setHistory);   // pagestate.js
   if (admin && !histQ.user) histQ.user = "all";
   box.innerHTML = (admin ? playHistoryHTML(s) + histImportHTML(s, imp) : "") +
     `<div class="panel" style="margin-top:20px" id="histbox"><h3>History</h3><p class="note">${esc(admin ? "Every play counted in Stats, newest first. Pick a person, or All people for everybody in one list." : "Every play of yours counted in Stats, newest first.")}</p><div id="histlist"><div class="small muted">Loading…</div></div></div>`;
@@ -105,6 +106,7 @@ async function histLoad() {
   const q = new URLSearchParams(Object.entries(histQ).filter(([, v]) => v !== "" && v != null));
   const ask = ++histAsk, j = await api("/api/history?" + q.toString());
   if (!box.isConnected || ask !== histAsk) return;   // a later search has been asked meanwhile
+  if (j.ok === false) return boxFailed(box, j.msg, histLoad);   // never "No plays here yet"
   const typed = $("hq-find"), here = typed && document.activeElement === typed, find = here ? typed.value : histQ.find, at = here ? typed.selectionStart : 0;
   const admin = isAdmin();
   const sel = (id, cur, opts) => `<select id="${esc(id)}" aria-label="${esc(opts[0][1])}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${esc(String(v) === String(cur) ? "selected" : "")}>${esc(l)}</option>`).join("")}</select>`;

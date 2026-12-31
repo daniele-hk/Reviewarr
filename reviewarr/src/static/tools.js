@@ -47,9 +47,11 @@ const SYNC_GROUPS = { update: ["diff", "new"], same: ["same"], missing: ["missin
 let syncTab = "update";
 async function toolCompare() {
   const meta = await api("/api/tools/csv");
+  if (meta.ok === false) return boxFailed($("tbox"), meta.msg, toolCompare);   // pagestate.js: never "Everything is in order"
   const servers = meta.servers || [], keep = syncKeep(servers);
   syncDest(servers, toolCompare);
   const j = await api("/api/tools/sync?servers=" + encodeURIComponent(keep.join(",")));
+  if (j.away) return boxFailed($("tbox"), j.msg, toolCompare);
   const rows = j.rows || [];
   const box = $("tbox"), src = j.source || meta.source || "CSV";
   if (!box) return;
@@ -123,8 +125,7 @@ async function toolCompare() {
     $("upf").onchange = () => { const f = $("upf").files[0]; if (f) upload(f); };
     if ($("rmf")) $("rmf").onclick = async () => {
       if (!await ask("Remove your ratings file from Reviewarr? Nothing changes on the servers.", "Remove the file")) return;
-      const r = await api("/api/tools/remove", {});
-      if (r.ok) { toast("File removed"); toolCompare(); }
+      if (await took("/api/tools/remove", {}, "Could not remove the file")) { toast("File removed"); toolCompare(); }
     };
     const drop = $("drop");
     drop.ondragover = e => { e.preventDefault(); drop.style.borderColor = "var(--acc)"; };
@@ -172,16 +173,18 @@ async function toolCompare() {
 async function toolUnrated() {
   const levels = pref("unrLv", ["movie", "show", "season"]);
   const meta = await api("/api/tools/csv");
+  if (meta.ok === false) return boxFailed($("tbox"), meta.msg, toolUnrated);
   const servers = meta.servers || [], keep = syncKeep(servers);
   syncDest(servers, toolUnrated);
   const j = await api("/api/tools/unrated?levels=" + encodeURIComponent(levels.join(",") || "none") + "&servers=" + encodeURIComponent(keep.join(",")));
+  if (j.away) return boxFailed($("tbox"), j.msg, toolUnrated);
   const items = j.items || [], box = $("tbox");
   if (!box) return;
   const chips = [["movie", "Movies"], ["show", "Whole shows"], ["season", "Seasons"], ["episode", "Episodes"]].map(([k, l]) => `<span class="chip ${esc(levels.includes(k) ? "on" : "")}" data-k="${esc(k)}">${esc(l)}</span>`).join("");
   const opts = i => '<option value="">–</option>' + [...Array(10)].map((_, n) => `<option ${esc(i.imdb_rating === n + 1 ? "selected" : "")}>${esc(String(n + 1))}</option>`).join("");
   const tr = i => `<tr data-key="${esc(i.key)}"><td><a href="#/title/${esc(encodeURIComponent(i.key))}"><b style="font-weight:600">${esc(i.label)}</b></a><div class="small dim">${esc(LEVEL[i.level] + " · " + (i.servers || []).join(", "))}</div></td><td class="hide-m muted">${esc(i.section || "")}</td><td class="score">${esc(i.imdb_rating != null ? fmtN(i.imdb_rating) : "")}</td>
       <td><select>${opts(i)}</select></td><td><button class="btn-s" data-save>Save</button></td></tr>`;
-  const table = items.length ? `<div class="panel" style="padding:4px 6px"><table><thead><tr><th>Title</th><th class="hide-m">Library</th><th title="The rating in your file">CSV</th><th>Rating</th><th></th></tr></thead><tbody>
+  const table = items.length ? `<div class="panel unrt" style="padding:4px 6px"><table><thead><tr><th>Title</th><th class="hide-m">Library</th><th title="The rating in your file">CSV</th><th>Rating</th><th></th></tr></thead><tbody>
     ${items.slice(0, 500).map(tr).join("")}</tbody></table></div>` : `<div class="empty">${esc(servers.length ? "Nothing here: everything you watched has a rating on the servers." : "What you watched and did not rate shows here, once an account of yours is linked.")}</div>`;
   box.innerHTML = `<div class="bar"><div class="chips" id="ulv">${chips}</div><span class="sp"></span><span class="small muted">${esc(plural(items.length, "watched title") + " with no rating from you")}</span></div>
     ${j.warn ? `<div class="small warn" style="margin:6px 0">${esc(j.warn)}</div>` : ""}${table}`;

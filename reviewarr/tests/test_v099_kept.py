@@ -46,7 +46,7 @@ def test_notes_need_somebody_signed_in(anon):
 def test_a_comment_being_written_stays_in_memory_only():
     js, un = read("comments.js"), read("unsaved.js")
     assert "cmKept.set(slot" in js and "if (r.ok) cmKept.delete(slot)" in js and 'if ("cx" in d)' in js and "localStorage" not in js and "sessionStorage" not in js
-    assert "function forgetWords() { UNSENT.clear(); cmKept.clear(); }" in un and "cmKept.size ||" in un
+    assert "function forgetWords() { UNSENT.clear(); cmKept.clear(); asKept = null; }" in un and "cmKept.size || asKept != null ||" in un
 
 
 def test_a_click_that_failed_says_so():
@@ -62,7 +62,15 @@ def test_a_click_that_failed_says_so():
 def test_the_ticket_and_the_stamp():
     my, rv, css = read("myreviews.js"), read("review.js"), read("app.css")
     stub = my[my.index('<div class="stub">'):][:320]
-    assert "qnPill(r)" in stub and "fmtN(r.rating)" in stub and "fmtDate(r.created)" in stub
+    assert "qnPill(r)" not in stub.split("</a>")[0] and "${qnPill(r)}</div>" in my   # the notes just before the dashed line
+    assert "fmtN(r.rating)" in stub and "fmtDate(r.created)" in stub
     assert "calc((100% - 40px) / 3)" in css   # never more than three in a row
     head = rv[rv.index("function rvHeadHTML"):][:900]
     assert 'rv.rating == null ? "Written "' in head   # the day is said once: on the stamp, or here without a rating
+
+
+def test_a_quote_does_not_take_the_large_letter():
+    rv, css = read("review.js"), read("app.css")
+    body = rv[rv.index("function rvBodyHTML"):][:700]
+    assert "esc(m[1])" in body and "esc(m[2])" in body and "esc(text.slice(m[0].length))" in body and "return esc(text)" in body
+    assert ".rev.mag .body .cap{float:left" in css and "::first-letter" not in css

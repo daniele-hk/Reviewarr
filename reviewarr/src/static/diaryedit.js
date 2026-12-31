@@ -121,8 +121,10 @@ function wordsTab() {
     ${words.off.length ? '<div class="full"><button type="button" class="tx" data-wback>Bring back the originals</button></div>' : ""}`;
 }
 async function readWords() { const j = await api("/api/diary/words"); if (Array.isArray(j.own)) words = j; return !!words; }
-async function saveWords(own, off) {
-  const r = await api("/api/diary/words", { own, off });
+async function saveWords(make) {   // 0.9.9: on what is saved now: a word added on another device stays
+  const now = await api("/api/diary/words");
+  if (Array.isArray(now.own)) words = now;
+  const r = Array.isArray(now.own) ? await api("/api/diary/words", make()) : { ok: false, msg: now.msg };
   if (!r.ok) { toast(r.msg || "The words could not be saved", true); return; }
   words = r;
   DY.tray();
@@ -132,7 +134,7 @@ async function addWord() {
   if (!w) return;
   if (shown().some(x => x.toLowerCase() === w.toLowerCase())) { toast("You have this word already", true); return; }
   const back = WORDS.find(x => x.toLowerCase() === w.toLowerCase());
-  await saveWords(back ? words.own : [w, ...words.own], words.off.filter(x => x !== back));
+  await saveWords(() => ({ own: back ? words.own : [w, ...words.own], off: words.off.filter(x => x !== back) }));
   const g = page.querySelector("#dyNw");
   if (g) g.focus();
 }
@@ -256,8 +258,8 @@ async function click(e) {
   else if (d.w != null) add({ k: "word", v: "w" + Math.floor(Math.random() * 6), text: shown()[+d.w] });
   else if (d.wedit != null) { if (!words && !await readWords()) { toast("Your words could not be read", true); return; } wedit = !!d.wedit; DY.tray(); }
   else if (d.wadd != null) addWord();
-  else if (d.wrm) { const w = shown()[+d.wrm]; await saveWords(words.own.filter(x => x !== w), WORDS.includes(w) ? [...words.off, w] : words.off); }
-  else if (d.wback != null) saveWords(words.own, []);
+  else if (d.wrm) { const w = shown()[+d.wrm]; await saveWords(() => ({ own: words.own.filter(x => x !== w), off: WORDS.includes(w) ? [...words.off, w] : words.off })); }
+  else if (d.wback != null) saveWords(() => ({ own: words.own, off: [] }));
   else if (d.tp) add({ k: "tape", v: d.tp, c: d.c, ww: 130, r: -6 });
   else if (d.own) add({ k: "own", v: d.own, ww: 90 });
   else if (d.up != null) page.querySelector("#dyFile").click();

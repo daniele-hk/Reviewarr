@@ -42,7 +42,7 @@ async function opReview(e, data) {
 /* the window: the other text, and which one stays. "here", "other", or nothing when it is closed */
 function opAsk(x, what) {
   return new Promise(resolve => {
-    modal(`<h3>${esc("There is a newer " + what)}</h3><p class="small muted">${esc("It was saved on another page or device, " + fmtWhen(x.updated) + ". Which one do you want to keep?")}</p>
+    modal(`<h3>${esc("There is a newer " + what)}</h3><p class="small muted">${esc("It was saved on another page or device" + (x.updated ? ", " + fmtWhen(x.updated) : "") + ". Which one do you want to keep?")}</p>
       <div class="opold">${x.rating != null ? `<b class="${esc("score " + mrc(x.rating))}">${esc(fmtN(x.rating))}</b>` : ""}${x.title ? `<strong>${esc(x.title)}</strong>` : ""}<p>${esc(x.body || x.notes || "")}</p></div>
       <div class="row opbtns"><button type="button" class="btn-g" id="op-back">Back</button><span class="sp"></span><button type="button" class="btn-g" id="op-here">Keep what is on this page</button><button type="button" class="btn-p" id="op-other">Use the newer one</button></div>`);
     modalCancel = () => resolve("");

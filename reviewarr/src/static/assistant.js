@@ -41,9 +41,10 @@ function apiChoices(a, cur) {
     (shared.length ? `<optgroup label="Shared by the admin">${shared.map(k => `<option value="${esc(k)}" ${k === cur ? "selected" : ""}>${esc(name(k))}</option>`).join("")}</optgroup>` : "");
 }
 
+let asKept = null;   // 0.9.9: instructions typed and not saved yet: still there when the page is opened again
 async function setAssistant() {
   ASSIST = null;
-  const a = await loadAssistant(), p = a.prefs;
+  const a = await loadAssistant(); let p = a.prefs;
   if (!p) return boxFailed(sbox(), a.msg, setAssistant);
   let openId = "";
   ($("aipart") || sbox()).innerHTML = `<div class="cols2"><div class="panel" id="aspanel"><h3>Review assistant</h3><p class="note">Your own settings: other users never see them.</p>
@@ -139,13 +140,28 @@ async function setAssistant() {
   let mode = p.mode;
   $("as-mode").onclick = e => { const m = e.target.closest("[data-m]"); if (!m) return; mode = m.dataset.m; $("as-mode").querySelectorAll("span").forEach(s => s.classList.toggle("on", s === m)); $("as-web").hidden = mode !== "web"; $("as-api").hidden = mode !== "api"; };
   $("as-provider").onchange = e => { $("as-label").placeholder = "Open " + a.web[e.target.value]; };
-  textRoom($("as-ins"), $("as-insn"), a.limits.instructions);
-  $("as-save").onclick = async () => {
-    const r = await api("/api/me/assistant", { mode, provider: $("as-provider").value, link: $("as-link").value, label: $("as-label").value, api: $("as-apiprov") ? $("as-apiprov").value : "",
-      instructions: $("as-ins").value, min_chars: $("as-min").value, max_chars: $("as-max").value, language: $("as-lang").value, samples: $("as-samples").checked });
-    $("as-msg").textContent = r.ok ? "Saved." : (r.msg || "Could not save");
-    if (r.ok) ASSIST = null;
+  const ins = $("as-ins"), typed = () => ins.value.trim() !== String(p.instructions).replace(/\r\n/g, "\n").trim();
+  if (asKept != null) { ins.value = asKept; if (typed()) $("as-msg").textContent = "Your instructions are not saved yet"; else asKept = null; }
+  ins.addEventListener("input", () => { asKept = typed() ? ins.value : null; });
+  textRoom(ins, $("as-insn"), a.limits.instructions);
+  // 0.9.9: only what was changed on this page is sent; newer instructions of another device are never replaced without asking
+  const save = async () => {
+    const all = { mode, provider: $("as-provider").value, link: $("as-link").value, label: $("as-label").value, ...($("as-apiprov") ? { api: $("as-apiprov").value } : {}),
+      min_chars: $("as-min").value, max_chars: $("as-max").value, language: $("as-lang").value, samples: $("as-samples").checked };
+    const data = Object.fromEntries(Object.entries(all).filter(([k, v]) => String(v) !== String(p[k])));
+    if (typed()) Object.assign(data, { instructions: ins.value, seen: p.instructions });
+    const sent = ins.value, r = await api("/api/me/assistant", data);
+    if (r.need === "newer" && ins.isConnected) {
+      const v = await opAsk({ body: r.instructions }, "version of your instructions");   // otherpage.js
+      if (!v) return;
+      p.instructions = r.instructions;
+      if (v === "other") { ins.value = r.instructions; ins.dispatchEvent(new Event("input")); }
+      return save();
+    }
+    if (r.ok) { ASSIST = null; p = r.prefs; if (asKept === sent) asKept = null; }
+    if ($("as-msg")) $("as-msg").textContent = r.ok ? "Saved." : (r.msg || "Could not save");
   };
+  $("as-save").onclick = save;
 }
 /* 0.9.9: how much of a text box is used. Over the limit the count turns red and says by how much: nothing is ever cut in silence */
 function textRoom(box, out, max) {

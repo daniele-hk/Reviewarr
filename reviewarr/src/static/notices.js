@@ -42,8 +42,12 @@ function bellDraw() {
     : `<div class="nempty">Nothing read yet.</div>`;
 }
 function bellRead(id) {   // the notice moves to Read, here and on the server
-  nbItems.forEach(n => { if (id == null || n.id === id) n.read = 1; });
-  return api("/api/notices/read", id == null ? {} : { id }).then(pollNotices);
+  const moved = nbItems.filter(n => !n.read && (id == null || n.id === id));
+  moved.forEach(n => { n.read = 1; });
+  return took("/api/notices/read", id == null ? {} : { id }, "Could not mark it as read").then(ok => {
+    if (!ok) { moved.forEach(n => { n.read = 0; }); if (!$("npanel").hidden) bellDraw(); }   // back in New: it is still there
+    pollNotices();
+  });
 }
 /* 0.6.9 season finished, review already written: Update opens the editor, Keep as it is is remembered for that season */
 function seasonAsk(n) {
@@ -53,7 +57,7 @@ document.addEventListener("click", e => {
   const kp = e.target.closest("[data-keep]");
   if (kp) {
     e.preventDefault(); kp.disabled = true;
-    api("/api/notices/keep", { id: Number(kp.dataset.keep) }).then(r => { if (r.ok) { kp.closest(".nrow").remove(); toast("Kept as it is: you will not be asked again for this season"); } else kp.disabled = false; pollNotices(); });
+    took("/api/notices/keep", { id: Number(kp.dataset.keep) }).then(ok => { if (ok) { kp.closest(".nrow").remove(); toast("Kept as it is: you will not be asked again for this season"); } else kp.disabled = false; pollNotices(); });
     return;
   }
   const up = e.target.closest("[data-upd]");

@@ -37,7 +37,8 @@ DY.view = async (arg, still = () => true) => {
   await DY.flushed();
   const j = await api("/api/diary/days");
   if (!still()) return;   // another page was opened meanwhile
-  if (!Array.isArray(j.days)) { if (!j.login) page.innerHTML = `<div class="h1">Diary</div><div class="empty">${esc(j.msg || "The Diary could not be read. Try again in a moment.")}</div>`; return; }
+  if (!Array.isArray(j.days) && !j.login) return pageFailed(j.msg);   // pagestate.js
+  if (!Array.isArray(j.days)) return;
   idx.splice(0, idx.length, ...j.days);
   // today and the days just before may have something new: asked again
   idx.slice(-3).forEach(d => { delete info[d[0]]; delete st[d[0]]; });
@@ -86,8 +87,9 @@ async function redraw() {
   $q(".dystage").hidden = !!month; $q(".dymonth").hidden = !month; $q("#dyAll").textContent = month ? "Back to the book" : "All pages";
   $q("#dyArr").textContent = month ? "Back to the book" : DY.arr ? "Done" : "Arrange"; $q("#dyArr").hidden = !!month && !$q(".dyph");
   if (month) { $q(".dytray").hidden = true; await drawMonth(); return; }
-  await DY.need([first() - 1, ...here()]);
+  const read = await DY.need([first() - 1, ...here()]);
   if (!open() || month) return;
+  if (!read && here().some(n => !DY.ready(n))) toast("This page could not be read. Try again in a moment.", true);
   render();
   ahead();
 }

@@ -130,7 +130,12 @@ function lfMatch(node, i) {
   return node.op === "or" ? node.items.some(n => lfMatch(n, i)) : node.items.every(n => lfMatch(n, i));
 }
 const lfFind = id => FILTERS.find(f => f.id === id) || null;
-const lfSave = () => api("/api/me/prefs", { filters: FILTERS });
+/* 0.9.9: only the filter that changed is sent, and the answer has them all: one made on another device stays */
+async function lfSave(change) {
+  const r = await api("/api/me/prefs", change);
+  if (r.ok && Array.isArray(r.filters)) FILTERS = r.filters;
+  return r;
+}
 
 /* ---------- the button and its menu ---------- */
 function lfButton(active) {
@@ -170,13 +175,12 @@ async function lfMenuClick(e) {
   if (d.lc) { lfAsk = ""; lfMenu(); return; }
   if (d.ld) { lfAsk = d.ld; lfMenu(); return; }
   if (d.lv || d.lz) {
-    const before = JSON.parse(JSON.stringify(FILTERS));
-    if (d.lv) { const f = lfFind(d.lv); f.show = f.show.includes(cat) ? f.show.filter(s => s !== cat) : f.show.concat(cat); }
-    else FILTERS = FILTERS.filter(f => f.id !== d.lz);
+    const f = d.lv && lfFind(d.lv);
     lfAsk = "";
-    const r = await lfSave();
-    if (!r.ok) { FILTERS = before; toast(r.msg || "Could not save", true); lfMenu(); return; }
-    const gone = d.lz || (d.lv && !lfFind(d.lv).show.includes(cat));
+    const r = await lfSave(f ? { filter: Object.assign({}, f, { show: f.show.includes(cat) ? f.show.filter(s => s !== cat) : f.show.concat(cat) }) } : { filter_gone: d.lz });
+    if (!r.ok) { toast(r.msg || "Could not save", true); lfMenu(); return; }
+    if (!$("lfmenu")) return;
+    const gone = d.lz || (f && !lfFind(d.lv).show.includes(cat));
     if (gone && lfCtx.active === (d.lz || d.lv)) { $("lfmenu").hidden = true; lfCtx.choose(""); return; }
     lfMenu();
   }
@@ -305,13 +309,14 @@ async function lfClick(e) {
   if (act === "store") { const name = ($("lfname").value || "").trim(); if (!name) { toast("Give the filter a name", true); return; } await lfStore(name); }
 }
 async function lfStore(name) {
+  if (!LB || LB.saving) return;   // a second press made a second filter
   if (!LB.show.length) LB.show = [LB.cat];
-  const before = JSON.parse(JSON.stringify(FILTERS)), f = { id: LB.id || lfRandId(), name: name.slice(0, 40), show: LB.show.slice(), root: JSON.parse(JSON.stringify(LB.root)) };
-  const at = FILTERS.findIndex(x => x.id === f.id);
-  if (at >= 0) FILTERS[at] = f;
-  else { if (FILTERS.length >= 20) { toast("20 filters at most: delete one first", true); return; } FILTERS.push(f); }
-  const r = await lfSave();
-  if (!r.ok) { FILTERS = before; toast(r.msg || "Could not save the filter", true); return; }
+  const f = { id: LB.id || lfRandId(), name: name.slice(0, 40), show: LB.show.slice(), root: JSON.parse(JSON.stringify(LB.root)) };
+  const lb = LB; lb.saving = true;
+  const r = await lfSave({ filter: f });
+  lb.saving = false;
+  if (!r.ok) { toast(r.msg || "Could not save the filter", true); return; }
+  if (LB !== lb) return;
   const cat = LB.cat, ctx = lfCtx;
   delete LF_DRAFT[cat];
   toast("Filter saved");

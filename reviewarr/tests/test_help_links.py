@@ -12,7 +12,7 @@ def _read(*p):
 
 def test_every_help_link_has_its_section():
     ids = set(re.findall(r'id="help-([a-z0-9-]+)"', _read("static", "help.html")))
-    js = _read("static", "app.js")
+    js = _read("static", "app.js") + _read("static", "channels.js")
     wanted = {a for a in re.findall(r"#/help/([a-z0-9-]+)", js) if not a.endswith("-")}   # "ch-${kind}" is checked below
     wanted |= set(re.findall(r'help: "([a-z0-9-]+)"', js))                     # integrations
     wanted |= set(re.findall(r'"help": "([a-z0-9-]+)"', _read("reviewarr", "routes_security.py")))

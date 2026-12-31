@@ -25,8 +25,9 @@ def test_home_asks_radarr_and_sonarr_together_and_then_not_again(client, monkeyp
         time.sleep(WAIT)
         return []
     monkeypatch.setattr(arr, "_get", slow)
+    assert client.get("/api/home").json["coming_later"] is True and calls == []   # 0.9.9: Home itself never waits: the box asks
     t0 = time.perf_counter()
-    assert client.get("/api/home").status_code == 200
+    assert client.get("/api/home/coming").status_code == 200
     assert time.perf_counter() - t0 < 1.7 * WAIT   # together: one wait, not two
     assert sorted(calls) == ["radarr", "sonarr"]
     for k, v in list(arr._cache.items()):   # older than two minutes: shown at once, refreshed behind the page

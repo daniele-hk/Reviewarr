@@ -166,8 +166,7 @@ function devButtons(j) {
   };
   $("sysreset").onclick = async () => {
     if (!await ask("Start measuring again? The times of the last 24 hours are forgotten (to compare after an update).", "Start again")) return;
-    const r = await api("/api/system/timings/reset", {});
-    if (r.ok) { toast("Measuring from now"); setSystem(); }
+    if (await took("/api/system/timings/reset", {})) { toast("Measuring from now"); setSystem(); }
   };
 }
 

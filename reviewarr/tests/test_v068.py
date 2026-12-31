@@ -187,7 +187,7 @@ def test_email_user_local_refused_at_send(monkeypatch):
 
 def test_email_in_guide_and_form():
     assert 'id="help-ch-email"' in _read("help.html")
-    js = _read("app.js")
+    js = _read("channels.js")
     assert 'email: { name: "Email"' in js and 'v !== "none" || isAdmin()' in js
 
 

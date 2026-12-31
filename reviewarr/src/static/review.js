@@ -3,6 +3,12 @@
    Uses app.js state and helpers at call time (T, E, ASSIST, api, esc, toast, renderTitle, renderTab, datePicker...),
    so it loads before app.js.
    ====================================================================== */
+/* a long review starts with a large first letter; quotes before it stay small beside it (the browser alone would enlarge them too) */
+function rvBodyHTML(text) {
+  const m = /^(["'“”„‟«»‹›‘’‚¿¡([]{0,3})([\p{L}\p{N}]\p{M}*)/u.exec(text);
+  if (!m || Array.from(text).length <= 200) return esc(text);
+  return `<span class="${esc(m[1] ? "cap q" : "cap")}">${m[1] ? `<i>${esc(m[1])}</i>` : ""}${esc(m[2])}</span>${esc(text.slice(m[0].length))}`;
+}
 function renderRead() {
   if (E.target && !E.dirty) { E.target = null; resetEditorFromSource(); }   // back to reading: the editor follows the newest again
   const rv = rvShown(), box = $("tbody");   // reviewstack.js: the review in front of the fan
@@ -24,7 +30,7 @@ function renderRead() {
   box.innerHTML = rvWrap(`<div class="rev mag">${shAskHTML(rv)}
     <div class="head"><div>${rvHeadHTML(rv)}</div>${rv.rating != null ? `<div class="stamp score ${esc(mrc(rv.rating))}"><b>${esc(fmtN(rv.rating))}<small>/10</small></b><span>${esc(fmtDate(rv.created))}</span></div>` : ""}</div>
     <h3>${rv.title ? esc(rv.title) : '<span class="dim">(no title)</span>'}</h3>
-    <div class="body${esc(/^[\p{L}\p{N}]/u.test(rv.body || "") && Array.from(rv.body).length > 200 ? " cap" : "")}">${rv.body ? esc(rv.body) : '<span class="dim">(no text)</span>'}</div>
+    <div class="body">${rv.body ? rvBodyHTML(rv.body) : '<span class="dim">(no text)</span>'}</div>
     <div class="tools"><button class="btn-g" id="r-again" title="${esc("Write a new review of this title: this one stays")}">${esc((T.more_drafts || {}).again ? "Continue your new review · draft" : "＋ Review it again")}</button><span style="flex:1"></span>
       <button id="c-t">Copy title</button><button id="c-b">Copy review</button><button id="c-a">Copy both</button></div></div>`);
   rvWire(box);

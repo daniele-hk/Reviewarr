@@ -132,13 +132,31 @@ def prefs_set():
             p["filters"] = libfilters.clean(b.get("filters"))
         except ValueError:
             return jsonify(ok=False, msg="This filter cannot be saved"), 400
+    one, gone, full = None, text(b.get("filter_gone")), []
+    if "filter" in b:   # 0.9.9: one filter added or changed (filter), or deleted (filter_gone): the others stay as they are now
+        try:
+            one = libfilters.clean_one(b.get("filter"))
+        except ValueError:
+            return jsonify(ok=False, msg="This filter cannot be saved"), 400
 
     def change(cur):
+        if one or gone:
+            rows = [f for f in cur.get("filters") or [] if f.get("id") != gone]
+            if one and any(f.get("id") == one["id"] for f in rows):
+                rows = [one if f.get("id") == one["id"] else f for f in rows]
+            elif one:
+                rows.append(one)
+            if one and len(rows) > libfilters.MAX_FILTERS:
+                full.append(True)
+                return False
+            cur["filters"] = rows
         cur.update(p)
         if ui is not None:
             cur["ui"] = dict(mapping(cur.get("ui")), **{device: ui})
-    change_prefs(who, change)
-    return jsonify(ok=True)
+    now_ = change_prefs(who, change)
+    if full:
+        return jsonify(ok=False, msg="%d filters at most: delete one first" % libfilters.MAX_FILTERS), 400
+    return jsonify(ok=True, filters=now_.get("filters") or []) if one or gone else jsonify(ok=True)
 
 
 def _avatar_base(name):

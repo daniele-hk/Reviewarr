@@ -235,9 +235,11 @@ function closeReader() {
 }
 async function feedsModal() {
   const j = await api("/api/me/feeds");
-  const items = j.items || [];
+  if (!j.items) { toast("Your feeds could not be read. " + (j.msg || ""), true); return; }   // 0.9.9: an empty list here took the place of the saved one
+  let items = j.items;
   const custom = () => items.filter(f => !f.builtin).map(f => ({ name: f.name, url: f.url, lang: f.lang, on: f.on }));
-  const save = async data => { const r = await api("/api/me/feeds", data); if (!r.ok) { $("fd-msg").textContent = r.msg || "Could not save"; return false; } toast("Feeds saved"); feedsModal(); return true; };
+  // the change is made on what is saved now: a feed added on another device stays
+  const save = async make => { const now = await api("/api/me/feeds"); if (now.items) items = now.items; const r = now.items ? await api("/api/me/feeds", make()) : now; if (!r.ok) { $("fd-msg").textContent = r.msg || "Could not save"; $("modalbox").querySelectorAll("[data-fon]").forEach(c => { const f = items.find(x => x.id === c.dataset.fon); if (f) c.checked = !!f.on; }); return false; } toast("Feeds saved"); feedsModal(); return true; };
   modal(`<h3 style="margin-top:0">Feeds</h3><p class="note">Headlines come from these feeds (English by default). Add your own: any RSS or Atom address on the internet. Your choice is personal.</p>
     <div class="fdl">${items.map(f => `<div class="fdr"><label class="tog"><input type="checkbox" data-fon="${esc(f.id)}" ${f.on ? "checked" : ""}><i></i></label>
       <div><b>${esc(f.name)}</b><small>${esc(f.lang.toUpperCase())} · ${esc(f.topic || "")}${f.ok === false ? ` · <span class="bad">${esc(f.error || "not working")}</span>` : f.ok ? " · ✓ working" : ""}</small></div>
@@ -249,10 +251,13 @@ async function feedsModal() {
     <div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn-g" id="fd-close">Close</button></div>`);
   $("fd-close").onclick = () => { closeModal(); viewHeadlines(); };
   $("modalbox").querySelectorAll("[data-fon]").forEach(c => { c.onchange = () => {
-    const f = items.find(x => x.id === c.dataset.fon); f.on = c.checked;
-    if (f.builtin) save({ off: items.filter(x => x.builtin && !x.on).map(x => x.id) }); else save({ custom: custom() });
+    const on = c.checked, id = c.dataset.fon, builtin = items.some(x => x.id === id && x.builtin);
+    save(() => {
+      const rows = items.map(x => x.id === id ? Object.assign({}, x, { on }) : x);
+      return builtin ? { off: rows.filter(x => x.builtin && !x.on).map(x => x.id) } : { custom: custom().map((x, i) => Object.assign(x, { on: rows.filter(y => !y.builtin)[i].on })) };
+    });
   }; });
-  $("modalbox").querySelectorAll("[data-fdel]").forEach(b => { b.onclick = () => { const i = items.findIndex(x => x.id === b.dataset.fdel); items.splice(i, 1); save({ custom: custom() }); }; });
+  $("modalbox").querySelectorAll("[data-fdel]").forEach(b => { b.onclick = () => save(() => { const gone = items.find(x => x.id === b.dataset.fdel); return { custom: custom().filter(x => !gone || x.url !== gone.url) }; }); });
   $("fd-test").onclick = async () => {
     $("fd-res").textContent = "Checking…";
     const r = await api("/api/feeds/test", { url: $("fd-url").value });
@@ -261,6 +266,6 @@ async function feedsModal() {
     if (!$("fd-lang").value && r.lang) $("fd-lang").value = r.lang;
     $("fd-res").innerHTML = `<span class="ok">✓ ${esc(r.title || "Feed")}</span> · ${plural(r.count, "headline")}${r.newest ? " · newest " + esc(ago(r.newest)) : ""}${r.lang ? " · language " + esc(r.lang.toUpperCase()) : ""}<ul class="fdlat">${(r.latest || []).map(t => `<li>${esc(t)}</li>`).join("")}</ul>`;
   };
-  $("fd-add").onclick = () => save({ custom: custom().concat({ url: $("fd-url").value, name: $("fd-name").value, lang: $("fd-lang").value || "en" }) });
+  $("fd-add").onclick = () => { $("fd-add").disabled = true; save(() => ({ custom: custom().concat({ url: $("fd-url").value, name: $("fd-name").value, lang: $("fd-lang").value || "en" }) })).then(ok => { if (!ok && $("fd-add")) $("fd-add").disabled = false; }); };
 }
 

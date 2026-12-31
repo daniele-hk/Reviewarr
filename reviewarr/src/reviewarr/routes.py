@@ -217,12 +217,26 @@ def api_home():
                        "excerpt": diary.excerpt(r["body"], 240), "backdrop": img_url(i, "backdrop") if i else ""})
     from .recap import home_box
     from .stats import month_summary
-    today = date.today()
-    coming = mark_followed(calendar_events(today, today + timedelta(days=13), user_regions(who)), who)
+    try:   # 0.9.9: Home never waits for Radarr, Sonarr or TMDB (after an update nothing is kept yet): the page asks coming alone
+        with netguard.kept_only() as k:
+            coming, later = home_coming(who), k.stale
+    except netguard.Busy:
+        coming, later = [], True
     return jsonify(queue=[dict(brief(i, rolled, tm, reviews), watched_at=best_watched_at(i, lp)) for i in q[:30]], queue_n=len(q), start="" if q else start_hint(who),
-                   drafts=draft_rows(who)[:30], recent=recent, coming=coming[:40], calendar_sources=calendar_sources(),
+                   drafts=draft_rows(who)[:30], recent=recent, coming=coming, coming_later=later, calendar_sources=calendar_sources(),
                    new=[brief(i, rolled, tm, reviews) for _at, i in arrivals(most=40)], reviews_n=sum(r["told"] for r in reviews.values()), scanned_at=lib["scanned_at"], library_n=len(lib["items"]),
                    month=month_summary(who, lp_user, list(reviews.values())), recap=home_box(who))
+
+
+def home_coming(who):
+    today = date.today()
+    return mark_followed(calendar_events(today, today + timedelta(days=13), user_regions(who)), who)[:40]
+
+
+@bp.get("/api/home/coming")
+def api_home_coming():
+    """Coming up of Home, when /api/home had nothing kept to show or only an old copy."""
+    return jsonify(ok=True, coming=home_coming(owner()))
 
 
 def calendar_sources():
@@ -1777,12 +1791,38 @@ def api_tags():
     return jsonify(tags=[{"tag": t, "count": n} for t, n in rows])
 
 
+def _tags_change(who, ref, b):
+    """0.9.9: {add, remove}: only what was clicked, so a tag added meanwhile on another device stays."""
+    add, rem = b.get("add") or [], b.get("remove") or []
+    if not isinstance(add, list) or not isinstance(rem, list):
+        return jsonify(ok=False, msg="Tags expected"), 400
+    try:
+        add, rem = [_tag_clean(t) for t in add[:TAGS_PER_ITEM]], {str(t).strip().lower() for t in rem[:200]}
+    except ValueError as e:
+        return jsonify(ok=False, msg=str(e)), 400
+    with db() as c:
+        c.execute("BEGIN IMMEDIATE")
+        new, have = [], set()
+        for t in [r[0] for r in c.execute("SELECT tag FROM tags WHERE owner = ? AND ref = ? ORDER BY tag", (who, ref)) if r[0].lower() not in rem] + add:
+            if t.lower() not in have:
+                have.add(t.lower())
+                new.append(t)
+        if add and len(new) > TAGS_PER_ITEM:
+            return jsonify(ok=False, msg="At most %d tags per title" % TAGS_PER_ITEM), 400
+        c.execute("DELETE FROM tags WHERE owner = ? AND ref = ?", (who, ref))
+        c.executemany("INSERT INTO tags (owner, ref, tag) VALUES (?,?,?)", [(who, ref, t) for t in new])
+        c.commit()
+    return jsonify(ok=True, tags=sorted(new, key=str.lower))
+
+
 @bp.post("/api/tags")
 def api_tags_set():
     b = body()
     ref = str(b.get("ref", ""))
     if not ref or not find(None, ref):
         return jsonify(ok=False, msg="Title not found"), 404
+    if "add" in b or "remove" in b:
+        return _tags_change(owner(), ref, b)
     clean, seen_l = [], set()
     if not isinstance(b.get("tags") or [], list):
         return jsonify(ok=False, msg="Tags expected"), 400
@@ -1818,7 +1858,12 @@ def me_assistant():
 
 @bp.post("/api/me/assistant")
 def me_assistant_save():
-    p, err = ai.save_ai_prefs(owner(), body())
+    b, same = body(), lambda v: text(v).replace("\r\n", "\n").strip()
+    if "instructions" in b and "seen" in b:   # 0.9.9: seen: the instructions the page was opened with; newer ones are never replaced without asking
+        cur = ai.ai_prefs(owner())["instructions"]
+        if same(cur) not in (same(b["seen"]), same(b["instructions"])):
+            return jsonify(ok=False, need="newer", instructions=cur, msg="Your instructions were changed on another page or device"), 409
+    p, err = ai.save_ai_prefs(owner(), b)
     if err:
         return jsonify(ok=False, msg=err), 400
     return jsonify(ok=True, prefs=p, label=ai.button_label(p))

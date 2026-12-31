@@ -5,7 +5,7 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 ## 0.9.9 · Not released yet
 
 ### Better
-- **My reviews**: every review is a cinema ticket, with your rating, the day and the quick notes on the stub. At most three in a row, with more room.
+- **My reviews**: every review is a cinema ticket, with your rating and the day on the stub. At most three in a row, with more room.
 - **The page of a review** looks like the page of a magazine: a larger title, a large first letter, and your rating with its day as a stamp.
 - **Home**: the headings are a little larger.
 - **Recently added** on Home (it was *New since the last scan*) always shows the last titles that reached the library, the newest first. They no longer leave the row once opened.
@@ -22,6 +22,15 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - Updated components.
 
 ### Fixed
+- **After an update** the first page no longer stays on *Loading*: Home opens at once, and *Coming up* fills in when Radarr, Sonarr and TMDB have answered. A page that takes more than 12 seconds offers a button to open it again.
+- **Two devices**: tags, custom filters of the library, review sites, feeds and the words of the Diary keep what was added on the other device. For the instructions of the assistant Reviewarr asks which text to keep.
+- **Review assistant**: instructions you typed and did not save are still there when you come back.
+- **Spotlight**: when your feeds could not be read, adding one no longer removes the others.
+- **Reviews** that start with a quotation mark have the large first letter too.
+- **Notifications**: the page goes on working when the server does not answer after a test, what you typed for a new channel stays, and a long error no longer goes past the edge on the phone.
+- *Everything is in order*, *No plays here yet* and similar lines no longer show when the server did not answer.
+- Pressing *Save* twice no longer makes two channels or two filters.
+- **Small screens**: long folders and titles stay inside the page in Settings and in *Library sync*.
 - **Quick notes**: a note open on two devices is never written over: both texts are kept.
 - **Comments**: what you are writing is still there when you come back to the review.
 - Following a whole saga, and the other changes made with one click, say so when they could not be saved.

@@ -11,7 +11,7 @@ const draftKey = (ref, t) => "draft|" + ref + "|" + (t ? rvDraftKey(t) : "");   
 const noteKey = (ref, id) => "note|" + ref + "|" + (id == null ? "" : id);
 
 /* somebody signed out, or somebody else signed in: nothing is sent in another name */
-function forgetWords() { UNSENT.clear(); cmKept.clear(); }   // comments.js
+function forgetWords() { UNSENT.clear(); cmKept.clear(); asKept = null; }   // comments.js, assistant.js
 function unsentWhat(x, first) {   // first: at the start of a sentence
   const s = x.what || "what you wrote about " + x.name;
   return first ? s[0].toUpperCase() + s.slice(1) : s;
@@ -65,6 +65,6 @@ function unsentTell(key) {
   if (x) toast(x.refused ? unsentWhat(x, true) + " was not saved: " + x.refused : unsentWhat(x, true) + " is not saved yet: keep Reviewarr open, it tries again by itself", true);
 }
 window.addEventListener("online", () => { if (UNSENT.size) { unsentWait = 0; unsentTry(); } });
-window.addEventListener("beforeunload", e => { if (cmKept.size || [...UNSENT.values()].some(x => !x.quiet)) { e.preventDefault(); e.returnValue = ""; } });
+window.addEventListener("beforeunload", e => { if (cmKept.size || asKept != null || [...UNSENT.values()].some(x => !x.quiet)) { e.preventDefault(); e.returnValue = ""; } });
 /* the tab is left or closed in the second before a draft goes out by itself */
 document.addEventListener("visibilitychange", () => { if (!document.hidden) return; if (E && E.fresh) saveDraft(true); if (prefsFresh) sendPrefs(true); });

@@ -538,4 +538,4 @@ def test_notifications_have_no_on_switch_and_email_has_its_icon():
     assert "data-ron" not in nr and "const on = app || cur.length > 0" in nr and 'c.kind === "email"' in nr
     sw = open(os.path.join(st, "serverwatch.js"), encoding="utf-8").read()
     assert '$("del-no").onclick = () => openOnServer(key, name, true)' in sw and 'srvLast.key === key' in sw
-    assert 'MAIL_SVG' in open(os.path.join(st, "app.js"), encoding="utf-8").read()
+    assert 'MAIL_SVG' in open(os.path.join(st, "channels.js"), encoding="utf-8").read()

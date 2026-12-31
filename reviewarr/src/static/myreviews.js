@@ -51,7 +51,7 @@ async function viewReviews(soft) {
     const nNot = all.filter(r => !(r.posted || []).length).length;
     const eye = r => people && r.shared ? `<span class="sh-on" title="${esc(r.covered ? "Shared, but covered: say whether it contains spoilers" : "Shared with the people here")}">${ico("eye")}${r.covered ? " spoilers?" : ""}</span>` : "";
     const marks = (r, room = 200) => eye(r) + pmarks(r, room);
-    // a card is a cinema ticket (0.9.9): the rating, the day and the notes are on its stub. One line for the marks: what the eye and the tags leave free on the narrowest one
+    // a card is a cinema ticket (0.9.9): the rating and the day are on its stub, the notes just before it. One line for the marks: what the eye and the tags leave free on the narrowest one
     const cardRoom = r => (lpOn() ? 160 : 190) - (eye(r) ? (r.covered ? 84 : 24) : 0) - ((r.tags || []).length ? 34 : 0);
     const listRoom = r => lpOn() ? 160 - (eye(r) ? (r.covered ? 84 : 24) : 0) - (qnShort(r) ? 48 : 0) : 200;
     const pmarks = (r, room) => selecting || showMarks ? (postedMarks(r.posted, sites, room) || (selecting ? '<span class="dim small">not posted</span>' : "")) : "";
@@ -66,10 +66,10 @@ async function viewReviews(soft) {
     else if (mode === "banner") body = `<div class="banners">${vis.map(r => pick(bannerCard(asItem(r), (LEVEL[r.level] || "") + " · " + fmtDate(r.created) + (r.rating != null ? " · " + fmtN(r.rating) + "/10" : "") + rvMany(r), (r.title ? r.title + " · " : "") + (r.body || ""),
       `<a class="btn btn-p btn-s" href="${titleHref(r)}">Read</a>${marks(r)}${qnPill(r)}`), "bn", r)).join("")}</div>`;
     else body = `<div class="rcards">${vis.map(r => `<a class="rc${sel.has(r.ref) ? " sel" : ""}" data-ref="${esc(r.ref)}" href="${titleHref(r)}">${selecting ? `<span class="rcchk" aria-hidden="true">✓</span>` : ""}${poster(r.poster, r.label)}<div class="tx">
-        <span class="small muted rcl" title="${esc(r.label)}">${esc(r.label)} · ${esc(LEVEL[r.level] || "")}${esc(rvMany(r))}</span>
+        <div class="rct"><span class="small muted rcl" title="${esc(r.label)}">${esc(r.label)} · ${esc(LEVEL[r.level] || "")}${esc(rvMany(r))}</span>${qnPill(r)}</div>
         <h4>${esc(r.title || "(no title)")}</h4><p>${esc(r.body || "")}</p>
         <div class="ft">${marks(r, cardRoom(r))}${(r.tags || []).length ? `<span class="pmore" title="${esc(r.tags.map(t => "#" + t).join(", "))}"># ${esc(r.tags.length)}</span>` : ""}</div></div>
-        <div class="stub">${qnPill(r)}${r.rating != null ? `<b class="score ${esc(mrc(r.rating))}">${esc(fmtN(r.rating))}</b>` : ""}<span class="when">${esc(fmtDate(r.created))}</span></div></a>`).join("")}</div>`;
+        <div class="stub">${r.rating != null ? `<b class="score ${esc(mrc(r.rating))}">${esc(fmtN(r.rating))}</b>` : ""}<span class="when">${esc(fmtDate(r.created))}</span></div></a>`).join("")}</div>`;
     const phone = lpOn(), chip = ([k, l]) => `<button type="button" class="chip ${esc(kind === k ? "on" : "")}" data-k="${esc(k)}">${esc(l)}<b>${esc(all.filter(r => match(r, k)).length)}</b></button>`;
     const kindsOn = kinds.filter(([k]) => !["season", "episode"].includes(k) || kind === k || all.some(r => match(r, k)));   // 0.9.6: seasons and episodes only when there are some
     // 0.9.9: the filters that are not a kind of title, together under one pill; the next ones go here too
