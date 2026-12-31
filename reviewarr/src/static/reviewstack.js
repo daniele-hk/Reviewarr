@@ -137,6 +137,7 @@ async function rvDelete() {
   const t = E.target, e = E, page0 = T, still = pageStill();
   const only = T.review && !T.review.told;   // a rating alone
   const x = t && t.mode === "older" ? rvList().find(v => v.id === t.id) : T.review;   // the review on the page: the server refuses when it is another by now
+  await dropUnsent(draftKey(T.ref, t));   // unsaved.js
   const r = await api("/api/reviews/delete", Object.assign({ ref: T.ref, seen: (x || {}).updated || "" }, t && t.mode === "older" ? { older: t.id } : {}));
   if (!r.ok) { toast(r.msg || "Could not delete", true); return; }
   if (!still() || T !== page0 || E !== e) { toast("Review deleted"); return; }   // another page is open

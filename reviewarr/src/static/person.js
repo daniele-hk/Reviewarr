@@ -95,7 +95,7 @@ async function viewPerson(name) {
   (p.name.toLowerCase() === name.toLowerCase() ? memo.f : personData(p.name).f).then(f => {
     if ($("pbio") && !f.bio) $("pbio").remove();   // no biography: the placeholder goes away
     if (f.found == null) PERSON_MEMO.delete(p.name.toLowerCase());   // not read: asked again at the next visit
-    if (!f.found || !$("pftabs")) { if (!items.length && $("pfbody")) $("pfbody").innerHTML = f.tmdb === false ? needBox("The filmography", "tmdb", "Every movie and show of a person comes from TMDB.") : '<div class="empty small">No filmography found.</div>'; return; }
+    if (!f.found || !$("pftabs")) { if (!items.length && $("pfbody")) $("pfbody").innerHTML = f.tmdb === false ? needBox("The filmography", "tmdb", "Every movie and show of a person comes from TMDB.") : `<div class="empty small">${esc(f.found === false ? "No filmography found." : "The filmography could not be read. Open the page again in a moment.")}</div>`; return; }
     if (f.bio && $("pbio")) {   // a few lines; More shows the rest (TMDB biographies are short enough)
       const b = $("pbio"); b.classList.remove("pwait"); b.removeAttribute("aria-busy"); b.textContent = f.bio;
       if (f.bio.length > 650) { b.classList.add("clamp"); b.insertAdjacentHTML("afterend", '<a class="score small" href="#" id="pbmore">More</a>');

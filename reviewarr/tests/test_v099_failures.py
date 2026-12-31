@@ -76,3 +76,45 @@ def test_large_screens_keep_one_line():
 def test_dates_are_written_as_everywhere():
     assert re.search(r"const fmtWhen = \(s, secs\) => s \? fmtDate\(s\)", read("app.js"))
     assert "fmtWhen(e.at, true)" in read("secsettings.js")   # the seconds matter in the event log
+
+
+# ---------------------------------------------------------------- unsaved.js: words the server could not take
+def test_words_that_are_not_saved_are_kept_and_sent_again():
+    js, rv, notes = read("unsaved.js"), read("review.js"), read("notes.js")
+    assert "if (!r.ok && !e.saving)" in rv and "keepUnsent(slot" in rv and "keepUnsent(slot" in notes
+    assert "unsentInto(j);" in read("app.js")   # a title opened again shows them
+    assert 'addEventListener("beforeunload"' in js and "if (UNSENT.size)" in js
+    save = rv[rv.index("async function saveReview"):]
+    assert save.index("await dropUnsent(slot)") < save.index('api("/api/reviews", data)')   # an old draft never comes back after the review
+    assert "await dropUnsent(draftKey(T.ref, t))" in read("reviewstack.js")
+    assert "E.fresh || UNSENT.has(slot)" in rv   # leaving a page writes only what changed: not over a text written on another device
+
+
+def test_unsaved_words_stay_in_memory_and_go_with_the_session():
+    js, app = read("unsaved.js"), read("app.js")
+    assert "localStorage" not in js and "sessionStorage" not in js and "indexedDB" not in js
+    assert "!ME.user" in js   # nothing is sent for nobody
+    again = app[app.index("function startAgain("):app.index("async function refreshAuth(")]
+    assert again.index("UNSENT.clear()") < again.index("location.reload()")
+    assert "ME.user !== tabUser) { UNSENT.clear();" in app   # somebody else signed in: never sent in their name
+
+
+def test_a_failed_reading_of_the_assistant_is_not_kept():
+    assert "if (a.prefs) ASSIST = a;" in read("app.js") and "if (notRead(a.prefs, a)) return;" in read("app.js")
+
+
+def test_the_sign_in_box_waits_for_every_script():
+    boot = read("app.js").split("/* ---------------- boot ---------------- */")[1]
+    assert boot.index("DOMContentLoaded") < boot.index("showLogin()")
+    assert read("index.html").index("/static/app.js") < read("index.html").index("/static/palette.js")   # why it has to
+
+
+def test_lists_that_could_not_be_read_are_not_empty_ones(client):
+    assert "!r.titles" in read("palette.js") and "if (!r.items)" in read("notices.js") and "if (!j.items)" in read("account.js") and "f.found === false" in read("person.js")
+    assert client.get("/api/search?q=zzzz").json["titles"] == [] and client.get("/api/notices").json["items"] == []
+    assert isinstance(client.get("/api/me/sessions").json["items"], list)
+
+
+def test_drafts_and_notes_refuse_who_is_not_signed_in(anon):
+    for path in ("/api/drafts", "/api/notes"):
+        assert anon.post(path, json={"ref": "x", "body": "y"}, headers={"X-CSRF-Token": anon.csrf}).status_code == 401

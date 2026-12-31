@@ -271,6 +271,7 @@ function agentName(a) {
 async function renderSessions() {
   const box = $("sess"); if (!box) return;
   const j = await api("/api/me/sessions"), items = j.items || [];
+  if (!j.items) { box.innerHTML = `<p class="small muted">${esc(j.msg || "Your devices could not be read.")}</p>`; return; }
   box.innerHTML = items.map(s => `<div class="srw"><div class="srl"><b>${esc(agentName(s.agent))}</b>
       <small>${esc(s.ip || "")} · last used ${esc(ago(s.seen))} · signed in ${esc(fmtDate(s.created))}</small></div>
       <div class="src">${s.current ? '<span class="small muted">This one</span>' : `<button class="btn-g btn-s btn-d" data-send="${esc(s.id)}">Sign out</button>`}</div></div>`).join("")

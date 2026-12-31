@@ -44,6 +44,7 @@ function apiChoices(a, cur) {
 async function setAssistant() {
   ASSIST = null;
   const a = await loadAssistant(), p = a.prefs;
+  if (!p) return boxFailed(sbox(), a.msg, setAssistant);
   let openId = "";
   ($("aipart") || sbox()).innerHTML = `<div class="cols2"><div class="panel" id="aspanel"><h3>Review assistant</h3><p class="note">Your own settings: other users never see them.</p>
     <div class="form" style="max-width:none">

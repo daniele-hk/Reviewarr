@@ -52,7 +52,7 @@ const NAMES = {
   cut: (t, r) => `<span class="d-nm d-nm-cut">${t.split(" ").map(w => `<i>${[...w].map(c => { const dark = r() < .2; return `<u class="${esc(dark ? "d-k" : "")}" style="${dark ? "" : "background:" + pick(r, ["#fff", "#f2d27c", "#f3a79b", "#c9d4f5", "#efe9da"]) + ";"}font:${pick(r, ["400 18px Abril Fatface,Georgia", "700 17px Arial", "400 17px Special Elite,Courier New", "900 18px Impact,Arial"])};transform:rotate(${rnd(r, -8, 8)}deg)">${esc(r() > .5 ? c.toUpperCase() : c)}</u>`; }).join("")}</i>`).join(" ")}</span>`,
 };
 function showName(i) {
-  const t = String(i.title || "").slice(0, 60), r = rng(i.seed + "name"), k = Object.keys(NAMES).filter(x => x !== "cut" || t.length <= 18);
+  const whole = String(i.title || ""), t = whole.length > 60 ? whole.slice(0, 59).replace(/\s+\S*$/, "") + "…" : whole, r = rng(i.seed + "name"), k = Object.keys(NAMES).filter(x => x !== "cut" || t.length <= 18);
   const up = i.v === "fan" ? `margin-top:calc(${[-37, -35, -34, -30][Math.min(i.eps.length, 4) - 1]}% + 19px);` : "";   // under the frames, however many are fanned out
   return t ? `<div class="d-nmw ${esc("d-of-" + i.v)}" style="${up}transform:rotate(${rnd(r, -3.5, 3.5).toFixed(1)}deg)">${NAMES[pick(r, k)](t, r)}</div>` : "";
 }

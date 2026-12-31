@@ -51,16 +51,24 @@ function pushRatingSoon() {
     else if (r && !r.ok && r.msg) toast(r.msg, true);
   }, 1500);
 }
-const saveDraftSoon = () => { (draftTimer = draftTimer || debounce(saveDraft, 1200))(); };   // debounce comes from app.js, loaded after this file
+const saveDraftSoon = () => { if (E) E.fresh = true; (draftTimer = draftTimer || debounce(saveDraft, 1200))(); };   // debounce comes from app.js, loaded after this file
 let draftSent = null;   // the draft on its way to the server: Save waits for it, or it would come back after the review
-async function saveDraft() {
+async function saveDraft(keep) {
   if (!E || !E.dirty || !T || E.saving) return;
   // 0.9.6: a second review and an earlier one have a draft of their own (reviewstack.js). What is sent is what is kept: meanwhile the page may show another one
   const e = E, t = T, target = E.target, d = { title: E.title, body: E.body, notes: E.notes, rating: E.rating, ...shArgs() };
   if (target) d.written = E.written || "";
-  const r = await (draftSent = api("/api/drafts", { ref: t.ref, key: t.key, ...d, ...rvSaveArgs() }));
+  const data = { ref: t.ref, key: t.key, ...d, ...rvSaveArgs() }, slot = draftKey(t.ref, target);
+  e.fresh = false;
+  const r = await (draftSent = dropUnsent(slot).then(() => api("/api/drafts", data, { keep: keep === true })));
+  if (!r.ok && !e.saving) {   // unsaved.js: kept, and sent again until it is taken
+    const kept = { ...d, updated: new Date().toISOString() };
+    keepUnsent(slot, { path: "/api/drafts", data, name: t.label || t.title || "this title", refused: r.away ? "" : r.msg || "refused", ref: t.ref, target, d: kept });
+    rvKeepDraft(t, target, kept); unsentShow();
+    return;
+  }
   if (!r.ok || E !== e || e.target !== target) { if (r.ok) rvKeepDraft(t, target, { ...d, updated: r.at }); return; }
-  e.savedAt = new Date(); const s = $("e-saved"); if (s) s.textContent = "● Draft saved automatically · " + e.savedAt.toLocaleTimeString();
+  e.savedAt = new Date(); unsentShow(); const s = $("e-saved"); if (s) s.textContent = "● Draft saved automatically · " + e.savedAt.toLocaleTimeString();
   rvKeepDraft(t, target, { ...d, updated: r.at });
 }
 /* the service "Generate here" writes with: the one chosen in Settings, else the first that is ready (the user's own come first) */
@@ -142,6 +150,7 @@ function renderEditor() {
   if ($("lpsheet")) lpPanelWire();
   lpRedraw("e-body", renderTab);
   const touch = () => { E.dirty = true; saveDraftSoon(); };
+  unsentShow();   // unsaved.js
   shRowWire(touch);
   $("rate").onclick = e => { const s = e.target.closest("[data-v]"); if (!s) return; const v = Number(s.dataset.v); E.rating = E.rating === v ? null : v; document.querySelectorAll("#rate span").forEach(x => x.classList.toggle("on", Number(x.dataset.v) === E.rating)); edDone(); touch(); pushRatingSoon(); };
   // 0.8.14: the switch lives in Settings › Reviews (Also set my rating on the servers); a rating goes out as soon as it is picked
@@ -155,7 +164,8 @@ function renderEditor() {
   if ($("e-cancel")) $("e-cancel").onclick = async () => {
     if (rvDraft()) {
       if (!await ask(E.target && E.target.mode === "again" ? "Throw away the draft of the new review? The one you wrote before stays." : "Throw away the draft and go back to the saved version?", "Throw away", true)) return;
-      E.dirty = false;   // nothing saves it again meanwhile
+      E.dirty = E.fresh = false;   // nothing saves it again meanwhile
+      await dropUnsent(draftKey(T.ref, E.target));
       const r = await api("/api/drafts/delete", { ref: T.ref, ...rvSaveArgs() });
       if (!r.ok) { toast(r.msg || "Could not delete the draft", true); return; }
       rvKeepDraft(T, E.target, null);
@@ -169,7 +179,7 @@ function renderEditor() {
   };
   if (T.in_library) wireAssistant();
   wireQnEditor(); wireQnAi(); wireImpSwitch();   // notes.js
-  leaveHook = async () => { if (E && E.dirty) await saveDraft(); };
+  leaveHook = async () => { if (!E || !E.dirty || !T) return; const slot = draftKey(T.ref, E.target); if (E.fresh || UNSENT.has(slot)) await saveDraft(); unsentTell(slot); };
 }
 /* 0.9.6: the box of the assistant opens and closes in one movement of our own: it grows while the page glides just enough
    to show it whole above the bar of Save. The browser's own smooth scroll is short when the way is short (a tall screen),
@@ -274,12 +284,16 @@ async function saveReview(ev, noRating) {
   if (e.saving) return;   // a second click while it is being saved
   e.saving = true;   // no draft of a review that is being saved
   let r = {};
-  try { try { await draftSent; } catch (x) { /* the draft failed: the review is saved all the same */ } r = await api("/api/reviews", data); } finally { if (!r.ok) e.saving = false; }
+  E.fresh = false;
+  const slot = draftKey(t.ref, e.target);
+  try { try { await draftSent; await dropUnsent(slot); } catch (x) { /* the draft failed: the review is saved all the same */ } r = await api("/api/reviews", data); } finally { if (!r.ok) e.saving = false; }
   if (!here()) {   // another page is open: the answer is about the title of before, and touches nothing of this one
     if (r.ok) { toast((r.review && !r.review.told ? "Rating saved" : "Review saved") + (r.push_msg ? " · " + r.push_msg : ""), r.push_msg && !r.pushed); return; }
-    const d = await api("/api/drafts", { ref: data.ref, key: data.key, title: data.title, body: data.body, notes: e.notes, rating: data.rating, shared: data.shared, spoilers: data.spoilers,
-      ...(data.again ? { again: true } : data.older ? { older: data.older } : {}), ...(e.target ? { written: data.written } : {}) });
-    toast("The review of " + (t.label || t.title || "the title before") + " was not saved: " + (r.msg || "no answer") + (d.ok ? " It is kept as a draft." : ""), true);
+    const kept = { ref: data.ref, key: data.key, title: data.title, body: data.body, notes: e.notes, rating: data.rating, shared: data.shared, spoilers: data.spoilers,
+      ...(data.again ? { again: true } : data.older ? { older: data.older } : {}), ...(e.target ? { written: data.written } : {}) };
+    const d = await api("/api/drafts", kept);
+    if (d.away) keepUnsent(slot, { path: "/api/drafts", data: kept, name: t.label || t.title || "this title", refused: "", ref: t.ref, target: e.target, d: { ...kept, updated: new Date().toISOString() } });
+    toast("The review of " + (t.label || t.title || "the title before") + " was not saved: " + (r.msg || "no answer") + (d.ok ? " It is kept as a draft." : d.away ? " Keep Reviewarr open: it tries again by itself." : ""), true);
     return;
   }
   if (!r.ok) { if (r.same) rvSame(r, $("e-msg")); else if (r.need === "share") shTakenBack(r.msg); else if (r.need === "covered") shCovered(r.msg); else $("e-msg").textContent = r.msg || "Could not save"; return; }

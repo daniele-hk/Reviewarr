@@ -133,8 +133,16 @@ function qnFlush() {
     qnDirty = false;
     const sent = QN.text;
     if (!sent.trim() && QN.id == null) return;
-    const r = await api("/api/notes", { key: T.key, ref: T.ref, id: QN.id, body: sent });
-    if (!r.ok) { qnDirty = true; const s = $("qnst"); if (s) s.textContent = r.msg || "Not saved"; return; }
+    const t = T, slot = noteKey(t.ref, QN.id), data = { key: t.key, ref: t.ref, id: QN.id, body: sent };
+    await dropUnsent(slot);
+    const r = await api("/api/notes", data);
+    if (r.away) keepUnsent(slot, { path: "/api/notes", data, name: t.label || t.title || "this title", sent: a => {   // unsaved.js
+      if (T !== t) return;
+      T.notes = a.notes || [];
+      if (QN.key === t.key && QN.text === sent && QN.id === data.id) { QN.id = a.note ? a.note.id : null; qnDirty = false; }
+      qnCountUpdate(); qnRedraw();
+    } });
+    if (!r.ok) { qnDirty = true; const s = $("qnst"); if (s) s.textContent = r.away ? "Not saved yet, trying again…" : r.msg || "Not saved"; return; }
     T.notes = r.notes || [];
     QN.id = r.note ? r.note.id : null;
     if (!r.note && !QN.text.trim()) QN.text = "";

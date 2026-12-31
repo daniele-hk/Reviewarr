@@ -22,7 +22,8 @@ async function openBell(btn) {
   p.hidden = false;
   $("ntabs").innerHTML = ""; $("nlist").innerHTML = '<div class="small muted" style="padding:14px">Loading…</div>';
   const r = await api("/api/notices");
-  nbItems = r.items || []; nbTab = "new";   // 0.8.16: it always opens on New, even with nothing new
+  if (!r.items) { $("nlist").innerHTML = `<div class="nempty">${esc(r.msg || "The notifications could not be read.")}</div>`; $("nread").disabled = true; return; }
+  nbItems = r.items; nbTab = "new";   // 0.8.16: it always opens on New, even with nothing new
   bellDraw();
 }
 /* 0.8.16: two tabs, New (the unread ones) and Read (the last 40 read); a notice opened or ticked goes to Read */

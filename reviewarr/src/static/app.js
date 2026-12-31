@@ -62,9 +62,10 @@ async function api(path, body, opts = {}) {
     if (body instanceof FormData) o.body = body;
     else { o.headers["Content-Type"] = "application/json"; o.body = JSON.stringify(body); }
     o.headers["X-CSRF-Token"] = CSRF;
+    if (opts.keep && typeof o.body === "string" && o.body.length < 20000) o.keepalive = true;   // finished also when the tab is closed
   }
   let r;
-  try { r = await fetch(path, o); } catch (e) { return { ok: false, msg: "Cannot reach Reviewarr. Check your connection." }; }
+  try { r = await fetch(path, o); } catch (e) { return { ok: false, away: true, msg: "Cannot reach Reviewarr. Check your connection." }; }
   if (opts.raw) return r;
   let j = {};
   try { j = await r.json(); } catch (e) { /* not JSON */ }
@@ -73,6 +74,7 @@ async function api(path, body, opts = {}) {
     return api(path, body, Object.assign({}, opts, { again: (opts.again || 0) + 1 }));
   }
   if (!r.ok && j.ok === undefined) j.ok = false;
+  if (r.status >= 500 || r.status === 429) j.away = true;   // worth asking again later (unsaved.js)
   if (r.ok && typeof j.csrf === "string") CSRF = j.csrf;   // a new session id after a change of password or 2FA
   if (r.status === 401 && j.login) {   // sent with the session from before such a change: this browser has a new one
     if (!opts.retried && tabUser) { await refreshAuth(); if (ME.user) return api(path, body, Object.assign({}, opts, { retried: true })); }
@@ -215,7 +217,7 @@ const tabs = window.BroadcastChannel ? new BroadcastChannel("reviewarr") : null;
 if (tabs) tabs.onmessage = async () => {
   const had = ME && ME.user;
   await refreshAuth();
-  if (ME.user && !$("login").hidden) location.reload();   // the sign-in box of this tab is of no use any more
+  if (ME.user && !$("login").hidden) { UNSENT.clear(); location.reload(); }   // the sign-in box of this tab is of no use any more
   else if (had && !ME.user) poll();   // signed out: it opens the sign-in box
 };
 const tellTabs = () => { if (tabs) tabs.postMessage("who"); };
@@ -232,7 +234,7 @@ const pageGone = () => new Promise(() => {});
 async function pageApi(url) { const still = pageStill(), j = await api(url); return still() ? j : pageGone(); }
 /* signed out, here or by itself: the page starts again, so no window, answer or text of the one before stays in memory */
 function startAgain(msg) {
-  forgetDevice();
+  forgetDevice(); UNSENT.clear();
   try { sessionStorage.clear(); if (msg && msg !== "Login required") sessionStorage.setItem("rv.said", msg); } catch (e) { /* storage off */ }
   document.body.classList.add("boot"); page.innerHTML = "";
   location.reload();
@@ -241,7 +243,7 @@ async function refreshAuth() {
   const a = await api("/api/auth/status");
   CSRF = a.csrf || CSRF; VERSION = a.version || VERSION;
   ME = { user: a.user, role: a.role, required: true, mfa: !!a.mfa, onboard: !!a.onboard, setup: !!a.setup, must_change: !!a.must_change, code_only: !!a.code_only, code_name: !!a.code_name };
-  if (ME.user && tabUser && ME.user !== tabUser) { try { sessionStorage.clear(); } catch (e) { /* storage off */ } location.reload(); await new Promise(() => {}); }   // somebody else signed in: nothing the pages of the one before kept in memory stays
+  if (ME.user && tabUser && ME.user !== tabUser) { UNSENT.clear(); try { sessionStorage.clear(); } catch (e) { /* storage off */ } location.reload(); await new Promise(() => {}); }   // somebody else signed in: nothing the pages of the one before kept in memory stays
   tabUser = ME.user || tabUser;
   if (ME.user) document.body.classList.remove("boot");   // index.html: the empty app is not shown before the sign-in box
   $("meName").textContent = ME.user || "Signed out";
@@ -727,7 +729,13 @@ page.addEventListener("click", async e => {
    TITLE PAGE (review, editor, seasons / episodes, cast)
    ====================================================================== */
 let T = null, E = null, ASSIST = null;
-async function loadAssistant() { if (!ASSIST) ASSIST = await api("/api/me/assistant"); return ASSIST; }
+/* an answer without the settings is not kept: every title page would fail until a reload */
+async function loadAssistant() {
+  if (ASSIST) return ASSIST;
+  const a = await api("/api/me/assistant");
+  if (a.prefs) ASSIST = a;
+  return a;
+}
 
 /* the previous / next season or episode are read ahead (data, cover and backdrop): the arrows open them at once,
    without the coloured placeholder or the title showing for a moment */
@@ -766,9 +774,11 @@ async function viewTitle(q, edit, kids) {
   if (q.key && j.key !== q.key && /^m\d/.test(q.key)) { trailMoved(j.key); return; }   // 0.9.1: a title added by hand that is in the library now
   if (j.mine_key) { trailMoved(j.mine_key); return; }   // 0.8.9: you added it: your own page
   T = j;
+  unsentInto(j);   // unsaved.js
   recentAdd(j);   // palette.js: the last titles opened
-  await loadAssistant();
+  const a = await loadAssistant();
   if (!still()) return pageGone();
+  if (notRead(a.prefs, a)) return;
   const hasKids = j.level === "show" || j.level === "season";
   const startTab = !hasJournal(j) ? (hasKids && j.children.length ? "kids" : "none")   // 0.8.9: nothing to review on a title that is not yours
     : edit ? "edit" : (kids && j.level === "show") || (j.level === "season" && j.children.length) ? "kids" : "review";   // 0.8.2: a season opens on its episodes
@@ -1593,6 +1603,8 @@ async function saveRules(part) {
 /* ---------------- boot ---------------- */
 (async () => {
   const a = await refreshAuth();
+  // the scripts after this one are needed too: a quick answer came before them, and the sign-in box stayed empty
+  if (document.readyState === "loading") await new Promise(go => document.addEventListener("DOMContentLoaded", go, { once: true }));
   if (a.setup) { showSetup(a.setup_open ? a.setup_minutes : 0, a.code_only); return; }
   if (!a.user) { showLogin(); return; }
   if (a.must_change) { showMustChange(); return; }

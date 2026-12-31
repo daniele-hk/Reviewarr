@@ -19,6 +19,11 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - Updated components.
 
 ### Fixed
+- **Reviews and quick notes**: what you write while the server does not answer is no longer lost. The editor says *Not saved yet, trying again…*, it is saved by itself as soon as possible, and closing the tab asks first.
+- Title pages open again after the server did not answer once, without reloading.
+- The sign-in box no longer stays empty now and then.
+- The search, the bell, a person's filmography and your devices say when they could not be read, instead of looking empty.
+- **Diary**: a long title ends at a whole word.
 - A page that cannot be opened says so, with *Try again*, instead of loading for ever or looking empty (*0 reviews*, *not in your library any more*) while the server does not answer.
 - **Stats** says where the viewing history really comes from (it always said Tautulli).
 - **Stats** on smaller screens: *Hot takes* shows the title, with the title of your review under it, and *About you* has room for the whole text. Large screens stay as they were.
