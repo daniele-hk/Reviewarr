@@ -85,7 +85,7 @@ def test_words_that_are_not_saved_are_kept_and_sent_again():
     assert "unsentInto(j);" in read("app.js")   # a title opened again shows them
     assert 'addEventListener("beforeunload"' in js and "if (UNSENT.size)" in js
     save = rv[rv.index("async function saveReview"):]
-    assert save.index("await dropUnsent(slot)") < save.index('api("/api/reviews", data)')   # an old draft never comes back after the review
+    assert save.index("await dropUnsent(slot)") < save.index('opReview(e, data)')   # an old draft never comes back after the review
     assert "await dropUnsent(draftKey(T.ref, t))" in read("reviewstack.js")
     assert "E.fresh || UNSENT.has(slot)" in rv   # leaving a page writes only what changed: not over a text written on another device
 

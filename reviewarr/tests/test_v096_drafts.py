@@ -111,6 +111,6 @@ def test_no_draft_of_a_review_that_is_being_saved():
     """A slow save: the autosave waited in the wings and wrote the draft again after the review was saved."""
     from pathlib import Path
     js = (Path(__file__).resolve().parents[1] / "src/static/review.js").read_text(encoding="utf-8")
-    assert "!T || E.saving) return;" in js
+    assert "!T || E.saving || E.clash) return;" in js
     save = js[js.index("async function saveReview("):]
-    assert save.index("e.saving = true") < save.index("await draftSent") < save.index('api("/api/reviews", data)') < save.index("resetEditorFromSource()") < save.index("E.dirty = E.saving = false")
+    assert save.index("e.saving = true") < save.index("await draftSent") < save.index('opReview(e, data)') < save.index("resetEditorFromSource()") < save.index("E.dirty = E.saving = false")

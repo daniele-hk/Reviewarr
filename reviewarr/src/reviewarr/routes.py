@@ -1225,6 +1225,10 @@ def api_reviews_save():
         return jsonify(ok=False, msg="Invalid review"), 400
     if again and not title and not words:
         return jsonify(ok=False, msg="Write the new review first"), 400
+    if not again:   # 0.9.9: never over newer words of another page or device without asking
+        front = next((x for x in reviewstack.stack(me, ref, old) if x["id"] == (rid or 0)), None) if old else None
+        if reviewstack.newer(front, b.get("seen"), title, words):
+            return jsonify(ok=False, need="newer", msg=CHANGED_SINCE, newer=front, review=old, stack=reviewstack.stack(me, ref, old), more_drafts=reviewstack.drafts(me, ref)), 409
     if shared.taken_back(b, share, shared.shared_now(me, ref, "again" if again else str(rid or ""))):
         return jsonify(ok=False, need="share", msg="You made this review private from another page. Choose again who can read it, then save."), 409
     if shared.uncovers(b, share, shared.answer_now(me, ref, "again" if again else str(rid or ""))):
@@ -1498,11 +1502,15 @@ def api_drafts_save():
     target = reviewstack.target_of(b)
     if target is None:
         return jsonify(ok=False, msg="Invalid review"), 400
+    kept = reviewstack.drafts(who, ref).get(target) if target else _draft_of(who, ref)
+    if reviewstack.newer(kept, b.get("seen"), title, words, notes):   # 0.9.9: a newer draft of another page or device
+        return jsonify(ok=False, need="newer", msg="A newer draft was written on another page or device", draft=kept), 409
+    at = now()
     share = shared.draft_choice(b)
     if shared.taken_back(b, share, shared.shared_now(who, ref, target)):
         share = (0, share[1])
     if target:   # 0.9.6: a second review, or an earlier one, is kept while it is written too
-        w, at = text(b.get("written"), 10), now()
+        w = text(b.get("written"), 10)
         if not reviewstack.save_draft(who, ref, target, title, words, notes, rating, w if re.fullmatch(r"\d{4}-\d{2}-\d{2}", w) else "", at, share):
             return jsonify(ok=False, msg="Review not found"), 404
         return jsonify(ok=True, at=at)
@@ -1516,9 +1524,9 @@ def api_drafts_save():
                          notes=excluded.notes, rating=excluded.rating, updated=excluded.updated,
                          shared=excluded.shared, spoilers=excluded.spoilers""",
                       (who, ref, item["key"] if item else "", item["label"] if item else "", item["level"] if item else "",
-                       title, words, notes, rating, now()) + tuple(share))
+                       title, words, notes, rating, at) + tuple(share))
         c.commit()
-    return jsonify(ok=True, at=now())
+    return jsonify(ok=True, at=at)
 
 
 # 0.8.2 quick notes: private to the user (owner()), on a title of the library

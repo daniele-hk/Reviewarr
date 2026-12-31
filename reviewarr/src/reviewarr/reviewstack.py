@@ -197,6 +197,14 @@ def seen_as(owner, ref, rid, seen):
     return not r or (r[0] or "") == seen
 
 
+def newer(row, seen, *words):
+    """0.9.9: whether what is stored was changed since the page that saves over it was opened (seen: the last change it knew).
+    The same words are never another version (a save whose answer was lost). Nothing sent: not checked."""
+    if not isinstance(seen, str) or not row or (row["updated"] or "") == seen:
+        return False
+    return [str(row.get(k) or "").strip() for k in ("title", "body", "notes")[:len(words)]] != [w.strip() for w in words]
+
+
 def created_of(c, owner, ref, rid):
     r = c.execute("SELECT created FROM review_older WHERE id = ? AND owner = ? AND ref = ?", (int(rid), owner, ref)).fetchone()
     return r[0] if r else None

@@ -10,6 +10,10 @@ let unsentT = 0, unsentWait = 0, unsentRun = null;
 const draftKey = (ref, t) => "draft|" + ref + "|" + (t ? rvDraftKey(t) : "");   // reviewstack.js
 const noteKey = (ref, id) => "note|" + ref + "|" + (id == null ? "" : id);
 
+function unsentWhat(x, first) {   // first: at the start of a sentence
+  const s = x.what || "what you wrote about " + x.name;
+  return first ? s[0].toUpperCase() + s.slice(1) : s;
+}
 function keepUnsent(key, x) {
   UNSENT.set(key, x);
   if (!x.refused) unsentSoon();
@@ -34,9 +38,9 @@ async function unsentSend() {
     if (!ME.user || x.refused || UNSENT.get(key) !== x) continue;
     const r = await api(x.path, x.data);
     if (UNSENT.get(key) !== x) continue;   // replaced or thrown away meanwhile
-    if (r.ok) { UNSENT.delete(key); unsentWait = 0; if (x.sent) x.sent(r); toast("Saved: what you wrote about " + x.name); }
+    if (r.ok) { UNSENT.delete(key); unsentWait = 0; if (x.sent) x.sent(r); if (!x.quiet) toast("Saved: " + unsentWhat(x)); }
     else if (r.away) { unsentSoon(); break; }
-    else { x.refused = r.msg || "refused"; toast("What you wrote about " + x.name + " was not saved: " + x.refused, true); }
+    else { x.refused = r.msg || "refused"; if (r.need === "newer" && E && T && key === draftKey(T.ref, E.target)) E.clash = r.draft; toast(unsentWhat(x, true) + " was not saved: " + x.refused, true); }
   }
   unsentShow();
 }
@@ -46,6 +50,7 @@ function unsentShow() {
   if (!s) return;
   if (!x && s.classList.contains("off")) s.textContent = "● Draft saved automatically · " + new Date().toLocaleTimeString();
   s.classList.toggle("off", !!x);
+  if (x && E.clash) { s.innerHTML = '● Not saved: there is a newer draft. <button type="button" class="linkbtn" id="op-choose">Choose which one to keep</button>'; return; }
   if (x) s.textContent = x.refused ? "● Not saved: " + x.refused : "● Not saved yet, trying again…";
 }
 /* a title opened again before its words were saved: they are in the editor, as a draft */
@@ -55,9 +60,9 @@ function unsentInto(title) {
 /* another page is opened: said once, so nobody closes the tab */
 function unsentTell(key) {
   const x = UNSENT.get(key);
-  if (x) toast(x.refused ? "What you wrote about " + x.name + " was not saved: " + x.refused : "What you wrote about " + x.name + " is not saved yet: keep Reviewarr open, it tries again by itself", true);
+  if (x) toast(x.refused ? unsentWhat(x, true) + " was not saved: " + x.refused : unsentWhat(x, true) + " is not saved yet: keep Reviewarr open, it tries again by itself", true);
 }
 window.addEventListener("online", () => { if (UNSENT.size) { unsentWait = 0; unsentTry(); } });
-window.addEventListener("beforeunload", e => { if (UNSENT.size) { e.preventDefault(); e.returnValue = ""; } });
+window.addEventListener("beforeunload", e => { if ([...UNSENT.values()].some(x => !x.quiet)) { e.preventDefault(); e.returnValue = ""; } });
 /* the tab is left or closed in the second before a draft goes out by itself */
-document.addEventListener("visibilitychange", () => { if (document.hidden && E && E.fresh) saveDraft(true); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) return; if (E && E.fresh) saveDraft(true); if (prefsFresh) sendPrefs(true); });

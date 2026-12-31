@@ -20,6 +20,8 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 
 ### Fixed
 - **Reviews and quick notes**: what you write while the server does not answer is no longer lost. The editor says *Not saved yet, trying again…*, it is saved by itself as soon as possible, and closing the tab asks first.
+- **The same review on two devices**: a review or a draft left open on one device no longer replaces a newer one written on another. Reviewarr shows the newer text and asks which one to keep.
+- **Diary**: a page you arranged while the server does not answer is saved by itself as soon as possible. The same for the views and orders you pick.
 - Title pages open again after the server did not answer once, without reloading.
 - The sign-in box no longer stays empty now and then.
 - The search, the bell, a person's filmography and your devices say when they could not be read, instead of looking empty.

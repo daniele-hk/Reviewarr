@@ -54,15 +54,16 @@ function pushRatingSoon() {
 const saveDraftSoon = () => { if (E) E.fresh = true; (draftTimer = draftTimer || debounce(saveDraft, 1200))(); };   // debounce comes from app.js, loaded after this file
 let draftSent = null;   // the draft on its way to the server: Save waits for it, or it would come back after the review
 async function saveDraft(keep) {
-  if (!E || !E.dirty || !T || E.saving) return;
+  if (!E || !E.dirty || !T || E.saving || E.clash) return;   // clash: a newer draft was written elsewhere (otherpage.js)
   // 0.9.6: a second review and an earlier one have a draft of their own (reviewstack.js). What is sent is what is kept: meanwhile the page may show another one
   const e = E, t = T, target = E.target, d = { title: E.title, body: E.body, notes: E.notes, rating: E.rating, ...shArgs() };
   if (target) d.written = E.written || "";
   const data = { ref: t.ref, key: t.key, ...d, ...rvSaveArgs() }, slot = draftKey(t.ref, target);
   e.fresh = false;
-  const r = await (draftSent = dropUnsent(slot).then(() => api("/api/drafts", data, { keep: keep === true })));
+  const r = await (draftSent = dropUnsent(slot).then(() => opDraft(e, data, keep === true)));
   if (!r.ok && !e.saving) {   // unsaved.js: kept, and sent again until it is taken
-    const kept = { ...d, updated: new Date().toISOString() };
+    const kept = { ...d, updated: new Date().toISOString(), seen: data.seen, known: [...e.known] };
+    if (r.need === "newer") e.clash = r.draft;
     keepUnsent(slot, { path: "/api/drafts", data, name: t.label || t.title || "this title", refused: r.away ? "" : r.msg || "refused", ref: t.ref, target, d: kept });
     rvKeepDraft(t, target, kept); unsentShow();
     return;
@@ -264,6 +265,7 @@ async function useDraft(title, body) {
   return true;
 }
 async function saveReview(ev, noRating) {
+  if (E.clash && !await opDraftAsk()) return;   // otherpage.js
   if (!edCheck() || !await edEmptied()) return;   // sharedreviews.js: what is missing, in red; a review left without words
   // a review without a rating: ask once (can be turned off in Settings › Reviews › Writing)
   if (E.rating == null && !noRating && (E.title.trim() || E.body.trim()) && pref("remindRating", true)) {
@@ -286,17 +288,17 @@ async function saveReview(ev, noRating) {
   let r = {};
   E.fresh = false;
   const slot = draftKey(t.ref, e.target);
-  try { try { await draftSent; await dropUnsent(slot); } catch (x) { /* the draft failed: the review is saved all the same */ } r = await api("/api/reviews", data); } finally { if (!r.ok) e.saving = false; }
+  try { try { await draftSent; await dropUnsent(slot); } catch (x) { /* the draft failed: the review is saved all the same */ } r = await opReview(e, data); } finally { if (!r.ok) e.saving = false; }
   if (!here()) {   // another page is open: the answer is about the title of before, and touches nothing of this one
     if (r.ok) { toast((r.review && !r.review.told ? "Rating saved" : "Review saved") + (r.push_msg ? " · " + r.push_msg : ""), r.push_msg && !r.pushed); return; }
     const kept = { ref: data.ref, key: data.key, title: data.title, body: data.body, notes: e.notes, rating: data.rating, shared: data.shared, spoilers: data.spoilers,
       ...(data.again ? { again: true } : data.older ? { older: data.older } : {}), ...(e.target ? { written: data.written } : {}) };
-    const d = await api("/api/drafts", kept);
-    if (d.away) keepUnsent(slot, { path: "/api/drafts", data: kept, name: t.label || t.title || "this title", refused: "", ref: t.ref, target: e.target, d: { ...kept, updated: new Date().toISOString() } });
+    const d = await opDraft(e, kept);
+    if (d.away) keepUnsent(slot, { path: "/api/drafts", data: kept, name: t.label || t.title || "this title", refused: "", ref: t.ref, target: e.target, d: { ...kept, updated: new Date().toISOString(), known: [...e.known] } });
     toast("The review of " + (t.label || t.title || "the title before") + " was not saved: " + (r.msg || "no answer") + (d.ok ? " It is kept as a draft." : d.away ? " Keep Reviewarr open: it tries again by itself." : ""), true);
     return;
   }
-  if (!r.ok) { if (r.same) rvSame(r, $("e-msg")); else if (r.need === "share") shTakenBack(r.msg); else if (r.need === "covered") shCovered(r.msg); else $("e-msg").textContent = r.msg || "Could not save"; return; }
+  if (!r.ok) { if (r.need === "newer") opReviewAsk(r); else if (r.same) rvSame(r, $("e-msg")); else if (r.need === "share") shTakenBack(r.msg); else if (r.need === "covered") shCovered(r.msg); else $("e-msg").textContent = r.msg || "Could not save"; return; }
   await impKeep(true);   // notes.js
   if (!here()) { toast("Review saved"); return; }
   const wasDraft = !E.target || E.target.mode === "again";   // the server drops the draft unless an earlier review was edited (after a new one, the draft of the one before went with it)

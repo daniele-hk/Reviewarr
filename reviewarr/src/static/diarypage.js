@@ -383,7 +383,7 @@ async function need(list) {   // the days of these places in the index, asked fo
   for (let i = 0; i < want.length; i += 12) {
     const j = await api("/api/diary/day?" + want.slice(i, i + 12).map(d => "d=" + encodeURIComponent(d)).join("&"));
     if (!Array.isArray(j.days)) return false;
-    j.days.forEach(v => { info[v.day] = v; });
+    j.days.forEach(v => { const x = UNSENT.get("diary|" + v.day); if (x) v.page = x.data.page; info[v.day] = v; });   // unsaved.js: arranged, and not saved yet
   }
   return true;
 }
@@ -400,8 +400,13 @@ async function flush() {
   while (queue.length) {
     const d = queue.shift(), s = st[d];
     if (!s || !s.items) continue;
-    const r = await api("/api/diary/page", { day: d, page: Object.assign({}, s, { f: FORMAT, items: s.items.map(i => Object.assign({}, i, { img: undefined, back: undefined, w: undefined, h: undefined, cap: undefined })) }) });
-    if (r.ok === false) { toast(r.msg || "The page could not be saved", true); if (r.login) break; }
+    const key = "diary|" + d, data = { day: d, page: Object.assign({}, s, { f: FORMAT, items: s.items.map(i => Object.assign({}, i, { img: undefined, back: undefined, w: undefined, h: undefined, cap: undefined })) }) };
+    await dropUnsent(key);   // unsaved.js
+    const r = await api("/api/diary/page", data);
+    if (r.away) {   // no answer: sent again by itself until it is taken. A page nobody touched is made again anyway: nothing to say
+      if (s.hand && !UNSENT.size) toast("Your Diary is not saved yet: keep Reviewarr open, it tries again by itself", true);
+      keepUnsent(key, { path: "/api/diary/page", data: JSON.parse(JSON.stringify(data)), what: "your Diary page of " + fmtDate(d + "T12:00:00"), quiet: !s.hand });
+    } else if (r.ok === false) { toast(r.msg || "The page could not be saved", true); if (r.login) break; }
   }
   sending = false;
 }

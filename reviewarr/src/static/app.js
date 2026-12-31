@@ -44,11 +44,21 @@ const regionOptions = cur => COUNTRIES.map(([c, n]) => `<option value="${c}" ${c
 async function loadPrefs() {
   const p = await api("/api/me/prefs?device=" + DEVICE);
   if (p.login) return;
-  UI = p.ui || {}; HAS_AVATAR = !!p.avatar; useLook(p.look, p.accent); REGIONS = p.regions || REGIONS;
+  if (!UNSENT.has("prefs")) UI = p.ui || {};
+  HAS_AVATAR = !!p.avatar; useLook(p.look, p.accent); REGIONS = p.regions || REGIONS;
   FORMATS = Object.assign({ time: "auto", date: "auto" }, p.formats || {});   // datefmt.js
   AUD_SRC = Object.assign({ movie: "auto", show: "auto", anime: "auto" }, p.aud_src && typeof p.aud_src === "object" ? p.aud_src : {}); FILTERS = Array.isArray(p.filters) ? p.filters : [];   // filters.js
 }
-const savePrefs = debounce(() => api("/api/me/prefs", { device: DEVICE, ui: UI }), 800);
+let prefsFresh = false;
+async function sendPrefs(keep) {   // not taken: sent again by itself (unsaved.js)
+  prefsFresh = false;
+  await dropUnsent("prefs");
+  const data = { device: DEVICE, ui: UI }, r = await api("/api/me/prefs", data, { keep: keep === true });
+  if (r.ok || r.login) return;
+  keepUnsent("prefs", { path: "/api/me/prefs", data, what: "your last choice of view", quiet: true, refused: r.away ? "" : r.msg || "refused" });
+  toast(r.away ? "Your choice is not saved yet: Reviewarr tries again by itself" : "Your choice was not saved: " + (r.msg || "refused"), true);
+}
+const sendPrefsSoon = debounce(() => { if (prefsFresh) sendPrefs(); }, 800), savePrefs = () => { prefsFresh = true; sendPrefsSoon(); };
 function pref(key, def) { return UI[key] !== undefined ? UI[key] : def; }
 function setPref(key, val) { UI[key] = val; savePrefs(); }
 /* 0.8.5: the ✓ of a watched title on its poster, unless the user turned it off (Preferences › Posters) */
@@ -796,7 +806,8 @@ function holdHeight(ms) {
   page.style.minHeight = page.offsetHeight + "px";
   holdT = setTimeout(() => { page.style.minHeight = ""; }, ms);
 }
-function resetEditorFromSource() {
+function resetEditorFromSource() { editorFill(); opStart(); }   // otherpage.js: which version the page was opened with
+function editorFill() {
   if (rvEditInto(E)) return;   // reviewstack.js: an earlier review of the title, or a new one
   const src = T.draft || T.review || {};
   E.rating = src.rating != null ? src.rating : (T.review && T.review.rating != null ? T.review.rating : null);
