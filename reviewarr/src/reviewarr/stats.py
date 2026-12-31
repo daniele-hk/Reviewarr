@@ -718,7 +718,7 @@ def about_you(plays, reviews, score, source):
             for c in ((items.get(p["top"]) or {}).get("countries") or [])[:1]:
                 countries[c] += weight(p)
         if countries:
-            tot = sum(countries.values())
+            tot = sum(countries.values()) or 1
             top3 = countries.most_common(3)
             rest = 100 - sum(round(100 * v / tot) for _, v in top3)
             add(2, "🗺️", "%s %d%%" % (top3[0][0], round(100 * top3[0][1] / tot)),
@@ -808,15 +808,25 @@ def about_you(plays, reviews, score, source):
     if len(delays) >= 2:
         add(3, "🕰️", _human(sum(delays) / len(delays)), "from watching to the review, on average")
     from . import aboutyou   # 0.9.9
-    for card in aboutyou.from_plays(plays, items) + aboutyou.from_reviews(reviews, items):
+    for card in _quiet(aboutyou.from_plays, plays, items) + _quiet(aboutyou.from_reviews, reviews, items):
         add(*card)
     return cards
+
+
+def _quiet(cards, *args):
+    """The curiosities of cards(*args); [] when they fail, with a line in the event log: they never take the page away."""
+    try:
+        return cards(*args)
+    except Exception as e:  # noqa: BLE001
+        from .logs import log
+        log("app", "About you: some curiosities were left out (%s in %s)" % (type(e).__name__, cards.__name__), "warn")
+        return []
 
 
 def _own_cards(who):
     from . import aboutyou
     from .routes import queue_items
-    return [{"group": GROUPS[g], "icon": icon, "title": t, "text": x} for g, icon, t, x in aboutyou.own(who, len(queue_items(who)))]
+    return [{"group": GROUPS[g], "icon": icon, "title": t, "text": x} for g, icon, t, x in _quiet(lambda: aboutyou.own(who, len(queue_items(who))))]
 
 
 FACT_GROUP = {"calendar": 0, "moon": 0, "clock": 0, "flame": 1, "repeat": 1, "check": 1, "bolt": 2, "film": 2, "tag": 2, "spark": 2,

@@ -393,7 +393,21 @@ function crumbHead0(j, section, crumbs) {
   if (j.in_library) return '<a href="#/library/' + esc(j.anime ? "anime" : section) + '">' + esc(j.anime ? "Anime" : section === "movie" ? "Movies" : "Shows") + "</a>" + tail;
   return "";
 }
+/* a page that cannot be drawn (the server answered with an error, or something unexpected in its data) says so, with a
+   way to try again: before 0.9.9 the "Loading" layer stayed there for ever */
+function pageFailed(msg) {
+  stopLoading();
+  page.innerHTML = `<div class="empty"><p>This page could not be opened.${msg ? " " + esc(msg) + "." : ""}</p><button type="button" id="pgagain">Try again</button></div>`;
+  $("pgagain").onclick = () => route();
+}
 async function route(soft) {
+  const going = routeTo(soft), n = pageNo;
+  try { await going; } catch (e) {
+    console.error(e);
+    if (!soft && n === pageNo) pageFailed("");
+  }
+}
+async function routeTo(soft) {
   const h = decodeURIComponent(location.hash.replace(/^#\/?/, "")) || "home";
   const parts = h.split("/"), v = parts[0];
   if (soft && (current !== h || ["title", "ref", "settings", "tools", "help", "calendar", "theaters", "diary", "recap", "support"].includes(v))) return;   // never redraw under the user's hands
@@ -1073,6 +1087,7 @@ async function viewStats() {
   const qs = "period=" + encodeURIComponent(statPeriod) + (statUser ? "&user=" + encodeURIComponent(statUser) : "");
   const s = await pageApi("/api/stats?" + qs);
   if (s.login) return;
+  if (!s.kpis) return pageFailed(s.msg);
   statPeriod = s.period;
   const k = s.kpis;
   const tl = s.timeline, tmax = Math.max(1, ...tl.map(t => t.hours));

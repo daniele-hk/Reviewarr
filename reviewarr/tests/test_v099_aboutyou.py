@@ -114,3 +114,44 @@ def test_every_sentence_is_short_and_the_longest_review_is_told_once():
 def test_to_review_draws_every_title_in_steps():
     js = (STATIC / "queue.js").read_text(encoding="utf-8")
     assert ".slice(0, 600)" not in js and 'id="qmore"' in js and "queueMax += 600" in js
+
+
+def test_a_play_of_a_film_that_left_the_library_never_breaks_stats(client):
+    """The film seen in October and then deleted from the servers took the whole page away."""
+    from contextlib import closing
+    from reviewarr.tautulli import hdb
+    when = int(datetime(date.today().year - 1, 10, 20, 21).timestamp())
+    with closing(hdb()) as c:
+        c.execute("INSERT INTO plays (row_id, user_id, media_type, rating_key, grand_key, title, started, watched, duration, dup) "
+                  "VALUES (990001, '1', 'movie', 'gone-1', '', 'Gone', ?, 1, 6000, 0)", (when,))
+        c.commit()
+    r = client.get("/api/stats?period=all&user=all")
+    assert r.status_code == 200 and "kpis" in r.json and any(y == date.today().year - 1 for y in r.json["years"])
+    gone = [_play(datetime(2025, 10, 5, 21), "gone"), _play(datetime(2025, 10, 6, 21), "gone", "e1", "show")]
+    assert isinstance(aboutyou.from_plays(gone, {}), list) and isinstance(stats.about_you(gone, {}, None, "tautulli"), list)
+
+
+def test_a_curiosity_that_fails_is_left_out_alone(client, monkeypatch):
+    def broken(*a):
+        raise KeyError("level")
+    monkeypatch.setattr(aboutyou, "from_plays", broken)
+    monkeypatch.setattr(aboutyou, "own", broken)
+    stats._about_cache.clear()
+    assert client.get("/api/stats").status_code == 200
+
+
+def test_a_page_that_fails_says_so():
+    js = (STATIC / "app.js").read_text(encoding="utf-8")
+    assert "if (!s.kpis) return pageFailed(s.msg);" in js and 'id="pgagain">Try again' in js
+    assert "if (!soft && n === pageNo) pageFailed" in js   # never over another page opened meanwhile
+
+
+def test_posted_on_marks_are_with_the_other_marks():
+    js = (STATIC / "account.js").read_text(encoding="utf-8")
+    look, reviews = js.index("async function setLook"), js.index("async function setReviews")
+    assert js.count('srow("Posted on marks"') == 1 and look < js.index('srow("Posted on marks"') < reviews
+
+
+def test_the_calendar_writes_the_days_in_full():
+    js, css = ((STATIC / f).read_text(encoding="utf-8") for f in ("calendar.js", "app.css"))
+    assert '"Monday", "Tuesday", "Wednesday"' in js and "@media (max-width:1100px){.calgrid .wd span{display:none}}" in css

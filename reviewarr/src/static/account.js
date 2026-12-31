@@ -34,6 +34,7 @@ async function setLook() {
       ${srow("My ratings", ["Your rating in the corner of the posters.", "Your rating in the corner of the posters: library, To review, Home, collections. Off: only when you sort the library by your rating."], prefSwitch("w-prate", pref("posterRating", false)))}
       ${srow("Progress of a show", ["A bar with the episodes you watched.", "A bar at the bottom of the poster of a show you have started: how many of its episodes you watched."], prefSwitch("w-pbar", pref("posterProgress", false)))}
       ${srow("Quick notes ✎", ["The ✎ count in To review and My reviews.", "The ✎ and the number of your quick notes, in every view of To review and My reviews. Off: the notes stay on the title page."], prefSwitch("w-qnotes", pref("queueNotes", true)))}
+      ${srow("Posted on marks", ["Where you posted, as marks in My reviews.", "The small marks of the sites where you posted each review, on the cards, list and banners of My reviews. Off: they still show on the review itself and while you use Select."], prefSwitch("w-pmarks", pref("rvPostedMarks", false)))}
       ${srow("Audience rating", ["The rating for Sort, posters and filters.", "The rating used by Sort, the posters and the custom filters, for each section. Automatic: the best one each title has. Ratings other than your media server's come from MDBList."],
         `<div class="audsel" id="w-aud">${AUD_CHOICES.map(([sec, ids]) => `<label><span class="small muted">${esc(CAT_NAMES[sec])}</span><select data-sec="${esc(sec)}">${["auto"].concat(ids).map(k => `<option value="${esc(k)}" ${esc(audSrc(sec) === k ? "selected" : "")}>${esc(k === "auto" ? "Automatic" : LF_SOURCES[k].name)}</option>`).join("")}</select></label>`).join("")}</div>`)}</div>
     <div class="panel"><h3>Trailers</h3>
@@ -46,6 +47,7 @@ async function setLook() {
   wirePref("w-prate", "posterRating", false, "Your ratings show on the posters", "No ratings on the posters");
   wirePref("w-pbar", "posterProgress", false, "Shows have their progress bar", "No progress bar on the posters");
   wirePref("w-qnotes", "queueNotes", true, "To review and My reviews show your notes", "Notes hidden in To review and My reviews");
+  wirePref("w-pmarks", "rvPostedMarks", false, "My reviews shows the Posted on marks", "Posted on marks hidden in My reviews");
   wirePref("w-hovertr", "hoverTrailers", true, "Trailers play on hover", "Trailers play on click");
   const saveFormats = async () => {   // 0.8.2: the page is drawn again with the new style
     const r = await api("/api/me/prefs", { formats: FORMATS });
@@ -154,11 +156,9 @@ function lookAside() {
 /* ---------------- Reviews ---------------- */
 async function setReviews() {
   sbox().innerHTML = `<div class="panel"><h3>Writing</h3>
-      ${srow("Ask for a rating", ["Asks once when you save without a rating.", "When you save a review with no rating, Reviewarr asks once for one (Save without rating skips it). Off: it saves without asking."], prefSwitch("w-remind", pref("remindRating", true)))}
-      ${srow("Posted on marks", ["Where you posted, as marks in My reviews.", "The small marks of the sites where you posted each review, on the cards, list and banners of My reviews. Off: they still show on the review itself and while you use Select."], prefSwitch("w-pmarks", pref("rvPostedMarks", false)))}</div>
+      ${srow("Ask for a rating", ["Asks once when you save without a rating.", "When you save a review with no rating, Reviewarr asks once for one (Save without rating skips it). Off: it saves without asking."], prefSwitch("w-remind", pref("remindRating", true)))}</div>
     <div class="panel" id="shset" hidden></div><div class="panel" id="srvrating" hidden></div><div class="panel" id="rbbox"></div><div id="aipart"></div>`;
   wirePref("w-remind", "remindRating", true, "Rating reminder on", "Rating reminder off");
-  wirePref("w-pmarks", "rvPostedMarks", false, "My reviews shows the Posted on marks", "Posted on marks hidden in My reviews");
   await Promise.all([shSetting($("shset")), renderReviewButtons(), setAssistant(), setServerRating()]);
 }
 

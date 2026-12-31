@@ -117,7 +117,7 @@ async function calDraw(arg) {
       return `<div class="wcol ${k === today ? "today" : ""}"><h5>${k >= today ? `<a href="#/calendar/${k}" title="Open this day">${h}</a>` : h}</h5>${evs.map(weekCard).join("") || '<div class="small dim">Nothing</div>'}</div>`; }).join("")}</div>`;
   } else {
     title = calMonth.toLocaleDateString(undefined, { month: "long", year: "numeric" });
-    let grid = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(d => `<div class="wd">${d}</div>`).join("");
+    let grid = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map(d => `<div class="wd">${esc(d.slice(0, 3))}<span>${esc(d.slice(3))}</span></div>`).join("");
     for (let i = 0; i < days; i++) {
       const d = new Date(startDay); d.setDate(startDay.getDate() + i);
       const k = isoDay(d), evs = byDay[k] || [], shown = evs.slice(0, 4), hidden = evs.slice(4);

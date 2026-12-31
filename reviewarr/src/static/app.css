@@ -416,14 +416,15 @@ a.ev:hover b{color:var(--ink)}
 .srcb.have{color:var(--ok);border-color:rgba(62,207,142,.4)}
 /* calendar page */
 .calgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:var(--line);gap:1px}
-.calgrid .wd{background:var(--bg2);padding:8px;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);font-weight:700}
+.calgrid .wd{background:var(--bg2);padding:8px;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);font-weight:700;text-align:center}
+@media (max-width:1100px){.calgrid .wd span{display:none}}   /* 0.9.9: "Wednesday" needs its room, else "Wed" */
 .calgrid .cd{background:var(--panel);min-height:118px;padding:6px;min-width:0}
 /* 0.9.9: the days of the next / previous month are faded, titles too, with the name of their month; under the mouse (or the keyboard) they light up */
 .calgrid .cd.out{background:var(--bg2)}.calgrid .cd.out .cev{background:none}.calgrid .cd.out a.cev:hover{background:var(--panel2)}
 .calgrid .cd.out>*{opacity:.42;transition:opacity .15s}.calgrid .cd.out .cev{filter:saturate(.35)}
 .calgrid .cd.out>.n{opacity:.8}.calgrid .cd.out:is(:hover,:focus-within)>*{opacity:1}.calgrid .cd.out:is(:hover,:focus-within) .cev{filter:none}
 .calgrid .cd.today{box-shadow:inset 0 0 0 2px var(--acc)}
-.calgrid .n{font-size:12px;font-weight:700;color:var(--text);margin-bottom:4px}.calgrid .cd.out .n{color:var(--dim)}
+.calgrid .n{text-align:center;font-size:12px;font-weight:700;color:var(--text);margin-bottom:4px}.calgrid .cd.out .n{color:var(--dim)}
 .calgrid .cd.today .n{color:var(--ink)}
 .cev{display:block;font-size:12px;line-height:1.3;border-radius:6px;padding:3px 6px;margin-bottom:3px;background:var(--bg2);border-left:3px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:default}
 .cev.movie{border-left-color:#ffc230}.cev.episode{border-left-color:#35c5f4}.cev.tmdb{border-left-color:#90cea1}

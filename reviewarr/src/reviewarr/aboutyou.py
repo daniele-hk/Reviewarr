@@ -20,6 +20,7 @@ def _top(counter, least):
 
 
 def from_plays(plays, items):
+    """A play can be of a title that is in the library no more: items does not have it."""
     from .library import genres_of, status_of
     out, today = [], date.today()
     title = lambda k: (items.get(k) or {}).get("title") or ""  # noqa: E731
@@ -37,7 +38,7 @@ def from_plays(plays, items):
         out.append((WHEN, "🔙", "A year ago today", "you watched %s" % then[-1]["label"]))
     horror = defaultdict(set)
     for p in seq:
-        if p["kind"] == "movie" and p["dt"].month == 10 and "Horror" in genres_of(items.get(p["top"]) or {}):
+        if p["kind"] == "movie" and p["dt"].month == 10 and p["top"] in items and "Horror" in (genres_of(items[p["top"]]) or []):
             horror[p["dt"].year].add(p["top"])
     spooky = [y for y, v in horror.items() if len(v) >= 2]
     if spooky:

@@ -289,7 +289,7 @@ def test_a_source_not_set_up_is_skipped_by_the_refresh(client, monkeypatch):
     images._src["at"] = 0
     assert "jellyfin" not in client.get("/api/settings").json["images"]["available"]   # 0.8.11: a source not set up is not offered
     monkeypatch.setattr(images.threading, "Thread", lambda target, daemon: type("T", (), {"start": lambda self: None})())
-    images.art_job["status"] = "idle"
+    monkeypatch.setattr(images, "art_job", dict(images.art_job, status="idle"))   # its own copy: the job that never runs is not left "running" for the next tests
     assert images.start_refresh() and images.art_job["source"] == "plex"
 
 

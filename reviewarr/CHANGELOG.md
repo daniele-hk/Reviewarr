@@ -7,16 +7,17 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 ### Better
 - **Recently added** on Home (it was *New since the last scan*) always shows the last titles that reached the library, the newest first. They no longer leave the row once opened.
 - **Review assistant**: your instructions can be up to 12,000 characters (they were cut at 4,000) and your impressions up to 5,000. A count shows how much you used, and nothing is cut without telling you. The chat opens with the prompt already written also when it is long.
-- **Calendar**: a month shows only its own weeks, and the days of the other months are faded, with the name of their month.
+- **Calendar**: a month shows only its own weeks, and the days of the other months are faded, with the name of their month. The days of the week are written in full, and they and the numbers are centred.
 - **To review** on the phone and the tablet has the layout of the Library: a search, the groups in one row, and sorting, views and cover size under *Filters*. The search is on the computer too.
 - **To review** shows every title, with *Show more* after the first 600 (the oldest were left out without a word).
 - **About you** in Stats: up to 21 new curiosities (the director and the actor you watch most, shows on hold, a year ago today, your hidden gem...), all shorter, in smaller cards.
 - **Stats on the phone**: *Hot takes* shows the whole title where it fits, and the numbers of *Watch time* are in one row.
-- **Settings**: every switch has the same look, in the accent colour you chose.
+- **Settings**: *Posted on marks* moved to *Profile & look*, with the other marks. Every switch has the same look, in the accent colour you chose.
 - **Faster**: Home and the pages with many titles open sooner on a big library, My reviews downloads much less, and an open page asks the server for new covers only when some are on their way.
 - Updated components.
 
 ### Fixed
+- A page that cannot be opened says so, with *Try again*, instead of loading for ever.
 - **My reviews**: every card has the same height, also with a very long title.
 - **My reviews** shows which titles have quick notes (✎ with the number): press it to open them. *Not posted* and the new *With notes* are together under *More filters*.
 - **My reviews**: many *Posted on* marks no longer make a card taller; the ones that do not fit become *+3*, with their names when you point at it.
