@@ -4,11 +4,11 @@
    0.6.9 Select: pick reviews (in every view) and change them together: Posted on, tags, export, delete.
    The Posted on marks show outside Select only when the user turns them on (Settings › Reviews › Writing).
    ====================================================================== */
-async function viewReviews() {
+async function viewReviews(soft) {
   const still = pageStill();
   let j = await api("/api/reviews?short=1");   // 0.9.9: the start of each text; the search asks the server for the rest
-  if (!still()) return;
-  let all = j.reviews || [], sites = j.sites || [];
+  if (!still() || notRead(j.reviews, j, soft)) return;
+  let all = j.reviews, sites = j.sites || [];
   const kinds = [["all", "All"], ["movie", "Movies"], ["show", "Shows"], ["season", "Seasons"], ["episode", "Episodes"], ["anime", "Anime"]];
   const match = (r, k) => k === "all" || (k === "anime" ? r.anime : r.level === k);
   let people = !!j.people;   // sharedreviews.js: the admin's switch
@@ -17,7 +17,9 @@ async function viewReviews() {
   const allIn = () => vis.length > 0 && vis.every(r => sel.has(r.ref));
   const allLabel = () => allIn() ? "Deselect all" : "Select all " + vis.length;
   async function reload() {
-    j = await api("/api/reviews?short=1");
+    const n = await api("/api/reviews?short=1");
+    if (!n.reviews) { if (still()) toast(n.msg || "The reviews could not be read again", true); return; }
+    j = n;
     people = !!j.people; all = j.reviews || []; sites = j.sites || [];
     const have = new Set(all.map(r => r.ref));
     sel = new Set([...sel].filter(x => have.has(x)));

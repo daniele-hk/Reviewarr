@@ -42,6 +42,7 @@ function restorePreview(title, s, o = {}) {
 
 async function setBackups() {
   const b = await api("/api/backups");
+  if (!b.config) return boxFailed(sbox(), b.msg, setBackups);
   const cfg = b.config || {}, list = b.backups || [], fold = b.folder || {}, res = cfg.result;
   // 0.6.7: the outcome of the last backup or restore, without opening the log
   const WHAT = { daily: "Daily backup", manual: "Backup", restore: "Restore", full: "Full backup", import: "Full backup restore" };

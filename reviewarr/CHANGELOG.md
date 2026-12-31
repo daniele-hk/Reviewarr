@@ -14,10 +14,16 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Stats on the phone**: *Hot takes* shows the whole title where it fits, and the numbers of *Watch time* are in one row.
 - **Settings**: *Posted on marks* moved to *Profile & look*, with the other marks. Every switch has the same look, in the accent colour you chose.
 - **Faster**: Home and the pages with many titles open sooner on a big library, My reviews downloads much less, and an open page asks the server for new covers only when some are on their way.
+- **Browser tabs** have the name of the page or of the title, so several open tabs and the history can be told apart.
+- **Settings**: dates and times are written like everywhere else.
 - Updated components.
 
 ### Fixed
-- A page that cannot be opened says so, with *Try again*, instead of loading for ever.
+- A page that cannot be opened says so, with *Try again*, instead of loading for ever or looking empty (*0 reviews*, *not in your library any more*) while the server does not answer.
+- **Stats** says where the viewing history really comes from (it always said Tautulli).
+- **Stats** on smaller screens: *Hot takes* shows the title, with the title of your review under it, and *About you* has room for the whole text. Large screens stay as they were.
+- **Title pages**: a reviewed title that is no longer in the library says so.
+- The numbers beside the filters are easier to read in the light themes.
 - **My reviews**: every card has the same height, also with a very long title.
 - **My reviews** shows which titles have quick notes (✎ with the number): press it to open them. *Not posted* and the new *With notes* are together under *More filters*.
 - **My reviews**: many *Posted on* marks no longer make a card taller; the ones that do not fit become *+3*, with their names when you point at it.

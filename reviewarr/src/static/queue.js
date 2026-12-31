@@ -3,8 +3,9 @@
    quick notes. Uses app.js helpers at call time (api, card, listRow, bannerCard, pref...), so it loads before app.js.
    ====================================================================== */
 let queueQ = "", queueMax = 600;   // 0.9.9: the search, kept while the app is open; how many titles are drawn
-async function viewQueue() {
-  const j = await pageApi("/api/queue"), items = j.items || [];
+async function viewQueue(soft) {
+  const j = await pageApi("/api/queue"), items = j.items;
+  if (notRead(items, j, soft)) return;
   setQueueCount(items.length);
   queueDraw(j, items);
 }

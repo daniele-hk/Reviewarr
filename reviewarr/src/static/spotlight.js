@@ -113,9 +113,10 @@ async function viewNews() {
       ${m.tmdb && (m.kind || "movie") === "movie" && (!m.date || m.date >= isoDay(new Date())) && !m.award_year ? followBtn({ kind: "movie", tmdb: m.tmdb, title: m.title, on: !!m.followed }, true) : ""}
       <span class="sp"></span>${m.have ? `<span class="nwhave ${HAVE[m.have][1]}">✓ ${HAVE[m.have][0]}</span>` : ""}</div></div>`;
   const grid = (id, d, empty) => { const b = $(id); if (!b) return; b.className = "";
-    b.innerHTML = (d.items || []).length ? rowHTML(d.items.map(tile).join(""), "nwrow") : `<div class="empty small">${esc(d.error || empty)}</div>`; syncArrows(b); };
+    b.innerHTML = (d.items || []).length ? rowHTML(d.items.map(tile).join(""), "nwrow") : `<div class="empty small">${esc(d.error || (d.items ? empty : "This could not be read. Open the page again in a moment."))}</div>`; syncArrows(b); };
   api("/api/news?part=mine").then(d => { const b = $("nw-mine"); if (!b) return; b.className = "";
     if ((d.items || []).length) { ysBoard(b, d.items); return; }   // 0.8.7: the status board
+    if (!d.items) { b.innerHTML = '<div class="h2">Your shows</div><div class="empty small">Your shows could not be read. Open the page again in a moment.</div>'; return; }
     if (d.tmdb === false) { b.innerHTML = '<div class="h2">Your shows</div>' + needBox("Spotlight", "tmdb", "What changed in your shows, and what people watch, comes from TMDB."); return; }
     b.innerHTML = '<div class="h2">Your shows</div><div class="empty small">Nothing yet. Reviewarr compares the status of your shows on TMDB at every refresh: renewals, cancellations, endings and new dates appear here (the first check only takes a picture).</div>'; });
   // lists that change with time: today's theme, anniversaries of the week, something different

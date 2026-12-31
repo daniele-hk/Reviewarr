@@ -1,0 +1,31 @@
+/* ======================================================================
+   THE STATE OF A PAGE (0.9.9): the message of a page that could not be read, with Try again (never "nothing here", which
+   would be untrue), and the name of the browser's tab.
+   Uses app.js helpers at call time (page, esc, route, stopLoading...), so it loads before app.js.
+   ====================================================================== */
+/* a server error, no connection, or something unexpected in the data */
+const failedHTML = (what, msg) => `<div class="empty"><p>${esc(what)}${msg ? " " + esc(/[.!?…]$/.test(msg) ? msg : msg + ".") : ""}</p><button type="button" id="pgagain">Try again</button></div>`;
+function pageFailed(msg) {
+  stopLoading();
+  page.innerHTML = failedHTML("This page could not be opened.", msg);
+  $("pgagain").onclick = () => route();
+}
+/* `has` is a part that every good answer carries: without it the page says that it failed. A page that is only read again
+   by itself (soft) stays as it was. Returns true when there is nothing to draw */
+function notRead(has, j, soft) {
+  if (has) return false;
+  if (!soft && !(j && j.login)) pageFailed(j && j.msg);
+  return true;
+}
+/* the same inside a page that has more than one part: a box of Settings */
+function boxFailed(box, msg, again) {
+  if (!box) return;
+  box.innerHTML = failedHTML("This could not be read.", msg);
+  box.querySelector("#pgagain").onclick = again;
+}
+/* "The Bear (2022) · Reviewarr": the open tabs and the browser's history can be told apart */
+function tabName() {
+  const h = page.querySelector("h1"), home = !current || current === "home";
+  const name = home || !h ? "" : current === "support" ? "Support" : /^(title|ref)\//.test(current) && T && page.querySelector(".hero") ? T.label || T.title : h.textContent;
+  document.title = (name ? String(name).replace(/\s+/g, " ").trim().slice(0, 120) + " · " : "") + "Reviewarr";
+}

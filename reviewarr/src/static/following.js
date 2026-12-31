@@ -3,10 +3,11 @@
    ====================================================================== */
 /* Following: everything you follow, what comes next, mute without unfollowing */
 let FOL = null;
-async function viewFollowing() {
-  page.innerHTML = `<h1 class="h1">Following</h1><p class="sub">Loading…</p>`;
-  FOL = await pageApi("/api/follows");
-  if (FOL.login) return;
+async function viewFollowing(soft) {
+  if (!soft) page.innerHTML = `<h1 class="h1">Following</h1><p class="sub">Loading…</p>`;
+  const j = await pageApi("/api/follows");
+  if (notRead(j.items, j, soft)) return;
+  FOL = j;
   renderFollowing();
 }
 /* the middle column: what comes next, a countdown and the date */

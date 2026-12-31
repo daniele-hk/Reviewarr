@@ -8,6 +8,7 @@
 /* a collection (movies, TMDB) or a franchise (anime, MyAnimeList): a timeline in release order */
 async function viewCollection(id) {
   const j = await pageApi("/api/collection?id=" + encodeURIComponent(id || ""));
+  if (!j.found && j.found !== false) return void notRead(false, j);
   if (!j.found) { page.innerHTML = jumpBackHTML() + `<div class="empty">This collection is not known yet. <a class="score" href="#/library/movie">Back to the library</a></div>`; return; }
   const today = isoDay(new Date());
   const typeCls = k => ({ TV: "tv", Season: "tv", Movie: "mv", OVA: "ova", ONA: "ova", Special: "ova" }[k] || "");

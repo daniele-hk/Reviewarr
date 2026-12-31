@@ -4,9 +4,9 @@
    / Anime; NEW on the ones you have not opened yet. Not in the menu: reached from Home only.
    Uses app.js helpers at call time (api, card, pref, setPref), so it loads before app.js.
    ====================================================================== */
-async function viewNew() {
-  const j = await pageApi("/api/new").catch(() => ({ items: [] }));
-  const items = j.items || [];
+async function viewNew(soft) {
+  const j = await pageApi("/api/new"), items = j.items;
+  if (notRead(items, j, soft)) return;
   const filter = pref("newFilter", "all");
   const cats = { all: items.length, movie: items.filter(i => i.level === "movie" && !i.anime).length,
     show: items.filter(i => i.level === "show" && !i.anime).length, anime: items.filter(i => i.anime).length };

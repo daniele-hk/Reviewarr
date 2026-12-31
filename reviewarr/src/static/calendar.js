@@ -91,7 +91,8 @@ async function calDraw(arg) {
   const calUrl = "/api/calendar?start=" + isoDay(startDay) + "&days=" + days + (mode === "day" ? "&trailers=" + isoDay(calDay) : "");
   const n = ++calAsked, still = pageStill(), j = await api(calUrl);
   if (n !== calAsked || !still()) return;   // another month, or another page, was asked meanwhile
-  const events = (j.events || []).filter(e => kind === "all" || e.kind === kind);
+  if (notRead(j.events, j)) return;
+  const events = j.events.filter(e => kind === "all" || e.kind === kind);
   const byDay = {}; events.forEach(e => { (byDay[e.date] = byDay[e.date] || []).push(e); });
   const today = isoDay(new Date()), src = j.sources || {}, reg = j.regions || {};
   // "today" is shown by the Today button lit, never next to the title (the title keeps its place, and so do the arrows)

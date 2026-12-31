@@ -16,7 +16,8 @@ if ("scrollRestoration" in history) history.scrollRestoration = "manual";   // t
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmtN = v => (v == null ? "" : String(Math.round(v * 10) / 10));
 const fmtDate = s => s ? new Date(s).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "";
-const fmtWhen = s => s ? new Date(s).toLocaleString() : "never";
+/* "Dec 31, 2026, 8:27 PM", the date as everywhere; the seconds only in the event log */
+const fmtWhen = (s, secs) => s ? fmtDate(s) + ", " + new Date(s).toLocaleTimeString(undefined, Object.assign({ hour: "numeric", minute: "2-digit" }, secs ? { second: "2-digit" } : {})) : "never";
 const LEVEL = { movie: "Movie", show: "Show", season: "Season", episode: "Episode" };
 const plural = (n, one, many) => n + " " + (n === 1 ? one : (many || one + "s"));
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
@@ -393,13 +394,6 @@ function crumbHead0(j, section, crumbs) {
   if (j.in_library) return '<a href="#/library/' + esc(j.anime ? "anime" : section) + '">' + esc(j.anime ? "Anime" : section === "movie" ? "Movies" : "Shows") + "</a>" + tail;
   return "";
 }
-/* a page that cannot be drawn (the server answered with an error, or something unexpected in its data) says so, with a
-   way to try again: before 0.9.9 the "Loading" layer stayed there for ever */
-function pageFailed(msg) {
-  stopLoading();
-  page.innerHTML = `<div class="empty"><p>This page could not be opened.${msg ? " " + esc(msg) + "." : ""}</p><button type="button" id="pgagain">Try again</button></div>`;
-  $("pgagain").onclick = () => route();
-}
 async function route(soft) {
   const going = routeTo(soft), n = pageNo;
   try { await going; } catch (e) {
@@ -451,19 +445,19 @@ async function routeTo(soft) {
     await viewTitle(v === "title" ? { key: id } : { ref: id }, edit, kids);
   }
   else if (v === "person") { setNav(personNav()); await viewPerson(parts.slice(1).join("/")); }
-  else if (v === "queue") { setNav("queue"); await viewQueue(); }
-  else if (v === "new") { setNav("home"); await viewNew(); }   // 0.8.7 newtitles.js: only from Home, not in the menu
-  else if (v === "reviews") { setNav("reviews"); await viewReviews(); }
+  else if (v === "queue") { setNav("queue"); await viewQueue(soft); }
+  else if (v === "new") { setNav("home"); await viewNew(soft); }   // 0.8.7 newtitles.js: only from Home, not in the menu
+  else if (v === "reviews") { setNav("reviews"); await viewReviews(soft); }
   else if (v === "review") { setNav(""); await viewShared(parts[1], restore == null ? parts[2] : ""); }   // 0.9.7 sharedreviews.js
   else if (v === "diary") { setNav("diary"); await viewDiary(parts[1]); }   // 0.9.0 diary.js
   else if (v === "recap") { setNav("diary"); await viewRecap(parts[1]); }   // 0.9.1 recap.js
   else if (v === "calendar") { setNav("calendar"); await viewCalendar(parts[1]); }
   else if (v === "theaters") { setNav("theaters"); await viewTheaters(); }
   else if (v === "discover") { setNav(parts[1] === "requests" ? "hub" : "discover"); if (parts[1] === "requests") await viewRequests(parts[2]); else if (parts[1] === "more") await viewDscMore(parts[2]); else if (parts[2] === "list") await viewDiscoverList(parts[1], parts.slice(3).join("/")); else await viewDiscover(parts[1]); }   // 0.8.6: discover.js, dsclist.js   // 0.8.6: discover.js
-  else if (v === "following") { setNav("following"); await viewFollowing(); }
+  else if (v === "following") { setNav("following"); await viewFollowing(soft); }
   else if (v === "news") { setNav("news"); await viewNews(); }
   else if (v === "collection") { setNav("library/" + ({ a: "anime", s: "show" }[(parts[1] || "")[0]] || "movie")); await viewCollection(parts[1]); }
-  else if (v === "stats") { setNav("stats"); await viewStats(); }
+  else if (v === "stats") { setNav("stats"); await viewStats(soft); }
   else if (v === "tools") {   // 0.8.14: Ratings sync for every user; 0.8.15: a tab of the Media hub
     location.replace("#/discover/requests/" + (parts[1] === "unrated" ? "sync-unrated" : parts[1] === "reviews" ? "sync-reviews" : "sync")); return; }
   else if (v === "settings") { setNav("settings"); await viewSettings(parts[1]); }
@@ -472,6 +466,7 @@ async function routeTo(soft) {
   else if (v === "intro") { location.replace("#/home"); obAgain(); return; }   // 0.8.18: See the introduction again (onboard.js)
   else { setNav("home"); await viewHome(soft); }
   stopLoading();
+  tabName();   // pagestate.js
   syncArrows(page);
   if (restore != null) restoreScroll(restore);
   else if (!(v === "help" && parts[1])) window.scrollTo(0, keepScroll);   // the guide scrolls to its own section
@@ -659,7 +654,7 @@ function draftCard(d) {
 let homeDay = "";   // reset at every full load, so the page always opens on today
 async function viewHome(soft) {
   const j = await pageApi("/api/home");
-  if (j.login) return;
+  if (notRead(j.queue_n != null, j, soft)) return;
   setQueueCount(j.queue_n);
   if (!soft) { showQuote(); homeDay = ""; }   // opening Home: Coming up starts on today
   const hr = new Date().getHours(), hello = hr < 5 ? "Good night" : hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening";
@@ -766,6 +761,7 @@ async function viewTitle(q, edit, kids) {
   // the page appears with its cover and backdrop ready (at most 0.4 s of waiting): no coloured stand-in or title first
   if (j.found) await Promise.race([Promise.all([j.poster, j.backdrop].filter(Boolean).map(u => new Promise(res => { const im = new Image(); im.onload = im.onerror = res; im.src = u; if (im.decode) im.decode().then(res, res); }))), new Promise(res => setTimeout(res, 400))]);
   if (!still()) return pageGone();
+  if (!j.found && j.found !== false) return void notRead(false, j);   // the server did not answer: not the same as a title that is gone
   if (!j.found) { page.innerHTML = `<div class="empty">This title is not in your library any more. <a class="score" href="#/home">Back home</a></div>`; return; }
   if (q.key && j.key !== q.key && /^m\d/.test(q.key)) { trailMoved(j.key); return; }   // 0.9.1: a title added by hand that is in the library now
   if (j.mine_key) { trailMoved(j.mine_key); return; }   // 0.8.9: you added it: your own page
@@ -809,6 +805,7 @@ function heroHTML(j) {
   const name = j.level === "season" ? (j.crumbs ? j.crumbs[j.crumbs.length - 1].label : j.label) : j.level === "episode" ? j.title : (j.title || j.label);
   const meta = [], genres = j.genres || [];
   genres.slice(0, 4).forEach(g => meta.push(`<span class="g">${esc(g)}</span>`));
+  if (!j.in_library && !j.external) meta.push(`<span>${esc([LEVEL[j.level], "No longer in the library"].filter(Boolean).join(" · "))}</span>`);   // 0.9.9: a review kept after its title left
   if (j.anime && !genres.some(g => g.toLowerCase() === "anime")) meta.push(`<span class="g">Anime</span>`);
   if (j.external && j.level !== "movie") meta.push(`<span>Not on your media server yet${j.eps_total ? " · " + esc(plural(j.eps_total, "episode")) : ""}</span>`);   // 0.8.6 from Discover
   else if (j.level === "show" || j.level === "season") meta.push(`<span>${esc(j.eps_total ? (j.eps_seen || 0) + "/" + j.eps_total + " episodes watched" : "")}</span>`);
@@ -1082,12 +1079,11 @@ function takeHTML(r) {
     <i class="tk-q">${r.rtitle ? "“" + esc(r.rtitle) + "”" : ""}</i>
     <span class="vs">You <b>${fmtN(r.mine)}</b> · IMDb ${fmtN(r.imdb)} <span class="${esc(r.mine > r.imdb ? "up" : "dn")}">${r.mine > r.imdb ? "▲" : "▼"} ${Math.abs(r.mine - r.imdb).toFixed(1)}</span></span></a>`;
 }
-async function viewStats() {
+async function viewStats(soft) {
   statTimers.forEach(clearInterval); statTimers = [];
   const qs = "period=" + encodeURIComponent(statPeriod) + (statUser ? "&user=" + encodeURIComponent(statUser) : "");
   const s = await pageApi("/api/stats?" + qs);
-  if (s.login) return;
-  if (!s.kpis) return pageFailed(s.msg);
+  if (notRead(s.kpis, s, soft)) return;
   statPeriod = s.period;
   const k = s.kpis;
   const tl = s.timeline, tmax = Math.max(1, ...tl.map(t => t.hours));
@@ -1098,8 +1094,8 @@ async function viewStats() {
   const PODL = { Morning: "6 to 12", Afternoon: "12 to 18", Evening: "18 to midnight", Night: "after midnight" };
   const pctText = p => p.pct ? p.pct + "%" : p.n ? "<1%" : "0%";
   const parts = hb.parts.map(p => Object.assign({}, p, { w: p.pct >= 1 ? Math.max(p.pct, 9) : 0 }));
-  page.innerHTML = `<h1 class="h1">Stats</h1><p class="sub">${s.period === "all" ? "Everything you watched" : "Your " + esc(s.period) + " in movies, shows and reviews"}${s.source === "plex" ? " · based on the last watch date kept by the media server (connect Tautulli for every viewing)" : s.source === "none" ? "" : " · viewing history from Tautulli, reviews and ratings from your Reviewarr account"}</p>
-  <div class="bar statbar">${yearPills(s.years, s.period)}<span class="sp"></span>${s.users.length > 1 ? `<span class="small muted" title="Viewing history comes from ${esc(s.history || "Tautulli")}: these are the people of your media servers, not Reviewarr accounts">Plays of</span>${peoplePill(s.users, s.user === "all" || !s.user ? "all" : (s.users.some(u => String(u.id) === String(s.user)) ? s.user : s.me))}` : ""}</div>
+  page.innerHTML = `<h1 class="h1">Stats</h1><p class="sub">${s.period === "all" ? "Everything you watched" : "Your " + esc(s.period) + " in movies, shows and reviews"}${s.source === "plex" ? " · based on the last watch date kept by the media server (turn on Record plays in Settings › Viewing history for every viewing)" : s.source === "none" ? "" : " · viewing history from " + esc(s.history || "Reviewarr") + ", reviews and ratings from your Reviewarr account"}</p>
+  <div class="bar statbar">${yearPills(s.years, s.period)}<span class="sp"></span>${s.users.length > 1 ? `<span class="small muted" title="Viewing history comes from ${esc(s.history || "Reviewarr")}: these are the people of your media servers, not Reviewarr accounts">Plays of</span>${peoplePill(s.users, s.user === "all" || !s.user ? "all" : (s.users.some(u => String(u.id) === String(s.user)) ? s.user : s.me))}` : ""}</div>
   ${statRings(s)}
   ${empty ? (s.start ? startBox(s.start, "Your numbers and charts show here.") : '<div class="empty">Nothing watched in this period yet.</div>') : `<div class="dash">
    <div class="panel c12"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Activity</h3><span class="hleg">Less <i style="background:var(--bg2)"></i><i style="background:color-mix(in srgb,var(--acc) 22%,var(--bg2))"></i><i style="background:color-mix(in srgb,var(--acc) 45%,var(--bg2))"></i><i style="background:color-mix(in srgb,var(--acc) 72%,var(--bg2))"></i><i style="background:var(--acc2)"></i> More</span></div>
@@ -1109,7 +1105,7 @@ async function viewStats() {
      <div class="dist" id="vsd">${vs.mine.map((m, i) => `<div class="b" data-v="${i}"><div class="pair"><i style="height:${Math.round(m / vmax * 110)}px"></i><i class="imdb" style="height:${Math.round(vs.imdb[i] / vmax * 110)}px"></i></div><span>${i + 1}</span></div>`).join("")}</div>` : '<div class="small muted">Rate some titles to compare your taste with the IMDb audience.</div>'}</div>
    <div class="panel c6 gpanel"><h3>Genres</h3><div class="small muted" style="margin-bottom:6px">How much you watch them, and how you rate them</div>
      ${s.genres.map(g => `<div class="gbar"><span title="${esc(g.name)}">${esc(g.name)}</span><span class="tr"><i style="width:${Math.round(g.n / gmax * 100)}%"></i></span><span class="muted">${esc(g.n)}</span><span class="av">${g.avg != null ? g.avg : ""}</span></div>`).join("") || '<div class="small muted">No genres yet.</div>'}</div>
-   <div class="panel c6"><h3>Your watching habits</h3><div class="small muted">When you press play${hb.precise ? "" : " (approximate without Tautulli or Tracearr)"}</div>
+   <div class="panel c6"><h3>Your watching habits</h3><div class="small muted">When you press play${hb.precise ? "" : " (approximate: only the last watch dates are known)"}</div>
      <div class="pod2" style="margin-top:10px">${parts.map(p => `<div style="flex-grow:${esc(p.w)};background:${PODC[p.name]};${p.name === "Morning" ? "color:var(--text)" : ""}" title="${esc(p.name)}: ${esc(p.n)} plays">${pctText(p)}</div>`).join("")}</div>
      <div class="podl2">${parts.map(p => `<span style="flex-grow:${esc(p.w)}"><b>${p.name === "Night" ? "Night owl" : p.name}</b>${PODL[p.name]}</span>`).join("")}</div>
      <div class="quip">${habitQuip(hb)}</div>
@@ -1339,7 +1335,7 @@ function daysText(n) { return n === 0 ? "Today" : n === 1 ? "Tomorrow" : n < 14 
 async function viewTheaters() {
   clearTimeout(thTimer);
   const j = await pageApi("/api/theaters");
-  if (j.login) return;
+  if (notRead(j.items, j)) return;
   const filt = pref("thFilter", "all");
   const items = (j.items || []).filter(m => filt !== "following" || m.followed);
   const where = j.region ? "in " + countryName(j.region) : "worldwide (original release)";

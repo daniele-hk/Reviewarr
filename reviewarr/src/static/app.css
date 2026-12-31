@@ -98,6 +98,7 @@ code{background:var(--bg2);padding:1px 6px;border-radius:5px;font-size:13px}
 .chip.on{background:var(--accbg);border-color:color-mix(in srgb,var(--acc) 50.0%,transparent);color:var(--ink)}
 .chip b{font-weight:600;color:var(--dim);margin-left:4px}
 .chip.on b{color:inherit;opacity:.75}
+[data-mode="light"] .chip b{color:var(--mute)}[data-mode="light"] .chip.on b{color:inherit;opacity:1}   /* 0.9.9: the counts are readable in the light themes */
 /* pillmenu.js: a pill that opens a small window */
 .pillm{position:relative;display:inline-flex;min-width:0}.pillm>.chip{max-width:100%}.pillm>.chip>span{overflow:hidden;text-overflow:ellipsis}.pillm>.chip>i{font-style:normal;font-size:14px;line-height:1}
 .pillw{position:absolute;top:calc(100% + 6px);left:0;z-index:9;background:var(--pop);border:1px solid var(--line2);border-radius:14px;padding:8px;box-shadow:0 14px 34px -12px rgba(0,0,0,.5);max-height:calc(56vh / var(--zf));overflow:auto}.pillw[hidden]{display:none}.pillm.end .pillw{left:auto;right:0}
@@ -516,7 +517,7 @@ a.cev{cursor:pointer}a.cev:hover{background:var(--panel2)}
 .swatches i.on{border-color:var(--text)}
 .check{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-top:1px solid var(--line);font-size:13px}
 .check:first-child{border-top:0}.check .s{width:18px;flex:none;font-weight:800}.check .s.ok{color:var(--ok)}.check .s.no{color:var(--ink)}
-.logrow{display:grid;grid-template-columns:150px 70px 60px minmax(0,1fr) 110px;gap:10px;padding:7px 10px;border-top:1px solid var(--line);font-size:13px;align-items:baseline}
+.logrow{display:grid;grid-template-columns:172px 70px 60px minmax(0,1fr) 110px;gap:10px;padding:7px 10px;border-top:1px solid var(--line);font-size:13px;align-items:baseline}
 .logrow:first-child{border-top:0}.logrow .m{white-space:pre-wrap;word-break:break-word}
 /* 0.8.12: each level has its own colour: errors red, warnings orange, information blue (a stripe on the row and a tag) */
 .logrow{border-left:3px solid transparent}.logrow.lg-error{border-left-color:var(--bad);background:color-mix(in srgb,var(--bad) 6%,transparent)}
@@ -2774,7 +2775,14 @@ button.wlbtn{cursor:pointer;font:inherit;font-size:13px}button.wlbtn .st{margin-
 .take.take2{grid-template-columns:44px minmax(0,calc(31% - 72px)) minmax(0,1fr) minmax(0,calc(31% - 14px))}
 .take2>div>b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;-webkit-line-clamp:unset}
 .take2 .vs{justify-self:end;white-space:nowrap}
-@media (max-width:820px){.take.take2{grid-template-columns:44px minmax(0,1fr) minmax(0,1.2fr) auto}}
+/* 0.9.9 (mockup v135): where the box is narrower than on a large screen the title is whole, with your review's title under it, and
+   the sentences of About you have two lines (every card as tall as the others). From 1740px on both are as they were */
+@media (min-width:621px) and (max-width:1739px){
+  .take.take2{grid-template-columns:44px minmax(0,1fr) auto;grid-template-rows:auto auto;align-content:center;row-gap:3px}
+  .take2 .poster{grid-row:1/3}.take2>div:not(.poster){align-self:end}.take2 .vs{grid-column:3;grid-row:1/3;align-self:center}
+  .take2 .tk-q{grid-column:2;grid-row:2;text-align:left}.take2 .tk-q:empty{display:none}
+}
+@media (max-width:1739px){.curc small{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.35;min-height:2.7em}}
 /* 0.9.9, the phone (mockup v132): Hot takes without the title of the review, the ratings under the title; Watch time with its colours under the chart, then the numbers in one row */
 @media (max-width:620px){
   .take.take2{grid-template-columns:44px minmax(0,1fr);grid-template-rows:auto auto;align-content:center;gap:2px 12px;position:relative}

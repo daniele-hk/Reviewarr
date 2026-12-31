@@ -78,6 +78,7 @@ async function viewPerson(name) {
   const memo = personData(name);
   const still = pageStill(), p = await memo.p;
   if (!still()) return pageGone();
+  if (!p.found && p.found !== false) { PERSON_MEMO.delete(name.toLowerCase()); return void notRead(false, p); }   // asked again by Try again
   if (!p.found) { page.innerHTML = `<div class="empty">Nobody called “${esc(name)}” in your library or on TMDB.</div>`; return; }
   const items = p.titles;
   const libGrid = `<div class="grid">${items.map(t => card(Object.assign({}, t, { my_rating: t.score }), [t.year, t.roles.length > 1 ? "directed and acted" : t.roles[0] === "Director" ? "directed" : "acted"].filter(Boolean).join(" · "))).join("")}</div>`;
@@ -93,6 +94,7 @@ async function viewPerson(name) {
   // the full filmography from TMDB, by role, newest first; a tag on what you have
   (p.name.toLowerCase() === name.toLowerCase() ? memo.f : personData(p.name).f).then(f => {
     if ($("pbio") && !f.bio) $("pbio").remove();   // no biography: the placeholder goes away
+    if (f.found == null) PERSON_MEMO.delete(p.name.toLowerCase());   // not read: asked again at the next visit
     if (!f.found || !$("pftabs")) { if (!items.length && $("pfbody")) $("pfbody").innerHTML = f.tmdb === false ? needBox("The filmography", "tmdb", "Every movie and show of a person comes from TMDB.") : '<div class="empty small">No filmography found.</div>'; return; }
     if (f.bio && $("pbio")) {   // a few lines; More shows the rest (TMDB biographies are short enough)
       const b = $("pbio"); b.classList.remove("pwait"); b.removeAttribute("aria-busy"); b.textContent = f.bio;

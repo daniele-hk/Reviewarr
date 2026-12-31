@@ -126,6 +126,7 @@ async function setSystem() {
   }
   const j = await api("/api/system");
   if (!$("sysrest")) return;   // the page changed meanwhile
+  if (!j.caches) return boxFailed($("sysrest"), j.msg, setSystem);
   const totalCache = (j.caches || []).reduce((a, x) => a + x.bytes, 0), totalFiles = (j.caches || []).reduce((a, x) => a + x.files, 0);
   $("sysrest").innerHTML = `<div class="panel" style="max-width:1100px"><h3>Caches</h3>
     <p class="small muted">${bytes(totalCache)} in ${totalFiles.toLocaleString()} pictures from other sites. They come back by themselves when a page needs them, so old ones are removed once a day.${j.pruned && j.pruned.files ? " Removed since start: " + esc(j.pruned.files) + " files, " + bytes(j.pruned.bytes) + "." : ""}</p>

@@ -142,7 +142,7 @@ def test_a_curiosity_that_fails_is_left_out_alone(client, monkeypatch):
 
 def test_a_page_that_fails_says_so():
     js = (STATIC / "app.js").read_text(encoding="utf-8")
-    assert "if (!s.kpis) return pageFailed(s.msg);" in js and 'id="pgagain">Try again' in js
+    assert "if (notRead(s.kpis, s, soft)) return;" in js and 'id="pgagain">Try again' in (STATIC / "pagestate.js").read_text(encoding="utf-8")
     assert "if (!soft && n === pageNo) pageFailed" in js   # never over another page opened meanwhile
 
 

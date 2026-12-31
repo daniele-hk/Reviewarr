@@ -36,9 +36,10 @@ const LOG_FIRST = 30;
 async function setLogs(more) {
   const qs = "cat=" + logState.cat + "&level=" + logState.level + "&q=" + encodeURIComponent(logState.q) + (more ? "&before=" + more : "");
   const r = await api("/api/logs?" + qs);
-  const ev = r.events || [];
+  if (!r.events) { if (more) toast(r.msg || "The log could not be read", true); else boxFailed($("evlog") || sbox(), r.msg, () => setLogs()); return; }
+  const ev = r.events;
   // 0.8.17: the log opens short (30 events); Older events shows the rest of the page, then reads more
-  const rows = ev.map((e, n) => `<div class="logrow lg-${esc(e.level)}" ${!more && n >= LOG_FIRST ? "hidden" : ""}><span class="muted">${esc(fmtWhen(e.at))}</span><span class="lv-${esc(e.level)}">${esc(e.level)}</span><span class="dim">${esc(e.cat)}</span><span class="m">${esc(e.msg)}</span><span class="dim">${esc(e.user || "")}${e.ip ? " · " + esc(e.ip) : ""}</span></div>`).join("");
+  const rows = ev.map((e, n) => `<div class="logrow lg-${esc(e.level)}" ${!more && n >= LOG_FIRST ? "hidden" : ""}><span class="muted">${esc(fmtWhen(e.at, true))}</span><span class="lv-${esc(e.level)}">${esc(e.level)}</span><span class="dim">${esc(e.cat)}</span><span class="m">${esc(e.msg)}</span><span class="dim">${esc(e.user || "")}${e.ip ? " · " + esc(e.ip) : ""}</span></div>`).join("");
   if (more) { $("logbox").insertAdjacentHTML("beforeend", rows); $("logmore").dataset.before = ev.length ? ev[ev.length - 1].id : ""; $("logmore").hidden = ev.length < 150; return; }
   ($("evlog") || sbox()).innerHTML = `<div class="bar"><div class="chips" id="lcat">${[["", "Everything"], ["security", "Security"], ["app", "Activity"]].map(([k, l]) => `<span class="chip ${logState.cat === k ? "on" : ""}" data-k="${k}">${l}</span>`).join("")}</div>
       <div class="chips" id="llev">${[["", "All levels"], ["warn", "Warnings"], ["error", "Errors"]].map(([k, l]) => `<span class="chip ${logState.level === k ? "on" : ""}" data-k="${k}">${l}</span>`).join("")}</div>

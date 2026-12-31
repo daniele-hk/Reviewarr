@@ -63,7 +63,7 @@ def test_home_has_see_all_and_no_mark_all_as_seen():
     app = _read("app.js")
     assert 'Recently added<a class="more" href="#/new">See all →</a>' in app
     assert 'data-act="seenall"' not in app and 'act === "seenall"' not in app
-    assert 'v === "new"' in app and 'setNav("home"); await viewNew()' in app   # reached from Home, no menu entry
+    assert 'v === "new"' in app and 'setNav("home"); await viewNew(soft)' in app   # reached from Home, no menu entry
     index = _read("index.html")
     assert '<script src="/static/newtitles.js?v=' in index and index.index("newtitles.js") < index.index("/static/app.js")
     assert 'href="#/new"' not in index   # not in the sidebar
