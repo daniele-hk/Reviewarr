@@ -12,7 +12,7 @@ async function viewQueue(soft) {
 function queueDraw(j, items) {
   const again = () => queueDraw(j, items), phone = lpOn();
   const rated = items.filter(i => i.rated).length;   // 0.9.6: a rating (saved, or only in a draft) and no review yet
-  // 0.9.9: Rated and With notes add to the kind of title, under More filters as in My reviews ("rated" was a group before)
+  // 0.9.9: Rated and With notes add to the kind of title, under Filters as in My reviews ("rated" was a group before)
   const old = pref("queueFilter", "all"), filter = old === "rated" ? "all" : old, onlyRated = pref("queueRated", old === "rated"), noted = queueNoted, mode = pref("queueMode", "grid"), q = queueQ.trim().toLowerCase();
   const cats = { all: items.length, movie: items.filter(i => i.level === "movie" && !i.anime).length, show: items.filter(i => i.level === "show" && !i.anime).length, anime: items.filter(i => i.anime).length };
   // 0.8.3: Last watched (latest first, as before) or Date added, either way round
@@ -42,33 +42,31 @@ function queueDraw(j, items) {
   const groups = [["all", "All"], ["movie", "Movies"], ["show", "Shows"], ["anime", "Anime"]];
   const more = [["rated", "Rated", rated, onlyRated, "Titles with a rating and no review yet"], ["notes", "With notes", items.filter(i => i.notes).length, noted, "Titles with quick notes"]], lit = more.filter(x => x[3]);
   const chip = ([k, l]) => `<button type="button" class="chip ${esc(filter === k ? "on" : "")}" data-k="${esc(k)}">${esc(l)}<b>${esc(cats[k])}</b></button>`;
-  const moreRow = cls => more.map(([k, l, n, on, tip]) => `<button type="button" class="${esc((cls + (on ? " on" : "")).trim())}" data-f="${esc(k)}" aria-pressed="${esc(String(!!on))}" title="${esc(tip)}">${esc(l)}<b>${esc(n)}</b></button>`).join("");
-  const chips = `<div class="chips" id="qf">${groups.map(chip).join("")}${phone ? "" : pillMenu("qmoref", lit.length > 1 ? lit.length + " filters" : lit.length ? lit[0][1] : "More filters", `<span class="pilll tick">${moreRow("")}</span>`, { on: !!lit.length })}</div>`;
+  const moreRow = more.map(([k, l, n, on, tip]) => `<button type="button" class="chip ${esc(on ? "on" : "")}" data-f="${esc(k)}" aria-pressed="${esc(String(!!on))}" title="${esc(tip)}">${esc(l)}<b>${esc(n)}</b></button>`).join("");
+  const chips = `<div class="chips" id="qf">${groups.map(chip).join("")}</div>`, only = lpLine("Show only", `<div class="chips" id="qmoref">${moreRow}</div>`), tags = ldTags(lit.map(([k, l]) => [l, k]), "qtags");   // libdesk.js
   const order = `<select id="qsort" aria-label="Sort">${[["watched", "Last watched"], ["added", "Date added"]].map(([k, l]) => `<option value="${esc(k)}" ${esc(k === sort ? "selected" : "")}>${esc(phone ? "" : "Sort: ")}${esc(l)}</option>`).join("")}</select><button type="button" id="qdir" title="Reverse the order">${esc(desc ? "↓" : "↑")}</button>`;
   const box = $("lpbox"), at = box ? box.scrollTop : 0;
   page.innerHTML = phone ? `<h1 class="h1">To review</h1><p class="sub">${esc(sub)}</p>
       <div class="lprow"><input type="search" id="qq" placeholder="Search…" value="${esc(queueQ)}"><button type="button" id="lpopen" aria-haspopup="dialog">${ico("filter")} Filters${lit.length ? `<em>${esc(lit.length)}</em>` : ""}</button></div>
       <div class="lpst four" id="qtop">${groups.map(chip).join("")}</div>
-      ${lit.length ? `<div class="chips lptags" id="qtags">${lit.map(([k, l]) => `<button type="button" class="chip on" data-f="${esc(k)}" aria-label="${esc("Remove the filter " + l)}">${esc(l)} ✕</button>`).join("")}</div>` : ""}
-      ${lpPanel(`${lpLine("Show", chips)}${lpLine("Only", `<div class="chips" id="qmoref">${moreRow("chip")}</div>`)}${lpLine("Sort by", `<div class="lpsort">${order}</div>`)}${lpLine("View", views)}${mode === "grid" ? lpLine("Cover size", sizeSlider()) : ""}
+      ${tags}
+      ${lpPanel(`${lpLine("Show", chips)}${only}${lpLine("Sort by", `<div class="lpsort">${order}</div>`)}${lpLine("View", views)}${mode === "grid" ? lpLine("Cover size", sizeSlider()) : ""}
         <div class="lpgo"><button type="button" class="btn-p" id="lpgo">Show ${esc(plural(found.length, "title"))}</button></div>`)}
       <div id="qbody" class="szd">${body}</div>`
     : `<div class="lhead"><h1 class="h1">To review</h1><span class="sp"></span>${views}</div><div class="ldl2"><p class="sub">${esc(sub)}</p><span class="sp"></span>${mode === "grid" ? sizeSlider() : ""}</div>
-      <div class="bar ldbar">${chips}<input type="search" id="qq" placeholder="Search…" value="${esc(queueQ)}"><span class="ldr"><span class="row">${order}</span></span></div><div id="qbody" class="szd">${body}</div>`;
+      <div class="bar ldbar">${chips}<input type="search" id="qq" placeholder="Search…" value="${esc(queueQ)}"><span class="ldr"><span class="row">${order}</span>${ldFilters(lit.length, only)}</span></div>${tags}<div id="qbody" class="szd">${body}</div>`;
   wireSize();
   if ($("lsize") && page.classList.contains("two") && matchMedia("(max-width:600px)").matches) { $("lsize").value = 75; $("lsize").style.setProperty("--p", 25 / 120); }   // three covers in a row until the slider is used
   lpRedraw("qbody", viewQueue);
   const setRated = on => { setPref("queueRated", on); if (old === "rated") setPref("queueFilter", "all"); };
-  const flip = e => { const f = e.target.closest("[data-f]"); if (!f) return; if (f.dataset.f === "rated") setRated(!onlyRated); else queueNoted = !noted; again(); };
+  const flip = e => { const f = e.target.closest("[data-f], [data-off]"); if (!f) return; if ((f.dataset.f || f.dataset.off) === "rated") setRated(!onlyRated); else queueNoted = !noted; again(); };
   const pick = k => { if (old === "rated") setRated(onlyRated); setPref("queueFilter", k); again(); }, pickGroup = e => { const c = e.target.closest("[data-k]"); if (c) pick(c.dataset.k); };
   $("qf").onclick = pickGroup;
   $("qmoref").onclick = flip;
-  if (phone) {
-    lpPanelWire(); $("lpbox").scrollTop = at;
-    $("qtop").onclick = pickGroup;
-    if ($("qtags")) $("qtags").onclick = flip;
-    $("lpreset").onclick = () => { queueQ = ""; queueNoted = false; setRated(false); setPref("queueFilter", "all"); again(); };
-  }
+  lpPanelWire(); $("lpbox").scrollTop = at;
+  if ($("qtags")) $("qtags").onclick = flip;
+  if (phone) $("qtop").onclick = pickGroup;
+  $("lpreset").onclick = () => { queueNoted = false; setRated(false); if (phone) { queueQ = ""; setPref("queueFilter", "all"); } again(); };   // on the computer only what the panel holds, as in the Library
   $("qq").oninput = debounce(() => { if (!$("qq")) return; queueQ = $("qq").value; again(); const n = $("qq"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 200);
   if ($("qmore")) $("qmore").onclick = () => { queueMax += 600; again(); };
   $("qsort").onchange = e => { setPref("queueSort", e.target.value); setPref("queueDesc", true); again(); };

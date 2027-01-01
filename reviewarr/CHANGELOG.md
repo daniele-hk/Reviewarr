@@ -5,14 +5,14 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 ## 0.9.9 · Not released yet
 
 ### Better
-- **My reviews**: every review is a cinema ticket, with your rating and the day on the stub. At most three in a row, with more room.
+- **My reviews**: every review is a cinema ticket, with your rating and the day on the stub. At most three in a row, with more room. On smaller screens the stub and the cover are narrower and leave their room to the text, and there is always a free line above the marks.
 - **The page of a review** looks like the page of a magazine: a larger title, a large first letter, and your rating with its day as a stamp.
 - **Home**: the headings are a little larger.
 - **Recently added** on Home (it was *New since the last scan*) always shows the last titles that reached the library, the newest first. They no longer leave the row once opened.
 - **Review assistant**: your instructions can be up to 12,000 characters (they were cut at 4,000) and your impressions up to 5,000. A count shows how much you used, and nothing is cut without telling you. The chat opens with the prompt already written also when it is long.
 - **Calendar**: a month shows only its own weeks, and the days of the other months are faded, with the name of their month. The days of the week are written in full, and they and the numbers are centred.
 - **To review** on the phone and the tablet has the layout of the Library: a search, the groups in one row, and sorting, views and cover size under *Filters*. The search is on the computer too.
-- **To review** has *More filters* too, as *My reviews*: *Rated* and the new *With notes*, which work together with movies, shows and anime.
+- **To review** and **My reviews** have the *Filters* button of the Library, at the right: *Rated* and *With notes* in the first, *Not posted* and *With notes* in the second. They work together with movies, shows and anime, and the ones in use are listed under the row.
 - **To review** shows every title, with *Show more* after the first 600 (the oldest were left out without a word).
 - **About you** in Stats: up to 21 new curiosities (the director and the actor you watch most, shows on hold, a year ago today, your hidden gem...), all shorter, in smaller cards.
 - **Stats on the phone**: *Hot takes* shows the whole title where it fits, and the numbers of *Watch time* are in one row.
@@ -27,7 +27,7 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Stats** has the pill of the new year from the first of January, before the first title watched. With one or two plays in a year it no longer says what you do *the most*, and *this year* is no longer written on the page of another year.
 - **This month** on Home says *December 1* on the first day of a month (it was *December 1–1*).
 - **Library**: the pill of the titles you added is called *Added by hand* (it was *Only these*, and *Manual* on the phone).
-- **Custom filters**: *Quick notes has no value* finds the titles without notes, and Back in the browser closes the window of the filter.
+- **Custom filters**: *Quick notes has no value* finds the titles without notes, and Back in the browser closes the window of the filter. On the phone its buttons are in order.
 - **To review** in a small window keeps Sort beside the search.
 - **Media hub**: *Pending* and *Stats* stay in the menu when the server misses one answer.
 - **After an update** the first page no longer stays on *Loading*: Reviewarr compared the whole viewing history with itself before showing it, which took minutes with years of plays. It now takes under a second, in the background. Home opens at once, and *Coming up* fills in when Radarr, Sonarr and TMDB have answered. A page that takes more than 12 seconds offers a button to open it again.
@@ -59,7 +59,7 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Title pages**: a reviewed title that is no longer in the library says so.
 - The numbers beside the filters are easier to read in the light themes.
 - **My reviews**: every card has the same height, also with a very long title.
-- **My reviews** shows which titles have quick notes (✎ with the number): press it to open them. *Not posted* and the new *With notes* are together under *More filters*.
+- **My reviews** shows which titles have quick notes (✎ with the number): press it to open them. *Not posted* and the new *With notes* are under *Filters*.
 - **My reviews**: many *Posted on* marks no longer make a card taller; the ones that do not fit become *+3*, with their names when you point at it.
 - **Stats**: with more than five years the older ones are under *Earlier*; on the phone the years and the person are in one row. *Plays of* shows only the name, and the linked accounts when you point at it.
 - **Support**: a new look, with buttons easy to see in every theme.

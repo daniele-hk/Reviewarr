@@ -50,3 +50,18 @@ def test_a_card_of_my_reviews_keeps_one_line_of_marks():
     css, js = read("app.css"), read("myreviews.js")
     assert re.search(r"\.rc \.ft\{[^}]*white-space:nowrap", css) and ".rc .ft .pms{flex:0 1 auto;min-width:0;flex-wrap:nowrap;overflow:hidden}" in css
     assert "marks(r, cardRoom(r))" in js and '"With notes"' in js and "nNotes = all.filter" in js
+
+
+def test_to_review_and_my_reviews_have_the_filters_of_the_library():
+    desk, queue, mine = read("libdesk.js"), read("queue.js"), read("myreviews.js")
+    assert "function ldFilters(n, rows)" in desk and "${ldFilters(tags.length, `" in desk   # one button for the three pages
+    for js in (queue, mine):
+        assert "ldFilters(" in js and "ldTags(" in js and 'lpLine("Show only"' in js and "pillMenu" not in js and "More filters" not in js
+    assert "More filters" not in read("help.html")
+
+
+def test_a_title_on_two_lines_leaves_a_free_line_above_the_marks():
+    css, js = read("app.css"), read("myreviews.js")
+    assert ".rc.two p{-webkit-line-clamp:2}" in css and re.search(r"\.rc \.ft\{[^}]*padding-top:12px", css)
+    assert "@container (max-width:560px){.rc .poster" in css and ".rc{container-type:inline-size}" in css
+    assert js.count("rcFit();") == 1 and "rcObs.disconnect()" in js

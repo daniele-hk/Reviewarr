@@ -234,9 +234,9 @@ function lfDraw(keepFocus) {
   const sel = keepFocus && document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.k : null;
   dlg.innerHTML = `<h3>${esc(LB.id ? "Edit “" + LB.name + "”" : "New filter")}</h3><div class="sub">Build it from pieces: <b>and</b> / <b>or</b> between them (a click switches), groups for the harder ones. Titles that cannot have a piece (Letterboxd on a series, for example) do not match it.</div>
     ${lfGroupHTML(LB.root, [], 1)}
-    <div class="lffoot">${LB.naming
+    <div class="lffoot ${esc(LB.naming ? "" : "pick")}">${LB.naming
       ? `<input id="lfname" maxlength="40" placeholder="Name of the filter" value="${esc(LB.name)}"><span class="sp"></span><button type="button" class="btn" data-lb="back">Back</button><button type="button" class="btn-p" data-lb="store">Save</button>`
-      : `<span class="muted" id="lfcount"></span><span class="sp"></span><span class="small muted">Show in</span>${["movie", "show", "anime"].map(s => `<span class="chip ${LB.show.includes(s) ? "on" : ""}" data-ls="${s}" role="button" tabindex="0">${esc(CAT_NAMES[s])}</span>`).join("")}
+      : `<span class="muted" id="lfcount"></span><span class="sp"></span><span class="lfshow"><span class="small muted">Show in</span>${["movie", "show", "anime"].map(s => `<span class="chip ${LB.show.includes(s) ? "on" : ""}" data-ls="${s}" role="button" tabindex="0">${esc(CAT_NAMES[s])}</span>`).join("")}</span>
         <button type="button" class="btn" data-lb="cancel">Cancel</button><button type="button" class="btn" data-lb="apply">Apply</button><button type="button" class="btn-p" data-lb="save">${LB.id ? "Save" : "Save as…"}</button>`}</div>`;
   lfCount();
   if (LB.naming) $("lfname").focus();

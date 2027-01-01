@@ -10,11 +10,19 @@ function ldHead(p) {
     <div class="ldl2">${p.sub}<span class="sp"></span>${p.legend}${p.slider}</div>`;
 }
 /* p: st, stats, manual, genreSel, sortSel, dirBtn, search, filter, name, rate, count */
+/* 0.9.9: the same "Filters" button for every list (the Library, To review, My reviews). n: how many are in use; rows: html made with esc */
+function ldFilters(n, rows) {
+  return `<span class="ldf"><button type="button" id="lpopen" aria-haspopup="dialog">${ico("filter")} Filters${n ? `<em>${esc(n)}</em>` : ""}</button>
+    ${lpPanel(rows)}</span>`;
+}
+/* the filters in use, under the row: [[label, key]]; a click takes one away */
+function ldTags(tags, id = "") {
+  return tags.length ? `<div class="chips lptags" id="${esc(id)}">${tags.map(([label, k]) => `<button type="button" class="chip on" data-off="${esc(k)}" aria-label="${esc("Remove the filter " + label)}">${esc(label)} ✕</button>`).join("")}</div>` : "";
+}
 function ldBar(p) {
   const st = p.st, tags = [[st.manual ? "Added by hand" : "", "manual"], [st.genre, "genre"], [p.name, "cf"]].filter(x => x[0]);
   return `<div class="bar ldbar"><div class="chips" id="lstat">${lpStats(p)}</div>${p.search}<span class="ldr">${p.rate}<span class="row">${p.sortSel}${p.dirBtn}</span>
-    <span class="ldf"><button type="button" id="lpopen" aria-haspopup="dialog">${ico("filter")} Filters${tags.length ? `<em>${esc(tags.length)}</em>` : ""}</button>
-    ${lpPanel(`${p.genreSel ? lpLine("Genre", p.genreSel) : ""}${lpLine("Custom filter", p.filter)}
-      ${lpLine("Show only", `<div class="chips"><button type="button" class="chip ${esc(st.manual ? "on" : "")}" id="lman" title="Only the titles you added by hand">Added by hand<b>${esc(p.manual)}</b></button></div>`)}`)}</span></span></div>
-    ${tags.length ? `<div class="chips lptags">${tags.map(([label, k]) => `<button type="button" class="chip on" data-off="${esc(k)}" aria-label="${esc("Remove the filter " + label)}">${esc(label)} ✕</button>`).join("")}</div>` : ""}`;
+    ${ldFilters(tags.length, `${p.genreSel ? lpLine("Genre", p.genreSel) : ""}${lpLine("Custom filter", p.filter)}
+      ${lpLine("Show only", `<div class="chips"><button type="button" class="chip ${esc(st.manual ? "on" : "")}" id="lman" title="Only the titles you added by hand">Added by hand<b>${esc(p.manual)}</b></button></div>`)}`)}</span></div>
+    ${ldTags(tags)}`;
 }
