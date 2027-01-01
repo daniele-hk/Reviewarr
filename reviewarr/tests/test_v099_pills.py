@@ -65,3 +65,8 @@ def test_a_title_on_two_lines_leaves_a_free_line_above_the_marks():
     assert ".rc.two p{-webkit-line-clamp:2}" in css and re.search(r"\.rc \.ft\{[^}]*padding-top:12px", css)
     assert "@container (max-width:560px){.rc .poster" in css and ".rc{container-type:inline-size}" in css
     assert js.count("rcFit();") == 1 and "rcObs.disconnect()" in js
+
+
+def test_the_small_calendar_keeps_its_size_from_month_to_month():
+    css = read("app.css")
+    assert ".dpg{grid-template-rows:repeat(6,32px)}" in css and re.search(r"\.dpg button\{[^}]*height:32px", css)   # a row is as tall as its days
