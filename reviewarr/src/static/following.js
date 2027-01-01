@@ -34,7 +34,7 @@ function folNext(f) {
 /* nothing followed yet (0.9.9): the three things that can be, and where each one is found */
 const FOL_WAYS = [["ticket", "Movies", "Told when it comes out in the cinemas, digital or on disc in your country.", "#/theaters", "Soon in theaters"],
   ["show", "Shows and anime", "Told when a new episode or a new season comes out.", "#/calendar", "Calendar"],
-  ["star", "People", "Open a title, press a face in its cast, then Follow: you are told about their new movies.", "#/library/movie", "Your movies"]];
+  ["star", "People", "Search a name at the top, or press a face in the cast of a title, then Follow: you are told about their new movies.", "#/library/movie", "Your movies"]];
 function folStart() {
   return `<p class="folhow">${ico("bell")}<span>You do not follow anything yet. Press the bell on a title or a person, and Reviewarr tells you when it is time.</span></p>
     <div class="folways">${FOL_WAYS.map(([i, t, d, href, go]) => `<div class="panel">${ico(i)}<h3>${esc(t)}</h3><p>${esc(d)}</p><a class="score" href="${esc(href)}">${esc(go)} →</a></div>`).join("")}</div>`;

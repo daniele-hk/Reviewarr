@@ -287,7 +287,7 @@ code{background:var(--bg2);padding:1px 6px;border-radius:5px;font-size:13px}
 .rc .poster{width:96px;flex:none}.rc .poster .ph{font-size:11px;padding:6px}
 .rc .tx{min-width:0;display:flex;flex-direction:column;gap:8px;flex:1}
 .rc h4{margin:0;font-family:var(--serif);font-size:18px;font-weight:600;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.rct{display:flex;align-items:center;gap:8px}.rct .qnpill{margin-left:auto;flex:none}
+.rc .rct{display:flex;align-items:center;gap:8px}.rc .rct .qnpill{margin-left:auto;flex:none}
 .rcl{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rc p{margin:0;color:var(--mute);font-size:13px;line-height:1.55;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .rc.two p{-webkit-line-clamp:2}.rc .ft{margin-top:auto;padding-top:12px;display:flex;gap:6px;align-items:center;white-space:nowrap;font-size:12px;color:var(--dim)}
@@ -344,6 +344,7 @@ th{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--dim)
 .pal .o{display:flex;gap:12px;align-items:center;padding:8px 10px;border-radius:8px;cursor:pointer}
 .pal .o.on,.pal .o:hover{background:var(--panel2)}
 .pal .o .poster{width:30px;border-radius:4px;flex:none}.pal .o .poster .ph{font-size:0}
+.palface{flex:none;width:34px;height:34px;border-radius:50%;position:relative;overflow:hidden;display:grid;place-items:center;font-weight:700;background:var(--bg2);color:var(--mute)}.palface img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.palface img.bad{display:none}
 .pal .o .lb{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pal .o small{color:var(--mute);white-space:nowrap}
 .modal{width:min(520px,100%);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px;box-shadow:0 30px 80px -20px #000;max-height:calc(80vh / var(--zf));overflow:auto}
@@ -2368,7 +2369,8 @@ span.lfdd>.lfname.on{color:var(--ink)}
   .rcrail{position:static;display:flex;flex-wrap:wrap;gap:6px;padding:6px}.rcrail h5{display:none}
   .rcrail a{flex:none;padding:6px 11px;border:1px solid var(--line);border-radius:999px}
   .rcard{grid-template-columns:48px minmax(0,1fr);gap:10px 12px}.rcp .poster{width:48px}.rca{grid-column:1/-1;flex-direction:row;flex-wrap:wrap;justify-content:flex-start;align-items:center}
-  .rcslab{display:none}}
+  .rcslab{display:block;max-width:none}.rcslab span{display:none}.rcslab span.on{display:block;text-align:left;padding:0}
+  .rcchips button{padding:7px 12px}}
 @media (max-width:600px){.rcform{grid-template-columns:1fr}.rcgrid{grid-template-columns:1fr}}
 
 /* list cards: the name, a table of what the list does, the last titles it added */
@@ -2942,9 +2944,10 @@ button.wlbtn{cursor:pointer;font:inherit;font-size:13px}button.wlbtn .st{margin-
 .imprt .mine{font-size:11px;font-weight:600;color:var(--ink)}.imprt .mine.hide{display:none}
 .imprt input{flex:1;min-width:180px;padding:4px 8px;font-size:13px;border-color:var(--acc)}
 @media (max-width:700px){
-  .implist .mapt thead{display:none}
+  .implist .mapt thead,.mapcols thead{display:none}
+  .mapcols,.mapcols tbody{display:block}.mapcols tr{display:grid;gap:5px;padding:12px 0;border-bottom:1px solid var(--line)}.mapcols td{border:0;padding:0;min-width:0;overflow-wrap:anywhere}.mapcols select{width:100%;padding:8px 12px}
   .implist .mapt tr{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:2px 10px;border-bottom:1px solid var(--line);padding:8px 0}
-  .implist .mapt td{border:0;padding:0 4px}
+  .implist .mapt td{border:0;padding:0 4px}.implist .mapt tr.flag{background:var(--accbg)}.implist .mapt tr.flag td{background:none}
   .implist .mapt td:nth-child(-n+3){grid-column:1/-1}
   .implist .mapt td.impc{text-align:left}
 }

@@ -438,11 +438,33 @@ def start_hint(who):
     return "watch" if personal() else "link"
 
 
+def _people_named(q):
+    """0.9.9: up to three directors and actors of the library whose name has these words; first the names that start with
+    them (or a part of the name does), then who has more titles here. Nothing is asked outside: the names come with the titles."""
+    found = {}
+    for i in list(lib["items"].values()):
+        if i["level"] not in ("movie", "show"):
+            continue
+        mine = set()   # somebody who directs and plays in the same title: one title
+        for role, names in (("Director", i.get("directors")), ("Actor", i.get("actors"))):
+            for name in names or []:
+                low = name.lower()
+                if q in low:
+                    p = found.setdefault(low, {"name": name, "roles": {}, "count": 0})
+                    p["roles"][role] = p["roles"].get(role, 0) + 1
+                    if low not in mine:
+                        mine.add(low)
+                        p["count"] += 1
+    rows = sorted(found.values(), key=lambda p: (not (" " + p["name"].lower()).count(" " + q), -p["count"], p["name"]))[:3]
+    return [{"name": p["name"], "role": max(p["roles"], key=p["roles"].get), "count": p["count"],
+             "img": "/api/person-img?name=" + urllib.parse.quote(p["name"][:120], safe="")} for p in rows]
+
+
 @bp.get("/api/search")
 def api_search():
     q = (request.args.get("q") or "").strip().lower()
     if len(q) < 2:
-        return jsonify(titles=[], reviews=[])
+        return jsonify(titles=[], reviews=[], people=[])
     who = owner()
     rv = reviewed_map(who)
     hits = []
@@ -464,7 +486,7 @@ def api_search():
                             "poster": img_url(i) if i else ""})
             if len(reviews) >= 6:
                 break
-    return jsonify(titles=titles, reviews=reviews)
+    return jsonify(titles=titles, reviews=reviews, people=_people_named(q) if len(q) > 2 else [])
 
 
 # --------------------------------------------------------------------------

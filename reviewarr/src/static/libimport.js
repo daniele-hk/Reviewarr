@@ -40,7 +40,7 @@ async function importReviews(box, cfg = {}) {
 }
 
 function impDrop(box, st, cfg) {
-  box.innerHTML = `<div class="impdrop" id="impdrop" role="button" tabindex="0"><b>${esc("Drop a file here, or")}</b> <a class="score">${esc("choose one")}</a>
+  box.innerHTML = `<div class="impdrop" id="impdrop" role="button" tabindex="0">${lpOn() ? "" : `<b>${esc("Drop a file here, or")}</b> `}<a class="score">${esc(lpOn() ? "Choose a file" : "choose one")}</a>
       <div class="small dim" style="margin-top:6px">${esc(".csv or a Letterboxd .zip · up to 20 MB")}</div>
       <div class="small muted" style="margin-top:8px">${esc(IMP_HOW)}</div></div>
     <input type="file" id="impf" accept=".csv,.zip,.tsv,.txt" hidden>
@@ -93,7 +93,7 @@ function impEdit(box, st, cfg) {
     impTick("watched", "Watched dates", plural(c.watched, "date") + ", on the movies of your own (a server keeps its own watched marks)", o.watched, c.watched ? "" : "This file has no watched dates")
   ];
   if (c.untitled) ticks.push(impTick("first", "First sentence as the review title", ex + " Only when the first sentence is short; untick to keep everything in the text.", o.first, c.first ? "" : "The first sentences are too long to be titles"));
-  const cols = i.kind === "csv" ? `<table class="mapt"><thead><tr><th>${esc("Column in your file")}</th><th>${esc("First values")}</th><th>${esc("Goes to")}</th></tr></thead><tbody>
+  const cols = i.kind === "csv" ? `<table class="mapt mapcols"><thead><tr><th>${esc("Column in your file")}</th><th>${esc("First values")}</th><th>${esc("Goes to")}</th></tr></thead><tbody>
       ${i.columns.map(col => `<tr><td><b>${esc(col.name || "(no name)")}</b></td><td class="muted">${esc(col.values.map(x => x.length > 40 ? x.slice(0, 39) + "…" : x).join(" · "))}</td>
         <td><select data-col="${esc(col.n)}" class="${esc(st.plan[col.n] === "ignore" ? "" : col.sure && st.plan[col.n] === col.target ? "g" : "q")}">${IMP_TARGETS.map(([v, l]) => `<option value="${esc(v)}" ${esc(st.plan[col.n] === v ? "selected" : "")}>${esc(l)}</option>`).join("")}</select></td></tr>`).join("")}
       </tbody></table><div class="impfound" id="impsample"></div>` : "";

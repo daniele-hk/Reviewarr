@@ -359,7 +359,7 @@ function ago(s) {
   const m = Math.round((Date.now() - new Date(s)) / 60000);
   if (m < 1) return "just now"; if (m < 60) return m + " min ago";
   const h = Math.round(m / 60); if (h < 24) return h + " h ago";
-  return Math.round(h / 24) + " days ago";
+  return plural(Math.round(h / 24), "day") + " ago";
 }
 async function startScan() {
   const r = await api("/api/scan", {});

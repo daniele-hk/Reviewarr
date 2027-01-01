@@ -23,6 +23,8 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Streak** in Stats: a year counts only its own days, so on 1 January the new year starts from zero (it carried on with the days of December), and a past year shows its longest streak. *All time* has the one that goes on across the years.
 - **Several reviews of one title**: the card melts into the page, so they read as a single one; the cards behind rise under the mouse until their day, rating and title can be read. Each has its own *Posted on* marks (marking an older one changed the newest), and *Review on…* copies and marks the review you are looking at.
 - **Following**, while you follow nothing, says what you can follow and where to find it. A title with up to three ratings shows them in one row.
+- **Search** finds the directors and the actors of your library too, with their photo: one press opens their page.
+- **Importing reviews on the phone**: the columns of the file stay inside the screen. **Media hub on the phone**: each request says where it stands, and the number beside a section is its own.
 - **Small things**: the number beside *To review* is there whatever page you open first. On the phone *Activity* in Stats opens on today. The pages that wait for Radarr, Sonarr or TMDB say so, and a page that lost one of its files on the way opens itself again. The keyboard shows where it is in your accent colour.
 - **The small calendar** keeps its size from month to month, so its arrows stay under the mouse.
 - **Faster**: Home and the pages with many titles open sooner on a big library, My reviews downloads much less, and an open page asks the server for new covers only when some are on their way.

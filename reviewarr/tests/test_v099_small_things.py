@@ -79,3 +79,22 @@ def test_nothing_followed_yet_says_what_can_be():
     js = _read("following.js")
     links = re.findall(r'"(#/[a-z/]+)", "', js[js.index("const FOL_WAYS"):js.index("function folStart")])
     assert links == ["#/theaters", "#/calendar", "#/library/movie"] and "folStart()" in js[js.index("function renderFollowing"):]
+
+
+def test_the_tickets_leave_the_cards_of_the_requests_alone():
+    """My reviews and Media hub both have a .rct: the row of the ticket put title, steps and labels of a request on one line."""
+    css = re.sub(r"/\*.*?\*/", "", _read("app.css"), flags=re.S)
+    assert 'class="rct"' in _read("myreviews.js") and 'class="rct"' in _read("reqcenter.js")
+    flex = [s.strip() for s, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css) if re.search(r"\.rct\s*$", s.strip()) and "display:" in body]
+    assert flex == [".rc .rct"]
+
+
+def test_media_hub_and_import_on_the_phone():
+    hub, imp, css = _read("reqcenter.js"), _read("libimport.js"), _read("app.css")
+    assert "em.textContent = n ? n.textContent" in hub and "c.badge}</em>" not in hub   # the number of the open section
+    assert 'class="mapt mapcols"' in imp and "Choose a file" in imp and ".mapcols select{width:100%" in css
+    assert ".rcslab span.on{display:block" in css
+    app = _read("app.js")
+    out = _node("const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');" + app[app.index("function ago(s)"):app.index("async function startScan")]
+                + "const d = h => new Date(Date.now() - h * 3600000).toISOString(); console.log(JSON.stringify([ago(d(26)), ago(d(50)), ago(d(2))]))")
+    assert out == ["1 day ago", "2 days ago", "2 h ago"]

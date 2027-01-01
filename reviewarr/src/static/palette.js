@@ -23,7 +23,7 @@ function recentAdd(j) {
 function recentForget(keep) { try { Object.keys(localStorage).filter(k => k.startsWith("recent:") && k !== keep).forEach(k => localStorage.removeItem(k)); } catch (e) { /* private window */ } }
 function openPal() { $("pal").hidden = false; $("palin").value = ""; renderPal([], []); $("palin").focus(); }
 function closePal() { $("pal").hidden = true; }
-function renderPal(titles, reviews, failed) {
+function renderPal(titles, reviews, failed, people = []) {
   const q = $("palin").value.trim().toLowerCase();
   const last = q ? [] : recentTitles();   // the pages come up by typing; at rest only until there are a few titles
   const acts = ACTIONS().filter(a => !q || a[0].toLowerCase().includes(q)).slice(0, q ? 5 : last.length > 3 ? 0 : 10 - last.length);
@@ -33,6 +33,10 @@ function renderPal(titles, reviews, failed) {
     last.forEach(t => { palItems.push("title/" + encodeURIComponent(t.key)); h += `<div class="o" data-i="${esc(palItems.length - 1)}">${poster(t.poster, t.title)}<span class="lb">${esc(t.label)}</span><small>${esc((LEVEL[t.level] || "") + (t.anime ? " · Anime" : ""))}</small></div>`; });
   }
   if (titles.length) { h += '<div class="grp">Titles</div>'; titles.forEach(t => { palItems.push("title/" + encodeURIComponent(t.key)); h += `<div class="o" data-i="${palItems.length - 1}">${poster(t.poster, t.title)}<span class="lb">${esc(t.label)}</span><small>${qnPencil(t)}${esc(LEVEL[t.level])}${t.reviewed ? " · reviewed" : ""}</small></div>`; }); }
+  if (people.length) {   // 0.9.9: directors and actors of the library; the photo is the one of their page, the initial until it is there
+    h += '<div class="grp">People</div>';
+    people.forEach(p => { palItems.push("person/" + encodeURIComponent(p.name)); h += `<div class="o" data-i="${esc(palItems.length - 1)}"><span class="palface"><span>${esc(p.name.slice(0, 1))}</span><img src="${esc(p.img)}" alt=""></span><span class="lb">${esc(p.name)}</span><small>${esc(p.role + " · " + plural(p.count, "title") + " here")}</small></div>`; });
+  }
   if (reviews.length) { h += '<div class="grp">Reviews</div>'; reviews.forEach(r => { palItems.push(r.key ? "title/" + encodeURIComponent(r.key) : "ref/" + encodeURIComponent(r.ref)); h += `<div class="o" data-i="${palItems.length - 1}">${poster(r.poster, r.label)}<span class="lb">${esc(r.title || r.label)}</span><small>${esc(r.label)}</small></div>`; }); }
   if (acts.length) { h += '<div class="grp go">Go to</div>'; acts.forEach(a => { palItems.push(a[1]); h += `<div class="o" data-i="${palItems.length - 1}"><span class="lb">${esc(a[0])}</span><small>${esc(a[1] === "!scan" ? "Action" : "Page")}</small></div>`; }); }
   if (failed) h = '<div class="grp">The search could not be read. Type again in a moment.</div>' + h;
@@ -45,7 +49,7 @@ const palSearch = debounce(async () => {
   const q = $("palin").value.trim();
   if (q.length < 2) { renderPal([], []); return; }
   const r = await api("/api/search?q=" + encodeURIComponent(q));
-  if ($("palin").value.trim() === q) { renderPal(r.titles || [], r.reviews || [], !r.titles); if (r.titles) maPalette(q); }   // manual.js: TMDB, a moment later
+  if ($("palin").value.trim() === q) { renderPal(r.titles || [], r.reviews || [], !r.titles, r.people || []); if (r.titles) maPalette(q); }   // manual.js: TMDB, a moment later
 }, 180);
 $("palin").addEventListener("input", palSearch);
 $("palin").addEventListener("keydown", e => {
