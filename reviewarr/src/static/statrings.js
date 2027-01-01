@@ -14,18 +14,18 @@ function statRing(label, val, note, part, diff, tip) {
 }
 function statRings(s) {
   const k = s.kpis, same = !!k.same && pref("statSame", false), prev = same ? k.same : k.prev, py = s.period !== "all" ? Number(s.period) - 1 : null;
-  const cov = (s.review_habits || {}).coverage || 0, now = k.streak_now || 0, best = Math.max(k.streak, now);
+  const cov = (s.review_habits || {}).coverage || 0, over = k.streak_now == null, now = over ? k.streak : k.streak_now, best = Math.max(k.streak, now);   // over: a past year shows its longest streak
   const against = (cur, was) => !prev ? null : was > 0 ? cur / was : cur > 0 ? 1 : null;   // nothing the year before and something now: full
   const until = same ? fmtDate(k.same.day + "T12:00:00") : "", tip = prev ? "A full ring is " + (same ? "what you had by " + until : "all of " + py) + "; the second lap is how much more" : "";
   const was = v => v.toLocaleString() + (same ? " by " + until : " in all of " + py);
-  const opt = (id, on, text) => `<button type="button" class="${esc(on ? "on" : "")}" data-cmp="${esc(id)}" aria-pressed="${esc(String(on))}">${esc(text)}</button>`;
-  const line = k.same ? `<div class="srcmp"><span>The circles compare with</span>${opt("all", !same, "all of " + py)}<i>·</i>${opt("same", same, "the same days of " + py)}</div>` : "";
+  const words = on => (on ? "the same days of " : "all of ") + py;   // one choice at a time, its two arrows say that a press swaps it
+  const line = k.same ? `<div class="srcmp"><span>Compared with</span><button type="button" data-cmp="${esc(same ? "all" : "same")}" title="${esc("Compare with " + words(!same))}">${esc(words(same))}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h18M17 12l4 4-4 4M21 16H3"/></svg></button></div>` : "";
   return `${line}<div class="srgs">${[
     statRing("Titles watched", k.titles.toLocaleString(), prev ? was(prev.titles) : "movies and shows", against(k.titles, prev && prev.titles), prev ? delta(k.titles, prev.titles) : "", tip),
     statRing("Hours watched", k.hours.toLocaleString(), prev ? was(prev.hours) : "", against(k.hours, prev && prev.hours), prev ? delta(k.hours, prev.hours) : "", tip),
     statRing("Episodes", k.episodes.toLocaleString(), prev ? was(prev.episodes) : "counted apart from titles", against(k.episodes, prev && prev.episodes), prev ? delta(k.episodes, prev.episodes) : "", tip),
     statRing("Reviews written", k.reviews.toLocaleString(), cov + "% of watched titles", cov / 100),
     statRing("Average rating", k.avg != null ? k.avg : "–", "of the titles you watched", k.avg != null ? k.avg / 10 : null),
-    statRing("Streak in days", now, (s.period === "all" ? "Best ever: " : "Best in " + s.period + ": ") + best, best ? now / best : null)
+    statRing("Streak in days", now, over ? "the longest of " + s.period : (s.period === "all" ? "Best ever: " : "Best in " + s.period + ": ") + best, best ? now / best : null)
   ].join("")}</div>`;
 }

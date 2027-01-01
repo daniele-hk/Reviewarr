@@ -67,7 +67,7 @@ async function viewReviews(soft) {
     const eye = r => people && r.shared ? `<span class="sh-on" title="${esc(r.covered ? "Shared, but covered: say whether it contains spoilers" : "Shared with the people here")}">${ico("eye")}${r.covered ? " spoilers?" : ""}</span>` : "";
     const marks = (r, room = 200) => eye(r) + pmarks(r, room);
     // a card is a cinema ticket (0.9.9): the rating and the day are on its stub, the notes just before it. One line for the marks: what the eye and the tags leave free on the narrowest one
-    const cardRoom = r => (lpOn() ? 160 : 190) - (eye(r) ? (r.covered ? 84 : 24) : 0) - ((r.tags || []).length ? 34 : 0);
+    const cardRoom = r => (lpOn() ? 178 : 190) - (eye(r) ? (r.covered ? 84 : 24) : 0) - ((r.tags || []).length ? 34 : 0);
     const listRoom = r => lpOn() ? 160 - (eye(r) ? (r.covered ? 84 : 24) : 0) - (qnShort(r) ? 48 : 0) : 200;
     const pmarks = (r, room) => selecting || showMarks ? (postedMarks(r.posted, sites, room) || (selecting ? '<span class="dim small">not posted</span>' : "")) : "";
     // in Select every view carries the review's ref and a tick; clicks pick instead of opening

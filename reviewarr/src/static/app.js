@@ -1085,7 +1085,7 @@ async function viewStats(soft) {
    ${(s.about || []).length ? `<div class="panel aboutp" id="aboutp"><div class="row" style="justify-content:space-between"><h3 style="margin:0">About you</h3><span class="small muted">Curiosities, always in a new combination · point at them to pause</span></div>
      <div class="cur" id="cur"></div></div>` : ""}
   </div>`}`;
-  $("srings").onclick = e => { const b = e.target.closest("[data-cmp]"); if (b) { setPref("statSame", b.dataset.cmp === "same"); $("srings").innerHTML = statRings(s); $("srings").querySelector("[data-cmp].on").focus(); } };   // statrings.js
+  $("srings").onclick = e => { const b = e.target.closest("[data-cmp]"); if (b) { setPref("statSame", b.dataset.cmp === "same"); $("srings").innerHTML = statRings(s); $("srings").querySelector("[data-cmp]").focus(); } };   // statrings.js
   $("speriod").onclick = e => { const c = e.target.closest("[data-p]"); if (c) { pillShut(); statPeriod = c.dataset.p; viewStats(); } };
   if ($("suser")) $("suser").onclick = e => { const c = e.target.closest("[data-who]"); if (c) { pillShut(); hideTip(); statUser = c.dataset.who; viewStats(); } };
   if (empty) return;

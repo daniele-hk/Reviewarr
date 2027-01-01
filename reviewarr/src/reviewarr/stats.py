@@ -188,7 +188,8 @@ def dashboard(who, period="", uid=""):
                         day="%d-%02d-%02d" % (today.year - 1, today.month, 28 if (today.month, today.day) == (2, 29) else today.day))
     kpis = {"titles": len(by_top), "movies": len(movies), "shows": len(shows), "hours": round(secs / 3600, 1),
             "episodes": len({p["ep"] for p in sel if p["kind"] == "show"}), "reviews": len(rv_period),
-            "avg": round(sum(s for _, s in scored) / len(scored), 1) if scored else None, "streak": _streak(days), "streak_now": _streak_now({p["dt"].date() for p in plays}), "prev": prev, "same": same}
+            "avg": round(sum(s for _, s in scored) / len(scored), 1) if scored else None, "streak": _streak(days), "streak_now": _streak_now(days) if period in ("all", str(date.today().year)) else None,   # 0.9.9: a year counts from its own 1 January; a year that is over has no streak of today
+            "prev": prev, "same": same}
 
     # heatmap: one cell per day of the year (or the last 365 days for "all time")
     if period == "all":

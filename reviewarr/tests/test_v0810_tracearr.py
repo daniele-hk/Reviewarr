@@ -515,6 +515,26 @@ def test_streak_today():
     assert _streak_now({t - timedelta(days=3)}, t) == 0
 
 
+def test_streak_of_a_year_stays_inside_the_year(client, monkeypatch):
+    """0.9.9: on 1 January the new year starts from zero, All time goes on, a past year has no streak of today."""
+    from datetime import date, datetime, timedelta
+    from reviewarr import stats
+    real = date
+
+    class NewYear(real):
+        @classmethod
+        def today(cls):
+            return real(2027, 1, 1)
+    monkeypatch.setattr(stats, "date", NewYear)
+    days = [datetime(2026, 12, 31, 21) - timedelta(days=n) for n in range(6)]
+    plays = [{"dt": d, "top": "t", "ep": "e%d" % n, "kind": "show", "secs": 1800, "label": "T", "ref": "e%d" % n} for n, d in enumerate(days)]
+    monkeypatch.setattr(stats, "collect_plays", lambda uid="": (plays, "Reviewarr"))
+    k = lambda p: client.get("/api/stats?period=" + p).json["kpis"]
+    assert k("all")["streak_now"] == 6
+    assert k("2027")["streak_now"] == 0 and k("2027")["streak"] == 0
+    assert k("2026")["streak_now"] is None and k("2026")["streak"] == 6
+
+
 def test_watch_time_series_has_three_kinds(client):
     s = client.get("/api/stats?period=all").json
     w = s["watch"]
