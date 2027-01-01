@@ -276,8 +276,7 @@ def test_this_month_compares_the_same_days(client, monkeypatch):
              {"dt": late, "kind": "movie", "top": "b", "ep": "b", "secs": 3600, "label": "B"}]
     monkeypatch.setattr(stats, "collect_plays", lambda uid="", since=0: (plays, "tautulli"))
     m = stats.month_summary("admin")
-    assert m["upto"] == today.day
-    assert m["prev"]["titles"] == (2 if today.day >= 28 else 1)   # the 28th counts only once this month reaches it
+    assert m["prev"]["titles"] == 2 and m["cur"]["titles"] == 0   # 0.9.9: the whole month before, whatever the day
 
 
 def test_quick_connect_answers_at_once_and_reads_the_marks_in_the_background(client, monkeypatch):

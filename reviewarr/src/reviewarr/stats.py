@@ -176,15 +176,19 @@ def dashboard(who, period="", uid=""):
     rv_period = [r for r in told.values() if r["created"] and (period == "all" or r["created"][:4] == period)]
     scored = [(k, score(i)) for k, i in tops.items() if i and score(i) is not None]
 
-    prev = None
+    def of(rows):
+        return {"titles": len({p["top"] for p in rows}), "hours": round(sum(p["secs"] for p in rows) / 3600, 1),
+                "episodes": len({p["ep"] for p in rows if p["kind"] == "show"})}
+    prev = same = None
     if period != "all":
-        py = int(period) - 1
-        prev_tops = {p["top"] for p in plays if p["dt"].year == py}
-        prev = {"titles": len(prev_tops), "hours": round(sum(p["secs"] for p in plays if p["dt"].year == py) / 3600, 1),
-                "episodes": len({p["ep"] for p in plays if p["dt"].year == py and p["kind"] == "show"})}
+        before = [p for p in plays if p["dt"].year == int(period) - 1]
+        prev, today = of(before), date.today()
+        if period == str(today.year) and before:   # 0.9.9: the running year also against the same days of the year before, from 1 January to today
+            same = dict(of([p for p in before if (p["dt"].month, p["dt"].day) <= (today.month, today.day)]),
+                        day="%d-%02d-%02d" % (today.year - 1, today.month, 28 if (today.month, today.day) == (2, 29) else today.day))
     kpis = {"titles": len(by_top), "movies": len(movies), "shows": len(shows), "hours": round(secs / 3600, 1),
             "episodes": len({p["ep"] for p in sel if p["kind"] == "show"}), "reviews": len(rv_period),
-            "avg": round(sum(s for _, s in scored) / len(scored), 1) if scored else None, "streak": _streak(days), "streak_now": _streak_now({p["dt"].date() for p in plays}), "prev": prev}
+            "avg": round(sum(s for _, s in scored) / len(scored), 1) if scored else None, "streak": _streak(days), "streak_now": _streak_now({p["dt"].date() for p in plays}), "prev": prev, "same": same}
 
     # heatmap: one cell per day of the year (or the last 365 days for "all time")
     if period == "all":
@@ -853,7 +857,7 @@ def merge_curiosities(about, facts):
 
 
 def month_summary(who, uid="", reviews=None):
-    """This month against the previous one, for Home."""
+    """This month so far and the whole of the previous one, for Home."""
     reviews = list(review_rows(who)) if reviews is None else reviews
     from .diary import own_plays
     today = date.today()
@@ -863,14 +867,13 @@ def month_summary(who, uid="", reviews=None):
     plays = own_plays([p for p in collect_plays(uid, start.timestamp())[0] if p["dt"] >= start], who, uid)
     prev_m = (prev_d.year, prev_d.month)
 
-    def part(ym, upto=31):
-        # 0.8.13: the previous month only up to the same day, so the first week is not set against a whole month
-        sel = [p for p in plays if (p["dt"].year, p["dt"].month) == ym and p["dt"].day <= upto]
-        rv = [r for r in reviews if (r["created"] or "")[:7] == "%04d-%02d" % ym and int((r["created"] or "0000-00-00")[8:10] or 0) <= upto]
+    def part(ym):
+        sel = [p for p in plays if (p["dt"].year, p["dt"].month) == ym]
+        rv = [r for r in reviews if (r["created"] or "")[:7] == "%04d-%02d" % ym]
         rated = [r["rating"] for r in rv if r["rating"] is not None]
         return {"titles": len({p["top"] for p in sel}), "hours": round(sum(p["secs"] for p in sel) / 3600, 1), "reviews": sum(r["told"] for r in rv),
                 "avg": round(sum(rated) / len(rated), 1) if rated else None}
-    cur, prev = part(this_m), part(prev_m, today.day)
+    cur, prev = part(this_m), part(prev_m)   # 0.9.9: the whole month (it was the same days: "This month" reads as month against month)
     rdays = {(r["created"] or "")[:10] for r in reviews if r["told"]}
     streak, d = 0, today
     if d.isoformat() not in rdays:
@@ -878,4 +881,4 @@ def month_summary(who, uid="", reviews=None):
     while d.isoformat() in rdays:
         streak += 1
         d -= timedelta(days=1)
-    return {"month": today.strftime("%B"), "cur": cur, "prev": prev, "streak": streak, "upto": today.day}
+    return {"month": today.strftime("%B"), "cur": cur, "prev": prev, "streak": streak}

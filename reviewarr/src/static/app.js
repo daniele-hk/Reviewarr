@@ -640,14 +640,13 @@ async function viewHome(soft) {
 
   const m = j.month, c = m.cur, p = m.prev;
   const prevName = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1).toLocaleDateString(undefined, { month: "long" });
-  const prevDays = new Date(new Date().getFullYear(), new Date().getMonth(), 0).getDate();
-  const span = !m.upto || m.upto >= prevDays ? "" : m.upto === 1 ? " 1" : " 1–" + m.upto;   // 0.8.13: the same days of the previous month; only the first day: "December 1"
-  const vs = v => `<span class="vs">${esc(prevName + span)}: ${v == null ? "–" : v.toLocaleString()}</span>`;
-  h += `<div class="h2">This month <span class="small muted" style="font-weight:400">· ${esc(m.month)}, compared with ${esc(prevName + span)}</span></div>
+  // 0.9.9: this month so far, the whole of the one before under it; a number beside only once it is passed (a month that has just begun is not a loss)
+  const vs = v => `<span class="vs">${esc((v == null ? "–" : v.toLocaleString()) + " in all of " + prevName)}</span>`, more = (now, was) => now > was ? delta(now, was) : "";
+  h += `<div class="h2">This month <span class="small muted" style="font-weight:400">· ${esc(m.month)} so far</span></div>
     <div class="mstrip">
-    <div class="kpi"><small>Titles watched</small><b>${esc(c.titles)}${delta(c.titles, p.titles)}</b>${vs(p.titles)}</div>
-    <div class="kpi"><small>Hours</small><b>${esc(c.hours.toLocaleString())}${delta(c.hours, p.hours)}</b>${vs(p.hours)}</div>
-    <div class="kpi"><small>Reviews written</small><b>${esc(c.reviews)}${delta(c.reviews, p.reviews)}</b>${vs(p.reviews)}</div>
+    <div class="kpi"><small>Titles watched</small><b>${esc(c.titles)}${more(c.titles, p.titles)}</b>${vs(p.titles)}</div>
+    <div class="kpi"><small>Hours</small><b>${esc(c.hours.toLocaleString())}${more(c.hours, p.hours)}</b>${vs(p.hours)}</div>
+    <div class="kpi"><small>Reviews written</small><b>${esc(c.reviews)}${more(c.reviews, p.reviews)}</b>${vs(p.reviews)}</div>
     <div class="kpi"><small>Average rating</small><b>${esc(c.avg != null ? c.avg : "–")}</b><span class="vs">of this month's reviews</span></div>
     <div class="kpi"><small>Review streak</small><b>${plural(m.streak, "day")}</b><span class="vs">in a row with a review</span></div></div>`;
 
@@ -1059,7 +1058,7 @@ async function viewStats(soft) {
   const parts = hb.parts.map(p => Object.assign({}, p, { w: p.pct >= 1 ? Math.max(p.pct, 9) : 0 }));
   page.innerHTML = `<h1 class="h1">Stats</h1><p class="sub">${s.period === "all" ? "Everything you watched" : "Your " + esc(s.period) + " in movies, shows and reviews"}${s.source === "plex" ? " · based on the last watch date kept by the media server (turn on Record plays in Settings › Viewing history for every viewing)" : s.source === "none" ? "" : " · viewing history from " + esc(s.history || "Reviewarr") + ", reviews and ratings from your Reviewarr account"}</p>
   <div class="bar statbar">${yearPills(s.years, s.period)}<span class="sp"></span>${s.users.length > 1 ? `<span class="small muted" title="Viewing history comes from ${esc(s.history || "Reviewarr")}: these are the people of your media servers, not Reviewarr accounts">Plays of</span>${peoplePill(s.users, s.user === "all" || !s.user ? "all" : (s.users.some(u => String(u.id) === String(s.user)) ? s.user : s.me))}` : ""}</div>
-  ${statRings(s)}
+  <div id="srings">${statRings(s)}</div>
   ${empty ? (s.start ? startBox(s.start, "Your numbers and charts show here.") : '<div class="empty">Nothing watched in this period yet.</div>') : `<div class="dash">
    <div class="panel c12"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Activity</h3><span class="hleg">Less <i style="background:var(--bg2)"></i><i style="background:color-mix(in srgb,var(--acc) 22%,var(--bg2))"></i><i style="background:color-mix(in srgb,var(--acc) 45%,var(--bg2))"></i><i style="background:color-mix(in srgb,var(--acc) 72%,var(--bg2))"></i><i style="background:var(--acc2)"></i> More</span></div>
      <div class="scrollx heatwrap" style="margin-top:12px">${heatHTML(s.heat)}</div></div>
@@ -1086,6 +1085,7 @@ async function viewStats(soft) {
    ${(s.about || []).length ? `<div class="panel aboutp" id="aboutp"><div class="row" style="justify-content:space-between"><h3 style="margin:0">About you</h3><span class="small muted">Curiosities, always in a new combination · point at them to pause</span></div>
      <div class="cur" id="cur"></div></div>` : ""}
   </div>`}`;
+  $("srings").onclick = e => { const b = e.target.closest("[data-cmp]"); if (b) { setPref("statSame", b.dataset.cmp === "same"); $("srings").innerHTML = statRings(s); $("srings").querySelector("[data-cmp].on").focus(); } };   // statrings.js
   $("speriod").onclick = e => { const c = e.target.closest("[data-p]"); if (c) { pillShut(); statPeriod = c.dataset.p; viewStats(); } };
   if ($("suser")) $("suser").onclick = e => { const c = e.target.closest("[data-who]"); if (c) { pillShut(); hideTip(); statUser = c.dataset.who; viewStats(); } };
   if (empty) return;

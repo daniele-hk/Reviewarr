@@ -18,6 +18,8 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Stats on the phone**: *Hot takes* shows the whole title where it fits, and the numbers of *Watch time* are in one row.
 - **Settings**: *Posted on marks* moved to *Profile & look*, with the other marks. Every switch has the same look, in the accent colour you chose.
 - **Custom filters**: *Release date*, and dates that count back from today (*in the last 12 months*, *more than 2 years ago*), for lists that change by themselves. *Year*, your rating and the other whole numbers can be asked exactly (*Year is 2026*).
+- **This month** on Home: under each figure is the whole of the previous month, and a green number appears once you have passed it (it compared the same days, in red at the start of every month).
+- **Stats**, in the current year: the circles compare with all of last year or with the same days of it, as you choose above them. The last three years have their own pill, the others are under *Earlier*.
 - **Faster**: Home and the pages with many titles open sooner on a big library, My reviews downloads much less, and an open page asks the server for new covers only when some are on their way.
 - **Browser tabs** have the name of the page or of the title, so several open tabs and the history can be told apart.
 - **Settings**: dates and times are written like everywhere else.
@@ -25,7 +27,6 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 
 ### Fixed
 - **Stats** has the pill of the new year from the first of January, before the first title watched. With one or two plays in a year it no longer says what you do *the most*, and *this year* is no longer written on the page of another year.
-- **This month** on Home says *December 1* on the first day of a month (it was *December 1–1*).
 - **Library**: the pill of the titles you added is called *Added by hand* (it was *Only these*, and *Manual* on the phone).
 - **Custom filters**: *Quick notes has no value* finds the titles without notes, and Back in the browser closes the window of the filter. On the phone its buttons are in order.
 - **To review** in a small window keeps Sort beside the search.
@@ -61,7 +62,7 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **My reviews**: every card has the same height, also with a very long title.
 - **My reviews** shows which titles have quick notes (✎ with the number): press it to open them. *Not posted* and the new *With notes* are under *Filters*.
 - **My reviews**: many *Posted on* marks no longer make a card taller; the ones that do not fit become *+3*, with their names when you point at it.
-- **Stats**: with more than five years the older ones are under *Earlier*; on the phone the years and the person are in one row. *Plays of* shows only the name, and the linked accounts when you point at it.
+- **Stats**: on the phone the years and the person are in one row. *Plays of* shows only the name, and the linked accounts when you point at it.
 - **Support**: a new look, with buttons easy to see in every theme.
 - **Discover**: the two labels under the title are readable in the light themes.
 - **Review reminders** wait until a season is really over: a show or an anime you follow week by week is no longer taken for finished. Reminders sent too early go away.

@@ -40,11 +40,11 @@ for (const [on, off] of [["mouseover", "mouseout"], ["focusin", "focusout"]]) {
   document.addEventListener(off, e => { if (e.target.closest(".pillm [data-tip]")) hideTip(); });
 }
 
-/* Stats: the years. On the computer up to five are all there; of more, the last four and "Earlier"; on the phone one pill */
+/* Stats: the years. On the computer the last three, and the others under "Earlier"; on the phone one pill */
 function yearPills(years, period) {
   const pill = (p, text) => `<button type="button" class="chip ${esc(String(p) === period ? "on" : "")}" data-p="${esc(p)}">${esc(text)}</button>`;
   const grid = list => `<span class="pillg">${list.map(y => `<button type="button" class="${esc(String(y) === period ? "on" : "")}" data-p="${esc(y)}">${esc(y)}</button>`).join("")}</span>`;
-  const near = years.length > 5 ? years.slice(0, 4) : years, far = years.slice(near.length), old = far.some(y => String(y) === period);
+  const near = years.slice(0, 3), far = years.slice(near.length), old = far.some(y => String(y) === period);
   return `<div class="chips" id="speriod">${pill("all", "All time")}<span class="yrw">${near.map(y => pill(y, y)).join("")}${far.length ? pillMenu("syold", old ? period : "Earlier", grid(far), { on: old, name: "Earlier years" }) : ""}</span>${years.length ? pillMenu("syear", period === "all" ? "Year" : period, grid(years), { on: period !== "all", cls: "yrn", name: "Year" }) : ""}</div>`;
 }
 

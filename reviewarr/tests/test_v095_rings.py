@@ -16,3 +16,4 @@ def test_episodes_of_the_year_before(client, monkeypatch):
     monkeypatch.setattr("reviewarr.diary.own_plays", lambda p, *a: p)
     assert client.get("/api/stats?period=2025").json["kpis"]["prev"]["episodes"] == 2   # e1 twice is one episode, a movie is none
     assert client.get("/api/stats?period=all").json["kpis"]["prev"] is None
+    assert client.get("/api/stats?period=2025").json["kpis"]["same"] is None   # a year that is over: only the whole one

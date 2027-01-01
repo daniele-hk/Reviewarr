@@ -108,3 +108,34 @@ def test_the_new_year_has_its_pill_before_the_first_play(client):
     assert r["years"] == [y, y - 1] and r["period"] == str(y - 1)   # the pill is there, the page opens where there is something
     now_ = client.get("/api/stats?user=all&period=%d" % y)
     assert now_.status_code == 200 and now_.json["period"] == str(y) and now_.json["kpis"]["titles"] == 0
+
+
+def test_the_same_days_of_last_year_add_up_from_january(client, monkeypatch):
+    class Day(date):
+        @classmethod
+        def today(cls):
+            return cls(2028, 2, 29)
+    play = lambda ep, day, kind="show": {"top": "s1" if kind == "show" else ep, "ep": ep, "dt": datetime.fromisoformat(day + "T20:00:00").astimezone(),   # noqa: E731
+                                         "kind": kind, "secs": 3600, "label": ep}
+    plays = [play("e1", "2027-01-01"), play("e2", "2027-02-28"), play("m1", "2027-02-10", "movie"), play("e3", "2027-03-01"), play("m2", "2027-12-31", "movie"), play("e9", "2028-01-02")]
+    monkeypatch.setattr(stats, "date", Day)
+    monkeypatch.setattr(stats, "collect_plays", lambda uid="", since=0: (plays, "tautulli"))
+    monkeypatch.setattr("reviewarr.diary.own_plays", lambda p, *a: p)
+    k = client.get("/api/stats?period=2028").json["kpis"]
+    assert k["same"] == {"titles": 2, "hours": 3.0, "episodes": 2, "day": "2027-02-28"}   # 29 February has no day in 2027
+    assert k["prev"]["titles"] == 3 and k["prev"]["episodes"] == 3
+    assert client.get("/api/stats?period=all").json["kpis"]["same"] is None
+
+
+def test_the_years_of_stats_are_three_and_earlier():
+    js = (STATIC / "pillmenu.js").read_text(encoding="utf-8")
+    fn = re.search(r"^function yearPills.*?^\}", js, re.S | re.M).group(0)
+    out = _node("const esc = String, pillMenu = (id, l, r) => `[${id}:${l}:${r}]`;\n" + fn + """
+      console.log(JSON.stringify([[2027, 2026, 2025, 2024, 2023], [2027, 2026]].map(y => yearPills(y, "2027").split('<span class="yrw">')[1].split("[syear")[0])));""")
+    assert [y in out[0].split("[syold")[0] for y in ("2027", "2026", "2025", "2024", "2023")] == [True, True, True, False, False]
+    assert "2024" in out[0] and "2023" in out[0] and "syold" not in out[1]
+
+
+def test_this_month_has_no_red_numbers():
+    js = (STATIC / "app.js").read_text(encoding="utf-8")
+    assert "more = (now, was) => now > was ? delta(now, was)" in js and '" in all of " + prevName' in js and "delta(c." not in js
