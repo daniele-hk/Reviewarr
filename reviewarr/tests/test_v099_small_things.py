@@ -60,3 +60,22 @@ def test_the_other_small_things():
     assert '" · first" : "once ·"' in _read("manual.js")
     assert "fs.can === undefined" in _read("person.js")
     assert re.search(r":where\(a,button,[^)]*\):focus-visible\{outline:2px solid var\(--ink\)", css)
+
+
+def test_up_to_three_ratings_are_one_row():
+    js = _read("ratings.js")
+    js = js[js.index("const RATING_SRC"):js.index("function ratingsHTML")]
+    out = _node("const VERSION = '1', esc = s => String(s), safeHref = s => s, ago = () => 'now', ratingsMissingLinks = () => '';" + js + """
+      const t = (aud, ratings) => ratingsInner({ level: 'movie', aud, ratings, rlinks: {} });
+      const all = { imdb: { v: 7, of: 10 }, metacritic: { v: 70, of: 100 }, popcorn: { v: 9, of: 100 }, tmdb: { v: 80, of: 100 }, trakt: { v: 80, of: 100 } };
+      console.log(JSON.stringify([t({ imdb: 7.5 }), t({ imdb: 7.5, rt: 90 }), t({ imdb: 7.5, tmdb: 8, rt: 90, mc: 70 }), t({}, { mode: 'all', src: all, score: 75 })]));""")
+    assert out[0].count("rgrid") == 1 and out[0].count('class="rt big"') == 1 and "rgrid r3 one" in out[0]
+    assert out[1].count("rgrid") == 1 and out[1].count('class="rt big"') == 2
+    assert out[2].count("rgrid") == 2 and out[2].count('class="rt ') == 4   # four: two rows, as before
+    assert "rgrid r3 full" in out[3] and "rgrid r4 full" in out[3] and " one" not in out[3]   # the whole box of MDBList does not change
+
+
+def test_nothing_followed_yet_says_what_can_be():
+    js = _read("following.js")
+    links = re.findall(r'"(#/[a-z/]+)", "', js[js.index("const FOL_WAYS"):js.index("function folStart")])
+    assert links == ["#/theaters", "#/calendar", "#/library/movie"] and "folStart()" in js[js.index("function renderFollowing"):]

@@ -31,6 +31,14 @@ function folNext(f) {
   return `<span class="fnl"><span class="fnw" title="${esc(f.what)}">${esc(f.what)}</span><span class="fcd ${esc(n <= 7 ? "hot" : "")}">${esc(n === 0 ? "Today" : n === 1 ? "Tomorrow" : "in " + n + " days")}</span>
     <span class="fdt">${esc(parseDay(f.next).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" }))}</span></span>${steps}`;
 }
+/* nothing followed yet (0.9.9): the three things that can be, and where each one is found */
+const FOL_WAYS = [["ticket", "Movies", "Told when it comes out in the cinemas, digital or on disc in your country.", "#/theaters", "Soon in theaters"],
+  ["show", "Shows and anime", "Told when a new episode or a new season comes out.", "#/calendar", "Calendar"],
+  ["star", "People", "Open a title, press a face in its cast, then Follow: you are told about their new movies.", "#/library/movie", "Your movies"]];
+function folStart() {
+  return `<p class="folhow">${ico("bell")}<span>You do not follow anything yet. Press the bell on a title or a person, and Reviewarr tells you when it is time.</span></p>
+    <div class="folways">${FOL_WAYS.map(([i, t, d, href, go]) => `<div class="panel">${ico(i)}<h3>${esc(t)}</h3><p>${esc(d)}</p><a class="score" href="${esc(href)}">${esc(go)} →</a></div>`).join("")}</div>`;
+}
 function renderFollowing() {
   // fixed views: titles (movies, shows, anime) on the timeline, people as a list
   const all = FOL.items || [], cat = pref("folCat", "all");
@@ -60,7 +68,7 @@ function renderFollowing() {
   };
   page.innerHTML = `<h1 class="h1">Following</h1><p class="sub">${plural(all.length, "title")} you follow · notifications in <a class="score" href="#/settings/notifications">Settings › Notifications</a></p>
     <div class="bar"><div class="chips" id="folc">${[["all", "Titles"], ["movie", "Movies"], ["show", "Shows"], ["anime", "Anime"], ["person", "People"]].map(([k, l]) => `<span class="chip ${cat === k ? "on" : ""}" data-k="${k}" ${k === "all" ? 'title="Movies, shows and anime (not people)"' : ""}>${l}<b>${esc(cnt[k])}</b></span>`).join("")}</div></div>
-    ${!list.length ? (all.length ? '<div class="empty">Nothing in this group.</div>' : emptyGo("You do not follow anything yet. Press the bell on a release, on a title that is not out yet or on a person, and you are told when it is time.", ["#/theaters", "Soon in theaters"], ["#/calendar", "Calendar"]))
+    ${!list.length ? (all.length ? '<div class="empty">Nothing in this group.</div>' : folStart())
       : view === "timeline" ? timeline() : `<div class="folppl">${list.map(f => `<div class="panel fol">${row(f)}</div>`).join("")}</div>`}`;
   $("folc").onclick = e => { const c = e.target.closest("[data-k]"); if (c) { setPref("folCat", c.dataset.k); renderFollowing(); } };
   page.querySelectorAll(".fpm2 [data-arr]").forEach(b => { b.onclick = () => addToArr("radarr", { id: Number(b.dataset.id) || null, title: b.dataset.t }); });

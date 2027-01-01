@@ -78,8 +78,9 @@ def test_media_hub_and_empty_pages():
     hub, app = _raw("reqcenter.js").decode("utf-8"), _raw("app.js").decode("utf-8")
     assert hub.count('aria-label="Media hub">${rail}</nav>') == 2   # the computer's column and the phone's panel
     assert "function emptyGo(" in app
-    for name in ("following.js", "library.js", "myreviews.js"):
+    for name in ("library.js", "myreviews.js"):
         assert "emptyGo(" in _raw(name).decode("utf-8"), name
+    assert "folStart()" in _raw("following.js").decode("utf-8")   # 0.9.9: its own start, with three ways in
 
 
 def test_the_back_button_of_the_phone():

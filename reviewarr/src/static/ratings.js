@@ -2,7 +2,7 @@
    TITLE PAGE › AUDIENCE AND CRITICS (0.8.1, moved out of app.js): three large ratings above, four small
    ones below, each with its own scale and vote count, the IMDb popularity rank underneath. A movie or a show keeps
    every source in its place (a dash until it has a rating); a season of a show shows the whole show; an anime
-   season and an episode show only the sources that rate them, centred. Ratings come from MDBList (AniList for anime,
+   season and an episode show only the sources that rate them; up to three are one row from the left (0.9.9). Ratings come from MDBList (AniList for anime,
    TMDB and the media server for episodes); without them the community ratings Plex / Jellyfin know are shown.
    The badges only recall each service's colours. Uses app.js helpers at call time (esc, fmtN, ago, api, VERSION),
    so it loads before app.js.
@@ -54,7 +54,7 @@ function ratingCell(id, x, big, url) {   // 0.8.7: url = the title on that site 
 function ratingRow(ids, all, big, only, size, links, keep) {
   const shown = only ? ids.filter(id => all[id] || ((keep || []).includes(id) && (links || {})[id])) : ids;
   if (!shown.length) return "";
-  return `<div class="rgrid ${esc(big ? "r3" : "r4")} ${esc(shown.length >= size ? "full" : "few")}">${shown.map(id => ratingCell(id, all[id], big, (links || {})[id])).join("")}</div>`;
+  return `<div class="rgrid ${esc(big ? "r3" : "r4")} ${esc(only && big && shown.length <= 3 ? "one" : shown.length >= size ? "full" : "few")}">${shown.map(id => ratingCell(id, all[id], big, (links || {})[id])).join("")}</div>`;
 }
 /* 0.8.19: OMDb's ratings go where src has none; the sources added */
 function ratingsPlanB(j, src) {
@@ -101,6 +101,8 @@ function ratingsInner(j) {
   const L = j.rlinks || {};
   const keep = ratingsKeep(j);
   if (j.level === "episode") top = top.concat(keep.filter(id => !top.includes(id)));   // an anime episode: MAL / AniList
+  const few = only ? top.concat(low).filter(id => all[id] || (keep.includes(id) && L[id])) : [];
+  if (few.length && few.length <= 3 && few.some(id => all[id])) { top = few; low = []; }   // 0.9.9: up to three ratings are one row, from the left
   let rows = ratingRow(top, all, true, only, 3, L, keep), below = ratingRow(low, all, false, only, 4, L, keep);
   if (!rows && below) { rows = ratingRow(low, all, true, only, 3, L, keep); below = ""; }   // only small sources: shown large, centred
   if (!rows) return ratingsWaiting(j, "No community ratings for this title yet.");
