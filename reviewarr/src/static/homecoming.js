@@ -69,7 +69,7 @@ function comingHTML(j) {
     h += `<div class="panel cpanel"><div class="daystrip" id="dstrip">${days.map((d, i) => { const de = pool.filter(e => e.date === d), dt = parseDay(d);
       return `<div data-d="${d}" class="${homeDay === d ? "on" : ""}"><small>${i ? dt.toLocaleDateString(undefined, { weekday: "short" }) : "Today"}</small><b>${dt.getDate()}</b><div class="dots">${de.slice(0, 5).map(e => `<i class="${e.kind === "movie" ? "m" : ""}"></i>`).join("")}</div></div>`; }).join("")}</div>
       ${evs.length ? `<div class="upwin"><div class="uplist" id="uplist">${evs.map(comingRow).join("")}</div></div><div class="uparr" id="uparr" hidden><button data-d="-1" aria-label="Previous">▲</button><em id="upmore"></em><button data-d="1" aria-label="Next">▼</button></div>`
-        : j.coming_later ? '<div class="small muted" style="padding:10px 2px"><span class="spin"></span> Reading the calendar…</div></div>'
+        : j.coming_later ? '<div class="small muted" style="padding:10px 2px"><span class="spin"></span> <span id="comingwait">Reading the calendar…</span></div></div>'
         : `<div class="small muted" style="padding:10px 2px">Nothing ${onlyF ? "you follow " : ""}${homeDay === days[0] ? "today" : "on this day"}.</div>`}</div>`;
   }
   return h;
@@ -84,6 +84,7 @@ function comingWire(j) {
   wire();
   if (!j.coming_later) return;
   const box = $("comingbox");
+  setTimeout(() => { if (j.coming_later && $("comingbox") === box && $("comingwait")) $("comingwait").textContent = "Waiting for Radarr and Sonarr. Right after a start they can take a few seconds."; }, 3000);
   pageApi("/api/home/coming").then(r => {
     j.coming_later = false;
     if (r.coming) j.coming = r.coming;

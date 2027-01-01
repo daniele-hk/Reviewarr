@@ -5,9 +5,10 @@
    ====================================================================== */
 /* a long review starts with a large first letter; quotes before it stay small beside it (the browser alone would enlarge them too) */
 function rvBodyHTML(text) {
-  const m = /^(["'“”„‟«»‹›‘’‚¿¡([]{0,3})([\p{L}\p{N}]\p{M}*)/u.exec(text);
+  const m = /^(["'“”„‟«»‹›‘’‚¿¡([]{0,3})([\p{L}\p{N}]\p{M}*)( (?=\S))?/u.exec(text);
   if (!m || Array.from(text).length <= 200) return esc(text);
-  return `<span class="${esc(m[1] ? "cap q" : "cap")}">${m[1] ? `<i>${esc(m[1])}</i>` : ""}${esc(m[2])}</span>${esc(text.slice(m[0].length))}`;
+  // "I came": the letter has its own room, the space after it would double it (still there for who copies the text)
+  return `<span class="${esc(m[1] ? "cap q" : "cap")}">${m[1] ? `<i>${esc(m[1])}</i>` : ""}${esc(m[2])}</span>${m[3] ? '<span class="capsp"> </span>' : ""}${esc(text.slice(m[0].length))}`;
 }
 function renderRead() {
   if (E.target && !E.dirty) { E.target = null; resetEditorFromSource(); }   // back to reading: the editor follows the newest again

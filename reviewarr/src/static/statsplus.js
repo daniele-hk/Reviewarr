@@ -29,7 +29,7 @@ function habitFinish(f) {
 }
 function habitHours(h) {
   const max = Math.max(1, ...h), best = h.indexOf(Math.max(...h));
-  return `<div><div class="hbl">Hour by hour</div><div class="hbhours" style="height:60px">${h.map((n, i) => `<i class="${esc(i === best ? "hbtop" : "")}" style="height:${esc(Math.max(2, Math.round(60 * n / max)))}px" title="${esc(i)}:00 · ${esc(n)} plays"></i>`).join("")}</div>
+  return `<div><div class="hbl">Hour by hour</div><div class="hbhours" style="height:56px">${h.map((n, i) => `<i class="${esc(i === best ? "hbtop" : "")}" style="height:${esc(Math.max(2, Math.round(56 * n / max)))}px" title="${esc(i)}:00 · ${esc(n)} plays"></i>`).join("")}</div>
     <div class="small muted" style="display:flex;justify-content:space-between;margin-top:4px"><span>0</span><span>6</span><span>12</span><span>18</span><span>23</span></div></div>`;
 }
 

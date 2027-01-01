@@ -113,6 +113,10 @@ async function viewPerson(name) {
   });
   // follow the person: a notification when a new movie of theirs is announced (needs TMDB)
   const fs = await api("/api/person/follow?name=" + encodeURIComponent(p.name));
+  if (fs.can === undefined && $("pfollow")) {   // 0.9.9: not read: the button stays and says so, a press asks again
+    $("pfollow").innerHTML = `<button type="button" class="fbell" id="pfb" title="Reviewarr could not read whether you follow this person. Press to try again.">${BELL}<span>Follow: try again</span></button>`;
+    $("pfb").onclick = () => viewPerson(name);
+  }
   if (fs.can && $("pfollow")) {
     const draw = on => { $("pfollow").innerHTML = `<button type="button" class="fbell ${esc(on ? "on" : "")}" id="pfb" title="${esc(on ? "Following: you are told about their new movies. Click to stop." : "Follow: be told when a new movie of theirs is announced")}">${BELL}<span>${esc(on ? "Following" : "Follow")}</span></button>`;
       $("pfb").onclick = async ev => { ev.stopPropagation(); const r = await api("/api/person/follow", { name: p.name, on: !on }); if (!r.ok) { toast(r.msg || "Could not change it", true); return; } toast(r.on ? "Following " + p.name : "You stopped following " + p.name); draw(r.on); }; };

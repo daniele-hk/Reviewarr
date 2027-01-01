@@ -107,9 +107,9 @@ function manualMeta(j) { return j.manual ? '<span class="mchip">Added by hand</s
    cinema) counts too, and a small calendar icon beside it, only the icon, changes its day */
 function playsMeta(j) {
   const p = j.plays, day = p.elsewhere;
-  if (!day) return `<span>Watched ${esc(plural(p.count, "time"))} · first ${esc(fmtDate(p.first))}</span>`;
+  if (!day) return `<span>Watched ${esc(p.count > 1 ? plural(p.count, "time") + " · first" : "once ·")} ${esc(fmtDate(p.first))}</span>`;
   const at = fmtDate(day + "T12:00:00"), first = p.count > 1 && String(p.first).slice(0, 10) !== day;
-  const words = "Watched " + plural(p.count, "time") + " · " + (p.count > 1 ? "first " : "") + (first ? fmtDate(p.first) + ", " + at : at) + (j.manual ? "" : " not on the server");
+  const words = "Watched " + (p.count > 1 ? plural(p.count, "time") : "once") + " · " + (p.count > 1 ? "first " : "") + (first ? fmtDate(p.first) + ", " + at : at) + (j.manual ? "" : " not on the server");
   return `<span class="mawatch">${esc(words)}<span class="dpick" id="mawd"><input type="hidden" value="${esc(day)}"><button type="button" class="dpic" title="Change the day" aria-label="Change the day"></button></span></span>`;
 }
 /* Mark watched / unwatched of a title added by hand, in the row of buttons, and ⋯ with Remove from my library */

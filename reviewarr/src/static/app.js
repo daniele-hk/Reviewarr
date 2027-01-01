@@ -301,6 +301,7 @@ async function poll() {
   setBgDot(s.bg || "");   // 0.6.9: Background activity, admins only (system.js)
   setAiWaiting(s.ai_waiting || 0);   // 0.7.4: home AI servers waiting for an admin (users.js)
   setReqWaiting(s.req_waiting || 0);   // 0.8.7: requests waiting for an answer (requests.js)
+  if (s.user && !queueKnown) setTimeout(() => { if (!queueKnown) refreshQueueCount(); }, 1500);   // Home and To review bring it themselves
   const sc = s.scan || {}, running = sc.status === "running";
   const dotCls = running ? "run" : sc.status === "error" ? "err" : s.scanned_at ? { old: "old", off: "" }[s.scan_age] ?? "ok" : "";
   ["sdot", "sdotM"].forEach(id => { $(id).className = "sdot " + dotCls; });
@@ -497,24 +498,6 @@ function restoreScroll(y) {
   go();
 }
 
-/* ---------- something fun while a page takes its time ---------- */
-const LOADING = ["Wait a moment, I'm reading your secrets…", "Preparing for the launch…", "Today is tough, man. Almost there…", "Rewinding the tape…",
-  "Asking the projectionist nicely…", "Polishing the popcorn…", "Finding the remote under the couch…", "Counting every frame, by hand…",
-  "Waking up the server hamster…", "Skipping the trailers for you…", "Bribing the usher for better seats…", "Buffering… just kidding. Mostly.",
-  "Loading the director's cut…", "Arguing with the critics…", "Dimming the lights…", "Untangling the film reel…", "Looking for the subtitles…",
-  "Your library is big. That's a compliment.", "Calibrating the opinions…", "One more minute, said every director ever."];
-let loadT = null;
-let loadSlow = null;   // 0.9.9: after 12 seconds a button to open the page again
-let loadNext = null;   // 0.8.10: a long wait shows a new sentence every few seconds, never the same twice in a row
-function startLoading(ms = 350) {
-  clearTimeout(loadT); clearInterval(loadNext); clearTimeout(loadSlow);
-  $("loadagain").hidden = true;
-  loadSlow = setTimeout(() => { $("loadagain").hidden = false; }, 12000);
-  const pick = () => { const b = $("loading").querySelector("b"); let t; do { t = LOADING[Math.floor(Math.random() * LOADING.length)]; } while (LOADING.length > 1 && t === b.textContent); b.textContent = t; };
-  loadT = setTimeout(() => { pick(); $("loading").hidden = false; loadNext = setInterval(pick, 4500); }, ms);
-}
-function stopLoading() { clearTimeout(loadT); clearInterval(loadNext); clearTimeout(loadSlow); $("loading").hidden = true; }
-$("loadagain").onclick = () => location.reload();
 window.addEventListener("hashchange", () => route());
 document.addEventListener("click", e => {   // instant feedback on the menus, before the page is ready
   const a = e.target.closest("#nav a[data-r], #bnav a[data-r], #sheet a, #libpop a"); if (!a || a.id === "libBtn") return;   // Library only opens its choice
@@ -533,7 +516,8 @@ function libPop(open) {
 $("libBtn").onclick = e => { e.preventDefault(); const open = $("libpop").hidden; closeSheet(); libPop(open); };
 document.addEventListener("click", e => { if (!$("libpop").hidden && !e.target.closest("#libpop,#libBtn")) libPop(false); else if (e.target.closest("#libpop a, #sheet a[href]")) closeSheet(); });
 document.addEventListener("click", e => { if ($("sheet").classList.contains("open") && !e.target.closest("#sheet,#moreBtn")) closeSheet(); });
-function setQueueCount(n) { document.querySelectorAll("[data-qn]").forEach(el => { el.hidden = !n; el.textContent = n > 99 ? "99+" : n; }); }
+let queueKnown = false;   // 0.9.9: opened on a page that does not count them, poll() asks for the number
+function setQueueCount(n) { queueKnown = true; document.querySelectorAll("[data-qn]").forEach(el => { el.hidden = !n; el.textContent = n > 99 ? "99+" : n; }); }
 /* 0.9.6: a review saved or deleted, or a title marked watched: the number beside To review follows at once */
 async function refreshQueueCount() { const j = await api("/api/queue?count=1"); if (j.n != null) setQueueCount(j.n); }
 
@@ -992,6 +976,12 @@ function heatHTML(h) {
     <div class="heat2" id="heat" style="${tpl}">${cells.join("")}</div>`;
 }
 function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+/* where the year does not fit (the phone) it opens on today, not on January; a past year from its start */
+function heatToday(h) {
+  const w = page.querySelector(".heatwrap"), next = w && w.querySelector("i.f"), today = isoDay(new Date());
+  if (!w || h.end < today || h.start > today) return;
+  w.scrollLeft = next ? next.offsetLeft - w.offsetLeft - w.clientWidth * .75 : w.scrollWidth;
+}
 /* habitBars: statsplus.js (0.8.10) */
 function habitQuip(hb) {
   if (hb.parts.reduce((s, p) => s + p.n, 0) < 10) return "Your habits show here after ten plays: with fewer, one evening would decide everything.";   // 0.9.9: the first days of a year
@@ -1089,6 +1079,7 @@ async function viewStats(soft) {
   $("speriod").onclick = e => { const c = e.target.closest("[data-p]"); if (c) { pillShut(); statPeriod = c.dataset.p; viewStats(); } };
   if ($("suser")) $("suser").onclick = e => { const c = e.target.closest("[data-who]"); if (c) { pillShut(); hideTip(); statUser = c.dataset.who; viewStats(); } };
   if (empty) return;
+  heatToday(s.heat);
   syncArrows(page);
   // review habits: a ring and its line in the legend light up together
   if ($("hring")) {
