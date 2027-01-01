@@ -1,5 +1,6 @@
 """0.7.1: Jellyfin as an admin integration (client through the network guard, scan merged with Plex, artwork)."""
 import json
+import urllib.error
 import urllib.parse
 
 import pytest
@@ -298,3 +299,69 @@ def test_saved_jellyfin_settings_survive_a_restart(client, monkeypatch):
     assert r.json["ok"]
     secretbox.clear_cache()
     assert jellyfin.configured() and client.get("/api/settings").json["jellyfin"]["configured"]
+
+
+# ------------------------------------------------------------------ 0.9.9: a key without administrator rights (issue 5)
+def _limited(monkeypatch, views, folders=403, calls=None):
+    """The server refuses the list of the libraries; views: what /UserViews answers (a code = that error)."""
+    fake_jellyfin(monkeypatch, calls)
+    usual = jellyfin._urlopen
+
+    def refuse(req, code):
+        raise urllib.error.HTTPError(req.full_url, code, "no", None, None)
+
+    def answer(req, timeout, **kw):
+        path = urllib.parse.urlsplit(req.full_url).path
+        if path == "/Library/VirtualFolders":
+            refuse(req, folders)
+        if path == "/UserViews":
+            if calls is not None:
+                calls.append((req.get_method(), req.full_url, dict(req.header_items()), kw))
+            if isinstance(views, int):
+                refuse(req, views)
+            return Answer(json.dumps(views).encode())
+        return usual(req, timeout, **kw)
+    monkeypatch.setattr(jellyfin, "_urlopen", answer)
+
+
+VIEWS = {"Items": [{"Name": "Films", "CollectionType": "movies", "Id": LIB_M}, {"Name": "Series", "CollectionType": "tvshows", "Id": LIB_S},
+                   {"Name": "Music", "CollectionType": "music", "Id": "3" * 32}, {"Name": "Bad", "CollectionType": "movies", "Id": "../../etc"}]}
+
+
+def test_a_key_without_admin_rights_reads_the_views_of_its_user(client, monkeypatch):
+    calls = []
+    fake_jellyfin(monkeypatch)
+    usual = jellyfin.libraries()
+    _limited(monkeypatch, VIEWS, calls=calls)
+    assert jellyfin.libraries() == usual
+    library.lib["items"] = {}
+    library.scan(include_episodes=True)
+    assert library.scan_state["status"] == "done", library.scan_state
+    assert any(i["title"] == "Dune" for i in library.lib["items"].values())
+    for method, url, headers, _ in calls:
+        assert method == "GET" and KEY not in url and 'Token="%s"' % KEY in headers["Authorization"]
+    r = post(client, "/api/integrations/test", {"service": "jellyfin"}).json
+    assert r["ok"] and "no administrator rights" in r["msg"]
+
+
+@pytest.mark.parametrize("views", [403, 401, 404, 400, {"Items": []}, {"Items": "x"}, []])
+def test_no_library_at_all_says_why_and_keeps_the_old_ones(client, monkeypatch, views):
+    _limited(monkeypatch, views)
+    library.lib["items"] = {"keep": {"key": "keep"}}
+    library.scan()
+    assert library.scan_state["status"] == "error" and "accepted the key" in library.scan_state["msg"]
+    assert library.lib["items"] == {"keep": {"key": "keep"}}
+    r = post(client, "/api/integrations/test", {"service": "jellyfin"}).json
+    assert not r["ok"] and "accepted the key" in r["msg"] and KEY not in r["msg"]
+
+
+def test_a_wrong_key_or_a_broken_server_never_asks_for_the_views(client, monkeypatch):
+    for code in (401, 500):
+        calls = []
+        _limited(monkeypatch, VIEWS, folders=code, calls=calls)
+        with pytest.raises(urllib.error.HTTPError):
+            jellyfin.libraries()
+        assert not any("/UserViews" in c[1] for c in calls)
+    _limited(monkeypatch, 500)   # the views broken: the real reason, not the one about the key
+    with pytest.raises(urllib.error.HTTPError):
+        jellyfin.libraries()

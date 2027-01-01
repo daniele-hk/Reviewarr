@@ -1023,6 +1023,8 @@ class ScanError(Exception):
         if code == 429:
             text = ("%s asked Reviewarr to slow down (HTTP 429, too many requests) and kept refusing after waiting. "
                     "Try again later%s." % (name, ", or raise the rate limit of Reviewarr's API key in Silo" if server == "silo" else ""))
+        elif isinstance(e, jellyfin.NoLibraries):   # a fixed text, it names the server
+            text = str(e)
         else:
             text = "%s: %s" % (name, safe_error(e))
         super().__init__(text)

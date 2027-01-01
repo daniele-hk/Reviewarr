@@ -20,6 +20,7 @@ import urllib.request
 from datetime import date, timedelta
 
 from . import VERSION
+from .logs import log
 from .secretbox import get_secret
 from .settings import integ
 from .util import finite, safe_error, scan_on
@@ -124,6 +125,14 @@ def device_of(owner):
 
 class NoThumbs(ValueError):
     """This server keeps no Like or Dislike (Emby 4.10 answers yes and forgets them). Its text is for the page."""
+
+
+class NoLibraries(ValueError):
+    """0.9.9: the server takes the key and refuses it the list of the libraries. The text is fixed, so it can be shown."""
+
+    def __init__(self, name):
+        super().__init__("%s accepted the key, but the key cannot list any movie or show library. Use a key with administrator rights, "
+                         "or of a user who can see the libraries." % name)
 
 
 class MediaServer:
@@ -246,11 +255,36 @@ class MediaServer:
 
     def libraries(self):
         """Movie and show libraries: [{id, type 'movie'|'show', title}]."""
+        out, limited = self.find_libraries()
+        if limited:
+            log("app", "The %s key has no administrator rights: only the libraries its user can see are read" % self.name)
+        return out
+
+    def find_libraries(self, **how):
+        """(libraries, limited). The list is for administrators: a server that gives a key no such rights answers 403, and
+        then (0.9.9, Jellyfin only) the views of the key's own user are read: limited. None of those is an error, never an
+        empty library. how: url, token, extra_origin and timeout of a test, as in server_info."""
+        try:
+            return self._folders(self.request("/Library/VirtualFolders", **how), "ItemId"), False
+        except urllib.error.HTTPError as e:
+            if e.code != 403 or self.emby:
+                raise
+        try:
+            d = self.request("/UserViews", **how)
+        except urllib.error.HTTPError as e:
+            if e.code in (400, 401, 403, 404):
+                raise NoLibraries(self.name) from e
+            raise
+        out = self._folders(d.get("Items") if isinstance(d, dict) else None, "Id")
+        if not out:
+            raise NoLibraries(self.name)
+        return out, True
+
+    def _folders(self, rows, field):
         out = []
-        data = self.request("/Library/VirtualFolders")
-        for f in _list(data):
+        for f in _list(rows):
             kind = {"movies": "movie", "tvshows": "show"}.get(_str(f.get("CollectionType"), 20))
-            fid = self.clean_id(f.get("ItemId"))
+            fid = self.clean_id(f.get(field))
             if kind and fid:
                 out.append({"id": fid, "type": kind, "title": _str(f.get("Name"), 200)})
         return out
@@ -331,8 +365,8 @@ class MediaServer:
     def scan_items(self, include_episodes, progress):
         """Every movie, show, season (and optionally episode) of the movie and show libraries. Returns (items, server id)."""
         server = self.server_info(timeout=120).get("id", "")
-        plan = []
-        for lb in self.libraries():
+        plan, libs = [], self.libraries()
+        for lb in libs:
             levels = ["movie"] if lb["type"] == "movie" else ["show", "season"] + (["episode"] if include_episodes else [])
             for lv in levels:
                 try:
@@ -359,7 +393,7 @@ class MediaServer:
                 progress(None, len(batch), None)
                 if len(batch) < PAGE:
                     break
-        self._count(items, None if include_episodes else [lb for lb in self.libraries() if lb["type"] == "show"])
+        self._count(items, None if include_episodes else [lb for lb in libs if lb["type"] == "show"])
         return items, server
 
     def _count(self, items, libs):

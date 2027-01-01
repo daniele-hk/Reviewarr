@@ -44,7 +44,10 @@ def _get(url, headers=None, timeout=15, own=None):
 
 
 def friendly(e, svc):
+    from .jellyfin import NoLibraries
     name, where = svc["name"], svc["where"]
+    if isinstance(e, NoLibraries):
+        return str(e)
     if isinstance(e, urllib.error.HTTPError):
         if e.code in (401, 403):
             return "%s refused the key. Copy it again from %s." % (name, where)
@@ -205,7 +208,16 @@ def _probe(service, url, key, values):
         info = srv.server_info(timeout=15, url=url, token=key, extra_origin=origin(url))
         if not info["id"]:
             raise ValueError("not a %s answer" % srv.name)
-        return "Connected to %s (%s %s)." % (info["name"] or "your server", srv.name, info["version"])
+        ok = "Connected to %s (%s %s)." % (info["name"] or "your server", srv.name, info["version"])
+        if service == "jellyfin":   # 0.9.9: the scan needs the libraries too, and some servers refuse them to a good key
+            try:
+                if srv.find_libraries(timeout=15, url=url, token=key, extra_origin=origin(url))[1]:
+                    return ok + " The key has no administrator rights: only the libraries its user can see are read."
+            except jellyfin.NoLibraries:
+                raise
+            except Exception as e:  # noqa: BLE001  the key works: only this extra look failed
+                log("app", "The libraries of Jellyfin could not be read in the test: %s" % describe(e), "warn")
+        return ok
     if service == "silo":   # 0.8.13: Silo's own API (silo.py), a key of a Silo admin
         from . import silo
         from .netguard import origin

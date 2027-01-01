@@ -33,6 +33,7 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - Updated components.
 
 ### Fixed
+- **Jellyfin**: a key without administrator rights works too, with the libraries its user can see (it said that the key was refused). The connection test also tries the libraries. Thanks to @junaidk for the report.
 - **Stats** has the pill of the new year from the first of January, before the first title watched. With one or two plays in a year it no longer says what you do *the most*, and *this year* is no longer written on the page of another year.
 - **Library**: the pill of the titles you added is called *Added by hand* (it was *Only these*, and *Manual* on the phone).
 - **Custom filters**: *Quick notes has no value* finds the titles without notes, and Back in the browser closes the window of the filter. On the phone its buttons are in order.
