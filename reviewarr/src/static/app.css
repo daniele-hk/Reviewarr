@@ -174,30 +174,35 @@ code{background:var(--bg2);padding:1px 6px;border-radius:5px;font-size:13px}
 .rev .head{display:flex;align-items:center;gap:14px;margin-bottom:6px}
 /* 0.8.19 several reviews of one title (reviewstack.js): the
    review in front whole, the others' edges stacked behind it with their date; a click slides that one out to the front */
-.rvfan{position:relative;padding-top:30px}
-.rvfront{position:relative;z-index:5;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px 22px;box-shadow:0 14px 34px rgba(0,0,0,.35)}
+/* 0.9.9 (B of mockup v140): the card in front melts into the page, so the words are read on its own ground as a review alone; it is wider than
+   the text, which starts where it always does. --p: where it begins; an edge behind it rises under the mouse as much as its line needs,
+   and takes with it the ones above */
+.rvfan{--p:30px;--e:20px;--s:10px;--up:29px;position:relative;padding-top:var(--p)}.rvfan.n2{--p:38px}.rvfan.n3{--p:46px}
+.rvfront{position:relative;z-index:5;margin:0 -22px;padding:18px 22px}
+.rvfront::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--panel);border:1px solid var(--line);border-bottom:0;border-radius:16px 16px 0 0;box-shadow:0 14px 34px rgba(0,0,0,.35);--m:linear-gradient(#000 96px,rgba(0,0,0,.55) min(38%,220px),transparent min(82%,480px));-webkit-mask-image:var(--m);mask-image:var(--m)}
 .rvedge{position:absolute;top:0;height:70px;z-index:3;display:flex;align-items:flex-start;gap:10px;text-align:left;
   background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:4px 16px;color:var(--mute);font:inherit;font-size:13px;cursor:pointer;
   transition:translate .2s ease,color .2s,border-color .2s}
 .rvedge span{font-weight:600;white-space:nowrap}.rvedge i{font-style:normal;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.rvedge.e0{left:2%;right:2%;translate:0 10px;z-index:4}
-.rvedge.e1{left:4.5%;right:4.5%;translate:0 0;z-index:3}
-.rvedge.e2{left:7%;right:7%;translate:0 -10px;z-index:2}
+.rvedge.e0{left:0;right:0;--y:calc(var(--p) - var(--e));z-index:4}
+.rvedge.e1{left:2.5%;right:2.5%;--y:calc(var(--p) - var(--e) - var(--s));z-index:3}
+.rvedge.e2{left:5%;right:5%;--y:calc(var(--p) - var(--e) - 2*var(--s));z-index:2}
+.rvedge{translate:0 var(--y)}
 .rvedge:hover,.rvedge:focus-visible{color:var(--ink);border-color:var(--acc);outline:none}
-.rvedge.e0:hover{translate:0 4px}.rvedge.e1:hover{translate:0 -6px}.rvedge.e2:hover{translate:0 -16px}
+.rvedge.e0:is(:hover,:focus-visible),.rvedge.e0:is(:hover,:focus-visible)~.rvedge{translate:0 calc(var(--y) - var(--up) + var(--e))}
+.rvedge:is(.e1,.e2):is(:hover,:focus-visible),.rvedge.e1:is(:hover,:focus-visible)~.rvedge{translate:0 calc(var(--y) - var(--up) + var(--s))}
 .rvnote{background:var(--accbg);color:var(--ink);border-radius:10px;padding:7px 12px;margin-bottom:12px}
-.rvnav{position:absolute;top:14px;right:16px;z-index:2;display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mute)}
+.rvnav{position:absolute;top:14px;right:22px;z-index:2;display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mute)}
 .rvnav button{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--text);cursor:pointer;padding:0;display:grid;place-items:center}
 .rvnav button svg{width:18px;height:18px;display:block}
 .rvnav button:hover:not(:disabled){border-color:var(--acc);color:var(--ink)}.rvnav button:disabled{opacity:.3;cursor:default}
 .rvfan .rev .head{padding-right:130px}
 @media (max-width:700px){
-  .rvfan{padding-top:22px}
+  .rvfan{--p:28px;--e:22px;--s:8px}.rvfan.n2{--p:34px}.rvfan.n3{--p:40px}
   .rvedge{height:60px;padding:3px 12px;font-size:12px;pointer-events:none}.rvedge i{display:none}   /* too thin to tap: the arrows */
   .rvnav{position:static;justify-content:flex-end;margin:-4px 0 8px}.rvnav button{width:44px;height:40px}
   .rvfan .rev .head{padding-right:0}
-  .rvedge.e0{translate:0 8px}.rvedge.e2{translate:0 -8px}
-  .rvfront{padding:14px 14px}
+  .rvfront{margin:0 -11px;padding:14px 11px}
 }
 @media (prefers-reduced-motion:reduce){.rvedge{transition:none}}   /* the swap itself checks it too (reviewstack.js) */
 .big,.stub .score{font-size:34px;font-weight:850;line-height:1;white-space:nowrap}.big{color:var(--ink)}

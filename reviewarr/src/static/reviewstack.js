@@ -34,7 +34,7 @@ function rvSetPosted(t, id, posted) {
   if (!id && t.review) t.review.posted = posted;
 }
 function rvCountText() { return ""; }   // the arrows say "2 of 3" (below)
-/* the review card wrapped in the fan, with up to three edges behind it */
+/* the review card wrapped in the fan, with up to three edges behind it (n1, n2, n3: the room above it) */
 function rvWrap(cardHTML) {
   const l = rvList();
   if (l.length < 2) return cardHTML;
@@ -45,7 +45,7 @@ function rvWrap(cardHTML) {
   // drawn chevrons, centred in their buttons (the ‹ › characters sat off-centre)
   const nav = `<div class="rvnav"><button type="button" data-rvgo="${esc(at - 1)}" ${esc(at ? "" : "disabled")} aria-label="${esc("Newer review")}" title="${esc("Newer review")}">${RV_CHEV_L}</button>`
     + `<span>${esc((at + 1) + " of " + l.length)}</span><button type="button" data-rvgo="${esc(at + 1)}" ${esc(at < l.length - 1 ? "" : "disabled")} aria-label="${esc("Older review")}" title="${esc("Older review")}">${RV_CHEV_R}</button></div>`;
-  return `<div class="rvfan">${edges}<div class="rvfront">${nav}${cardHTML}</div></div>`;
+  return `<div class="rvfan ${esc("n" + Math.min(3, l.length - 1))}">${edges}<div class="rvfront">${nav}${cardHTML}</div></div>`;
 }
 /* the swap, in two short steps that only move and fade (no jump): the card in front sinks and fades while the edge
    clicked lifts; then the new one comes down into place, its height easing from the old one to its own */

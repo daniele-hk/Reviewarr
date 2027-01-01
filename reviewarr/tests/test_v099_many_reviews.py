@@ -130,3 +130,12 @@ def test_a_database_of_before_gets_the_column_and_keeps_its_reviews():
     reviewstack.add_columns(c)
     reviewstack.add_columns(c)   # at every start
     assert c.execute("SELECT body, posted FROM review_older").fetchall() == [("Old words.", "")]
+
+
+def test_an_edge_rises_until_its_line_can_be_read():
+    css = (STATIC / "app.css").read_text(encoding="utf-8")
+    fan = re.search(r"^\.rvfan\{([^}]*)\}\.rvfan\.n2\{--p:(\d+)px\}\.rvfan\.n3\{--p:(\d+)px\}", css, re.M)
+    v = {k: int(n) for k, n in re.findall(r"--(\w+):(\d+)px", fan.group(1))}
+    assert v["up"] >= 28   # a line of 13px with its space
+    assert int(fan.group(3)) - v["e"] - v["s"] - v["up"] >= -18   # the last of three never reaches the line of the tabs
+    assert ".rvedge.e1:is(:hover,:focus-visible)~.rvedge" in css and 'class="rvfan ${esc("n" + ' in (STATIC / "reviewstack.js").read_text(encoding="utf-8")
