@@ -1301,6 +1301,8 @@ def api_reviews_save():
                 shared.fresh(c, me, ref, rid)
                 comments.sweep(c)
             reviewstack.edit_older(c, me, ref, rid, title, words, rating, created, ts)
+            if "posted" in b:   # 0.9.9: its own marks, never the newest one's
+                reviewstack.set_posted(c, me, ref, rid, posted)
             if share:
                 shared.mark(c, me, ref, rid, *share)
             reviewstack.drop_draft(c, me, ref, rid)
@@ -1378,9 +1380,13 @@ def api_reviews_delete():
 
 @bp.post("/api/reviews/posted")
 def api_reviews_posted():
-    """0.6.9 Posted on, for a review already saved: stored at once, the review's text and "edited" date stay as they are."""
+    """0.6.9 Posted on, for a review already saved: stored at once, the review's text and "edited" date stay as they are.
+    0.9.9: older: the id of an earlier review of the title, which has its own marks."""
+    from . import reviewstack
     b = body()
-    me = owner()
+    me, rid = owner(), b.get("older") or 0
+    if isinstance(rid, bool) or not isinstance(rid, int) or not 0 <= rid < 2 ** 53 or b.get("older") is False:
+        return jsonify(ok=False, msg="Invalid review"), 400
     rv = get_review(str(b.get("ref") or "")[:200], me)
     if not rv:
         return jsonify(ok=False, msg="Review not found"), 404
@@ -1395,8 +1401,10 @@ def api_reviews_posted():
     except ValueError:
         return jsonify(ok=False, msg="Invalid sites"), 400
     with db() as c:
-        c.execute("UPDATE reviews SET posted = ? WHERE owner = ? AND ref = ?", ("|".join(posted), me, rv["ref"]))
+        done = reviewstack.set_posted(c, me, rv["ref"], rid, posted)
         c.commit()
+    if not done:
+        return jsonify(ok=False, msg="Review not found"), 404
     return jsonify(ok=True, posted=posted)
 
 
@@ -1708,7 +1716,7 @@ def _with_older(rows, who):
     for r in rows:
         out.append(r)
         for o in reviewstack.older(who, r["ref"]):
-            out.append(dict(r, title=o["title"], body=o["body"], rating=o["rating"], created=o["created"], updated=o["updated"]))
+            out.append(dict(r, title=o["title"], body=o["body"], rating=o["rating"], created=o["created"], updated=o["updated"], posted=o["posted"]))
     return out
 
 

@@ -36,6 +36,7 @@ function renderRead() {
   rvWire(box);
   shCut(box);      // sharedreviews.js: ten lines when others wrote about it too
   shAskWire();
+  rvTags();   // reviewon.js: the "posted" words in the menu are of the review in front
   $("r-again").onclick = () => rvEdit(true);
   $("c-t").onclick = () => copy(rv.title || "", "Title");
   $("c-b").onclick = () => copy(rv.body || "", "Review");
@@ -354,6 +355,7 @@ function postedRow() {
       return `<span class="ps ${on ? "on" : ""}" role="button" tabindex="0" aria-pressed="${on}" data-site="${esc(s.id)}" style="--c:${esc(siteColor(s.color))}">${esc(s.name)}</span>`; }).join("")}</div>`;
 }
 function wirePosted() {
+  rvTags();   // reviewon.js
   const box = $("e-posted"); if (!box) return;
   const flip = el => {
     const id = el.dataset.site, on = !(E.posted || []).includes(id);
@@ -361,9 +363,12 @@ function wirePosted() {
     el.classList.toggle("on", on); el.setAttribute("aria-pressed", String(on));
     if (id === "imdb" && $("e-count")) $("e-count").innerHTML = counterHTML();
     // a review already saved keeps it at once (no Save needed, its "edited" date stays); a new one sends it with Save
-    if (T.review) api("/api/reviews/posted", { ref: T.ref, posted: E.posted }).then(r => {
-      if (r.ok) { T.review.posted = r.posted; toast(on ? "Marked as posted" : "Mark removed"); }
-      else { toast(r.msg || "Could not save", true); E.posted = (T.review.posted || []).slice(); el.classList.toggle("on", !on); el.setAttribute("aria-pressed", String(!on)); }
+    // 0.9.9: always the review being edited: an earlier one has its own marks
+    const t = T, e = E, of = rvOf();
+    rvTags();
+    if (t.review && of !== "again") api("/api/reviews/posted", { ref: t.ref, posted: e.posted, ...(of ? { older: of } : {}) }).then(r => {
+      if (r.ok) { rvSetPosted(t, of, r.posted); toast(on ? "Marked as posted" : "Mark removed"); }
+      else { toast(r.msg || "Could not save", true); e.posted = (((of ? rvList().find(x => x.id === of) : t.review) || {}).posted || []).slice(); el.classList.toggle("on", !on); el.setAttribute("aria-pressed", String(!on)); }
     });
   };
   box.onclick = e => { const s = e.target.closest("[data-site]"); if (s) flip(s); };

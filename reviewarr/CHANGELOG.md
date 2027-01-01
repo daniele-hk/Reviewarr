@@ -20,6 +20,7 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Custom filters**: *Release date*, and dates that count back from today (*in the last 12 months*, *more than 2 years ago*), for lists that change by themselves. *Year*, your rating and the other whole numbers can be asked exactly (*Year is 2026*).
 - **This month** on Home: under each figure is the whole of the previous month, and a green number appears once you have passed it (it compared the same days, in red at the start of every month).
 - **Stats**, in the current year: the circles compare with all of last year or with the same days of it, as you choose above them. The last three years have their own pill, the others are under *Earlier*.
+- **Several reviews of one title**: each has its own *Posted on* marks (marking an older one changed the newest), and *Review on…* copies and marks the review you are looking at.
 - **The small calendar** keeps its size from month to month, so its arrows stay under the mouse.
 - **Faster**: Home and the pages with many titles open sooner on a big library, My reviews downloads much less, and an open page asks the server for new covers only when some are on their way.
 - **Browser tabs** have the name of the page or of the title, so several open tabs and the history can be told apart.

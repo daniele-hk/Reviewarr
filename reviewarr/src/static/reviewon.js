@@ -20,13 +20,14 @@ function rvPending() {
 const rvForget = () => sessionStorage.removeItem(RV_KEY);
 const rvSave = p => { try { sessionStorage.setItem(RV_KEY, JSON.stringify(p)); } catch (e) { /* private mode: no question */ } };
 
-/* the sites marked for this title: the editor's marks (they include the saved review's) */
-const rvMarked = () => ((typeof E !== "undefined" && E && E.posted) || (T && T.review && T.review.posted) || []);
+/* 0.9.9: what is on the page: the editor while writing (or when there are no words yet), else the review in front (reviewstack.js), not always the newest */
+const rvWriting = () => !!E && (E.tab === "edit" || !(T.review && rvShown() && (rvShown().title || rvShown().body)));
+/* the sites marked for it */
+const rvMarked = () => (rvWriting() ? E : rvShown() || {}).posted || [];
 
-/* the text copied: "Title", an empty line, the review (the editor's when it holds one, else the saved review) */
+/* the text copied: "Title", an empty line, the review (the editor's while writing, else the one in front) */
 function rvText() {
-  const ed = typeof E !== "undefined" && E && (E.title || "").trim() + (E.body || "").trim() ? E : null;
-  const src = ed || (T && T.review) || {};
+  const src = (rvWriting() && (E.title || "").trim() + (E.body || "").trim() ? E : rvShown()) || {};
   return [(src.title || "").trim(), (src.body || "").trim()].filter(Boolean).join("\n\n");
 }
 
@@ -47,7 +48,7 @@ document.addEventListener("click", e => {
   if (txt) copy(txt, "Title and review");   // app.js: the clipboard, or the old way on a plain http address
   const m = a.closest(".rmenu"); if (m) m.hidden = true;
   if (rvMarked().includes(a.dataset.rv)) { rvForget(); return; }   // already marked: nothing to ask
-  rvSave({ key: T.key, site: a.dataset.rv, name, at: Date.now(), left: false });
+  rvSave({ key: T.key, site: a.dataset.rv, name, of: rvOf(), n: rvList().length, at: Date.now(), left: false });
   rvHide();
 });
 
@@ -66,11 +67,20 @@ function rvPlace() {
   box.style.top = (r.bottom - a.top + 8) + "px";
   box.style.left = Math.max(12 - a.left, r.left - a.left) + "px";
 }
+/* the review the question is about: the one that was copied, whatever is in front now. A new one: in the editor, or the newest once
+   it is saved; null while it is only a draft that is not open (asked when it is) */
+const rvAsked = p => p.of !== "again" ? p.of || 0 : rvOf() === "again" ? "again" : rvList().length > p.n ? 0 : null;
+function rvMarksOf(p) {
+  const of = rvAsked(p);
+  if (of === "again" || !T.review || of === rvOf()) return rvMarked();
+  return ((rvList().find(x => x.id === of) || (of ? {} : T.review)).posted) || [];
+}
 /* called on the way back to the app and each time a title page is drawn */
 function rvMaybeAsk() {
   const p = rvPending(), box = $("rvask");
   if (!p || !p.left || !box || !T || T.key !== p.key) return;
-  if (rvMarked().includes(p.site)) { rvForget(); rvHide(); return; }
+  if (rvAsked(p) === null) { rvHide(); return; }
+  if (rvMarksOf(p).includes(p.site)) { rvForget(); rvHide(); return; }
   if (!box.hidden) return;
   box.hidden = false;
   box.innerHTML = `<span>Posted on ${esc(p.name)}?</span><button type="button" class="rvy" data-rva="yes">Yes</button><button type="button" class="qnlink" data-rva="no">Not yet</button><button type="button" class="qnlink rvx" data-rva="no" aria-label="Close">×</button>`;
@@ -80,13 +90,14 @@ function rvMaybeAsk() {
 }
 async function rvAnswer(yes, p) {
   rvForget(); rvHide();
-  if (!yes || !T || T.key !== p.key) return;
-  const posted = rvMarked().filter(x => x !== p.site).concat(p.site);
-  if (T.review) {   // a saved review keeps it at once (its text and "edited" date stay)
-    const t = T, r = await api("/api/reviews/posted", { ref: t.ref, posted });
+  if (!yes || !T || T.key !== p.key || rvAsked(p) === null) return;
+  const posted = rvMarksOf(p).filter(x => x !== p.site).concat(p.site), of = rvAsked(p), here = of === rvOf();
+  if (T.review && of !== "again") {   // a saved review keeps it at once (its text and "edited" date stay)
+    const t = T, r = await api("/api/reviews/posted", { ref: t.ref, posted, ...(of ? { older: of } : {}) });
     if (!r.ok) { toast(r.msg || "Could not save", true); return; }
+    rvSetPosted(t, of, r.posted);
     if (T !== t) { toast("Marked as posted on " + p.name); return; }   // another title is open now: its editor is not touched
-    T.review.posted = r.posted; if (E) E.posted = r.posted.slice();
+    if (E && (E.target ? E.target.id : 0) === of) E.posted = r.posted.slice();
     toast("Marked as posted on " + p.name);
   } else {          // a draft: marked in the editor, saved with the review
     E.posted = posted;
@@ -94,6 +105,6 @@ async function rvAnswer(yes, p) {
   }
   rvTags();
   const pill = document.querySelector(`#e-posted [data-site="${CSS.escape(p.site)}"]`);
-  if (pill) { pill.classList.add("on"); pill.setAttribute("aria-pressed", "true"); }
+  if (pill && here) { pill.classList.add("on"); pill.setAttribute("aria-pressed", "true"); }
   if (E && E.tab === "review") renderTab();   // the marks on the review
 }

@@ -20,8 +20,18 @@ function rvAt() {
 /* the review in front: the current one as the page knows it (posted sites included), else an earlier one */
 function rvShown() {
   const l = rvList(), x = l[rvAt()];
-  if (!x || x.id === 0) return T.review;
-  return Object.assign({}, x, { posted: [] });
+  return !x || x.id === 0 ? T.review : x;
+}
+/* 0.9.9: which review the page is about: its id (0 the newest), or "again" for a new one being written. Posted on and Review on… act on it */
+function rvOf() {
+  if (E && E.tab === "edit") return !E.target ? 0 : E.target.mode === "again" ? "again" : E.target.id;
+  return (rvList()[rvAt()] || {}).id || 0;
+}
+/* the marks of one saved review as the server has them now */
+function rvSetPosted(t, id, posted) {
+  const x = (t.reviews || []).find(r => r.id === id);
+  if (x) x.posted = posted;
+  if (!id && t.review) t.review.posted = posted;
 }
 function rvCountText() { return ""; }   // the arrows say "2 of 3" (below)
 /* the review card wrapped in the fan, with up to three edges behind it */
@@ -101,7 +111,7 @@ function rvEditInto(e) {
   e.written = x ? (x.created || "").slice(0, 10) : isoDay(new Date());
   const d = rvDraft(t);
   if (d) { e.rating = d.rating; e.title = d.title || ""; e.body = d.body || ""; e.notes = d.notes || ""; if (x && d.written) e.written = d.written; }   // a new review is dated the day it is saved
-  e.posted = []; e.dirty = false;
+  e.posted = ((x && x.posted) || []).slice(); e.dirty = false;
   shInto(e, d, x);   // sharedreviews.js
   return true;
 }

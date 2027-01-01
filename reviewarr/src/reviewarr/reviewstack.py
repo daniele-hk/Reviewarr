@@ -13,7 +13,7 @@ from .db import db
 DDL = """CREATE TABLE IF NOT EXISTS review_older (
            id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL COLLATE NOCASE, ref TEXT NOT NULL,
            title TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '', rating REAL, created TEXT NOT NULL DEFAULT '',
-           updated TEXT NOT NULL DEFAULT '')"""
+           updated TEXT NOT NULL DEFAULT '', posted TEXT NOT NULL DEFAULT '')"""
 INDEX = "CREATE INDEX IF NOT EXISTS review_older_ref ON review_older(owner, ref)"
 # 0.9.6: what is being written and not saved yet on a second review ("again") or on an earlier one (its id). The draft of
 # the review in front stays in `drafts`, as always
@@ -21,15 +21,25 @@ DRAFTS_DDL = """CREATE TABLE IF NOT EXISTS draft_more (
            owner TEXT NOT NULL COLLATE NOCASE, ref TEXT NOT NULL, target TEXT NOT NULL, title TEXT NOT NULL DEFAULT '',
            body TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', rating REAL, written TEXT NOT NULL DEFAULT '',
            updated TEXT NOT NULL DEFAULT '', PRIMARY KEY (owner, ref, target))"""
-COLS = ("id", "title", "body", "rating", "created", "updated", "shared", "spoilers", "sid")
-# what moves when two reviews swap places: the words and, since 0.9.7, who can read them (shared.py)
-MOVES = "title, body, rating, created, updated, shared, spoilers, sid"
+COLS = ("id", "title", "body", "rating", "created", "updated", "shared", "spoilers", "sid", "posted")
+# what moves when two reviews swap places: the words, who can read them (0.9.7, shared.py), where they were posted (0.9.9)
+MOVES = "title, body, rating, created, updated, shared, spoilers, sid, posted"
 SET = ", ".join("%s = ?" % x for x in MOVES.split(", "))
+
+
+def add_columns(c):
+    """0.9.9: the Posted on marks of each review; the ones kept so far are of the newest."""
+    if "posted" not in [r[1] for r in c.execute("PRAGMA table_info(review_older)")]:
+        c.execute("ALTER TABLE review_older ADD COLUMN posted TEXT NOT NULL DEFAULT ''")
+
+
+def sites(s):
+    return [x for x in (s or "").split("|") if x]
 
 
 def _row(r):
     """A row of MOVES with no NULL but the rating."""
-    return (r[0] or "", r[1] or "", r[2], r[3] or "", r[4] or "", int(r[5] or 0), r[6] or "", r[7] or "")
+    return (r[0] or "", r[1] or "", r[2], r[3] or "", r[4] or "", int(r[5] or 0), r[6] or "", r[7] or "", r[8] or "")
 
 
 def norm(s):
@@ -44,9 +54,9 @@ def twice(title, body):
 
 
 def older(owner, ref, c=None):
-    """The earlier reviews of a title, newest first: [{id, title, body, rating, created, updated}]."""
+    """The earlier reviews of a title, newest first: [{id, title, body, rating, created, updated, posted...}]."""
     def run(cx):
-        return [dict(zip(COLS, r)) for r in cx.execute(
+        return [dict(zip(COLS, r), posted=sites(r[-1])) for r in cx.execute(
             "SELECT id, " + MOVES + " FROM review_older WHERE owner = ? AND ref = ? ORDER BY created DESC, id DESC",  # nosec B608
             (owner, ref))]
     if c is not None:
@@ -66,7 +76,8 @@ def stack(owner, ref, current=None):
     from .db import get_review
     cur = current if current is not None else get_review(ref, owner)
     out = [] if not cur else [{"id": 0, "title": cur["title"] or "", "body": cur["body"] or "", "rating": cur["rating"],
-                               "created": cur["created"] or "", "updated": cur["updated"] or "", "shared": cur["shared"], "spoilers": cur["spoilers"], "sid": cur["sid"]}]
+                               "created": cur["created"] or "", "updated": cur["updated"] or "", "shared": cur["shared"], "spoilers": cur["spoilers"], "sid": cur["sid"],
+                               "posted": cur["posted"]}]
     return out + older(owner, ref)
 
 
@@ -148,7 +159,7 @@ def push_down(c, owner, ref):
     """The current review becomes an earlier one (before a new one is written in its place), with the draft of its changes."""
     row = c.execute("SELECT " + MOVES + " FROM reviews WHERE owner = ? AND ref = ?", (owner, ref)).fetchone()  # nosec B608 (fixed names, here and below)
     if row:
-        rid = c.execute("INSERT INTO review_older (owner, ref, " + MOVES + ") VALUES (?,?,?,?,?,?,?,?,?,?)", (owner, ref) + _row(row)).lastrowid  # nosec B608
+        rid = c.execute("INSERT INTO review_older (owner, ref, " + MOVES + ") VALUES (?,?,?,?,?,?,?,?,?,?,?)", (owner, ref) + _row(row)).lastrowid  # nosec B608
         _draft_down(c, owner, ref, rid)
     return bool(row)
 
@@ -179,6 +190,13 @@ def edit_older(c, owner, ref, rid, title, body, rating, created, updated):
     n = c.execute("UPDATE review_older SET title = ?, body = ?, rating = ?, created = ?, updated = ? WHERE id = ? AND owner = ? AND ref = ?",
                   (title, body, rating, created, updated, int(rid), owner, ref)).rowcount
     return n == 1
+
+
+def set_posted(c, owner, ref, rid, posted):
+    """Where one review was posted (rid 0: the one in front); False when it is not the user's."""
+    if rid:
+        return c.execute("UPDATE review_older SET posted = ? WHERE id = ? AND owner = ? AND ref = ?", ("|".join(posted), int(rid), owner, ref)).rowcount == 1
+    return c.execute("UPDATE reviews SET posted = ? WHERE owner = ? AND ref = ?", ("|".join(posted), owner, ref)).rowcount == 1
 
 
 def has_words(c, owner, ref, rid):

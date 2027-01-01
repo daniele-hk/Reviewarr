@@ -72,8 +72,9 @@ def init_db(path=None):
             c.execute("DROP TABLE reviews_old")
         else:
             c.execute(REVIEWS_DDL)
-        from .reviewstack import DDL as OLDER_DDL, DRAFTS_DDL, INDEX as OLDER_INDEX   # 0.8.19: the earlier reviews of a title
+        from .reviewstack import DDL as OLDER_DDL, DRAFTS_DDL, INDEX as OLDER_INDEX, add_columns as older_columns   # 0.8.19: the earlier reviews of a title
         c.execute(OLDER_DDL)
+        older_columns(c)
         c.execute(OLDER_INDEX)
         c.execute(DRAFTS_DDL)   # 0.9.6
         c.execute("""CREATE TABLE IF NOT EXISTS seen (
