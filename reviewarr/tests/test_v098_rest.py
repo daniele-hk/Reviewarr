@@ -5,6 +5,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import threading
 
 import pytest
 
@@ -36,9 +37,11 @@ def test_a_job_that_breaks_leaves_a_line_and_not_a_flood(client, monkeypatch):
 
     def broken():
         raise RuntimeError("the disk is full")
-    n = [0]
+    n, me, real = [0], threading.get_ident(), scheduler.time.sleep
 
-    def nap(_s):
+    def nap(s):
+        if threading.get_ident() != me:   # time.sleep is everybody's: a job left by an earlier test took the third turn, and the loop never ended (the CI stood still for 50 minutes)
+            return real(s)
         n[0] += 1
         if n[0] == 3:
             raise Stop

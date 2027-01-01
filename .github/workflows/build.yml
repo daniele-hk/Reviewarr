@@ -25,6 +25,7 @@ concurrency:   # one publication at a time in each channel: an older run never f
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 40   # about 12 are needed: a test that stands still does not hold the next builds for hours
     defaults:
       run:
         working-directory: reviewarr
@@ -43,7 +44,7 @@ jobs:
         # check tools pinned with all they need, pip too: a new release cannot change the checks (or run unreviewed code) without a commit
         run: python -m pip install --require-hashes -r src/requirements.txt -r tests/requirements.txt
       - name: Tests
-        run: python -m pytest -q tests
+        run: python -m pytest -q -o faulthandler_timeout=300 tests   # a test that stands still for 5 minutes says where
       - name: Memory with a large library
         # a made-up library on three servers, TMDB answers, ratings and viewing history, scans and pages opened together, with the settings of the Dockerfile;
         # fails over 340 MB (it was 300 with one server and no TMDB answers)
