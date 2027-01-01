@@ -23,7 +23,22 @@ function setReqWaiting(n) {   // the number of Requests (menu and Discover bar):
 }
 
 /* ---------------------------------------------------------------- a small window over the page (Decline, Requested ▾) */
-let rqPopEl = null;
+let rqPopEl = null, rqPopAt = null;
+/* under its button, or over it where there is no room: the menu at the bottom and the keyboard of a phone take their part (0.9.9) */
+function rqPopPlace() {
+  if (!rqPopEl) return;
+  const r = rqPopAt.rvRect(), w = rqPopEl.offsetWidth, h = rqPopEl.offsetHeight, v = window.visualViewport, nav = $("bnav") && $("bnav").rvRect();
+  const top0 = (v ? v.offsetTop / ZF() : 0) + 8, seen = v ? (v.offsetTop + v.height) / ZF() : zH(), low = Math.min(seen, nav && nav.height ? nav.top : seen) - 8;
+  const top = r.bottom + 8 + h <= low ? r.bottom + 8 : r.top - 8 - h >= top0 ? Math.min(r.top - 8 - h, low - h) : low - h;
+  rqPopEl.style.top = Math.max(top0, top) + "px";
+  rqPopEl.style.left = Math.max(8, Math.min(zW() - w - 8, r.right - w)) + "px";
+}
+/* one press at a time: the button waits for the answer */
+async function rqOnce(b, fn) {
+  if (b.disabled) return;
+  b.disabled = true;
+  try { await fn(); } finally { b.disabled = false; }
+}
 function rqPopClose() { if (rqPopEl) { rqPopEl.remove(); rqPopEl = null; } }
 function rqPop(anchor, html) {
   rqPopClose();
@@ -31,15 +46,15 @@ function rqPop(anchor, html) {
   el.className = "rqpop";
   el.innerHTML = html;
   document.body.appendChild(el);
-  const r = anchor.rvRect(), w = el.offsetWidth;
-  el.style.top = (r.bottom + 8) + "px";
-  el.style.left = Math.max(8, Math.min(zW() - w - 8, r.right - w)) + "px";
-  rqPopEl = el;
+  rqPopEl = el; rqPopAt = anchor;
+  rqPopPlace();
   return el;
 }
 document.addEventListener("mousedown", e => { if (rqPopEl && !rqPopEl.contains(e.target) && !e.target.closest("[data-rqpop]")) rqPopClose(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && rqPopEl) rqPopClose(); });
-window.addEventListener("scroll", () => rqPopClose(), { passive: true });
+// a page that moves closes it, unless the user is writing in it (the keyboard of a phone moves the page)
+window.addEventListener("scroll", () => { if (rqPopEl && rqPopEl.contains(document.activeElement)) rqPopPlace(); else rqPopClose(); }, { passive: true });
+if (window.visualViewport) window.visualViewport.addEventListener("resize", rqPopPlace);
 
 /* ---------------------------------------------------------------- the title page */
 function rqButtonHTML(j) {
@@ -84,10 +99,13 @@ function wireReq(j) {
     else rows.push(`<button type="button" class="rqmi" data-a="vote">${r.voted ? "✓" : ico("thumb")} Me too<small>${esc(r.voted ? "Click to take it back" : "A notice when it arrives; it moves the request up")}</small></button>`);
     if (r.manage) rows.push('<button type="button" class="rqmi" data-a="open">Open in Requests<small>Approve or decline it</small></button>');
     const el = rqPop(b, rows.join(""));
-    el.onclick = async e => {
+    el.onclick = e => {
       const a = e.target.closest("[data-a]"); if (!a) return;
       rqPopClose();
       if (a.dataset.a === "open") return go("discover/requests/pending");
+      rqOnce(b, () => answer(a));
+    };
+    const answer = async a => {
       const res = a.dataset.a === "cancel" ? await api("/api/requests/" + encodeURIComponent(r.id) + "/cancel", {})
         : await api("/api/requests/" + encodeURIComponent(r.id) + "/vote", { on: !r.voted, key: j.key });
       if (!res.ok) { toast(res.msg || "Not saved", true); return; }

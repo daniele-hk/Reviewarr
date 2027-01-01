@@ -41,7 +41,7 @@ function npCard(s) {
 const STATE_NP = { multi: false };
 async function nowBody() {
   const j = await api("/api/hub/nowplaying").catch(() => null);
-  if (!j || !j.ok) return `<div class="empty">${esc((j && j.msg) || "Could not read what is playing.")}</div>`;
+  if (!j || !j.ok) return hubFailed(j, "Could not read what is playing.");
   STATE_NP.multi = j.servers.length > 1;
   if (!j.servers.some(s => s.server === npServer)) npServer = "all";
   const list = j.streams.filter(s => npServer === "all" || s.server === npServer);

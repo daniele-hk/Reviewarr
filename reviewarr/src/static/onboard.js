@@ -30,6 +30,11 @@ async function obAgain() {
 async function obOpen(s, only) {
   const admin = !!s.admin;
   const st = admin ? await api("/api/settings") : null;
+  if (admin && (!st || st.ok === false)) {   // 0.9.9: it stopped here without a word
+    modal('<h3 style="margin-top:0">Set up Reviewarr</h3><div id="obfail"></div><div class="row"><span class="sp"></span><button type="button" class="btn-g" id="obfailx">Close</button></div>');
+    $("obfailx").onclick = closeModal;
+    return boxFailed($("obfail"), st && st.msg, () => { closeModal(); obOpen(s, only); });
+  }
   OB = { s, st, admin, only: only || "", at: 0, sum: {}, lib: "", srv: "plex", saved: [], tmdbOk: !!s.tmdb, keyOk: !!s.key_saved, keyNow: "", more: "" };
   OB.steps = admin ? ["welcome", "library", "tmdb", "more", "ready"] : ["hello", "accounts", "prefs"];
   if (admin) {

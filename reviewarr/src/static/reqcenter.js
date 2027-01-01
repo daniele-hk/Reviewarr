@@ -7,12 +7,21 @@
    requests.js (rqChip, rqSize, rqPop, rqPopClose, rqPopEl, setReqWaiting, refreshReqWaiting); loads before app.js.
    ====================================================================== */
 const RC_SUBS = ["mine", "lists", "sync", "sync-unrated", "sync-reviews", "issues", "pending", "all", "declined", "stats"].concat(CARE_SUBS, HUB_SRV_SUBS);   // 0.8.9: Library care (care.js); 0.8.14: Servers (hubservers.js)
-let rcKind = "all", rcFilter = "all", rcOptions = null, rcCounts = null;   // rcCounts: the last ones read, and whose
+let rcKind = "all", rcFilter = "all", rcOptions = null, rcCounts = null, rcAt = "";   // rcCounts: the last ones read, and whose
 
 async function rcFillOptions() {
-  if (!rcOptions) { const o = await api("/api/requests/options"); rcOptions = o && o.ok ? o : {}; setTimeout(() => { rcOptions = null; }, 600000); }
-  return rcOptions;
+  if (rcOptions) return rcOptions;
+  const o = await api("/api/requests/options"), got = o && o.ok ? o : { lost: true };
+  rcOptions = got;
+  setTimeout(() => { rcOptions = null; }, rcLost(got) ? 5000 : 600000);   // not read: asked again soon
+  return got;
 }
+const rcLost = o => !o || !!(o.lost || (o.radarr || {}).error || (o.sonarr || {}).error);
+/* 0.9.9: draws a section again after an answer, only while the user is still on it: a slow Radarr no longer brings Media hub back over another page */
+function hubAgain(scope) { if (current === rcAt) return viewRequests(scope); }
+/* a section that could not be read: with Try again when asking again can help */
+const hubFailed = (j, text) => !j || j.away ? failedHTML("This section could not be read.", j && j.msg) : `<div class="empty">${esc(j.msg || text)}</div>`;
+document.addEventListener("click", e => { const b = e.target.closest("#rcmain #pgagain"); if (b && !b.onclick) route(); });
 
 async function viewRequests(sub) {
   let scope = RC_SUBS.includes(sub) ? sub : "mine";
@@ -43,7 +52,7 @@ async function viewRequests(sub) {
   if (isAdmin()) rail += careRail(scope) + hubSrvRail(scope);   // 0.8.9, 0.8.14: admins only
   if ((CARE_SUBS.includes(scope) || HUB_SRV_SUBS.includes(scope)) && !isAdmin()) scope = "mine";
   let body;
-  if (!j || !j.ok) body = `<div class="empty">${esc((j && j.msg) || "Requests could not be loaded.")}</div>`;
+  if (!j || !j.ok) body = hubFailed(j, "Requests could not be loaded.");
   else if (scope === "stats") body = rqStatsHTML(j);
   else if (scope === "lists") body = rcListsHTML(j);
   else if (scope === "issues") body = await issuesBody(manage);
@@ -52,6 +61,7 @@ async function viewRequests(sub) {
   else if (HUB_SRV_SUBS.includes(scope)) body = scope === "nowplaying" ? await nowBody() : await hubSrvBody();   // 0.8.16: nowplaying.js
   else body = rcCardsHTML(j.items, scope, manage);
   if (seq !== dscSeq || current.split("/")[0] !== "discover") return pageGone();
+  rcAt = current;
   page.innerHTML = jumpBackHTML() + '<h1 class="h1">Media hub</h1>' +   // 0.8.15: its own place in the menu
     (lpOn() ? `<button type="button" class="lpsec rcsec" id="lpopen" aria-haspopup="dialog"><b></b><em hidden></em><small>all sections ▾</small></button>${lpPanel(`<nav class="rcrail rcpanel" aria-label="Media hub">${rail}</nav>`, "Media hub", false)}<div class="rcmain" id="rcmain">${body}</div>`
       : `<div class="rqcenter"><nav class="rcrail" aria-label="Media hub">${rail}</nav><div class="rcmain" id="rcmain">${body}</div></div>`);
@@ -135,7 +145,7 @@ function rcCard(x, scope, manage) {
     <div class="rca">${scope === "pending" ? "" : st}${scope === "pending" ? "" : votes}${act}</div></div>`;
 }
 async function rcWireCards(items, scope, manage) {
-  const again = () => viewRequests(scope);
+  const again = () => hubAgain(scope);
   if ($("rcchips")) $("rcchips").onclick = e => { const b = e.target.closest("[data-f]"); if (b) { rcFilter = b.dataset.f; again(); } };
   if (scope === "pending" && manage) {
     const o = await rcFillOptions();
@@ -151,20 +161,20 @@ async function rcWireCards(items, scope, manage) {
       if (!r.ok) { toast(r.msg || "Not saved", true); return false; }
       if (okMsg) toast(okMsg);
       refreshReqWaiting();
-      again();
+      await again();
       return true;
     };
     const q = s => row.querySelector(s);
-    if (q(".rqok")) q(".rqok").onclick = () => { q(".rqok").disabled = true; call("/approve", { profile: Number((q(".rqprof") || {}).value) || 0 }, "Approved: " + x.title).then(ok => { if (!ok && q(".rqok")) q(".rqok").disabled = false; }); };
-    if (q(".rqcancel")) q(".rqcancel").onclick = () => call("/cancel", {}, "Request cancelled");
-    if (q(".rqhide")) q(".rqhide").onclick = () => call("/hide", {});
-    if (q(".rqvote")) q(".rqvote").onclick = () => call("/vote", { on: !x.voted }, x.voted ? "Me too taken back" : "You get a notice when it arrives");
+    if (q(".rqok")) q(".rqok").onclick = () => rqOnce(q(".rqok"), () => call("/approve", { profile: Number((q(".rqprof") || {}).value) || 0 }, "Approved: " + x.title));
+    if (q(".rqcancel")) q(".rqcancel").onclick = () => rqOnce(q(".rqcancel"), () => call("/cancel", {}, "Request cancelled"));
+    if (q(".rqhide")) q(".rqhide").onclick = () => rqOnce(q(".rqhide"), () => call("/hide", {}));
+    if (q(".rqvote")) q(".rqvote").onclick = () => rqOnce(q(".rqvote"), () => call("/vote", { on: !x.voted }, x.voted ? "Me too taken back" : "You get a notice when it arrives"));
     if (q(".rqno")) q(".rqno").onclick = () => {
       const b = q(".rqno");
       if (rqPopEl) return rqPopClose();
       rqPop(b, `<b>Decline ${esc(x.title)}?</b><div class="small muted" style="margin:2px 0 8px">${esc((x.owner || "They") + " get" + (x.owner ? "s" : "") + " a notice. A reason is optional.")}</div>
         <input type="text" id="rq-why" maxlength="300" placeholder="Reason (optional)"><div class="row" style="margin-top:9px;justify-content:flex-end"><button type="button" class="btn-g btn-s" id="rq-why-no">Cancel</button><button type="button" class="btn-g btn-s btn-d" id="rq-why-go">Decline</button></div>`);
-      const go2 = async () => { const why = $("rq-why").value; rqPopClose(); await call("/decline", { reason: why }, "Declined: " + x.title); };
+      const go2 = async () => { const why = $("rq-why").value; rqPopClose(); await rqOnce(b, () => call("/decline", { reason: why }, "Declined: " + x.title)); };
       $("rq-why").focus();
       $("rq-why").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); go2(); } };
       $("rq-why-no").onclick = rqPopClose;
@@ -172,9 +182,16 @@ async function rcWireCards(items, scope, manage) {
     };
   });
   if ($("rq-all")) $("rq-all").onclick = async () => {
-    $("rq-all").disabled = true;
+    const b = $("rq-all");
+    const list = items.filter(i => rcKind === "all" || i.kind === rcKind).map(x => [x.id, Number((page.querySelector(`.rcard[data-id="${CSS.escape(String(x.id))}"] .rqprof`) || {}).value) || 0]);   // the quality picked in each card
+    if (!await ask("Approve all " + list.length + " requests? They go to Radarr / Sonarr at once, each with the quality picked in its card.", "Approve all")) return;
+    b.disabled = true;
     let ok = 0, bad = 0;
-    for (const x of items.filter(i => rcKind === "all" || i.kind === rcKind)) { const r = await api("/api/requests/" + encodeURIComponent(x.id) + "/approve", {}); if (r.ok) ok++; else bad++; }
+    for (const [id, profile] of list) {
+      b.textContent = "Approving " + (ok + bad + 1) + " of " + list.length + "…";
+      const r = await api("/api/requests/" + encodeURIComponent(id) + "/approve", { profile });
+      if (r.ok) ok++; else bad++;
+    }
     toast(plural(ok, "request") + " approved" + (bad ? ", " + bad + " not" : ""), !!bad);
     refreshReqWaiting();
     again();
@@ -237,9 +254,14 @@ function rcListCard(l, j) {
 function rcQualityHTML(j, opts, provider) {
   const o = rcOptions || {}, d = j.defaults || {}, cur = opts || {};
   const sel = (kind, app) => {
-    const O = o[app] || { profiles: [], roots: [] }, q = cur[kind] || d[kind] || {};
-    return `<div class="row" style="gap:6px"><select aria-label="Quality" data-qp="${esc(kind)}">${O.profiles.map(x => `<option value="${esc(x.id)}" ${esc(q.profile === x.id ? "selected" : "")}>${esc(x.name)}</option>`).join("") || '<option value="0">Default</option>'}</select>` +
-      `<select aria-label="Folder" data-qr="${esc(kind)}">${O.roots.map(x => `<option value="${esc(x.path)}" ${esc(q.root === x.path ? "selected" : "")}>${esc(x.path)}</option>`).join("") || '<option value="">Default</option>'}</select></div>`;
+    const q = cur[kind] || d[kind] || {}, O = { profiles: ((o[app] || {}).profiles || []).slice(), roots: ((o[app] || {}).roots || []).slice() };
+    // 0.9.9: what the list has now is always among the choices, also when Radarr / Sonarr did not answer: Save never changes it by itself
+    if (cur[kind] || !O.profiles.length) {
+      if (!O.profiles.some(x => x.id === (q.profile || 0))) O.profiles.unshift({ id: q.profile || 0, name: q.profile ? rcOptName(app, q.profile) : "Default" });
+      if (!O.roots.some(x => x.path === (q.root || ""))) O.roots.unshift({ path: q.root || "" });
+    }
+    return `<div class="row" style="gap:6px"><select aria-label="Quality" data-qp="${esc(kind)}">${O.profiles.map(x => `<option value="${esc(x.id)}" ${esc((q.profile || 0) === x.id ? "selected" : "")}>${esc(x.name)}</option>`).join("")}</select>` +
+      `<select aria-label="Folder" data-qr="${esc(kind)}">${O.roots.map(x => `<option value="${esc(x.path)}" ${esc((q.root || "") === x.path ? "selected" : "")}>${esc(x.path || "Default")}</option>`).join("") || '<option value="">Default</option>'}</select></div>`;
   };
   const only = RC_ANIME_ONLY.has(provider);
   return `<span data-qrow ${esc(only ? "hidden" : "")}>Movies go to</span><div data-qrow ${esc(only ? "hidden" : "")}>${sel("movie", "radarr")}</div><span data-qrow ${esc(only ? "hidden" : "")}>Shows go to</span><div data-qrow ${esc(only ? "hidden" : "")}>${sel("show", "sonarr")}</div><span>Anime go to</span>${sel("anime", "sonarr")}
@@ -274,7 +296,7 @@ async function rcWireLists(j) {
     if (current !== "discover/requests/lists") return;
     $("rcmain").innerHTML = rcListsHTML(j);   // again, now with the names of the profiles
   }
-  const again = () => viewRequests("lists");
+  const again = () => hubAgain("lists");
   if ($("rc-lk")) {   // 0.8.8: the form follows Where (hint, anime-only rows, the plex.tv box for a watchlist)
     const sync = () => {
       const k = $("rc-lk").value, wl = k === "plex";
@@ -312,12 +334,12 @@ async function rcWireLists(j) {
       const b = e.target.closest("[data-a]"); if (!b) return;
       const a = b.dataset.a;
       if (a === "run") {
-        b.disabled = true;
-        const r = await api(path("run"), {});
-        b.disabled = false;
-        if (!r.ok) { toast(r.msg || "Not checked", true); return; }
-        toast(!l.ready ? "Looked: only noted what is on it" : r.made ? plural(r.made, l.direct ? "title added" : "new request") : "Checked: nothing new");
-        again();
+        await rqOnce(b, async () => {
+          const r = await api(path("run"), {});
+          if (!r.ok) { toast(r.msg || "Not checked", true); return; }
+          toast(!l.ready ? "Looked: only noted what is on it" : r.made ? plural(r.made, l.direct ? "title added" : "new request") : "Checked: nothing new");
+          await again();
+        });
       } else if (a === "del") {
         if (rqPopEl) return rqPopClose();
         rqPop(b, `<b>${esc("Remove " + l.label + "?")}</b><div class="small muted" style="margin:2px 0 8px">${esc(l.suspended ? "It stays suspended: linking it again brings it back as it is." : "Titles already requested or added stay where they are.")}${esc(l.provider === "plex" ? " Its plex.tv key is deleted." : "")}</div>
@@ -331,12 +353,14 @@ async function rcWireLists(j) {
         };
       } else if (a === "reply") {
         const t = card.querySelector("[data-reply]").value;
-        const r = await api(path("reply"), { text: t });
-        if (!r.ok) { toast(r.msg || "Not sent", true); return; }
-        toast("Sent to " + (l.suspended_by || "the admin"));
-        again();
+        await rqOnce(b, async () => {
+          const r = await api(path("reply"), { text: t });
+          if (!r.ok) { toast(r.msg || "Not sent", true); return; }
+          toast("Sent to " + (l.suspended_by || "the admin"));
+          await again();
+        });
       } else if (a === "reauth") plexwlReauth(l);
-      else if (a === "edit") rcEditList(l, j);
+      else if (a === "edit") await rqOnce(b, async () => { const at = current; if (l.direct) await rcFillOptions(); if (current === at) rcEditList(l, j); });   // the choices are forgotten after ten minutes
     };
   });
 }
@@ -344,11 +368,12 @@ function rcEditList(l, j) {
   modal(`<h3 style="margin-top:0">${esc("Edit " + l.label)}</h3><div class="rcform">
       <span>Where</span><span>${esc(l.provider === "plex" ? rcPlaceOf(l) : l.name)}</span>${l.provider === "plex" ? "" : `<span>Link or user name</span><input type="text" id="rc-eref" maxlength="300" value="${esc(l.ref)}">`}
       <span>Name</span><input type="text" id="rc-ename" maxlength="60" value="${esc(l.custom || "")}" placeholder="${esc(l.label)}">
-      ${l.direct ? rcQualityHTML(j, l.opts, l.provider) : ""}</div>
+      ${l.direct ? rcQualityHTML(j, l.opts || {}, l.provider) : ""}</div>
+    ${l.direct && rcLost(rcOptions) ? `<p class="small" style="color:var(--bad)">${esc("Radarr or Sonarr did not answer: quality and folder stay as they are.")}</p>` : ""}
     <p class="small muted">${esc(l.suspended ? "The list stays suspended until an admin resumes it; " + (l.suspended_by || "the admin") + " gets a notice when you change the link." : "A new link starts again with a first look that only notes what is on it.")}</p>
     <div class="row"><span class="sp"></span><button type="button" class="btn-g" id="rc-eno">Cancel</button><button type="button" class="btn-p" id="rc-ego">Save</button></div>`);
   $("rc-eno").onclick = closeModal;
-  $("rc-ego").onclick = async () => {
+  $("rc-ego").onclick = () => rqOnce($("rc-ego"), async () => {
     const body = { name: $("rc-ename").value };
     if ($("rc-eref")) body.ref = $("rc-eref").value;
     if (l.direct) body.opts = rcReadOpts($("modalbox"));
@@ -356,8 +381,8 @@ function rcEditList(l, j) {
     if (!r.ok) { toast(r.msg || "Not saved", true); return; }
     closeModal();
     toast(r.changed ? "Saved" : "Nothing changed");
-    viewRequests("lists");
-  };
+    hubAgain("lists");
+  });
 }
 
 /* ---------------------------------------------------------------- Stats: one grid per box, so every bar starts at the

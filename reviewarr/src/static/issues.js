@@ -44,7 +44,7 @@ async function issuesBody(manage) {
   if (isScope == null) isScope = manage ? "open" : "mine";
   if (!manage && isScope !== "mine") isScope = "mine";
   const j = await api("/api/issues?scope=" + encodeURIComponent(isScope));
-  if (!j.ok) return `<div class="empty">${esc(j.msg || "Reports could not be loaded.")}</div>`;
+  if (!j.ok) return hubFailed(j, "Reports could not be loaded.");
   const chips = manage ? `<div class="fchips rcchips" id="is-chips">${[["open", "Open"], ["fixed", "Fixed"], ["mine", "Mine"]].map(([k, l]) =>
     `<button type="button" class="${esc(k === isScope ? "on" : "")}" data-s="${esc(k)}">${esc(l)}</button>`).join("")}</div>` : "";
   const row = x => `<div class="isrow" data-id="${esc(x.id)}"><div class="isl"><a href="#/title/${esc(encodeURIComponent(x.item_key))}"><b>${esc(x.title)}</b></a>
@@ -61,18 +61,21 @@ async function issuesBody(manage) {
 
 function issuesWire(manage) {
   const box = $("rcmain"); if (!box) return;
-  const again = () => viewRequests("issues");
+  const again = () => hubAgain("issues");
   box.onclick = async e => {
     const s = e.target.closest("#is-chips [data-s]");
     if (s) { isScope = s.dataset.s; again(); return; }
     const b = e.target.closest("[data-a]"); if (!b) return;
-    const id = Number(b.closest("[data-id]").dataset.id), a = b.dataset.a;
-    let r;
-    if (a === "fix") r = await api("/api/issues/" + encodeURIComponent(id) + "/fix", { reply: (b.closest("[data-id]").querySelector("[data-reply]") || {}).value || "" });
-    else if (a === "reopen") r = await api("/api/issues/" + encodeURIComponent(id) + "/fix", { on: false });
-    else if (a === "del") r = await api("/api/issues/" + encodeURIComponent(id) + "/delete", {});
-    if (!r || !r.ok) { toast((r && r.msg) || "Not saved", true); return; }
-    toast(a === "fix" ? "Marked fixed: the reporter gets a notice" : a === "reopen" ? "Open again" : "Removed");
-    again();
+    await rqOnce(b, () => issuePress(b, again));
   };
+}
+async function issuePress(b, again) {
+  const id = Number(b.closest("[data-id]").dataset.id), a = b.dataset.a;
+  let r;
+  if (a === "fix") r = await api("/api/issues/" + encodeURIComponent(id) + "/fix", { reply: (b.closest("[data-id]").querySelector("[data-reply]") || {}).value || "" });
+  else if (a === "reopen") r = await api("/api/issues/" + encodeURIComponent(id) + "/fix", { on: false });
+  else if (a === "del") r = await api("/api/issues/" + encodeURIComponent(id) + "/delete", {});
+  if (!r || !r.ok) { toast((r && r.msg) || "Not saved", true); return; }
+  toast(a === "fix" ? "Marked fixed: the reporter gets a notice" : a === "reopen" ? "Open again" : "Removed");
+  await again();
 }

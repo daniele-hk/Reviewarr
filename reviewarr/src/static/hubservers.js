@@ -19,7 +19,7 @@ function hubTop(rows, what, unit) {   // 0.8.15: unit "view" for the titles (wat
 }
 async function hubSrvBody() {
   const j = await api("/api/hub/servers" + (hubSrv ? "?server=" + encodeURIComponent(hubSrv) + "&days=" + hubDays : "?days=" + hubDays));
-  if (!j || !j.ok) return `<div class="empty">${esc((j && j.msg) || "Could not read the servers.")}</div>`;
+  if (!j || !j.ok) return hubFailed(j, "Could not read the servers.");
   if (!j.servers.length) return emptyGo("What happens on your media server shows here. Connect one first.", ["#/settings/integrations", "Connect a server"]);
   hubSrv = j.stats.server;
   const s = j.stats;

@@ -70,7 +70,7 @@ function impFill(st, r, cfg) {   // the default options of a file: nothing is re
   st.plan = {}; (r.columns || []).forEach(c => { st.plan[c.n] = c.target; });
   st.options = Object.assign({}, r.options);
   if (cfg.setup) st.options.titles = true;   // the setup asks for TMDB in its next step
-  st.policy = "mine"; st.choices = {}; st.at = 0; st.full = {}; st.open = {};
+  st.policy = "mine"; st.choices = {}; st.at = 0; st.end = false; st.full = {}; st.open = {};
   // 0.8.19: review titles written in the list, kept for this file whatever the ticks (First sentence included)
   st.edits = {}; st.auto = {}; st.editing = null; st.filt = "all"; st.listOpen = false;
 }
@@ -119,6 +119,7 @@ async function impPreview(box, st, cfg) {
   const seq = ++st.seq;
   const r = await api("/api/import/preview", { plan: st.plan, options: st.options, edits: st.edits });
   if (seq !== st.seq || !box.isConnected) return;
+  if (!r.ok && r.away) return boxFailed($("impv"), r.msg, () => impPreview(box, st, cfg));   // 0.9.9: one answer lost: the columns and the titles written stay
   if (!r.ok) { toast(r.msg || "The file is no longer here: load it again", true); impDrop(box, st, cfg); return; }
   st.prev = r;
   if (cfg.setup) impSaved = { plan: st.plan, options: st.options, edits: st.edits, name: st.info.name, label: st.info.label, counts: r.counts };
@@ -164,15 +165,17 @@ function impList(box, st, cfg) {
   const chips = o.reviews ? `<div class="impfilt">${chip("all", "All", all)}${chip("none", "No title", untitled)}${chip("mine", "Edited by you", edited)}<span class="small muted">${esc("Click a review's title or its pencil to change it.")}</span></div>` : "";
   const table = chips + `<table class="mapt"><thead><tr><th>${esc("Title")}</th><th>${esc("Review title")}</th><th>${esc("Review")}</th><th>${esc("Date")}</th><th class="impc">${esc("Rating")}</th><th></th></tr></thead><tbody>${shown.map(row).join("")}</tbody></table>`
     + (rest > 0 ? `<div class="small muted" style="padding:6px 2px">${esc("and " + rest.toLocaleString() + " more")}</div>` : "");
-  const each = st.policy === "each" && r.conflicts.length ? impCompare(st) : "";
+  const each = st.policy === "each" && r.conflicts.length ? impCompare(st, take) : "";
   const chosen = Object.keys(st.choices).length;
-  const label = "Import " + (c.new + c.add).toLocaleString() + (c.conflicts ? " · " + (st.policy === "each" ? chosen + " of " + c.conflicts + " chosen" : (st.policy === "both" ? nboth + " added beside yours" : c.conflicts + (st.policy === "file" ? " replaced" : " kept"))) : "");
+  // chosen one by one: the number is what really comes in
+  const label = "Import " + (c.new + c.add + (st.policy === "each" ? replaced : 0)).toLocaleString() + (c.conflicts ? " · " + (st.policy === "each" ? chosen + " of " + c.conflicts + " chosen" : (st.policy === "both" ? nboth + " added beside yours" : c.conflicts + (st.policy === "file" ? " replaced" : " kept"))) : "");
   v.innerHTML = `<p style="margin:14px 0 10px">${esc(summary)}</p>${bar}${each}${all ? `<details class="implist" ${esc(all <= 12 || st.listOpen ? "open" : "")}><summary class="small muted">${esc("See every row (" + all.toLocaleString() + ")")}</summary>${table}</details>` : ""}
     ${cfg.setup ? "" : `<div class="impfoot"><button class="btn-g" id="impcancel">${esc("Cancel")}</button><span style="flex:1"></span><button class="btn-p" id="impgo" ${esc(take ? "" : "disabled")}>${esc(label)}</button></div>`}`;
-  v.querySelectorAll("[data-pol]").forEach(b => b.onclick = () => { st.policy = b.dataset.pol; st.at = 0; impList(box, st, cfg); });
+  v.querySelectorAll("[data-pol]").forEach(b => b.onclick = () => { st.policy = b.dataset.pol; st.at = 0; st.end = false; impList(box, st, cfg); });
   impWireTitles(box, st, cfg, v);
   v.querySelectorAll("[data-pick]").forEach(b => b.onclick = () => {
     const cf = r.conflicts[st.at], k = b.dataset.pick;
+    st.end = k !== "prev" && st.at === r.conflicts.length - 1;
     if (k === "prev") st.at = Math.max(0, st.at - 1);
     else {
       if (k === "skip") delete st.choices[cf.id]; else st.choices[cf.id] = k;
@@ -233,7 +236,7 @@ function impWireTitles(box, st, cfg, v) {
   inp.select();
 }
 
-function impCompare(st) {
+function impCompare(st, take) {
   const r = st.prev, cf = r.conflicts[st.at], pick = st.choices[cf.id];
   // 0.8.18: each side opens to the whole review (Read all), and closes again (Less)
   const side = (who, d, k, btn) => {
@@ -247,7 +250,8 @@ function impCompare(st) {
   return `<h3 class="impq">${esc(cf.title + (dates ? " · the same review, two dates: which date should it keep?" : " · which one to keep?"))}</h3>
     <div class="imppair">${side("Yours, in Reviewarr", cf.mine, "mine", dates ? "Keep this date" : "Keep this")}${side("From the file", cf.file, "file", dates ? "Use this date" : "Use this")}</div>
     ${cf.both ? `<p style="margin:10px 0 0"><button class="btn-s ${esc(pick === "both" ? "btn-p" : "")}" data-pick="both">${esc("Keep both")}</button> <span class="small muted">${esc("the file's review joins yours as one more review of the title, in its place by date")}</span></p>` : ""}
-    <p class="small muted" style="margin-top:8px">${esc((st.at + 1) + " of " + r.conflicts.length + " · ")}<button type="button" class="linkbtn" data-pick="skip">${esc("Skip (keep mine)")}</button>${st.at ? `${esc(" · ")}<button type="button" class="linkbtn" data-pick="prev">${esc("‹ Back")}</button>` : ""}</p>`;
+    <p class="small muted" style="margin-top:8px">${esc((st.at + 1) + " of " + r.conflicts.length + " · ")}<button type="button" class="linkbtn" data-pick="skip">${esc("Skip (keep mine)")}</button>${st.at ? `${esc(" · ")}<button type="button" class="linkbtn" data-pick="prev">${esc("‹ Back")}</button>` : ""}</p>
+    ${st.end ? `<p class="small ok">${esc(take ? "✓ That was the last one: press Import below." : "✓ That was the last one: nothing changes.")}</p>` : ""}`;
 }
 
 /* the setup (onboard.js) starts the import chosen in its step 2, once TMDB is there */

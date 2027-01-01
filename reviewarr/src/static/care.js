@@ -38,10 +38,10 @@ async function careBody(scope) {
   if (scope === "care-alerts") return careAlertsHTML(await api("/api/tracearr/alerts?state=" + encodeURIComponent(careAlertState)));
   if (scope === "care-history") {
     const h = await api("/api/care/history");
-    return h && h.ok ? careHistoryHTML(h.items || []) : '<div class="empty">' + esc((h && h.msg) || "Library care could not be loaded.") + "</div>";
+    return h && h.ok ? careHistoryHTML(h.items || []) : hubFailed(h, "Library care could not be loaded.");
   }
   CARE = await api("/api/care");
-  if (!CARE || !CARE.ok) return '<div class="empty">' + esc((CARE && CARE.msg) || "Library care could not be loaded.") + "</div>";
+  if (!CARE || !CARE.ok) return hubFailed(CARE, "Library care could not be loaded.");
   if (scope === "care-soon") return careSoonHTML(CARE);
   if (scope === "care-rules") return careRulesHTML(CARE);
   return careOverviewHTML(CARE);
@@ -84,7 +84,7 @@ function careMode(live, scope) {
   const text = live ? "Titles chosen by the rules that are On get 7 days' notice, then " + (body.ask_first ? "wait for you in Leaving soon." : "are deleted.") : "Nothing will be deleted on its own.";
   const send = async () => {
     if (!await careSend("/api/care/settings", body, scope)) return false;
-    toast(live ? "The daily run is on" : "Preview: nothing is deleted"); viewRequests(scope); return true;
+    toast(live ? "The daily run is on" : "Preview: nothing is deleted"); hubAgain(scope); return true;
   };
   if (careLocked(CARE)) return carePassword(title, text, async pw => {
     const r = await api("/api/care/unlock", pw);
@@ -306,7 +306,7 @@ async function careSend(url, body, scope) {
     carePassword("Confirm with your password", "Library care deletes files on its own once it is set up.", async pw => {
       const again = await api(url, Object.assign({}, body, pw));
       if (!again.ok) { toast(again.msg || "Not saved", true); return false; }
-      toast("Saved"); viewRequests(scope); return true;
+      toast("Saved"); hubAgain(scope); return true;
     });
     return false;
   }
@@ -331,14 +331,14 @@ function careDeleteAsk(t, leaving) {
       carePassword("Many titles at once", "Over the big batch guard: confirm with your password.", async pw => {
         const again = await api("/api/care/delete", Object.assign(body, pw));
         if (!again.ok) { toast(again.msg || "Not deleted", true); return false; }
-        toast("Deleted"); viewRequests(current.split("/")[2] || "care"); return true;
+        toast("Deleted"); hubAgain(rcAt.split("/")[2] || "care"); return true;
       });
       return;
     }
     closeModal();
     if (!r || !r.ok) { toast((r && r.msg) || "Not deleted", true); return; }
     toast("Deleted: " + t.label);
-    viewRequests(current.split("/")[2] || "care");
+    hubAgain(rcAt.split("/")[2] || "care");
   };
 }
 function carePlanAsk(t) {
@@ -357,7 +357,7 @@ function carePlanAsk(t) {
     const m = (box.querySelector('input[name="cpm"]:checked') || {}).value || "keep";
     const r = await api("/api/care/plan", { ref: t.ref, mode: m, days: Number(box.querySelector('[data-k="pdays"]').value) });
     if (!r.ok) { toast(r.msg || "Not saved", true); return; }
-    closeModal(); toast("Saved"); viewRequests("care");
+    closeModal(); toast("Saved"); hubAgain("care");
   };
 }
 function careWireDays(root) {
@@ -381,9 +381,9 @@ function careWire(scope) {
   if (edit) edit.onclick = () => carePassword("Edit Library care", "Rules delete files on their own. Your password" + (ME.mfa ? " and two-factor code open" : " opens") + " the settings for 15 minutes.", async pw => {
     const r = await api("/api/care/unlock", pw);
     if (!r.ok) { toast(r.msg || "Wrong password", true); return false; }
-    viewRequests(scope); return true;
+    hubAgain(scope); return true;
   });
-  const lockb = $("care-lockbtn"); if (lockb) lockb.onclick = async () => { if (await took("/api/care/lock", {})) viewRequests(scope); };
+  const lockb = $("care-lockbtn"); if (lockb) lockb.onclick = async () => { if (await took("/api/care/lock", {})) hubAgain(scope); };
   const find = el => { const row = el.closest("[data-ref]"); return row && CARE.titles.find(t => t.ref === row.dataset.ref); };
   main.onclick = async e => {
     const cf = e.target.closest("[data-cf]");
@@ -396,7 +396,7 @@ function careWire(scope) {
     else if (what === "spare" && t) {
       const r = await api("/api/care/spare", { ref: t.ref });
       if (!r.ok) { toast(r.msg || "Not saved", true); return; }
-      toast("It will not be deleted"); viewRequests(scope);
+      toast("It will not be deleted"); hubAgain(scope);
     } else careRuleClick(what, b, scope);
   };
   const sort = $("care-sort"); if (sort) sort.onchange = () => { careSort = sort.value; $("care-rows").innerHTML = careRowsHTML(CARE); };
@@ -407,19 +407,19 @@ function careWire(scope) {
   };
   const saveset = $("care-saveset"); if (saveset) saveset.onclick = async () => {
     const body = careSettingsNow(!CARE.settings.preview_only);
-    if (await careSend("/api/care/settings", body, scope)) { toast("Saved"); viewRequests(scope); }
+    if (await careSend("/api/care/settings", body, scope)) { toast("Saved"); hubAgain(scope); }
   };
   main.querySelectorAll(".cdate").forEach(inp => { inp.onchange = async () => {
     const t = find(inp); if (!t) return;
     const r = await api("/api/care/date", { ref: t.ref, day: inp.value });
     if (!r.ok) { toast(r.msg || "Not saved", true); inp.value = t.plan.due; return; }
-    toast("It now leaves on " + careDay(inp.value)); viewRequests(scope);
+    toast("It now leaves on " + careDay(inp.value)); hubAgain(scope);
   }; });
   const gall = $("care-gall"); if (gall) gall.onclick = async () => {
     const refs = CARE.titles.filter(t => t.plan && t.plan.held === "guard").map(t => t.ref);
     const r = await api("/api/care/delete", { refs, leaving: true, password: $("care-gpw").value, code: $("care-gcode") ? $("care-gcode").value.trim() : "" });
     if (!r.ok) { toast(r.msg || "Not deleted", true); return; }
-    toast(plural((r.deleted || []).length, "title") + " deleted"); viewRequests(scope);
+    toast(plural((r.deleted || []).length, "title") + " deleted"); hubAgain(scope);
   };
   const nw = $("care-new"); if (nw) nw.onclick = () => { careDraft = { name: "", builtin: "", state: "preview", after: 7, spec: { items: [{ p: "kind", v: "movie" }] } }; viewRequests("care-rules"); };
   careWireDays(main);
@@ -458,12 +458,12 @@ async function careRuleClick(what, b, scope) {
   if (what === "gadd") { careRedrawSpec(box, s => s.items.push(Object.assign({ items: [{ p: "watched" }, { p: "arrived_over", n: 180, join: "or" }] }, s.items.length ? { join: "and" } : {})), scope); return; }
   if (what === "rdel") {
     const id = Number(box.dataset.rule);
-    if (await careSend("/api/care/rules/" + id + "/delete", {}, scope)) { toast("Rule removed"); viewRequests(scope); }
+    if (await careSend("/api/care/rules/" + id + "/delete", {}, scope)) { toast("Rule removed"); hubAgain(scope); }
     return;
   }
   if (what === "rsave") {
     const rule = careReadRule(box);
-    if (await careSend("/api/care/rules", { rule }, scope)) { careDraft = null; toast("Rule saved"); viewRequests(scope); }
+    if (await careSend("/api/care/rules", { rule }, scope)) { careDraft = null; toast("Rule saved"); hubAgain(scope); }
   }
 }
 

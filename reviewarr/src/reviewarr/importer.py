@@ -42,7 +42,7 @@ TARGETS = ("ignore", "title", "year", "imdb", "tmdb", "kind", "rating:5", "ratin
            "date:ymd", "date:dmy", "date:mdy", "watched:ymd", "watched:dmy", "watched:mdy")
 # names of columns, English first, then a few common ones of other languages (exact match after clean-up first,
 # then "contains"); the most specific targets come first so "review title" is never taken for "title"
-NAMES = (("rtitle", ("review title", "review headline", "headline", "titolo recensione", "titulo resena", "titre critique")),
+NAMES = (("rtitle", ("review title", "title of review", "title of the review", "titolo della recensione", "review headline", "headline", "titolo recensione", "titulo resena", "titre critique")),
          ("watched", ("watched date", "date watched", "watched at", "watched on", "watched", "last watched", "seen", "seen on",
                       "visto il", "visto", "data visione", "visionato", "gesehen", "vu le")),
          ("date", ("date rated", "rated at", "rated on", "review date", "reviewed at", "reviewed", "written", "created", "date",

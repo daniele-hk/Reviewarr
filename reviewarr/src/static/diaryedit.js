@@ -139,6 +139,7 @@ async function addWord() {
   if (g) g.focus();
 }
 function mineTab() {
+  if (!mine) return '<small class="muted full">Your pictures could not be read.</small><button type="button" class="btn-g" data-mine="1">Try again</button>';
   const l = mine || [];
   return `<button type="button" class="btn-p" data-up>Add a picture</button>${l.map(m => `<span class="dyown"><button type="button" class="ic" data-own="${esc(m.id)}" aria-label="Your sticker"><img src="/api/diary/sticker/${esc(m.id)}" alt=""></button><button type="button" class="x" data-rm="${esc(m.id)}" aria-label="Remove this sticker">✕</button></span>`).join("")}
     <small class="muted full">PNG, JPG or WebP. Made small before it is sent. ${esc(l.length + " of " + maxMine + " used")}. Only you see them.</small><input type="file" id="dyFile" accept="image/png,image/jpeg,image/webp" hidden>`;
@@ -252,6 +253,7 @@ async function click(e) {
   if (!b) return;
   if (d.a) act(d.a);
   else if (d.tab) { tab = tab === d.tab && innerWidth <= 700 ? "" : d.tab; wedit = false; if (tab === "Yours" && !mine) await readMine(); if (tab === "Words" && !words) await readWords(); DY.tray(); }
+  else if (d.mine) { b.disabled = true; await readMine(); DY.tray(); }
   else if (d.grp) { grp = d.grp; DY.tray(); }
   else if (d.th != null) setTheme(d.th);
   else if (d.s) add({ k: d.k, v: d.s, ww: 70 });

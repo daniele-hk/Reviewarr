@@ -33,6 +33,10 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - Updated components.
 
 ### Fixed
+- **Media hub**: an answer that arrives late no longer brings you back from another page, and a section that could not be read has *Try again*. *Approve all* uses the quality picked in each card and asks first. The small window of *Decline* stays inside the screen and open while you write.
+- **My lists**: changing a list while Radarr or Sonarr does not answer keeps its quality and folder (they went back to the default).
+- **Imports**: one lost answer no longer goes back to *Choose a file*, so the columns and the titles you wrote stay. With *Choose one by one* the button counts what really comes in, and the last choice says so. A column called *Title of review* is recognised.
+- **Diary** and the **introduction** say when your stickers or the settings could not be read, with *Try again*.
 - **Jellyfin**: a key without administrator rights works too, with the libraries its user can see (it said that the key was refused). The connection test also tries the libraries. Thanks to @junaidk for the report.
 - **Stats** has the pill of the new year from the first of January, before the first title watched. With one or two plays in a year it no longer says what you do *the most*, and *this year* is no longer written on the page of another year.
 - **Library**: the pill of the titles you added is called *Added by hand* (it was *Only these*, and *Manual* on the phone).
