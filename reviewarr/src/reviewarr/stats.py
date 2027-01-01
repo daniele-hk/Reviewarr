@@ -158,7 +158,9 @@ def dashboard(who, period="", uid=""):
     plays = own_plays(plays, who, uid)   # 0.9.1: the views marked by hand (the cinema) count too
     years = sorted({p["dt"].year for p in plays}, reverse=True)
     if period != "all" and (not period or not period.isdigit()):
-        period = str(years[0]) if years else str(date.today().year)
+        period = str(years[0]) if years else str(date.today().year)   # opens on the last year with something watched
+    if years and date.today().year not in years:   # 0.9.9: the new year has its pill from the first of January, before the first play
+        years = sorted(years + [date.today().year], reverse=True)
     sel = [p for p in plays if _in(period, p["dt"])]
     by_top = defaultdict(list)
     for p in sel:
@@ -449,7 +451,9 @@ def _facts(sel, by_top, tops, gcount, gscore, period, source, score, reviews, pl
     if not sel:
         return f
     add = lambda icon, value, label: f.append({"icon": icon, "value": value, "label": label})  # noqa: E731
-    yr = "this year" if period != "all" else "on record"
+    yr = "on record" if period == "all" else "this year" if period == str(date.today().year) else "in %s" % period
+    num = lambda n, word: "%d %s%s" % (n, word, "" if n == 1 else "s")  # noqa: E731
+    # 0.9.9: on the first days of a year nothing is "the most" yet: a count of one tells nothing
     eps_day = Counter((p["top"], p["dt"].date()) for p in sel if p["kind"] == "show")
     if eps_day:
         (top, d), n = eps_day.most_common(1)[0]
@@ -461,7 +465,7 @@ def _facts(sel, by_top, tops, gcount, gscore, period, source, score, reviews, pl
     re_movies = {k: n for k, n in ((k, sum(not p.get("part") for p in v)) for k, v in by_top.items() if v[0]["kind"] == "movie") if n > 1}
     if re_movies:
         k = max(re_movies, key=re_movies.get)
-        add("repeat", "%d rewatches" % len(re_movies), "Most: %s (%d×)" % (_label(k, by_top[k]), re_movies[k]))
+        add("repeat", "1 rewatch" if len(re_movies) == 1 else "%d rewatches" % len(re_movies), "Most: %s (%d×)" % (_label(k, by_top[k]), re_movies[k]))
     lengths = [(i["minutes"], i) for k, i in tops.items() if i and i.get("minutes")]
     if lengths:
         m, i = max(lengths, key=lambda x: x[0])
@@ -474,19 +478,21 @@ def _facts(sel, by_top, tops, gcount, gscore, period, source, score, reviews, pl
         add("calendar", "%d plays" % n, "Busiest day · %s" % d.strftime("%d %b %Y"))
     if gcount:
         g, n = gcount.most_common(1)[0]
-        add("tag", g, "Most watched genre · %d titles" % n)
-        add("tag", "%d genres" % len(gcount), "Different genres you explored %s" % yr)
+        if n > 1:
+            add("tag", g, "Most watched genre · %d titles" % n)
+        add("tag", num(len(gcount), "genre"), "Different genres you explored %s" % yr)
     first = min(sel, key=lambda p: p["dt"])
     add("spark", _label(first["top"], by_top[first["top"]]), "First watch %s · %s" % ("of the year" if period != "all" else "on record", first["dt"].strftime("%d %b %Y")))
     late = sum(1 for p in sel if p["dt"].hour < 6)
     if late:
-        add("moon", "%d late nights" % late, "Plays started after midnight")
-    add("check", "%d days" % len(per_day), "With something on screen")
+        add("moon", num(late, "late night"), "Plays started after midnight")
+    add("check", num(len(per_day), "day"), "With something on screen")
     months = Counter(p["dt"].month for p in sel)   # 0.8.14: the number, named once (strftime per play was slow)
     if months and period != "all":
         mo, n = months.most_common(1)[0]
         mo = date(2000, mo, 1).strftime("%B")
-        add("chart", mo, "Most active month · %d plays" % n)
+        if n > 1:
+            add("chart", mo, "Most active month · %d plays" % n)
     rated = [(g, sum(v) / len(v)) for g, v in gscore.items() if len(v) >= 3]
     if rated:
         g, a = max(rated, key=lambda x: x[1])
@@ -502,23 +508,26 @@ def _facts(sel, by_top, tops, gcount, gscore, period, source, score, reviews, pl
         add("clock", str(y), "Oldest title you watched · %s" % i["title"])
         add("calendar", str(round(sum(y for y, _ in years) / len(years))), "The average release year of what you watched")
         dec = Counter((y // 10) * 10 for y, _ in years).most_common(1)[0]
-        add("chart", "The %ds" % dec[0], "Your favourite decade · %d titles" % dec[1])
+        if dec[1] > 1:
+            add("chart", "The %ds" % dec[0], "Your favourite decade · %d titles" % dec[1])
     hours = sum(p["secs"] for p in sel) / 3600
     if hours >= 48:
         add("clock", "%d days" % round(hours / 24), "Of non-stop screen time (%d hours)" % hours)
     wk = Counter(p["dt"].weekday() for p in sel)
     weekend = round(100 * (wk[5] + wk[6]) / (sum(wk.values()) or 1))
-    add("calendar", "%d%%" % weekend, "Of your plays happen at the weekend")
+    if len(sel) >= 10:
+        add("calendar", "%d%%" % weekend, "Of your plays happen at the weekend")
     show_eps = Counter(p["top"] for p in sel if p["kind"] == "show")
     if show_eps:
         k, n = show_eps.most_common(1)[0]
-        add("film", "%d episodes" % n, "Most watched show · %s" % _label(k, by_top[k]))
+        if n > 1:
+            add("film", "%d episodes" % n, "Most watched show · %s" % _label(k, by_top[k]))
     days = sorted(per_day)
     gaps = [(b - a).days for a, b in zip(days, days[1:])]
     if gaps and max(gaps) > 3:
         add("moon", "%d days" % max(gaps), "Longest break without watching anything")
     movies = sum(1 for v in by_top.values() if v[0]["kind"] == "movie")
-    if by_top:
+    if len(by_top) >= 5:
         add("chart", "%d%% movies" % round(100 * movies / len(by_top)), "And %d%% shows, of the titles you watched" % (100 - round(100 * movies / len(by_top))))
     anime = sum(1 for i in tops.values() if i and i.get("anime"))
     if anime:
@@ -530,9 +539,10 @@ def _facts(sel, by_top, tops, gcount, gscore, period, source, score, reviews, pl
     if scored:
         tens = sum(1 for s, _ in scored if s >= 10)
         if tens:
-            add("star", "%d perfect 10s" % tens, "Titles you gave the top mark")
+            add("star", num(tens, "perfect 10"), "Titles you gave the top mark")
         common = Counter(int(s + .5) for s, _ in scored).most_common(1)[0]
-        add("star", "%d/10" % common[0], "Your most common rating · %d times" % common[1])
+        if common[1] > 1:
+            add("star", "%d/10" % common[0], "Your most common rating · %d times" % common[1])
         s, i = max(scored, key=lambda x: x[0])
         add("star", i["title"], "Your favourite %s · %s/10" % (yr, ("%g" % s)))
     if pairs:

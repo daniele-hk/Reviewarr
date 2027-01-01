@@ -76,7 +76,8 @@ const go = n => { const to = Math.max(0, Math.min(list.length - 1, n)); if (to !
 async function diaryPages() {
   const mine = box, days = P.pages.days.map(d => d.day);
   const j = await api("/api/diary/days");
-  if (!Array.isArray(j.days) || mine !== box) return;
+  if (mine !== box) return;
+  if (!Array.isArray(j.days)) { box.querySelectorAll(".pgin").forEach(e => { e.textContent = "This page could not be read."; }); return; }
   DY.idx.splice(0, DY.idx.length, ...j.days);
   const at = days.map(d => DY.idx.findIndex(x => x[0] === d));
   if (!await DY.need(at.filter(n => n >= 0)) || mine !== box) return;

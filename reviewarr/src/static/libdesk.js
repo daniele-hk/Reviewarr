@@ -15,6 +15,6 @@ function ldBar(p) {
   return `<div class="bar ldbar"><div class="chips" id="lstat">${lpStats(p)}</div>${p.search}<span class="ldr">${p.rate}<span class="row">${p.sortSel}${p.dirBtn}</span>
     <span class="ldf"><button type="button" id="lpopen" aria-haspopup="dialog">${ico("filter")} Filters${tags.length ? `<em>${esc(tags.length)}</em>` : ""}</button>
     ${lpPanel(`${p.genreSel ? lpLine("Genre", p.genreSel) : ""}${lpLine("Custom filter", p.filter)}
-      ${lpLine("Added by hand", `<div class="chips"><button type="button" class="chip ${esc(st.manual ? "on" : "")}" id="lman" title="Only the titles you added by hand">Only these<b>${esc(p.manual)}</b></button></div>`)}`)}</span></span></div>
+      ${lpLine("Show only", `<div class="chips"><button type="button" class="chip ${esc(st.manual ? "on" : "")}" id="lman" title="Only the titles you added by hand">Added by hand<b>${esc(p.manual)}</b></button></div>`)}`)}</span></span></div>
     ${tags.length ? `<div class="chips lptags">${tags.map(([label, k]) => `<button type="button" class="chip on" data-off="${esc(k)}" aria-label="${esc("Remove the filter " + label)}">${esc(label)} ✕</button>`).join("")}</div>` : ""}`;
 }

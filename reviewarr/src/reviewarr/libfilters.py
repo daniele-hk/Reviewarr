@@ -16,9 +16,11 @@ LISTS = ("genres", "country", "language", "company", "tags", "posted", "cert", "
 TEXTS = ("title",)
 ENUMS = {"status": ("watched", "progress", "unwatched")}
 BOOLS = ("reviewed", "new", "manual")
-DATES = ("added", "watched")
-OPS = {"num": ("gte", "lte", "between", "has", "none"), "list": ("any", "all", "none"), "text": ("has", "hasnt"),
-       "enum": ("is", "isnt"), "bool": ("yes", "no"), "date": ("after", "before", "between")}
+DATES = ("released", "added", "watched")
+WHOLE = ("year", "my", "runtime", "cs", "wins", "notes")   # 0.9.9: the numbers that can be asked exactly ("eq")
+UNITS = ("day", "month", "year")
+OPS = {"num": ("eq", "gte", "lte", "between", "has", "none"), "list": ("any", "all", "none"), "text": ("has", "hasnt"),
+       "enum": ("is", "isnt"), "bool": ("yes", "no"), "date": ("last", "older", "after", "before", "between")}   # last, older: counted back from today
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 ID_RE = re.compile(r"f[0-9a-f]{6,12}")
 AUD_SOURCES = ("auto", "imdb", "mdb", "popcorn", "lb", "tmdb", "trakt", "mal", "al")
@@ -71,12 +73,12 @@ def _piece(p, count):
     p = mapping(p)
     f, o = text(p.get("f")), text(p.get("o"))
     k = kind_of(f)
-    if not k or o not in OPS[k]:
+    if not k or o not in OPS[k] or (o == "eq" and f not in WHOLE):
         raise ValueError("field")
     count[0] += 1
     out = {"f": f, "o": o}
     if k == "num":
-        if o in ("gte", "lte"):
+        if o in ("eq", "gte", "lte"):
             out["v"] = _num(p.get("v"), f)
         elif o == "between":
             a, b = _num(p.get("v"), f), _num(p.get("v2"), f)
@@ -97,6 +99,11 @@ def _piece(p, count):
         if v not in ENUMS[f]:
             raise ValueError("value")
         out["v"] = v
+    elif k == "date" and o in ("last", "older"):
+        n, unit = p.get("v"), text(p.get("u"))
+        if isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= 1000 or unit not in UNITS:
+            raise ValueError("date")
+        out["v"], out["u"] = n, unit
     elif k == "date":
         a = text(p.get("v"), 10)
         if not DATE_RE.fullmatch(a):

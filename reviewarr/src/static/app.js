@@ -640,7 +640,8 @@ async function viewHome(soft) {
 
   const m = j.month, c = m.cur, p = m.prev;
   const prevName = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1).toLocaleDateString(undefined, { month: "long" });
-  const span = m.upto && m.upto < 28 ? " 1–" + m.upto : "";   // 0.8.13: the same days of the previous month
+  const prevDays = new Date(new Date().getFullYear(), new Date().getMonth(), 0).getDate();
+  const span = !m.upto || m.upto >= prevDays ? "" : m.upto === 1 ? " 1" : " 1–" + m.upto;   // 0.8.13: the same days of the previous month; only the first day: "December 1"
   const vs = v => `<span class="vs">${esc(prevName + span)}: ${v == null ? "–" : v.toLocaleString()}</span>`;
   h += `<div class="h2">This month <span class="small muted" style="font-weight:400">· ${esc(m.month)}, compared with ${esc(prevName + span)}</span></div>
     <div class="mstrip">
@@ -994,6 +995,7 @@ function heatHTML(h) {
 function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 /* habitBars: statsplus.js (0.8.10) */
 function habitQuip(hb) {
+  if (hb.parts.reduce((s, p) => s + p.n, 0) < 10) return "Your habits show here after ten plays: with fewer, one evening would decide everything.";   // 0.9.9: the first days of a year
   const part = { Morning: "a morning person", Afternoon: "an afternoon watcher", Evening: "an evening person", Night: "a proper night owl" }[hb.top_part] || "a viewer";
   const pct = (hb.parts.find(p => p.name === hb.top_part) || {}).pct || 0;
   const night = (hb.parts.find(p => p.name === "Night") || {}).n || 0;
@@ -1062,7 +1064,7 @@ async function viewStats(soft) {
    <div class="panel c12"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Activity</h3><span class="hleg">Less <i style="background:var(--bg2)"></i><i style="background:color-mix(in srgb,var(--acc) 22%,var(--bg2))"></i><i style="background:color-mix(in srgb,var(--acc) 45%,var(--bg2))"></i><i style="background:color-mix(in srgb,var(--acc) 72%,var(--bg2))"></i><i style="background:var(--acc2)"></i> More</span></div>
      <div class="scrollx heatwrap" style="margin-top:12px">${heatHTML(s.heat)}</div></div>
    <div class="panel c7" id="wtpanel">${watchTimeHTML(s)}</div>
-   <div class="panel c5"><h3>Your ratings vs IMDb</h3>${vs.n ? `<div class="small muted" style="margin-bottom:8px"><b class="score">You</b> and the <b style="color:var(--info)">IMDb audience</b> on the same ${esc(vs.n)} titles. ${vs.diff ? "You rate " + Math.abs(vs.diff) + (vs.diff > 0 ? " higher" : " lower") + " on average." : "You agree on average."}</div>
+   <div class="panel c5"><h3>Your ratings vs IMDb</h3>${vs.n ? `<div class="small muted" style="margin-bottom:8px"><b class="score">You</b> and the <b style="color:var(--info)">IMDb audience</b> on ${esc(vs.n === 1 ? "one title" : "the same " + vs.n + " titles")}. ${vs.diff ? "You rate " + Math.abs(vs.diff) + (vs.diff > 0 ? " higher" : " lower") + " on average." : "You agree on average."}</div>
      <div class="dist" id="vsd">${vs.mine.map((m, i) => `<div class="b" data-v="${i}"><div class="pair"><i style="height:${Math.round(m / vmax * 110)}px"></i><i class="imdb" style="height:${Math.round(vs.imdb[i] / vmax * 110)}px"></i></div><span>${i + 1}</span></div>`).join("")}</div>` : '<div class="small muted">Rate some titles to compare your taste with the IMDb audience.</div>'}</div>
    <div class="panel c6 gpanel"><h3>Genres</h3><div class="small muted" style="margin-bottom:6px">How much you watch them, and how you rate them</div>
      ${s.genres.map(g => `<div class="gbar"><span title="${esc(g.name)}">${esc(g.name)}</span><span class="tr"><i style="width:${Math.round(g.n / gmax * 100)}%"></i></span><span class="muted">${esc(g.n)}</span><span class="av">${g.avg != null ? g.avg : ""}</span></div>`).join("") || '<div class="small muted">No genres yet.</div>'}</div>
@@ -1071,9 +1073,9 @@ async function viewStats(soft) {
      <div class="podl2">${parts.map(p => `<span style="flex-grow:${esc(p.w)}"><b>${p.name === "Night" ? "Night owl" : p.name}</b>${PODL[p.name]}</span>`).join("")}</div>
      <div class="quip">${habitQuip(hb)}</div>
      ${habitBars(hb)}${statsServersLine(s)}</div>
-   <div class="panel c7"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Top rated ${s.period === "all" ? "of all time" : "this year"}</h3><span class="small muted">${s.top_rated.length} titles</span></div>
+   <div class="panel c7"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Top rated ${s.period === "all" ? "of all time" : "of " + esc(s.period)}</h3><span class="small muted">${esc(plural(s.top_rated.length, "title"))}</span></div>
      ${s.top_rated.length ? `<div style="margin-top:12px">${rowHTML(s.top_rated.map(t => card(Object.assign({ level: "movie" }, t, { my_rating: null }), "your " + fmtN(t.score), { noRating: true })).join(""), "strip trow")}</div>` : '<div class="small muted">Rate what you watch to see your favourites here.</div>'}
-     ${s.lowest.length ? `<h3 style="margin:22px 0 12px">Lowest rated ${s.period === "all" ? "of all time" : "this year"}</h3><div class="lowgrid" id="lowg"></div>` : ""}</div>
+     ${s.lowest.length ? `<h3 style="margin:22px 0 12px">Lowest rated ${s.period === "all" ? "of all time" : "of " + esc(s.period)}</h3><div class="lowgrid" id="lowg"></div>` : ""}</div>
    <div class="panel c5 rhab"><h3>Review habits</h3>
      ${habitRings(rh, k)}
      <div class="hstats h4"><div><b>${esc(rh.count)}</b><small>reviews</small></div><div><b>${rh.words.toLocaleString()}</b><small>words</small></div><div><b>${rh.avg_len.toLocaleString()}</b><small>avg characters</small></div>

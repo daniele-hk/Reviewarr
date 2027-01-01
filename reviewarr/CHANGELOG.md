@@ -17,12 +17,19 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **About you** in Stats: up to 21 new curiosities (the director and the actor you watch most, shows on hold, a year ago today, your hidden gem...), all shorter, in smaller cards.
 - **Stats on the phone**: *Hot takes* shows the whole title where it fits, and the numbers of *Watch time* are in one row.
 - **Settings**: *Posted on marks* moved to *Profile & look*, with the other marks. Every switch has the same look, in the accent colour you chose.
+- **Custom filters**: *Release date*, and dates that count back from today (*in the last 12 months*, *more than 2 years ago*), for lists that change by themselves. *Year*, your rating and the other whole numbers can be asked exactly (*Year is 2026*).
 - **Faster**: Home and the pages with many titles open sooner on a big library, My reviews downloads much less, and an open page asks the server for new covers only when some are on their way.
 - **Browser tabs** have the name of the page or of the title, so several open tabs and the history can be told apart.
 - **Settings**: dates and times are written like everywhere else.
 - Updated components.
 
 ### Fixed
+- **Stats** has the pill of the new year from the first of January, before the first title watched. With one or two plays in a year it no longer says what you do *the most*, and *this year* is no longer written on the page of another year.
+- **This month** on Home says *December 1* on the first day of a month (it was *December 1–1*).
+- **Library**: the pill of the titles you added is called *Added by hand* (it was *Only these*, and *Manual* on the phone).
+- **Custom filters**: *Quick notes has no value* finds the titles without notes, and Back in the browser closes the window of the filter.
+- **To review** in a small window keeps Sort beside the search.
+- **Media hub**: *Pending* and *Stats* stay in the menu when the server misses one answer.
 - **After an update** the first page no longer stays on *Loading*: Reviewarr compared the whole viewing history with itself before showing it, which took minutes with years of plays. It now takes under a second, in the background. Home opens at once, and *Coming up* fills in when Radarr, Sonarr and TMDB have answered. A page that takes more than 12 seconds offers a button to open it again.
 - **Viewing history**: with many plays, a sync no longer keeps the history busy for the other pages.
 - **With notes** in *My reviews* stays when the ✎ marks are turned off in Settings.

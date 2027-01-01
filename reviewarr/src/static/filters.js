@@ -43,7 +43,7 @@ const LF_FIELDS = [
     ["rt", "Rotten Tomatoes (critics)", "num", 100], ["popcorn", "Popcornmeter (audience)", "num", 100], ["lb", "Letterboxd rating", "num", 5],
     ["tmdb", "TMDB rating", "num", 100], ["trakt", "Trakt rating", "num", 100], ["mal", "MyAnimeList score", "num", 10], ["al", "AniList score", "num", 100],
     ["my", "Your rating", "num", 10], ["aud", "Audience rating", "num"]]],
-  ["About the title", [["title", "Title", "text"], ["year", "Year", "num"], ["runtime", "Runtime (minutes)", "num"], ["genres", "Genres", "list"],
+  ["About the title", [["title", "Title", "text"], ["year", "Year", "num"], ["released", "Release date", "date"], ["runtime", "Runtime (minutes)", "num"], ["genres", "Genres", "list"],
     ["country", "Country", "list"], ["language", "Language", "list"], ["company", "Production company", "list"], ["cert", "US rating", "list"],
     ["cs", "Common Sense age", "num", 18], ["awards", "Awards", "list"], ["wins", "Awards won (total)", "num"]]],
   ["You", [["status", "Status", "enum"], ["reviewed", "Reviewed", "bool"], ["posted", "Posted on", "list"], ["tags", "Tags", "list"],
@@ -51,13 +51,23 @@ const LF_FIELDS = [
 ];
 const LF_F = Object.fromEntries(LF_FIELDS.flatMap(g => g[1]).map(([k, label, kind, of]) => [k, { label, kind, of }]));
 const LF_OPS = {
-  num: [["gte", "at least"], ["lte", "at most"], ["between", "between"], ["has", "has one"], ["none", "has none"]],
+  num: [["gte", "at least"], ["lte", "at most"], ["between", "between"], ["has", "has a value"], ["none", "has no value"]],
   list: [["any", "is any of"], ["all", "is all of"], ["none", "is none of"]],
   text: [["has", "contains"], ["hasnt", "does not contain"]],
   enum: [["is", "is"], ["isnt", "is not"]],
   bool: [["yes", "yes"], ["no", "no"]],
-  date: [["after", "on or after"], ["before", "on or before"], ["between", "between"]]
+  date: [["last", "in the last"], ["older", "more than"], ["after", "on or after"], ["before", "on or before"], ["between", "between"]]
 };
+/* 0.9.9: "is" for the numbers that are whole (a year, your rating); the scores of the sites have decimals nobody sees */
+const LF_WHOLE = ["year", "my", "runtime", "cs", "wins", "notes"], LF_UNITS = [["day", "days"], ["month", "months"], ["year", "years"]];
+const lfOps = f => { const k = LF_F[f].kind; return k === "num" && LF_WHOLE.includes(f) ? [["eq", "is"]].concat(LF_OPS.num) : LF_OPS[k]; };
+const lfRel = o => o === "last" || o === "older";   // counted back from today, so the titles change by themselves
+function lfAgo(n, unit, from = new Date()) {   // the day n days, months or years before today (31 March less a month = the last of February)
+  const d = new Date(from.getFullYear(), from.getMonth(), from.getDate());
+  if (unit === "day") d.setDate(d.getDate() - n);
+  else { const day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() - n * (unit === "year" ? 12 : 1)); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); }
+  return isoDay(d);
+}
 /* the sources offered for Audience rating in Preferences, per section (Letterboxd has no series; MyAnimeList, AniList: anime) */
 const AUD_CHOICES = [["movie", ["imdb", "mdb", "popcorn", "lb", "tmdb", "trakt"]], ["show", ["imdb", "mdb", "popcorn", "tmdb", "trakt"]],
   ["anime", ["mal", "al", "imdb", "mdb", "popcorn", "lb", "tmdb", "trakt"]]];
@@ -89,6 +99,7 @@ function lfValue(i, f) {
     case "reviewed": return !!i.reviewed;
     case "new": return !!i.new;
     case "manual": return !!(i.f && i.f.manual);
+    case "released": return /^\d{4}-\d{2}-\d{2}$/.test(i.released || "") ? i.released : "";   // only the year is known: no day to compare
     case "added": return (i.added || "").slice(0, 10);
     case "watched": return (i.watched_at || "").slice(0, 10);
   }
@@ -102,6 +113,7 @@ function lfDone(p) {
   if (k === "list") return Array.isArray(p.v) && p.v.length > 0;
   if (k === "text") return typeof p.v === "string" && p.v.trim() !== "";
   if (k === "enum") return !!p.v;
+  if (k === "date" && lfRel(p.o)) return Number.isInteger(p.v) && p.v >= 1 && p.v <= 1000 && LF_UNITS.some(u => u[0] === p.u);
   if (k === "date") return /^\d{4}-\d{2}-\d{2}$/.test(p.v || "") && (p.o !== "between" || /^\d{4}-\d{2}-\d{2}$/.test(p.v2 || ""));
   return true;
 }
@@ -109,9 +121,11 @@ function lfPiece(p, i) {
   if (!lfDone(p)) return true;
   const k = LF_F[p.f].kind, v = lfValue(i, p.f);
   if (k === "num") {
-    if (p.o === "has") return v != null;
-    if (p.o === "none") return v == null;
+    const none = v == null || (p.f === "notes" && !v);   // no quick note is the number 0
+    if (p.o === "has") return !none;
+    if (p.o === "none") return none;
     if (v == null) return false;
+    if (p.o === "eq") return v === p.v;
     return p.o === "gte" ? v >= p.v : p.o === "lte" ? v <= p.v : v >= p.v && v <= p.v2;
   }
   if (k === "list") {
@@ -121,6 +135,7 @@ function lfPiece(p, i) {
   if (k === "text") { const has = v.toLowerCase().includes(p.v.trim().toLowerCase()); return p.o === "has" ? has : !has; }
   if (k === "enum") return p.o === "is" ? v === p.v : v !== p.v;
   if (k === "bool") return p.o === "yes" ? v : !v;
+  if (k === "date" && lfRel(p.o)) { const from = lfAgo(p.v, p.u); return !!v && (p.o === "older" ? v < from : v >= from && v <= isoDay(new Date())); }
   if (k === "date") { if (!v) return false; return p.o === "after" ? v >= p.v : p.o === "before" ? v <= p.v : v >= p.v && v <= p.v2; }
   return true;
 }
@@ -210,6 +225,7 @@ function lfBuilder(id) {
   requestAnimationFrame(() => v.classList.add("on"));
   lfDraw();
 }
+window.addEventListener("hashchange", () => { if ($("lfveil")) lfClose(); });   // Back of the browser: the builder belongs to the page that was left
 function lfClose() { const v = $("lfveil"); if (v) v.remove(); LB = null; }
 const lfNode = path => path.reduce((n, k) => n.items[k], LB.root);
 const lfPath = s => (s ? s.split(".").map(Number) : []);
@@ -246,7 +262,7 @@ function lfSuggest(f) {
 function lfPieceHTML(n, path) {
   const p = path.join("."), def = LF_F[n.f] || LF_F.status, k = def.kind, bad = LB.tried && !lfDone(n);
   const fsel = `<select data-pf="${esc(p)}" data-k="f${esc(p)}">${LF_FIELDS.map(([g, list]) => `<optgroup label="${esc(g)}">${list.map(([id, label]) => `<option value="${esc(id)}" ${id === n.f ? "selected" : ""}>${esc(label)}</option>`).join("")}</optgroup>`).join("")}</select>`;
-  const osel = `<select data-po="${esc(p)}">${LF_OPS[k].map(([id, label]) => `<option value="${esc(id)}" ${id === n.o ? "selected" : ""}>${esc(label)}</option>`).join("")}</select>`;
+  const osel = `<select data-po="${esc(p)}">${lfOps(n.f).map(([id, label]) => `<option value="${esc(id)}" ${id === n.o ? "selected" : ""}>${esc(label)}</option>`).join("")}</select>`;
   let val = "";
   const numIn = (key, v) => `<input type="number" step="any" min="0" ${def.of ? `max="${esc(def.of)}"` : ""} data-pv="${esc(p)}" data-w="${key}" data-k="${key}${esc(p)}" value="${esc(v != null ? v : "")}" class="lfnum">`;
   if (k === "num" && n.o !== "has" && n.o !== "none") val = numIn("v", n.v) + (n.o === "between" ? `<span class="muted">and</span>${numIn("v2", n.v2)}` : "") + (def.of ? `<span class="muted">/ ${esc(def.of)}</span>` : "");
@@ -255,11 +271,13 @@ function lfPieceHTML(n, path) {
     val = `<span class="lfvals">${(n.v || []).map((x, j) => `<span class="lfval">${esc(x)}<button type="button" data-pr="${esc(p)}" data-j="${esc(j)}" aria-label="Remove">×</button></span>`).join("")}<input list="${esc(dl)}" data-pl="${esc(p)}" data-k="l${esc(p)}" placeholder="add…" class="lfadd1"><datalist id="${esc(dl)}">${lfSuggest(n.f).map(x => `<option value="${esc(x)}"></option>`).join("")}</datalist></span>`;
   } else if (k === "text") val = `<input data-pv="${esc(p)}" data-w="v" data-k="v${esc(p)}" maxlength="80" value="${esc(n.v || "")}" placeholder="text">`;
   else if (k === "enum") val = `<select data-pv="${esc(p)}" data-w="v">${LF_STATUS.map(([id, label]) => `<option value="${esc(id)}" ${id === n.v ? "selected" : ""}>${esc(label)}</option>`).join("")}</select>`;
+  else if (k === "date" && lfRel(n.o)) val = `<input type="number" step="1" min="1" max="1000" data-pv="${esc(p)}" data-w="v" data-k="v${esc(p)}" value="${esc(n.v != null ? n.v : "")}" class="lfnum" aria-label="How many"><select data-pv="${esc(p)}" data-w="u" aria-label="Days, months or years">${LF_UNITS.map(([id, label]) => `<option value="${esc(id)}" ${id === n.u ? "selected" : ""}>${esc(label)}</option>`).join("")}</select>${n.o === "older" ? '<span class="muted">ago</span>' : ""}`;
   else if (k === "date") val = `<input type="date" data-pv="${esc(p)}" data-w="v" value="${esc(n.v || "")}">` + (n.o === "between" ? `<span class="muted">and</span><input type="date" data-pv="${esc(p)}" data-w="v2" value="${esc(n.v2 || "")}">` : "");
   return `<div class="lfpiece ${bad ? "bad" : ""}">${fsel}${osel}${val}<button type="button" class="lfdel" data-pd="${esc(p)}" aria-label="Remove this piece">×</button></div>`;
 }
 function lfFresh(f) {   // a piece just switched to another field: its first way and an empty value
-  const k = LF_F[f].kind, n = { f, o: LF_OPS[k][0][0] };
+  const k = LF_F[f].kind, n = { f, o: lfOps(f)[0][0] };
+  if (k === "date") { n.v = 12; n.u = "month"; }
   if (k === "enum") n.v = "unwatched";
   if (k === "list") n.v = [];
   return n;
@@ -267,14 +285,15 @@ function lfFresh(f) {   // a piece just switched to another field: its first way
 function lfChange(e) {
   const t = e.target, d = t.dataset; if (!LB) return;
   if (d.pf != null) { const path = lfPath(d.pf), parent = lfNode(path.slice(0, -1)); parent.items[path[path.length - 1]] = lfFresh(t.value); lfDraw(); return; }
-  if (d.po != null) { const n = lfNode(lfPath(d.po)); n.o = t.value; if (LF_F[n.f].kind === "num" && (n.o === "has" || n.o === "none")) { delete n.v; delete n.v2; } lfDraw(); return; }
+  if (d.po != null) { const n = lfNode(lfPath(d.po)), was = n.o; n.o = t.value;
+    if (LF_F[n.f].kind === "date" && lfRel(was) !== lfRel(n.o)) { delete n.v; delete n.v2; delete n.u; if (lfRel(n.o)) { n.v = 12; n.u = "month"; } } if (LF_F[n.f].kind === "num" && (n.o === "has" || n.o === "none")) { delete n.v; delete n.v2; } lfDraw(); return; }
   if (d.pl != null && t.value.trim()) { const n = lfNode(lfPath(d.pl)), v = t.value.trim().slice(0, 60); if (!n.v.includes(v) && n.v.length < 12) n.v.push(v); lfDraw(true); return; }
   if (d.pv != null) lfInput(e);
 }
 function lfInput(e) {
   const t = e.target, d = t.dataset; if (!LB || d.pv == null) return;
   const n = lfNode(lfPath(d.pv)), k = LF_F[n.f].kind;
-  if (k === "num") { const v = t.value === "" ? undefined : Number(t.value); n[d.w] = Number.isFinite(v) ? v : undefined; }
+  if (k === "num" || (k === "date" && lfRel(n.o) && d.w === "v")) { const v = t.value === "" ? undefined : Number(t.value); n[d.w] = Number.isFinite(v) ? v : undefined; }
   else n[d.w] = t.value;
   t.closest(".lfpiece").classList.toggle("bad", !!LB.tried && !lfDone(n));
   lfCount();

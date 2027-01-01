@@ -31,7 +31,7 @@ const lpStats = p => p.stats.map(([k, label, n]) => `<button type="button" class
 function lpSheet(p) {
   const row = lpLine;
   const rates = [["", "Off"]].concat(p.rates.map(s => [s, s === "auto" ? "Automatic" : RSRC_SHORT[s] || s]));
-  return lpPanel(`${row("Show", `<div class="chips" id="lpstat">${lpStats(p)}<button type="button" class="chip ${esc(p.st.manual ? "on" : "")}" id="lman">Manual<b>${esc(p.manual)}</b></button></div>`)}
+  return lpPanel(`${row("Show", `<div class="chips" id="lpstat">${lpStats(p)}<button type="button" class="chip ${esc(p.st.manual ? "on" : "")}" id="lman">Added by hand<b>${esc(p.manual)}</b></button></div>`)}
     ${p.genreSel ? row("Genre", p.genreSel) : ""}
     ${row("Custom filter", p.filter)}
     ${row("Sort by", `<div class="lpsort">${p.sortSel}${p.dirBtn}</div>`)}

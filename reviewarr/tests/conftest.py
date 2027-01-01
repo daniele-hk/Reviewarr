@@ -82,6 +82,7 @@ def _fresh():
     activity._memo.clear()   # 0.8.14: counts kept a minute, the sidebar dot 10 seconds, the plays until they change
     activity._brief.update(at=0, v="")
     stats._plays_cache["hit"] = (None, None)
+    tautulli._count_cache["at"] = 0   # kept 30 seconds: a play written by a test was not seen after another test
     stats._about_cache.clear()   # 0.8.16: its key holds id(lib["items"]), which a later test can get again
     from reviewarr import serverstats, watchlists
     serverstats._cache.clear()

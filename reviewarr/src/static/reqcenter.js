@@ -7,7 +7,7 @@
    requests.js (rqChip, rqSize, rqPop, rqPopClose, rqPopEl, setReqWaiting, refreshReqWaiting); loads before app.js.
    ====================================================================== */
 const RC_SUBS = ["mine", "lists", "sync", "sync-unrated", "sync-reviews", "issues", "pending", "all", "declined", "stats"].concat(CARE_SUBS, HUB_SRV_SUBS);   // 0.8.9: Library care (care.js); 0.8.14: Servers (hubservers.js)
-let rcKind = "all", rcFilter = "all", rcOptions = null;
+let rcKind = "all", rcFilter = "all", rcOptions = null, rcCounts = null;   // rcCounts: the last ones read, and whose
 
 async function rcFillOptions() {
   if (!rcOptions) { const o = await api("/api/requests/options"); rcOptions = o && o.ok ? o : {}; setTimeout(() => { rcOptions = null; }, 600000); }
@@ -18,7 +18,9 @@ async function viewRequests(sub) {
   let scope = RC_SUBS.includes(sub) ? sub : "mine";
   if (scope === "declined") { scope = "all"; rcFilter = "bad"; }   // 0.8.7 step 3: Declined is a filter of All now (old links)
   const seq = ++dscSeq;
-  const c = await api("/api/requests/counts");
+  let c = await api("/api/requests/counts");
+  if (c && c.ok) rcCounts = { who: ME.user, c };
+  else if (rcCounts && rcCounts.who === ME.user) c = rcCounts.c;   // 0.9.9: Pending and Stats stay in the menu when the server misses one answer
   let j;
   if (scope === "stats") j = await api("/api/requests/stats");
   else if (scope === "lists") j = await api("/api/requests/lists");
