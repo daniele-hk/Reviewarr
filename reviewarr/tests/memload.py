@@ -155,8 +155,11 @@ with closing(hdb()) as c:
     c.commit()
 
 today = dt.date.today()
+from reviewarr import recap  # noqa: E402
+
+shown = recap.this_year(today) or today.year - 1   # the last year in review that is open (the current one opens on 24 December)
 PAGES = ["/api/state", "/api/home", "/api/library?cat=movie", "/api/library?cat=show", "/api/stats", "/api/stats?year=%d" % today.year, "/api/reviews", "/api/calendar", "/api/queue",
-         "/api/diary/days", "/api/diary/day?d=%s" % today, "/api/recap?year=%d" % today.year, "/api/system"]
+         "/api/diary/days", "/api/diary/day?d=%s" % today, "/api/recap?year=%d" % shown, "/api/system"]
 bad = set()
 
 
