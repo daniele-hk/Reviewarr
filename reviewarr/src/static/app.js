@@ -1337,7 +1337,8 @@ function addToRadarr(tmdb, title) { return addToArr("radarr", { id: tmdb, title 
 /* add to Radarr or Sonarr: with the id when known, otherwise after picking the right title from their own search */
 async function addToArr(app, x) {
   const NAME = { radarr: "Radarr", sonarr: "Sonarr" }[app];
-  const o = await api("/api/" + app + "/options");
+  const opened = pageStill(), o = await api("/api/" + app + "/options");
+  if (!opened()) return;   // another page is open now: no window over it
   if (!o.ok) { toast(o.msg || NAME + " cannot be reached", true); return; }
   const prof = o.profiles.some(p => p.id === o.profile) ? o.profile : (o.profiles[0] || {}).id;
   const root = o.roots.some(r => r.path === o.root) ? o.root : (o.roots[0] || {}).path;
@@ -1350,10 +1351,14 @@ async function addToArr(app, x) {
     <label class="row small"><input type="checkbox" id="ra-s" ${esc(o.search ? "checked" : "")}> Start searching now</label>
     <div class="row"><button class="btn-p" id="ra-ok" ${esc(chosen ? "" : "disabled")}>Add</button><button class="btn-g" id="ra-no">Cancel</button></div><div class="msg" id="ra-msg"></div></div>`);
   if (!chosen) {
+    let asked = 0;
     const search = async () => {
+      const n = ++asked, here = winStill();
       $("ra-res").innerHTML = '<div class="small muted">Searching…</div>';
       const r = await api("/api/" + app + "/lookup?term=" + encodeURIComponent($("ra-q").value));
+      if (n !== asked || !here()) return;   // a newer search, or the window is closed
       if (!r.ok) { $("ra-res").innerHTML = `<div class="small bad">${esc(r.msg || "Search failed")}</div>`; return; }
+      chosen = null; $("ra-ok").disabled = true;   // what was picked is not in this list any more
       // each result with its description; a long one opens with More (smoothly), without choosing the title
       $("ra-res").innerHTML = r.results.length ? r.results.map(y => { const txt = [y.network, y.overview].filter(Boolean).join(" · ");
         return `<button type="button" class="mfr ra" data-id="${esc(y.id)}" ${esc(y.have ? "disabled" : "")}><b>${esc(y.title)}${y.year ? " (" + esc(y.year) + ")" : ""}</b><small class="raov">${y.have ? "Already in " + NAME : esc(txt)}</small>${!y.have && txt.length > 220 ? '<span class="ramore">More</span>' : ""}</button>`; }).join("")

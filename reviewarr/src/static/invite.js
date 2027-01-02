@@ -110,7 +110,8 @@ async function newInviteLink(who) {
 /* ---------------------------------------------------------------- the import */
 async function importTracearr() {
   modal('<h3>Import from Tracearr</h3><p class="note">Reading the people on your servers…</p>');
-  const r = await api("/api/users/tracearr-people");
+  const here = winStill(), r = await api("/api/users/tracearr-people");
+  if (!here()) return;   // closed while it was reading
   if (!r.ok) { modal(`<h3>Import from Tracearr</h3><p class="note">${esc(r.msg)}</p><div class="row"><button class="btn-p" id="ti-close">Close</button></div>`); $("ti-close").onclick = closeModal; return; }
   const ppl = r.people || [];
   const acc = p => (p.accounts || []).map(a => `<span class="tiacc">${esc((SERVER_NAMES[a.type] || a.type) + " " + a.name)}</span>`).join(" ");

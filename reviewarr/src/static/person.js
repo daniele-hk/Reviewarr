@@ -93,6 +93,7 @@ async function viewPerson(name) {
     <div class="bar" style="margin-top:24px"><h2 class="h2" style="margin:0">Filmography</h2><span class="sp"></span><div class="chips" id="pftabs">${items.length ? `<span class="chip on" data-r="lib">In your library<b>${items.length}</b></span>` : ""}</div></div>${body}`;
   // the full filmography from TMDB, by role, newest first; a tag on what you have
   (p.name.toLowerCase() === name.toLowerCase() ? memo.f : personData(p.name).f).then(f => {
+    if (!still()) return;   // another person is open now: this is not their filmography
     if ($("pbio") && !f.bio) $("pbio").remove();   // no biography: the placeholder goes away
     if (f.found == null) PERSON_MEMO.delete(p.name.toLowerCase());   // not read: asked again at the next visit
     if (!f.found || !$("pftabs")) { if (!items.length && $("pfbody")) $("pfbody").innerHTML = f.tmdb === false ? needBox("The filmography", "tmdb", "Every movie and show of a person comes from TMDB.") : `<div class="empty small">${esc(f.found === false ? "No filmography found." : "The filmography could not be read. Open the page again in a moment.")}</div>`; return; }
@@ -113,13 +114,14 @@ async function viewPerson(name) {
   });
   // follow the person: a notification when a new movie of theirs is announced (needs TMDB)
   const fs = await api("/api/person/follow?name=" + encodeURIComponent(p.name));
+  if (!still()) return;
   if (fs.can === undefined && $("pfollow")) {   // 0.9.9: not read: the button stays and says so, a press asks again
     $("pfollow").innerHTML = `<button type="button" class="fbell" id="pfb" title="Reviewarr could not read whether you follow this person. Press to try again.">${BELL}<span>Follow: try again</span></button>`;
     $("pfb").onclick = () => viewPerson(name);
   }
   if (fs.can && $("pfollow")) {
     const draw = on => { $("pfollow").innerHTML = `<button type="button" class="fbell ${esc(on ? "on" : "")}" id="pfb" title="${esc(on ? "Following: you are told about their new movies. Click to stop." : "Follow: be told when a new movie of theirs is announced")}">${BELL}<span>${esc(on ? "Following" : "Follow")}</span></button>`;
-      $("pfb").onclick = async ev => { ev.stopPropagation(); const r = await api("/api/person/follow", { name: p.name, on: !on }); if (!r.ok) { toast(r.msg || "Could not change it", true); return; } toast(r.on ? "Following " + p.name : "You stopped following " + p.name); draw(r.on); }; };
+      $("pfb").onclick = async ev => { ev.stopPropagation(); const r = await api("/api/person/follow", { name: p.name, on: !on }); if (!r.ok) { toast(r.msg || "Could not change it", true); return; } toast(r.on ? "Following " + p.name : "You stopped following " + p.name); if (still()) draw(r.on); }; };
     draw(fs.on);
   }
 }

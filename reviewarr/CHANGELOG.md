@@ -35,6 +35,10 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 
 ### Fixed
 - **Save review** no longer waits for your media servers: the review is saved at once and its rating follows (a server that was asleep kept it waiting, with no sign that it was working).
+- **People and collections**: opening one right after another no longer mixes them (the second person could get the filmography and *Follow* of the first).
+- **Collections** that could not be read say so, with *Try again*, in place of "none yet".
+- **Windows** closed while they were still asking (linking an account, importing people, adding to Radarr or Sonarr, a new Discover row) no longer open again by themselves.
+- **Add to Radarr / Sonarr**: only the last search is shown, and a title picked in an earlier one is not added.
 - **Links to Settings** open on the part they are about: *Manage review buttons* goes to the review buttons, *change country* to your country, and so on.
 - **Spotlight**: going from *Headlines* to *Lists* while the headlines load no longer brings them back. Feeds switched quickly are all kept, and a feed you are adding stays written.
 - **Settings**: a save that takes a while no longer draws its section over the one you opened meanwhile. A switch or a choice that could not be saved goes back to what is saved. The refusal of a service is said also when its window is closed.

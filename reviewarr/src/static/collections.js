@@ -41,9 +41,9 @@ async function clLoad(cat, st) {
   clearTimeout(CL.timer);
   const j = await api("/api/collections?cat=" + cat);
   if (seq !== CL.seq || !$("colbox")) return;   // another section or view was opened meanwhile
-  CL.data = j;
-  clDraw(st);
-  if (clBusy(j, cat)) CL.timer = setTimeout(() => { if (seq === CL.seq && $("colbox")) clLoad(cat, st); }, 3000);
+  if (!j.items && !CL.data) return boxFailed($("colbox"), j.msg, () => clLoad(cat, st));   // 0.9.9: not "none yet" when nobody knows
+  if (j.items) { CL.data = j; clDraw(st); }   // one look that failed: what is there stays
+  if (clBusy(CL.data, cat)) CL.timer = setTimeout(() => { if (seq === CL.seq && $("colbox")) clLoad(cat, st); }, 3000);
 }
 /* what is still being looked up: the list refreshes by itself meanwhile */
 const clBusy = (j, cat) => { const s = j.stats || {}; return cat === "anime" ? s.todo > 0 || s.franchise_todo > 0 : !!(j.progress || {}).running || j.left > 0; };

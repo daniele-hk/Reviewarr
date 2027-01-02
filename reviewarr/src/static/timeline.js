@@ -10,6 +10,7 @@ async function viewCollection(id) {
   const j = await pageApi("/api/collection?id=" + encodeURIComponent(id || ""));
   if (!j.found && j.found !== false) return void notRead(false, j);
   if (!j.found) { page.innerHTML = jumpBackHTML() + `<div class="empty">This collection is not known yet. <a class="score" href="#/library/movie">Back to the library</a></div>`; return; }
+  const still = pageStill(), again = () => { if (still()) viewCollection(id); };   // 0.9.9: never over the page opened meanwhile
   const today = isoDay(new Date());
   const typeCls = k => ({ TV: "tv", Season: "tv", Movie: "mv", OVA: "ova", ONA: "ova", Special: "ova" }[k] || "");
   const part = p => {
@@ -69,14 +70,14 @@ async function viewCollection(id) {
   balanceSides();
   // Replay your journey: offered when there are a few plays to show
   api("/api/collection/replay?id=" + encodeURIComponent(id)).then(r => {
-    if (!r || (r.plays || []).length < 3 || !$("tlleft")) return;
+    if (!still() || !r || (r.plays || []).length < 3 || !$("tlleft")) return;
     const first = $("tlleft").querySelector(".tlc"); if (!first) return;
     first.insertAdjacentHTML("beforeend", `<button class="rpgo" id="rpgo">${RP_ICON.play}<span>Replay your journey</span></button>`);
     $("tlleft")._launch = () => startReplay(j, shown, r);
     $("rpgo").onclick = $("tlleft")._launch;
   });
   if (j.source !== "MyAnimeList") api("/api/collection/faces?id=" + encodeURIComponent(id)).then(f => {
-    const box = $("tlfaces"); if (!box) return;
+    const box = $("tlfaces"); if (!box || !still()) return;
     if (!(f.items || []).length) { box.remove(); return; }
     box.innerHTML = `<h4>${esc(j.kind === "series" ? "Faces of the series" : "Faces of the saga")}</h4><div class="tlfc">${f.items.map(x => `<a href="#/person/${encodeURIComponent(x.name)}"><span class="tlph" style="${grad(x.name)}">${x.photo ? `<img loading="lazy" src="${esc(x.photo)}" alt="">` : esc(x.name.slice(0, 1))}</span><b>${esc(x.name)}</b><small>${esc(x.role)} · ${esc(x.n)}</small></a>`).join("")}</div>`;
     balanceSides();
@@ -91,7 +92,7 @@ async function viewCollection(id) {
     }
     if (bad) toast((bad.msg || "Could not change it") + (done ? " · " + done + " of " + plural(comingParts.length, "movie") + " done" : ""), true);
     else toast(on ? "Following " + plural(done, "movie") + " of " + j.name : "You stopped following them");
-    if (done) viewCollection(id);
+    if (done) again();
   };
   // the synopsis opens downwards smoothly; the poster stays where it is
   if ($("chmore")) $("chmore").onclick = e => { e.preventDefault(); const s = $("chsyn"), open = !s.classList.contains("open");
@@ -104,12 +105,13 @@ async function viewCollection(id) {
     if (!await ask("Remove this entry from the franchise? It stays out for everybody (MyAnimeList relations are sometimes loose).", "Remove", true)) return;
     const r = await api("/api/franchise/exclude", { fid: id.slice(1), mal: Number(a.dataset.mx), on: true });
     if (!r.ok) { toast(r.msg || "Could not remove it", true); return; }
-    toast("Removed from the franchise"); viewCollection(id);
+    toast("Removed from the franchise"); again();
   }; });
   page.querySelectorAll("[data-mfix]").forEach(a => { a.onclick = async e => {
     e.preventDefault();
     const it = await api("/api/item?key=" + encodeURIComponent(a.dataset.mfix));
-    if (it.found) malFixModal(it, () => viewCollection(id)); else toast(it.msg || "This title could not be opened", true);
+    if (!still()) return;
+    if (it.found) malFixModal(it, again); else toast(it.msg || "This title could not be opened", true);
   }; });
 }
 

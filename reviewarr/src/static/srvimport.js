@@ -14,7 +14,8 @@ const siSteps = n => `<div class="sisteps">${["1 Choose", "2 Review", "3 Links"]
 
 async function importServers(users, tracearr) {
   modal('<h3>Import from the servers</h3><p class="note"><span class="spin"></span> Reading who has an account on the servers…</p>');
-  const r = await api("/api/users/server-people");
+  const here = winStill(), r = await api("/api/users/server-people");
+  if (!here()) return;   // closed while it was reading
   if (!r.ok) { modal(`<h3>Import from the servers</h3><p class="note">${esc(r.msg || "The servers could not be read.")}</p><div class="row"><span class="sp"></span><button class="btn-p" id="si-no">Close</button></div>`); $("si-no").onclick = closeModal; return; }
   SI = { people: r.people || [], notes: r.notes || [], servers: r.servers || [], users, tracearr, f: "", on: new Set(), dec: {}, names: {}, join: {} };
   siChoose();

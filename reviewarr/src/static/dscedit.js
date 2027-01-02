@@ -44,6 +44,7 @@ function dscEditHTML(j) {
 }
 async function dscEditSave(reset) {
   const list = $("dscelist"), d = dscDraft; if (!d) return true;
+  if (!reset && !list) return false;   // the page was left: no rows to read the order from
   if (reset) {
     if (!await ask("Back to the default rows? Every section gets its rows back in their first order; your own rows stay.", "Back to the default")) return false;
     const r = await api("/api/discover/rows", { reset: true, keep_custom: true, custom: d.custom });
@@ -75,6 +76,7 @@ function dscEditWire(kind, again) {
   $("dsceres").onclick = async () => { if (await dscEditSave(true)) { dscEditing = false; dscLast = null; again(); } };
   $("dscenew").onclick = async () => {
     const box = $("dscenewbox"), s = await api("/api/discover/sets").catch(() => null);
+    if (!box || !box.isConnected) return;
     const sets = (s && s.sets || []).filter(x => kind === "all" || x.kind === kind);
     // 0.8.17: a filter can be built right here, in a window, without opening a full list first
     box.innerHTML = `<div class="dscenew"><button type="button" class="btn-p btn-s" id="dscebuild">Build a filter…</button>${sets.length
@@ -95,9 +97,12 @@ const DSC_FSORT = [["popularity", "Most popular"], ["rating", "Best rated"], ["d
 async function dscFilterModal(kind, done) {
   let k = kind === "all" ? "movie" : kind, genres = [];
   const pick = new Set();
+  let asked = 0;
   const load = async () => {
+    const n = ++asked, here = winStill();
     $("dfg").innerHTML = '<span class="small muted">Loading the genres…</span>';
     const r = await api("/api/discover/list?kind=" + encodeURIComponent(k)).catch(() => null);
+    if (n !== asked || !here()) return;   // another section was picked, or the window closed
     genres = (r && r.genres) || [];
     pick.clear(); drawG();
   };
@@ -128,7 +133,11 @@ async function dscFilterModal(kind, done) {
     if ($("dfr").value) q.set("rating", $("dfr").value);
     if ($("dfkeep").checked) {
       const filters = Object.fromEntries(q.entries());
+      const here = winStill();
+      $("dfok").disabled = true;
       const r = await api("/api/discover/sets", { name, kind: k, filters });
+      if (!here()) return;
+      $("dfok").disabled = false;
       if (!r.ok) { $("dfmsg").textContent = r.msg || "Not saved"; return; }
     }
     closeModal();

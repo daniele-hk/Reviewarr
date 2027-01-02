@@ -177,7 +177,7 @@ async function viewHeadlines() {
   $("hlmine").onclick = () => { setPref("hlMine", !mine); viewHeadlines(); };
   if ($("hllang")) $("hllang").onchange = e => { setPref("hlLang", e.target.value); viewHeadlines(); };
   $("hlfeeds").onclick = feedsModal;
-  $("hlref").onclick = async () => { $("hlref").disabled = true; $("hlref").classList.add("spin"); const r = await api("/api/headlines/refresh", {}); toast(!r.ok ? r.msg || "Could not read the feeds" : r.fresh ? "Already up to date" : "Feeds read", !r.ok); viewHeadlines(); };
+  $("hlref").onclick = async () => { const b = $("hlref"); b.disabled = true; b.classList.add("spin"); const r = await api("/api/headlines/refresh", {}); toast(!r.ok ? r.msg || "Could not read the feeds" : r.fresh ? "Already up to date" : "Feeds read", !r.ok); if (b.isConnected) viewHeadlines(); };
 }
 document.addEventListener("error", e => { const b = e.target && e.target.closest && e.target.closest(".hrim"); if (b) b.remove(); }, true);
 /* the reader: on wide screens the panel on the right, on phones a window */

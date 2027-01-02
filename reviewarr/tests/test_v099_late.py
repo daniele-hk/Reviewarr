@@ -142,3 +142,31 @@ def test_headlines_never_draw_over_the_other_tab():
     fn = _part("spotlight.js", "async function viewHeadlines", "const langs")
     assert "n !== hlAsked || !box0.isConnected" in fn
     assert "inLine(" in _part("spotlight.js", "async function feedsModal", "modal(`")
+
+
+def test_an_answer_for_another_person_or_collection_is_dropped():
+    js = _part("person.js", "async function viewPerson", "draw(fs.on);")
+    assert js.count("if (!still()) return;") == 2 and "if (still()) draw(r.on)" in js   # the filmography and Follow were those of the person before
+    js = _read("timeline.js")
+    body = js[js.index("async function viewCollection"):js.index("/* timeline page, left")]
+    assert "again = () => { if (still()) viewCollection(id); }" in body and "if (done) again();" in body
+    assert "if (!still() || !r ||" in body and "if (!box || !still()) return;" in body
+    assert "if (!j.items && !CL.data) return boxFailed(" in _read("collections.js")   # "no collections yet" was said when nobody knew
+
+
+def test_a_window_closed_while_it_was_asking_does_not_come_back():
+    out = _node("""let open = null, box = { hidden: true }; const el = () => ({ isConnected: true });
+        const $ = id => id === "modal" ? box : { firstElementChild: open };
+        const show = () => { if (open) open.isConnected = false; open = el(); box.hidden = false; }, hide = () => { if (open) open.isConnected = false; open = null; box.hidden = true; };"""
+                + _part("pagestate.js", "const winStill", "\n/* something is being written")
+                + """show(); const a = winStill(), r = [a()]; show(); r.push(a()); const b = winStill(); hide(); r.push(b()); show(); r.push(b(), winStill()()); hide(); r.push(winStill()()); console.log(JSON.stringify(r));""")
+    assert out == [True, False, False, False, True, False]
+    media = _read("media.js")
+    assert media.count("if (stop || !asking())") == 3 and media.count("const here = winStill(), c = await api(") == 3
+    for name, n in (("srvimport.js", 1), ("invite.js", 1), ("dscedit.js", 2), ("dsclist.js", 1), ("libselect.js", 1), ("serverwatch.js", 1), ("app.js", 1)):
+        assert _read(name).count("winStill()") == n, name
+
+
+def test_the_search_to_add_a_title_keeps_to_the_last_words():
+    fn = _part("app.js", "async function addToArr", "/* cover size")
+    assert "if (n !== asked || !here()) return;" in fn and "chosen = null;" in fn and "if (!opened()) return;" in fn

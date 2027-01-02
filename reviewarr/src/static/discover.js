@@ -116,7 +116,8 @@ async function viewDiscover(kind) {
     ["dsc-ni", "dsc-bl", "dscedit"].forEach(id => { if ($(id)) $(id).addEventListener("click", lpClose, true); });   // they open their own window or page
   }
   lpRedraw("dsckind", () => viewDiscover(kind));
-  dscEditWire(kind, () => { const y = window.scrollY; viewDiscover(kind).then(() => window.scrollTo(0, y)); });   // dscedit.js
+  const still = pageStill();
+  dscEditWire(kind, () => { if (!still()) return; const y = window.scrollY; viewDiscover(kind).then(() => window.scrollTo(0, y)); });   // dscedit.js
   const sw = $("dschide"); if (!sw) return;
   sw.onclick = () => { const y = window.scrollY; setPref("dscHide", !hide); viewDiscover(kind).then(() => window.scrollTo(0, y)); };
   sw.onkeydown = e => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); sw.click(); } };

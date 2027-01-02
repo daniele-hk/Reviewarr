@@ -57,7 +57,7 @@ async function viewDiscoverList(kind, qs) {
       : kind === "all" ? "" : `<div class="dscbar">${sortSeg}</div><div class="dlfilters">${chips}${add}</div>${saved}`}
     <div class="small muted dlcount">${esc(src_ + (first.total ? " · about " + Number(first.total).toLocaleString() + " titles" : "") + (first.pages > 1 ? " · more load as you scroll" : ""))}</div>
     <div class="dscgrid" id="dlgrid"></div><div id="dlmore" class="small muted dlmore"></div>`;
-  const grid = $("dlgrid");
+  const grid = $("dlgrid"), again = () => { if (still()) viewDiscoverList(kind, qs); };
   let pageN = 1, pages = first.pages || 1, busy = false, dry = 0;   // dry: pages in a row that added no poster
   const put = items => { const shown = hide ? items.filter(i => i.mark !== "lib") : items; dry = shown.length ? 0 : dry + 1;
     grid.insertAdjacentHTML("beforeend", shown.map(i => dscCard(i, first.title)).join("")); };
@@ -68,7 +68,7 @@ async function viewDiscoverList(kind, qs) {
     busy = true; $("dlmore").textContent = "Loading…";
     const r = await api("/api/discover/list?" + new URLSearchParams(Object.assign({ kind }, P, { page: pageN + 1 }))).catch(() => ({ ok: false }));
     busy = false;
-    if (seq !== dlSeq) return;
+    if (seq !== dlSeq || !$("dlmore")) return;   // another list, or another page
     if (!r.ok) { $("dlmore").textContent = r.msg || "Not loaded. Scroll again to retry."; return; }
     pageN = r.page; pages = r.pages; put(r.items || []); $("dlmore").textContent = pageN >= pages ? "That's all." : "";
     fill();
@@ -92,8 +92,8 @@ async function viewDiscoverList(kind, qs) {
   sw.onkeydown = e => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); sw.click(); } };
   page.querySelectorAll(".dlchip button").forEach(b => { b.onclick = () => goWith(Object.fromEntries(b.dataset.clear.split(",").map(k => [k, ""]))); });
   page.querySelectorAll(".dlf").forEach(b => { b.onclick = () => dlFilterDialog(b.dataset.f, kind, f, first, goWith); });
-  page.querySelectorAll("[data-del]").forEach(b => { b.onclick = async () => { if (await took("/api/discover/sets/delete", { name: b.dataset.del }, "Could not delete it")) viewDiscoverList(kind, qs); }; });
-  if ($("dlsave")) $("dlsave").onclick = () => dlSave(kind, P, () => viewDiscoverList(kind, qs));
+  page.querySelectorAll("[data-del]").forEach(b => { b.onclick = async () => { if (await took("/api/discover/sets/delete", { name: b.dataset.del }, "Could not delete it")) again(); }; });
+  if ($("dlsave")) $("dlsave").onclick = () => dlSave(kind, P, again);
 }
 
 function dlLabel(which, kind) { return which === "rating" && kind === "anime" ? "AniList score" : DL_FILTERS[which][0]; }
@@ -169,7 +169,8 @@ function dlSave(kind, P, after) {
   $("dl-name").focus();
   $("dl-ok").onclick = async () => {
     const f = Object.assign({}, P), name = $("dl-name").value; delete f.page; delete f.src;
-    const r = await api("/api/discover/sets", { name, kind, filters: f });
+    const here = winStill(), r = await api("/api/discover/sets", { name, kind, filters: f });
+    if (!here()) { toast(r.ok ? "Saved: " + name : r.msg || "Not saved", !r.ok); if (r.ok) after(); return; }
     if (!r.ok) { $("dl-msg").textContent = r.msg || "Not saved"; return; }
     closeModal(); toast("Saved: " + name); after();
   };

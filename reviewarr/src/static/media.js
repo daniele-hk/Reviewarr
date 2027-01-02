@@ -103,7 +103,9 @@ function linkSilo() {
     }; }); };
   modal(`${head}<p class="note">Asking Silo for a code…</p><div class="row"><span style="flex:1"></span><button type="button" class="btn-g" id="sl-no">Cancel</button></div>`);
   $("sl-no").onclick = close;
+  const asking = winStill();
   api("/api/me/media/silo/start", {}).then(r => {
+    if (stop || !asking()) { stop = true; if (r.ok) api("/api/me/media/silo/cancel", {}); return; }   // closed while it was asking
     if (!r.ok) { fail(r.msg); return; }
     modal(`${head}${r.url ? `<p class="note">Press <b>Open Silo</b>: the page opens with the code already filled in. Sign in there as yourself if Silo asks, then approve.</p>`
       : `<p class="note">On the device where you watch Silo, open Silo in the browser at the address you use (the one your admin gave you) followed by <b>/activate</b>, for example <code>https://silo.example.com/activate</code>. Sign in as yourself if asked, type this code and approve:</p>`}
@@ -116,8 +118,8 @@ function linkSilo() {
     const every = Math.max(2, Number(r.interval) || 5) * 1000;
     const tick = async () => {
       if (stop || $("modal").hidden || !$("sl-left")) return;
-      const c = await api("/api/me/media/silo/check", {});
-      if (stop || $("modal").hidden) return;
+      const here = winStill(), c = await api("/api/me/media/silo/check", {});
+      if (stop || !here()) return;
       if (c.ok && c.waiting) { $("sl-left").textContent = "The code expires in " + Math.max(1, Math.round(c.left / 60)) + " minutes."; setTimeout(tick, every); return; }
       if (!c.ok) fail(c.msg); else if (c.profiles) choose(c.profiles); else linked(c.account);
     };
@@ -138,7 +140,9 @@ function linkJellyfin(server = "jellyfin") {
     $("qc-x").onclick = closeModal; $("qc-again").onclick = () => linkJellyfin(); };
   modal(`${head}<p class="note">Asking Jellyfin for a code…</p><div class="row"><span style="flex:1"></span><button type="button" class="btn-g" id="qc-no">Cancel</button></div>`);
   $("qc-no").onclick = close;
+  const asking = winStill();
   api("/api/me/media/jellyfin/qc/start", {}).then(r => {
+    if (stop || !asking()) { stop = true; if (r.ok) api("/api/me/media/jellyfin/qc/cancel", {}); return; }   // closed while it was asking
     if (!r.ok) { if (r.password) linkByPassword("jellyfin", r.msg); else fail(r.msg); return; }
     modal(`${head}<p class="note">In Jellyfin, where you are signed in as yourself, open your user menu › <b>Quick Connect</b> and type this code:</p>
       <div class="lkcode"><b>${esc(r.code)}</b><button type="button" class="btn-g btn-s" id="lk-copy">Copy code</button></div>
@@ -154,9 +158,9 @@ function linkJellyfin(server = "jellyfin") {
     const tick = async () => {
       if (stop || busy || $("modal").hidden || !$("qc-left")) { if (stop || $("modal").hidden) done(); return; }
       busy = true;
-      const c = await api("/api/me/media/jellyfin/qc/check", {});
+      const here = winStill(), c = await api("/api/me/media/jellyfin/qc/check", {});
       busy = false;
-      if (stop || $("modal").hidden) { done(); return; }
+      if (stop || !here()) { done(); return; }
       if (c.ok && c.waiting) { $("qc-left").textContent = "The code expires in " + Math.max(1, Math.round(c.left / 60)) + " minutes."; timer = setTimeout(tick, 3000); return; }
       done();
       if (!c.ok) { fail(c.msg); return; }
@@ -195,7 +199,9 @@ function linkPlex() {
   const close = () => { stop = true; api("/api/me/media/plex/cancel", {}); closeModal(); };
   modal(`<h3>Link your Plex account</h3><p class="note">Opening plex.tv…</p><div class="row"><span style="flex:1"></span><button type="button" class="btn-g" id="pl-no">Cancel</button></div>`);
   $("pl-no").onclick = close;
+  const asking = winStill();
   api("/api/me/media/plex/start", {}).then(r => {
+    if (stop || !asking()) { stop = true; if (r.ok) api("/api/me/media/plex/cancel", {}); if (w) w.close(); return; }   // closed while it was asking
     if (!r.ok) { if (w) w.close(); done(`<h3>Link your Plex account</h3><p class="note bad">${esc(r.msg || "plex.tv did not answer")}</p><div class="row"><span style="flex:1"></span><button type="button" class="btn-g" id="pl-x">Close</button></div>`); $("pl-x").onclick = closeModal; return; }
     if (w) w.location.href = safeHref(r.url);
     modal(`<h3>Link your Plex account</h3><p class="note">A plex.tv window opened. Sign in there and allow <b>Reviewarr</b>: this page goes on by itself.</p>
@@ -205,8 +211,8 @@ function linkPlex() {
     $("pl-no").onclick = close;
     const tick = async () => {
       if (stop || $("modal").hidden || !$("pl-no")) return;
-      const c = await api("/api/me/media/plex/check", {});
-      if (stop || $("modal").hidden) return;
+      const here = winStill(), c = await api("/api/me/media/plex/check", {});
+      if (stop || !here()) return;
       if (c.ok && c.waiting) { if ($("pl-left")) $("pl-left").textContent = "The request expires in " + Math.max(1, Math.round(c.left / 60)) + " minutes."; setTimeout(tick, 2000); return; }
       if (w && !w.closed) w.close();
       if (c.ok) {

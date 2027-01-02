@@ -277,13 +277,16 @@ function wireAssistant() {
     if (await useDraft(r.title, r.body)) aiDone("Draft ready: read it, adjust it, then Save.");
   };
   $("ai-use").onclick = async () => {
-    const r = await api("/api/parse-draft", { text: $("e-paste").value });
+    const t = T, r = await api("/api/parse-draft", { text: $("e-paste").value });
+    if (T !== t || !$("e-paste")) return;
     if (!r.ok) { msg("Paste the answer first"); return; }
     if (await useDraft(r.title, r.body)) { $("e-paste").value = ""; aiDone("Imported: read it, adjust it, then Save."); }
   };
 }
 async function useDraft(title, body) {
+  const e = E;
   if (E.body.trim() && E.body.trim() !== body.trim() && !await ask("Replace the text you already have?", "Replace")) return false;
+  if (E !== e || !$("e-body")) return false;   // another title is open now
   if (title) E.title = title;
   E.body = body; E.dirty = true;
   $("e-title").value = E.title; $("e-body").value = E.body; $("e-count").innerHTML = counterHTML();

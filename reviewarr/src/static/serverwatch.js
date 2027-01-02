@@ -60,6 +60,7 @@ function srvDeleteAsk(key, name, f) {   // a window to choose, then Delete, then
     if (!armed) { armed = true; $("del-go").textContent = "Confirm: delete " + (!show ? "it" : whole ? "the whole series" : "season " + picked.join(", ")) + " with its files"; return; }
     $("del-go").disabled = true;
     const body = { key, seasons: picked, whole, expect: { app: f.app, id: f.id }, exclude: $("del-ex").checked, tell: $("del-tell").checked };
+    const here = winStill();
     let r = await api("/api/title/delete", body);
     if (!r.ok && r.guard) {   // 0.9.8: many deletes in a day: the password, as in Library care
       const c = await confirmAuth("Deleting many titles in a day");
@@ -67,8 +68,9 @@ function srvDeleteAsk(key, name, f) {   // a window to choose, then Delete, then
       r = await api("/api/title/delete", Object.assign(body, c));
       if (!r.ok) { toast(r.msg, true); return; }
     }
-    if (!r.ok) { $("del-msg").textContent = r.msg; $("del-go").disabled = false; return; }
-    closeModal(); toast(name + " deleted with its files");
+    if (!r.ok) { if (here()) { $("del-msg").textContent = r.msg; $("del-go").disabled = false; } else toast(r.msg || "Not deleted", true); return; }
+    if (here()) closeModal();
+    toast(name + " deleted with its files");
   };
 }
 async function filedeletePanel() {   // Settings › Library (admins): switch Delete from title pages on (password) or off
@@ -92,8 +94,8 @@ function srvWireChips(key) {   // the range changes only the list of who watched
     srvWindow = b.dataset.srvw;
     document.querySelectorAll("[data-srvw]").forEach(x => x.classList.toggle("on", x === b));
     const who = $("srv-who"); if (who) who.classList.add("dim2");
-    const r = await srvRead(key);
-    if (srvKey !== key || !$("srv-who")) return;
+    const asked = srvWindow, r = await srvRead(key);
+    if (asked !== srvWindow || srvKey !== key || !$("srv-who")) return;
     $("srv-who").outerHTML = srvWhoHTML(r);
     if (srvLast && srvLast.key === key) srvLast.r = r;
   });

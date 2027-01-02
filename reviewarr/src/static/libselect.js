@@ -126,8 +126,8 @@ function lsTags(list, reload) {
     const add = $("lsadd").value.split(",").map(t => t.trim()).filter(Boolean), remove = [...document.querySelectorAll("#lsrm input:checked")].map(x => x.value);
     if (!add.length && !remove.length) { closeModal(); return; }
     $("lsok").disabled = true;
-    const ok = await lsSend("/api/library/bulk", { action: "tags", add, remove }, list, reload, c => "Tags changed on " + plural(c, "title"), s => plural(s, "title") + " would go over 20 tags (left as they were)");
-    if (ok) closeModal(); else if ($("lsok")) $("lsok").disabled = false;
+    const here = winStill(), ok = await lsSend("/api/library/bulk", { action: "tags", add, remove }, list, reload, c => "Tags changed on " + plural(c, "title"), s => plural(s, "title") + " would go over 20 tags (left as they were)");
+    if (ok) { if (here()) closeModal(); } else if ($("lsok")) $("lsok").disabled = false;
   };
 }
 async function lsExport(list) {

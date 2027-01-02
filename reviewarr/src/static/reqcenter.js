@@ -322,7 +322,7 @@ async function rcWireLists(j) {
     if (j.admin) body.opts = rcReadOpts($("rcadd"));
     $("rc-ladd").disabled = true;
     const r = await api("/api/requests/lists", body);
-    $("rc-ladd").disabled = false;
+    if ($("rc-ladd")) $("rc-ladd").disabled = false;
     if (!r.ok) { toast(r.msg || "Not added", true); return; }
     toast(RC_WL.has(body.provider) ? (body.provider === "silo" ? "Silo" : "Plex") + " watchlist linked: what is on it now is only noted" : "List linked: the first look notes what is on it");
     again();

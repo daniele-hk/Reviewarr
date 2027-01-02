@@ -276,6 +276,7 @@ function wireDrawer(s, it) {
   if ($("malstats")) {
     let timer = null;
     const show = st => { const b = $("malstats"); if (!b) return;
+      if (st.total === undefined) { clearTimeout(timer); timer = setTimeout(() => api("/api/mal/status").then(show), 10000); return; }   // one look that failed: what is there stays
       const doneN = st.matched + st.missing, pct = st.total ? Math.round(100 * doneN / st.total) : 0;
       const phase = { matching: "Matching titles", scores: "Reading scores", franchises: "Building franchises" }[st.phase] || "Waiting for the next round";
       const work = st.running || st.todo > 0 || st.franchise_todo > 0;
@@ -312,6 +313,7 @@ function wireDrawer(s, it) {
       if (all && !await ask("Match the whole anime library again? Every automatic match is made again from the start (your own matches stay). With Jikan it can take a long time.", "Match again")) return;
       $("mal-run").disabled = $("mal-all").disabled = true;
       const r = await api("/api/mal/run", all ? { all: true } : {});
+      if (!box.isConnected || !$("mal-run")) return;
       $("mal-run").disabled = $("mal-all").disabled = false;
       if (!r.ok) { $("malprog").innerHTML = `<div class="small bad">${esc(r.msg || "MyAnimeList cannot be reached")}</div>`; return; }
       toast(r.running ? "Already running" : all ? plural(r.count || 0, "match", "matches") + " will be made again" : r.count ? plural(r.count, "not found title") + " tried again" : "Checking for new titles");
