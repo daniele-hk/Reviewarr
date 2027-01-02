@@ -15,6 +15,7 @@ from .util import urlopen as _urlopen
 
 from .secretbox import get_secret, secret_source
 from .settings import integ
+from .tidy import ARR, tidy
 from .util import safe_error
 
 APPS = {"radarr": "Radarr", "sonarr": "Sonarr"}
@@ -31,7 +32,10 @@ def _get(app, path, **params):
     url = "%s/api/v3/%s?%s" % (integ(app + "_url"), path, urllib.parse.urlencode(params))
     req = urllib.request.Request(url, headers={"X-Api-Key": get_secret(app + "_key"), "Accept": "application/json"})
     with _urlopen(req, timeout=20) as r:
-        return json.load(r)
+        d = json.load(r)
+    if isinstance(d, list):
+        d = [x for x in d if isinstance(x, dict)]
+    return d if path in ("movie", "series") else tidy(d, ARR)   # the whole library is thousands of rows: as it is
 
 
 def test(app):

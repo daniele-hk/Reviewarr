@@ -65,7 +65,19 @@ function setPref(key, val) { UI[key] = val; savePrefs(); }
 function watchedMark(watched) { return watched && pref("watchedCheck", true) ? '<span class="rv" title="Watched">✓</span>' : ""; }
 
 /* ---------------- API ---------------- */
-async function api(path, body, opts = {}) {
+/* 0.9.9: the same change sent again while it is still on its way (a double press) is one change, with one answer. Only when
+   nothing else was sent in between: on, off, on are three. */
+let onWay = null;
+function api(path, body, opts = {}) {
+  if (body === undefined) return apiSend(path, body, opts);
+  if (body instanceof FormData || opts.raw) { onWay = null; return apiSend(path, body, opts); }
+  const sendKey = JSON.stringify([opts.method, path, body]);
+  if (onWay && onWay.sendKey === sendKey) return onWay.answer.then(j => Object.assign({}, j));
+  const me = onWay = { sendKey, answer: apiSend(path, body, opts) }, over = () => { if (onWay === me) onWay = null; };
+  me.answer.then(over, over);
+  return me.answer;
+}
+async function apiSend(path, body, opts) {
   const o = { headers: {}, credentials: "same-origin" };
   if (body !== undefined) {
     o.method = opts.method || "POST";
@@ -83,13 +95,13 @@ async function api(path, body, opts = {}) {
   }
   if (r.status === 429 && r.headers.get("Retry-After") && (opts.again || 0) < 12) {   // every place for other sites is taken: asked again by itself in a moment
     await new Promise(go => setTimeout(go, 400 + 200 * (opts.again || 0)));
-    return api(path, body, Object.assign({}, opts, { again: (opts.again || 0) + 1 }));
+    return apiSend(path, body, Object.assign({}, opts, { again: (opts.again || 0) + 1 }));
   }
   if (!r.ok && j.ok === undefined) j.ok = false;
   if (r.status >= 500 || r.status === 429) j.away = true;   // worth asking again later (unsaved.js)
   if (r.ok && typeof j.csrf === "string") CSRF = j.csrf;   // a new session id after a change of password or 2FA
   if (r.status === 401 && j.login) {   // sent with the session from before such a change: this browser has a new one
-    if (!opts.retried && tabUser) { await refreshAuth(); if (ME.user) return api(path, body, Object.assign({}, opts, { retried: true })); }
+    if (!opts.retried && tabUser) { await refreshAuth(); if (ME.user) return apiSend(path, body, Object.assign({}, opts, { retried: true })); }
     showLogin(j.msg);
   }
   if (r.status === 401 && j.setup) showSetup();
@@ -830,6 +842,7 @@ function twideWatch() {
 async function loadCast(key) {
   const c = await api("/api/cast?key=" + encodeURIComponent(key));
   const box = $("castbox"); if (!box || !T || T.key !== key) return;
+  if (c.ok === false) return partFailed(box, "Cast", () => loadCast(key));   // pagestate.js
   const people = c.cast || [];
   if (!people.length && !(c.directors || []).length) { box.innerHTML = ""; return; }
   const pl = n => `<a class="score" href="#/person/${encodeURIComponent(n)}">${esc(n)}</a>`;

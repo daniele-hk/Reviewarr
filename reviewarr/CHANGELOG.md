@@ -31,9 +31,17 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Faster**: Home and the pages with many titles open sooner on a big library, My reviews downloads much less, and an open page asks the server for new covers only when some are on their way.
 - **Browser tabs** have the name of the page or of the title, so several open tabs and the history can be told apart.
 - **Settings**: dates and times are written like everywhere else.
+- **Cut titles and names** say themselves whole under the mouse, on every page.
+- **Back** in the browser on a computer closes the window or the menu that was open on the page you leave.
 - Updated components.
 
 ### Fixed
+- **Year in review** in the Diary did not open when no title had been opened yet.
+- **Pages with odd answers**: when TMDB, Radarr or Sonarr leave a piece out (an actor with no name, a date missing), the page shows the rest in place of an error.
+- **A button pressed twice** quickly sends one change, in the whole app.
+- **On the phone**: long titles in the Calendar, long folders in *My lists*, in the requests and in the permissions of a user no longer go past the edge of the screen; *What works here* in Integrations uses the whole width; the day and the week of the Calendar are written in full.
+- **Cast** and **More like this** on a title page say when they could not be read, with *Try again* (their place stayed empty).
+- **Review buttons** in Settings: a change that could not be saved says so and goes back (the message was hidden in a closed form).
 - **Save review** no longer waits for your media servers: the review is saved at once and its rating follows (a server that was asleep kept it waiting, with no sign that it was working).
 - **People and collections**: opening one right after another no longer mixes them (the second person could get the filmography and *Follow* of the first).
 - **Collections** that could not be read say so, with *Try again*, in place of "none yet".

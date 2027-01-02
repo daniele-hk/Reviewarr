@@ -70,6 +70,7 @@ async function viewRequests(sub) {
     if (on) {
       const n = on.querySelector("em"), em = $("lpopen").querySelector("em"); em.hidden = !n; em.textContent = n ? n.textContent : "";   // the number of this section, not of the ones that wait elsewhere
       $("lpopen").prepend(on.querySelector("svg").cloneNode(true)); $("lpopen").querySelector("b").textContent = [...on.childNodes].filter(n => n.nodeType === 3).map(n => n.data).join("").trim(); $("lpopen").classList.toggle("care", on.classList.contains("care")); on.onclick = e => { e.preventDefault(); lpClose(); }; }
+    else $("lpopen").querySelector("b").textContent = "Media hub";   // a section that is not in the menu (Now playing with no server to look at)
     lpPanelWire();
   }
   lpRedraw("rcmain", () => viewRequests(scope));

@@ -20,7 +20,7 @@ function rvAt() {
 /* the review in front: the current one as the page knows it (posted sites included), else an earlier one */
 function rvShown() {
   const l = rvList(), x = l[rvAt()];
-  return !x || x.id === 0 ? T.review : x;
+  return !x || x.id === 0 ? (T && T.review) : x;   // no title opened yet: the Diary has a menu of the same kind (Year in review)
 }
 /* 0.9.9: which review the page is about: its id (0 the newest), or "again" for a new one being written. Posted on and Review on… act on it */
 function rvOf() {

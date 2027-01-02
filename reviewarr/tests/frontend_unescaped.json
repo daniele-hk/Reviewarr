@@ -2751,6 +2751,7 @@
 "sink: onboard.js | .innerHTML = `<h3>${esc(\"You're all set 🎬\")}</h3><p>${esc(\"Here is what is ready. What you skipped waits in the Getting started list on Home.\")}</p> …7f7ab32f9b": 1,
 "sink: onboard.js | .innerHTML = `<h3>${esc(\"Your preferences\")}</h3><p>${esc(\"Your country for release dates, how dates are written, and the look. All of it stays in Settings › Profile & look.\")}</p><div id=\"sbox\" class=\"obsbox\"></div>`;": 1,
 "sink: onboard.js | .outerHTML = `<p class=\"small muted\">${esc(\"Settings is open behind this window: pick them there, in Profile & look.\")}</p>`; return; }": 1,
+"sink: pagestate.js | .innerHTML = `<div class=\"h2\" style=\"margin-top:34px\">${esc(name)}</div><p class=\"small muted\" style=\"margin:-4px 0 0\">This could not be read. <button type=\"button\" class=\"linkbtn\">Try again</button></p>`;": 1,
 "sink: pagestate.js | .innerHTML = failedHTML(\"This could not be read.\", msg);": 1,
 "sink: pagestate.js | .innerHTML = failedHTML(\"This page could not be opened.\", msg);": 1,
 "sink: palette.js | .innerHTML = h; palSel = 0; markPal();": 1,

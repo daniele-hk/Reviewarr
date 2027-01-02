@@ -6,9 +6,9 @@
    ====================================================================== */
 const SIM_KIND = { movie: "Movie", show: "Show" };
 async function loadSimilar(key) {
-  let r;
-  try { r = await api("/api/similar?key=" + encodeURIComponent(key)); } catch (e) { return; }
+  const r = await api("/api/similar?key=" + encodeURIComponent(key));
   const box = $("simbox"); if (!box || !T || T.key !== key) return;
+  if (r.ok === false) return partFailed(box, "More like this", () => loadSimilar(key));   // pagestate.js
   const items = (r && r.ok && r.items) || [], outside = (r && r.ok && r.outside) || [];   // 0.8.7: outside = TMDB's, not in the library
   if (!items.length && !outside.length) { box.innerHTML = ""; return; }
   box.innerHTML = `<div class="h2" style="margin-top:34px">More like this</div>` +

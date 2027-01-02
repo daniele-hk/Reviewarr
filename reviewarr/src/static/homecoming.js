@@ -33,6 +33,7 @@ function wireUpList() {
   const box = $("uplist"), bar = $("uparr"); if (!box || !bar) return;
   const rows = [...box.children];
   const update = () => {
+    if (!box.isConnected) return;   // the page was left while this was waiting
     const below = rows.filter(r => r.offsetTop + r.offsetHeight > box.scrollTop + box.clientHeight + 2).length;
     const above = rows.filter(r => r.offsetTop < box.scrollTop - 2).length;
     bar.hidden = box.scrollHeight <= box.clientHeight + 2;

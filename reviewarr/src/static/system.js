@@ -107,7 +107,7 @@ function actStart() {
     t.disabled = true;
     if (t.dataset.pzon) { ACT.ask = ""; r = await api(`/api/admin/activity/${encodeURIComponent(t.dataset.pzon)}/pause`, { on: true }); if (r.ok) toast("Paused until you resume it"); }
     else if (t.dataset.pz) { r = await api(`/api/admin/activity/${encodeURIComponent(t.dataset.pz)}/pause`, { on: false }); if (r.ok) toast("Resumed"); }
-    else if (t.dataset.run) { r = await api(`/api/admin/activity/${encodeURIComponent(t.dataset.run)}/run`, {}); toast(r.msg || (r.ok ? "Started" : "Could not start it"), !r.ok); if (r.ok) poll(); }
+    else if (t.dataset.run) { r = await api(`/api/admin/activity/${encodeURIComponent(t.dataset.run)}/run`, {}); toast(r.msg || (r.ok ? "Started" : "Could not start it"), !r.ok); if (r.ok) poll(); else t.disabled = false; }
     if (r && r.ok === false && !t.dataset.run) toast(r.msg || "Could not change it", true);
     actLoad();
   };

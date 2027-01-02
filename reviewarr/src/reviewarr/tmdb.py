@@ -10,6 +10,7 @@ from .util import urlopen as _urlopen
 from datetime import datetime, timedelta, timezone
 
 from .secretbox import get_secret
+from .tidy import TMDB, tidy
 from .util import TMDB_PATH, now, read_json, safe_error, write_json
 
 tmdb_cache = {"shows": {}, "last_run": None, "error": ""}
@@ -35,7 +36,10 @@ def tmdb_get(path, **params):
         params["api_key"] = k
     url = "https://api.themoviedb.org/3%s?%s" % (path, urllib.parse.urlencode(params))
     with _urlopen(urllib.request.Request(url, headers=headers), timeout=20) as r:
-        return json.load(r)
+        d = json.load(r)
+    if not isinstance(d, dict):
+        raise ValueError("TMDB: unexpected answer")
+    return tidy(d, TMDB)
 
 
 # --------------------------------------------------------------------------
@@ -643,6 +647,7 @@ def person_search(name):
         rows = tmdb_get("/search/person", query=name[:80], include_adult="false").get("results") or []
     except Exception:  # noqa: BLE001
         return {}
+    rows = [r for r in rows if r.get("id")]
     exact = [r for r in rows if (r.get("name") or "").lower() == name.lower()] or rows
     p = {"id": exact[0]["id"], "name": exact[0].get("name") or name, "photo": exact[0].get("profile_path") or "",
          "dept": exact[0].get("known_for_department") or ""} if exact else {}
@@ -709,7 +714,7 @@ def _genre_map():
     if _genres["map"] and _time.time() - _genres["at"] < 7 * 86400:
         return _genres["map"]
     try:
-        _genres["map"] = {g["id"]: g["name"] for g in tmdb_get("/genre/movie/list", language="en-US").get("genres") or []}
+        _genres["map"] = {g["id"]: g["name"] for g in tmdb_get("/genre/movie/list", language="en-US").get("genres") or [] if g.get("id")}
         _genres["at"] = _time.time()
     except Exception:  # noqa: BLE001
         pass

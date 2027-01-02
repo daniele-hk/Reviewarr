@@ -3,6 +3,7 @@
    How: when something opens, a marked step with the same address goes on the browser's history; Back uses that step up
    and lands here. Closed in any other way, the step stays and is used again by the next window, or skipped by the next
    Back (nothing goes back by itself, so a link pressed in a window is never undone).
+   0.9.9, the computer: Back changes the page, and the windows and menus that belonged to the one left close with it.
    Loads after the files of the windows; their own functions close them. The computer keeps the browser's Back.
    ====================================================================== */
 "use strict";
@@ -40,6 +41,11 @@
     else history.back();   // the window was already closed: the step is skipped, Back does what it always does
   });
   window.addEventListener("hashchange", () => { on = marked(); });
+  if (window.navigation) navigation.addEventListener("navigate", e => {
+    if (e.navigationType !== "traverse" || phone() || new URL(e.destination.url).hash === location.hash) return;
+    closeMeMenu();
+    for (let n = LAYERS.length, l; n-- && (l = top());) l[1]();
+  });
   const eye = new MutationObserver(look);
   eye.observe(document.body, { childList: true });
   eye.observe(document.body, { subtree: true, attributes: true, attributeFilter: ["class", "hidden"] });

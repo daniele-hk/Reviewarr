@@ -329,7 +329,11 @@ async function renderReviewButtons(fresh) {
     const now = await api("/api/me/review-buttons");
     if (now.buttons) RB = now;
     const r = now.buttons ? await api("/api/me/review-buttons", make()) : now;
-    if (!r.ok) { const m = $("rb-msg"); if (m) m.textContent = r.msg || "Could not save"; else toast(r.msg || "Could not save", true); return false; }
+    if (!r.ok) {   // under the form when it is open, else in the toast: the form is folded most of the time. A refused choice goes back to what is saved
+      const m = $("rb-msg");
+      if (m && m.closest("details").open) m.textContent = r.msg || "Could not save"; else { toast(r.msg || "Could not save", true); renderReviewButtons(false); }
+      return false;
+    }
     RB = Object.assign(RB, r); renderReviewButtons(false); toast("Review buttons saved"); return true;
   });
   const custom = () => RB.buttons.filter(b => !b.builtin).map(b => ({ id: b.id, name: b.name, url: b.url, sections: b.sections }));

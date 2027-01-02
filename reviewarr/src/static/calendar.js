@@ -102,7 +102,8 @@ async function calDraw(arg) {
   let body, title;
   if (mode === "day") {
     const k = isoDay(calDay), evs = byDay[k] || [];
-    title = calDay.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    const short = innerWidth < 820 ? "short" : "long";   // the phone: the whole date on its line
+    title = calDay.toLocaleDateString(undefined, { weekday: short, day: "numeric", month: short, year: "numeric" });
     const nxt = events.find(e => e.date > k), nMovies = evs.filter(e => e.kind === "movie").length;
     const sum = [[nMovies, plural(nMovies, "movie")], [evs.length - nMovies, plural(evs.length - nMovies, "show")],
       [evs.filter(e => e.followed).length, "followed"], [evs.filter(e => e.have).length, "in your library"]]
@@ -112,7 +113,7 @@ async function calDraw(arg) {
         ${nxt ? `Next release: <a href="#/calendar/${esc(nxt.date)}">${esc(parseDay(nxt.date).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "short" }))} · ${esc(nxt.title)}</a>` : '<span class="muted">Nothing else in the next 30 days.</span>'}</div>`;
   } else if (mode === "week") {
     const end = new Date(startDay); end.setDate(end.getDate() + 6);
-    title = startDay.toLocaleDateString(undefined, { day: "numeric", month: "short" }) + " to " + end.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+    title = startDay.toLocaleDateString(undefined, { day: "numeric", month: "short" }) + " to " + end.toLocaleDateString(undefined, innerWidth < 820 ? { day: "numeric", month: "short" } : { day: "numeric", month: "short", year: "numeric" });
     body = `<div class="week">${[...Array(7)].map((_, i) => { const d = new Date(startDay); d.setDate(d.getDate() + i); const k = isoDay(d), evs = byDay[k] || [];
       const h = `${d.toLocaleDateString(undefined, { weekday: "short" })}<b>${d.getDate()}</b>`;
       return `<div class="wcol ${k === today ? "today" : ""}"><h5>${k >= today ? `<a href="#/calendar/${k}" title="Open this day">${h}</a>` : h}</h5>${evs.map(weekCard).join("") || '<div class="small dim">Nothing</div>'}</div>`; }).join("")}</div>`;

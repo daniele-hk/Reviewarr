@@ -23,6 +23,11 @@ function boxFailed(box, msg, again) {
   box.innerHTML = failedHTML("This could not be read.", msg);
   box.querySelector("#pgagain").onclick = again;
 }
+/* a part further down a title page (Cast, More like this) that did not come: one quiet line under its name, the rest of the page is fine */
+function partFailed(box, name, again) {
+  box.innerHTML = `<div class="h2" style="margin-top:34px">${esc(name)}</div><p class="small muted" style="margin:-4px 0 0">This could not be read. <button type="button" class="linkbtn">Try again</button></p>`;
+  box.querySelector("button").onclick = e => { e.target.disabled = true; again(); };
+}
 /* "The Bear (2022) · Reviewarr": the open tabs and the browser's history can be told apart */
 function tabName() {
   const h = page.querySelector("h1"), home = !current || current === "home";
