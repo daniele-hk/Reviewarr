@@ -70,12 +70,15 @@ function wireNotifyRules() {
   // 0.8.10: no On switch: a notice is on while at least one place is ticked (the bell or a channel), off with none
   document.querySelectorAll("[data-nc],[data-napp]").forEach(b => b.onclick = e => {
     e.stopPropagation();
-    const k = b.closest("[data-rch]").dataset.rch, r = NOTIF.rules[k], ids = NOTIF.channels.filter(c => c.enabled !== false).map(c => c.id);
-    let app = !!r.on && r.app !== false;
-    let cur = !r.on ? [] : (r.channels || ["*"]).includes("*") ? ids.slice() : (r.channels || []).filter(x => ids.includes(x));
-    if (b.dataset.napp) app = !app;
-    else { const id = Number(b.dataset.nc); cur = cur.includes(id) ? cur.filter(x => x !== id) : cur.concat(id); }
-    const on = app || cur.length > 0;
-    saveRules({ [k]: { on, app, channels: ids.length && ids.every(x => cur.includes(x)) ? ["*"] : cur } });
+    const k = b.closest("[data-rch]").dataset.rch;
+    inLine(() => {
+      const r = NOTIF.rules[k], ids = NOTIF.channels.filter(c => c.enabled !== false).map(c => c.id);
+      let app = !!r.on && r.app !== false;
+      let cur = !r.on ? [] : (r.channels || ["*"]).includes("*") ? ids.slice() : (r.channels || []).filter(x => ids.includes(x));
+      if (b.dataset.napp) app = !app;
+      else { const id = Number(b.dataset.nc); cur = cur.includes(id) ? cur.filter(x => x !== id) : cur.concat(id); }
+      const on = app || cur.length > 0;
+      return saveRules({ [k]: { on, app, channels: ids.length && ids.every(x => cur.includes(x)) ? ["*"] : cur } });
+    });
   });
 }

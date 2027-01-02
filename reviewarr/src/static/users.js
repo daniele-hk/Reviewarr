@@ -35,6 +35,8 @@ function aiHostsPanel(rows) {
 
 async function setUsers() {
   const [u, ah] = await Promise.all([api("/api/users"), api("/api/ai-hosts")]);
+  if (!setHere("users")) return;
+  if (!u.users) return boxFailed(sbox(), u.msg, setUsers);
   const AIN = { anthropic: "Anthropic", openai: "OpenAI", gemini: "Gemini", compatible: "OpenAI compatible" };
   const ownAi = x => `<div class="uc">Own AI: ${(x.own_ai || []).length ? `<b>${esc(x.own_ai.map(p => AIN[p] || p).join(", "))}</b>` : "none"}${x.shared_drafts ? esc(" · shared keys: " + plural(x.shared_drafts, "draft") + " this month") : ""}${u.ai_limit && x.role !== "admin" && x.shared_drafts >= u.ai_limit ? ' <span class="pill warn" style="font-size:10px">limit reached</span>' : ""}</div>`;
   const seen = x => {   // 0.7.4: last sign-in, to the day

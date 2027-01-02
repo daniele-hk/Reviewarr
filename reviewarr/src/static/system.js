@@ -118,6 +118,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && $(
 /* Settings › System: the picture caches, and the developer's panel when the server sends its numbers */
 function bytes(n) { return n >= 1e9 ? (n / 1e9).toFixed(2) + " GB" : n >= 1e6 ? (n / 1e6).toFixed(1) + " MB" : n >= 1e3 ? Math.round(n / 1e3) + " KB" : (n || 0) + " B"; }
 async function setSystem() {
+  if (!setHere("system")) return;
   /* 0.8.12: Background activity shows at once; the rest waits for /api/system, which reads every cache folder */
   if (!$("actbox")) {
     sbox().innerHTML = `<div class="panel" id="updbox" style="max-width:1100px"><h3>Version and updates</h3><div class="small muted">Reading…</div></div><div class="panel actp" id="actbox" style="max-width:1100px"><div class="small muted">Loading background activity…</div></div><div id="sysrest"><div class="panel" style="max-width:1100px"><div class="small muted">Reading the caches…</div></div></div>`;
@@ -125,6 +126,7 @@ async function setSystem() {
     setUpdates();   // updates.js
   }
   const j = await api("/api/system");
+  if (!setHere("system")) return;
   if (!$("sysrest")) return;   // the page changed meanwhile
   if (!j.caches) return boxFailed($("sysrest"), j.msg, setSystem);
   const totalCache = (j.caches || []).reduce((a, x) => a + x.bytes, 0), totalFiles = (j.caches || []).reduce((a, x) => a + x.files, 0);

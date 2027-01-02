@@ -64,7 +64,7 @@ function inviteSomeone(st = {}) {
     <details class="invmore" ${esc(st.admin || st.own ? "open" : "")}><summary>More options</summary>
       <label class="invopt"><input type="checkbox" id="iv-admin" ${esc(st.admin ? "checked" : "")}> Make them an admin: they manage settings and integrations</label>
       <label class="invopt"><input type="checkbox" id="iv-own" ${esc(st.own ? "checked" : "")}> No link: I give them a first password, and they choose their own when they sign in</label>
-      <div id="iv-pwbox" ${esc(st.own ? "" : "hidden")}><input type="password" id="iv-pass" placeholder="First password" autocomplete="new-password" style="width:100%"><div class="small muted">${esc(PW_HINT)}.</div></div></details>
+      <div id="iv-pwbox" ${esc(st.own ? "" : "hidden")}><input type="password" id="iv-pass" placeholder="First password" autocomplete="new-password" style="width:100%"><input type="password" id="iv-pass2" placeholder="First password again" autocomplete="new-password" style="width:100%;margin-top:8px"><div class="small muted">${esc(PW_HINT)}.</div></div></details>
     <div class="msg" id="iv-msg">${esc(st.msg || "")}</div>
     <div class="row"><span class="sp"></span><button type="button" class="btn-g" id="iv-no">Cancel</button><button class="btn-p" type="submit" id="iv-go">${esc(st.own ? "Add user" : "Create invite")}</button></div></form>`);
   setTimeout(() => { if ($("iv-name")) $("iv-name").focus(); }, 30);
@@ -74,6 +74,7 @@ function inviteSomeone(st = {}) {
     e.preventDefault();
     const now = { name: $("iv-name").value.trim(), admin: $("iv-admin").checked, own: $("iv-own").checked };
     const body = { username: now.name, role: now.admin ? "admin" : "user" };
+    if (now.own && $("iv-pass").value !== $("iv-pass2").value) { $("iv-msg").textContent = "The two passwords are different"; return; }
     if (now.own) body.password = $("iv-pass").value; else body.invite = true;
     $("iv-go").disabled = true;
     if (now.admin) {

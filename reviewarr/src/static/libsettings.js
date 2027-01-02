@@ -51,7 +51,7 @@ function libServersWire(s) {
   const sch = s.schedule, names = (s.library || {}).names || SERVER_NAMES;
   $("lib-primary").onchange = async () => {
     const r = await api("/api/settings/schedule", { enabled: sch.enabled, mode: sch.mode, cron: sch.cron, include_episodes: sch.include_episodes, primary: $("lib-primary").value });
-    toast(r.ok ? "Saved · applies at the next scan" : r.msg, !r.ok); if (r.ok) setLibrary();
+    toast(r.ok ? "Saved · applies at the next scan" : r.msg, !r.ok); if (r.ok) setLibrary(); else if ($("lib-primary")) $("lib-primary").value = (s.library || {}).primary;   // what is saved, not what was picked
   };
   box.querySelectorAll("[data-forget]").forEach(b => b.onclick = async () => {
     const id = b.dataset.forget, n = names[id] || id;
@@ -73,6 +73,7 @@ async function refreshScanHistory() {
 }
 async function setLibrary() {
   const [s, h] = await Promise.all([api("/api/settings"), api("/api/scan-history")]);
+  if (!setHere("library", "artwork")) return;
   const sch = s.schedule, mb = (s.images.bytes / 1048576).toFixed(1), prev = s.images.prev_sources || [];
   // 0.8.17: label | control rows; switches and the frequency save at once, the cron text has its own Save
   const modes = Object.keys(MODES).filter(k => k !== "cron" || s.cron_available);
@@ -101,10 +102,18 @@ async function setLibrary() {
   filedeletePanel();   // serverwatch.js (0.8.10): Delete from title pages
   libServersWire(s);
   const mode = () => ($("a-mode").querySelector(".on") || {}).dataset?.m || "24h";
+  const scanBack = () => {   // not saved: the switches go back to what is saved (a schedule being typed stays)
+    if (!$("a-on")) return;
+    ["a-on", "a-ep"].forEach(id => { $(id).checked = $(id).defaultChecked; });
+    document.querySelectorAll("[data-scansrv]").forEach(x => { x.checked = x.defaultChecked; });
+    if (mode() === "cron") return;
+    $("a-mode").querySelectorAll("[data-m]").forEach(x => x.classList.toggle("on", x.dataset.m === sch.mode));
+    $("a-cronbox").hidden = sch.mode !== "cron";
+  };
   const saveScan = async () => { const srv = [...document.querySelectorAll("[data-scansrv]")];
     if (srv.length && !srv.some(x => x.checked)) { $("a-msg").textContent = "Choose at least one media server"; return; }
     const r = await api("/api/settings/schedule", Object.assign({ enabled: $("a-on").checked, mode: mode(), cron: $("a-cron").value, include_episodes: $("a-ep").checked },
-      srv.length ? { servers: srv.filter(x => x.checked).map(x => x.dataset.scansrv) } : {})); if (!r.ok) { $("a-msg").textContent = r.msg; return; } toast("Saved"); setLibrary(); };
+      srv.length ? { servers: srv.filter(x => x.checked).map(x => x.dataset.scansrv) } : {})); if (!r.ok) { if ($("a-msg")) $("a-msg").textContent = r.msg || "Could not save"; else toast(r.msg || "Could not save", true); scanBack(); return; } toast("Saved"); setLibrary(); };
   $("a-mode").onclick = e => { const m = e.target.closest("[data-m]"); if (!m) return;
     $("a-mode").querySelectorAll("[data-m]").forEach(x => x.classList.toggle("on", x === m));
     $("a-cronbox").hidden = m.dataset.m !== "cron";

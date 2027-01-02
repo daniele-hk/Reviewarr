@@ -181,7 +181,7 @@ async function udDiscover() {
   const [d, o] = await Promise.all([api("/api/users/discover"), api("/api/requests/options")]);
   if (!$("udsc")) return;
   if (!d.ok) { box.innerHTML = `<div class="small muted">${esc(d.msg || "Discover settings could not be loaded")}</div>`; return; }
-  udData = { d, o: o && o.ok ? o : {} };
+  udData = { d, o: o && o.ok ? o : { lost: true } };
   const qName = (kind, q) => {
     const app = kind === "movie" ? "radarr" : "sonarr", list = ((udData.o[app] || {}).profiles) || [];
     const id = (q && q.profile) || 0;
@@ -204,7 +204,10 @@ function udEdit(name) {
   if (!def && !u) return;
   const p = def ? d.defaults : u.perms, q = def ? d.quality_defaults : (u.quality || {});
   const sel = (kind, cur) => {
-    const app = kind === "movie" ? "radarr" : "sonarr", O = o[app] || { profiles: [], roots: [] };
+    const app = kind === "movie" ? "radarr" : "sonarr", O = { profiles: ((o[app] || {}).profiles || []).slice(), roots: ((o[app] || {}).roots || []).slice() };
+    // 0.9.9: what is set now is always among the choices, also when Radarr / Sonarr did not answer: Save never changes it by itself
+    if (cur && cur.profile && !O.profiles.some(x => x.id === cur.profile)) O.profiles.unshift({ id: cur.profile, name: "Profile " + cur.profile });
+    if (cur && cur.root && !O.roots.some(x => x.path === cur.root)) O.roots.unshift({ path: cur.root });
     const first = def ? (kind === "anime" ? '<option value="0">Same as shows</option>' : '<option value="0">Choose…</option>') : '<option value="0">Same as the defaults</option>';
     return `<div class="row" style="gap:8px"><select data-qp="${esc(kind)}">${first}${O.profiles.map(x => `<option value="${esc(x.id)}" ${esc(cur && cur.profile === x.id ? "selected" : "")}>${esc(x.name)}</option>`).join("")}</select>
       <select data-qr="${esc(kind)}"><option value="">${esc(def ? "Choose a folder…" : "Same as the defaults")}</option>${O.roots.map(x => `<option value="${esc(x.path)}" ${esc(cur && cur.root === x.path ? "selected" : "")}>${esc(x.path)}</option>`).join("")}</select></div>`;
@@ -217,6 +220,7 @@ function udEdit(name) {
         ? `<span class="small" style="color:var(--bad)">${esc("Paused" + (u.paused_until && u.paused_until !== "forever" ? " until " + fmtDate(u.paused_until) : ""))}</span><button type="button" class="btn-g btn-s" id="ud-resume">Resume</button>`
         : '<select id="ud-days"><option value="forever">Until I lift it</option><option value="7">7 days</option><option value="30">30 days</option></select><button type="button" class="btn-g btn-s btn-d" id="ud-pause">' + ico("pause") + ' Pause requests</button>'}</div>`}
     </div><div><h4 style="margin-top:0">Quality</h4><p class="small muted" style="margin-top:0">Read from Radarr / Sonarr.</p>
+      ${rcLost(o) ? `<p class="small" style="color:var(--bad)">${esc("Radarr or Sonarr did not answer: quality and folder stay as they are.")}</p>` : ""}
       <div class="small">Movies · Radarr</div>${sel("movie", q.movie)}<div class="small" style="margin-top:10px">Shows · Sonarr</div>${sel("show", q.show)}
       <div class="small" style="margin-top:10px">Anime · Sonarr</div>${sel("anime", q.anime)}
       ${def ? "" : `<h4>${esc(name + "'s lists")}</h4><p class="small muted" style="margin-top:0">${esc("Read only: " + name + " adds and edits them in Media hub › My lists. Suspend stops the requests from a list until you resume it; " + name + " sees your reason and can fix the list meanwhile.")}</p><div id="ud-lists">${udListsHTML(u.lists || [])}</div>`}</div></div>

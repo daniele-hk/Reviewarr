@@ -227,7 +227,10 @@ function wireDrawer(s, it) {
   const box = $("drawer"); if (!box) return;
   if (AI_IDS.includes(it.id)) wireModels(box, it, s);
   wireClear(box, setIntegrations);
-  const msg = (t, cls) => { const m = $("dr-msg"); m.textContent = t; m.className = "tmsg " + (cls || ""); };
+  const msg = (t, cls) => {   // the window may be closed, or another service's: a refusal is said anyway
+    const m = box.isConnected && $("dr-msg");
+    if (m) { m.textContent = t; m.className = "tmsg " + (cls || ""); } else if (cls === "bad") toast(it.name + ": " + t, true);
+  };
   $("dr-test").onclick = async () => {
     const b = $("dr-test"); b.className = "btest"; b.textContent = "Testing…"; b.disabled = true;
     let r = await api("/api/integrations/test", Object.assign({ service: it.id }, collect(box)));
@@ -239,7 +242,7 @@ function wireDrawer(s, it) {
     msg(r.msg || "", r.ok ? "ok" : "bad");
     if (r.ok && box._models) box._models(true);   // a key that works: its models fill the menu
   };
-  $("dr-save").onclick = async () => {
+  $("dr-save").onclick = () => rqOnce($("dr-save"), async () => {
     let confirmed = {};
     let r = await api("/api/settings/integrations", collect(box));
     if (r.reauth) {
@@ -253,8 +256,9 @@ function wireDrawer(s, it) {
       r = same || other ? await api("/api/settings/integrations", Object.assign(collect(box), confirmed, { silo_same: !!same })) : { ok: false, msg: "Not saved" };
     }
     if (!r.ok) { msg(r.msg || "Could not save", "bad"); return; }
-    toast(it.name + " saved"); poll(); setIntegrations();
-  };
+    toast(it.name + " saved"); poll();
+    if (box.isConnected || !integOpen) setIntegrations();   // not over what is being typed for another service
+  });
   $("dr-close").onclick = () => { integOpen = ""; setIntegrations(true); };
   // a changed field means a new test: the old ✓ / ✗ goes away
   box.querySelectorAll("input").forEach(i => i.addEventListener("input", () => { const b = $("dr-test"); b.className = "btest"; b.textContent = "Test"; msg(""); }));
@@ -262,7 +266,7 @@ function wireDrawer(s, it) {
   if ($("tt-cfg")) $("tt-cfg").onclick = async () => { const r = await api("/api/tautulli/config", { user_id: $("tt-user").value, scan_on_new: $("tt-scan").checked }); msg(r.ok ? "Options saved." : r.msg, r.ok ? "ok" : "bad"); };
   if ($("tt-sync")) $("tt-sync").onclick = async () => { const r = await api("/api/tautulli/sync", {}); msg(r.ok ? "Syncing in the background." : r.msg, r.ok ? "ok" : "bad"); };
   if ($("tt-full")) $("tt-full").onclick = async () => { const r = await api("/api/tautulli/sync", { full: true }); msg(r.ok ? "Full resync started in the background." : r.msg, r.ok ? "ok" : "bad"); };
-  if ($("ai-share")) $("ai-share").onchange = async e => { const r = await api("/api/settings/ai-share", { share: e.target.checked }); toast(r.ok ? (r.share ? "AI keys shared with the other users" : "AI keys no longer shared") : r.msg, !r.ok); if (r.ok) { s.ai_share = r.share; $("ai-lim").hidden = !r.share; } };
+  if ($("ai-share")) $("ai-share").onchange = async e => { const r = await api("/api/settings/ai-share", { share: e.target.checked }); toast(r.ok ? (r.share ? "AI keys shared with the other users" : "AI keys no longer shared") : r.msg, !r.ok); if (r.ok) { s.ai_share = r.share; if ($("ai-lim")) $("ai-lim").hidden = !r.share; } else e.target.checked = !!s.ai_share; };
   if ($("ai-limit")) $("ai-limit").onchange = async e => {   // 0.7.4: the monthly limit, saved as soon as it changes
     const r = await api("/api/settings/ai-share", { limit: e.target.value });
     toast(r.ok ? (r.limit ? "At most " + plural(r.limit, "draft") + " a month for each user" : "No monthly limit") : r.msg, !r.ok);
@@ -318,11 +322,17 @@ function wireDrawer(s, it) {
   }
   if ($("rx-save")) {
     api("/api/" + it.id + "/options").then(o => {
-      if (!o.ok) { $("rx-p").innerHTML = $("rx-r").innerHTML = `<option>${esc(it.name)} cannot be reached</option>`; return; }
+      if (!box.isConnected) return;
+      if (!o.ok) {   // 0.9.9: nothing to choose from: Save stays off, so the quality and the folder already saved are kept
+        $("rx-p").innerHTML = $("rx-r").innerHTML = `<option>${esc(it.name)} cannot be reached</option>`;
+        $("rx-p").disabled = $("rx-r").disabled = true; return;
+      }
+      $("rx-save").disabled = false;
       $("rx-s").checked = o.search;   // 0.8.7: only admins add (who stays "admin")
       $("rx-p").innerHTML = o.profiles.map(p => `<option value="${esc(p.id)}" ${esc(p.id === o.profile ? "selected" : "")}>${esc(p.name)}</option>`).join("");
       $("rx-r").innerHTML = o.roots.map(r => `<option value="${esc(r.path)}" ${esc(r.path === o.root ? "selected" : "")}>${esc(r.path)}</option>`).join("");
     });
+    $("rx-save").disabled = true;   // until the choices are read
     $("rx-save").onclick = async () => {
       const r = await api("/api/" + it.id + "/add-settings", { who: $("rx-who").value, profile: Number($("rx-p").value) || 0, root: $("rx-r").value, search: $("rx-s").checked });
       msg(r.ok ? "Options saved." : r.msg, r.ok ? "ok" : "bad");

@@ -30,6 +30,14 @@ function tabName() {
   document.title = (name ? String(name).replace(/\s+/g, " ").trim().slice(0, 120) + " · " : "") + "Reviewarr";
 }
 
+/* 0.9.9: an answer that arrives late. A section of Settings is drawn only while it is the one open */
+const setHere = (...k) => !!setTab && k.includes(setTab.k) && !!$("sbox");
+/* something is being written on a title page: it is not drawn again under the user's hands */
+const titleBusy = () => !!(QN.open || (E && (E.dirty || E.tab === "edit")));
+/* choices pressed one after the other: each save waits for the one before and starts from what that one left */
+let saveLine = Promise.resolve();
+const inLine = fn => (saveLine = saveLine.then(fn, fn));
+
 /* a change made with a click: true when the server took it, else it says why nothing changed */
 async function took(path, data, msg) {
   const r = await api(path, data);

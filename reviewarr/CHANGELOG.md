@@ -33,6 +33,12 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - Updated components.
 
 ### Fixed
+- **Settings**: a save that takes a while no longer draws its section over the one you opened meanwhile. A switch or a choice that could not be saved goes back to what is saved. The refusal of a service is said also when its window is closed.
+- **Changing a password**, or choosing the first one of a new user, asks for it twice. *Sign-in & security* says when it could not be read (it looked as if two-factor authentication were off).
+- **Radarr and Sonarr**: while they do not answer, saving a user's requests or the default options keeps the quality and the folder (they were lost).
+- **Title page**: *Mark watched*, a match or a move that ends late no longer closes the review you are writing or draws over another page. *Move to Movies* and *Move to Anime* show the change at once, and can always be undone.
+- **Following** and **Notifications**: choices pressed quickly one after the other are all kept (the second undid the first).
+- **Event log**: the search no longer repeats letters while you type.
 - **Media hub**: an answer that arrives late no longer brings you back from another page, and a section that could not be read has *Try again*. *Approve all* uses the quality picked in each card and asks first. The small window of *Decline* stays inside the screen and open while you write.
 - **My lists**: changing a list while Radarr or Sonarr does not answer keeps its quality and folder (they went back to the default).
 - **Imports**: one lost answer no longer goes back to *Choose a file*, so the columns and the titles you wrote stay. With *Choose one by one* the button counts what really comes in, and the last choice says so. A column called *Title of review* is recognised.

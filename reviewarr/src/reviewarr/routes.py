@@ -20,7 +20,7 @@ from .library import is_plex, media_configured, personal, plex_eps_seen, plex_wa
 from .auth import admin_required, is_admin, outbound, outbound_slot, owner, tmdb_often, too_often
 from .logs import log
 from .db import REVIEW_COLS, db, get_review, review_rows, tag_map
-from .library import any_item, marks
+from .library import any_item, kind_overrides, marks
 from .library import (brief, children, crumbs_of, find, genres_of, img_url, is_told, lib, links_of, new_keys, own_backdrop, reviewed_map,
                       scan_age, scan_state, stale, start_scan, status_of)
 from .settings import load_settings
@@ -726,7 +726,7 @@ def api_item():
     fb = _tmdb_fallback(item, show, bool(summary), bool(genres_of(item)), bool(minutes))   # 0.8.14: TMDB when the servers gave none
     if item["level"] in ("movie", "show"):   # 0.8.19: then OMDb, for what TMDB did not give either
         fb = {**omdb.fallback(item), **{k: v for k, v in fb.items() if v}}
-    return jsonify(in_library=True, external=bool(item.get("external")), discover=bool(item.get("discover")), key=item["key"], level=item["level"], label=item["label"], title=item["title"], ref=item["ref"],
+    return jsonify(in_library=True, moved=item["key"] in kind_overrides(), external=bool(item.get("external")), discover=bool(item.get("discover")), key=item["key"], level=item["level"], label=item["label"], title=item["title"], ref=item["ref"],
                    year=item.get("year") or fb.get("year"), imdb=item.get("imdb"), links=links, genres=genres_of(item) or fb.get("genres") or [],
                    summary=summary or fb.get("summary", ""),
                    status=status_of(item), eps_total=item.get("eps_total"), eps_seen=plex_eps_seen(item),

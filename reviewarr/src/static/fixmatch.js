@@ -17,8 +17,8 @@ function wireFixMatch() {
   if ($("fixmatch")) $("fixmatch").onclick = e => { e.preventDefault(); fixMatchModal(T); };
   if ($("fixundo")) $("fixundo").onclick = async e => {
     e.preventDefault();
-    const r = await api("/api/match/fix", { key: T.key, reset: true });
-    if (r.ok) { toast("Back to the server's details"); route()   /* not soft: a soft route never redraws a title page */; } else toast(r.msg || "Could not change it", true);
+    const still = pageStill(), r = await api("/api/match/fix", { key: T.key, reset: true });
+    if (r.ok) { toast("Back to the server's details"); if (still()) route()   /* not soft: a soft route never redraws a title page */; } else toast(r.msg || "Could not change it", true);
   };
 }
 function fixMatchModal(j) {
@@ -48,9 +48,10 @@ function fixMatchModal(j) {
   $("fx-save").onclick = async () => {
     if (!found) return;
     $("fx-save").disabled = true;
-    const r = await api("/api/match/fix", { key: j.key, q: $("fx-q").value.trim(), kind, anime });
-    if (!r.ok) { $("fx-msg").textContent = r.msg || "Could not save it"; $("fx-save").disabled = false; return; }
-    closeModal(); toast("Match saved: kept across scans"); route();
+    const still = pageStill(), r = await api("/api/match/fix", { key: j.key, q: $("fx-q").value.trim(), kind, anime });
+    if (!r.ok) { if ($("fx-msg")) { $("fx-msg").textContent = r.msg || "Could not save it"; $("fx-save").disabled = false; } else toast(r.msg || "Could not save it", true); return; }
+    if ($("fx-save")) closeModal();
+    toast("Match saved: kept across scans"); if (still()) route();
   };
   $("fx-q").focus();
 }
@@ -61,11 +62,14 @@ function malFixModal(item, after) {
     <div class="form"><div class="row"><input type="search" id="mf-q" value="${esc((j.show_title || j.show || j.title || "") + (j.level === "season" && j.season > 1 ? " Season " + j.season : ""))}" style="flex:1"><button id="mf-go">Search</button></div>
     <div id="mf-res" class="mfres"></div><div class="row small"><span class="muted">or the number in the MAL address</span><input type="text" id="mf-id" placeholder="52991" style="width:120px" inputmode="numeric"><button id="mf-set">Use it</button></div>
     <div class="row"><button class="btn-g" id="mf-none" title="Not anime, or MyAnimeList has no entry">Not on MyAnimeList</button>${manual ? '<button class="btn-g" id="mf-auto" title="Forget your choice: Reviewarr matches it again by itself">↺ Back to automatic</button>' : ""}<span class="sp"></span><button class="btn-g" id="mf-close">Close</button></div><div class="msg" id="mf-msg"></div></div>`);
-  const set = async id => {
-    const r = await api("/api/mal/match", { key: j.key, mal: id });
-    if (!r.ok) { $("mf-msg").textContent = r.msg || "Could not change it"; return; }
-    closeModal(); toast("Match saved"); if (after) after(); else route();
+  const save = async (what, said) => {
+    const still = pageStill(), r = await api("/api/mal/match", Object.assign({ key: j.key }, what));
+    if (!r.ok) { if ($("mf-msg")) $("mf-msg").textContent = r.msg || "Could not change it"; else toast(r.msg || "Could not change it", true); return; }
+    if ($("mf-msg")) closeModal();
+    toast(said); if (!still()) return;
+    if (after) after(); else route();
   };
+  const set = id => save({ mal: id }, "Match saved");
   const search = async () => {
     $("mf-res").innerHTML = '<div class="small muted">Searching…</div>';
     const r = await api("/api/mal/search?q=" + encodeURIComponent($("mf-q").value));
@@ -76,7 +80,7 @@ function malFixModal(item, after) {
   $("mf-res").onclick = e => { const b = e.target.closest("[data-id]"); if (b) set(Number(b.dataset.id)); };
   $("mf-set").onclick = () => { const v = Number(($("mf-id").value.match(/\d+/) || [])[0]); if (v) set(v); };
   $("mf-none").onclick = () => set(0);
-  if ($("mf-auto")) $("mf-auto").onclick = async () => { const r = await api("/api/mal/match", { key: j.key, reset: true }); if (!r.ok) { $("mf-msg").textContent = r.msg || "Could not change it"; return; } closeModal(); toast("Back to automatic"); if (after) after(); else route(); };
+  if ($("mf-auto")) $("mf-auto").onclick = () => save({ reset: true }, "Back to automatic");
   $("mf-close").onclick = closeModal;
   search();
 }

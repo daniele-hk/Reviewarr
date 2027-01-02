@@ -866,7 +866,7 @@ function sideHTML(j) {
     ${ratingsHTML(j)}
     ${m && m.id ? `<div class="match small muted">Matched to <b>${esc(m.title || "MAL " + m.id)}</b>${m.type ? " (" + esc(m.type) + (m.year ? ", " + esc(m.year) : "") + ")" : ""}${m.match === "manual" ? " · set by hand" : ""}${isAdmin() ? ` · <a class="score" href="#" id="malfix">Wrong match? Change it</a>` : ""}</div>` : ""}
     ${fixMatchHTML(j)}
-    ${isAdmin() && j.in_library && (j.level === "movie" || j.level === "show") && (j.anime || (j.genres || []).includes("Animation")) ? `<div class="match small muted">Listed in ${j.anime ? "Anime" : j.level === "movie" ? "Movies" : "Shows"} · <a class="score" href="#" id="kindfix">Move to ${j.anime ? (j.level === "movie" ? "Movies" : "Shows") : "Anime"}</a></div>` : ""}
+    ${isAdmin() && j.in_library && (j.level === "movie" || j.level === "show") && (j.anime || j.moved || (j.genres || []).includes("Animation")) ? `<div class="match small muted">Listed in ${j.anime ? "Anime" : j.level === "movie" ? "Movies" : "Shows"} · <a class="score" href="#" id="kindfix">Move to ${j.anime ? (j.level === "movie" ? "Movies" : "Shows") : "Anime"}</a></div>` : ""}
     ${j.in_library ? `<h4>Tags</h4><div class="tagrow" id="tagrow">${tagsHTML()}</div>` : ""}
     <h4 id="dethead" ${esc(details.length ? "" : "hidden")}>Details</h4><div class="kv" id="detkv">${detRowsHTML(details)}</div>
   </div><div class="panel dyk" id="dyk" hidden></div>`;
@@ -884,8 +884,12 @@ function wireSide() {
   watchlistButton(T);   // watchlist.js (0.8.14: the one watchlist button)
   if ($("kindfix")) $("kindfix").onclick = async e => {
     e.preventDefault();
-    const r = await api("/api/item/kind", { key: T.key, anime: !T.anime });
-    if (r.ok) { toast(r.anime ? "Moved to Anime" : "Moved to " + (T.level === "movie" ? "Movies" : "Shows")); route(true); } else toast(r.msg, true);
+    const t = T, still = pageStill(), r = await api("/api/item/kind", { key: t.key, anime: !t.anime });
+    if (!r.ok) { toast(r.msg || "Could not move it", true); return; }
+    toast(r.anime ? "Moved to Anime" : "Moved to " + (t.level === "movie" ? "Movies" : "Shows"));
+    libCache = { cat: null, items: [] };
+    if (!still()) return;
+    if (titleBusy()) t.anime = r.anime; else route();   // not soft: a soft route never redraws a title page
   };
   const row = $("tagrow"); if (!row) return;
   row.onclick = e => {
@@ -1366,10 +1370,11 @@ async function addToArr(app, x) {
   $("ra-no").onclick = closeModal;
   $("ra-ok").onclick = async () => {
     $("ra-ok").disabled = true;
-    const r = await api("/api/" + app + "/add", { id: chosen, profile: Number($("ra-p").value), root: $("ra-r").value, search: $("ra-s").checked, anime: !!x.anime });
-    if (!r.ok) { $("ra-msg").textContent = r.msg || "Could not add it"; $("ra-ok").disabled = false; return; }
-    closeModal(); toast(r.title + " added to " + NAME);
-    route();
+    const still = pageStill(), r = await api("/api/" + app + "/add", { id: chosen, profile: Number($("ra-p").value), root: $("ra-r").value, search: $("ra-s").checked, anime: !!x.anime });
+    if (!r.ok) { if ($("ra-msg")) { $("ra-msg").textContent = r.msg || "Could not add it"; $("ra-ok").disabled = false; } else toast(r.msg || "Could not add it", true); return; }
+    if ($("ra-msg")) closeModal();
+    toast(r.title + " added to " + NAME);
+    if (still() && !titleBusy()) route();
   };
 }
 

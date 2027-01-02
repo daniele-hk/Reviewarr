@@ -5,6 +5,7 @@
    ====================================================================== */
 async function setSecurity() {
   const s = await api("/api/security");
+  if (!setHere("security")) return;
   const src = { file: "a separate read-only file (REVIEWARR_MASTER_KEY_FILE)", env: "a container variable (REVIEWARR_MASTER_KEY)", data: "the data folder (data/master.key)" }[s.master_source];
   sbox().innerHTML = `<div class="cols2"><div>
     <div class="panel"><h3>Hardening checklist</h3><p class="note">What Reviewarr can check from inside its container.</p>
@@ -26,30 +27,39 @@ async function setSecurity() {
   $("sbox").querySelector(".cols2 > div").insertAdjacentHTML("beforeend", `<div class="panel" style="margin-top:20px"><h3>Connection</h3>
     <div class="kv"><span>Your address, as Reviewarr sees it</span><span class="mono">${esc(cn.client || "")}</span><span>HTTPS</span><span>${cn.https ? '<span class="ok">yes</span> · the sign-in cookie only travels encrypted' : "no (fine at home or through Tailscale)"}</span></div>
     <p class="note" style="margin-top:10px">${proxyNote}</p><a class="learn" href="#/help/reverse-proxy">Using a reverse proxy →</a></div>`);
-  $("idle").onchange = async () => { const r = await api("/api/security/settings", { idle_days: Number($("idle").value) }); toast(r.ok ? "Saved" : r.msg, !r.ok); };
+  let idle = $("idle").value;   // what is saved
+  $("idle").onchange = async e => {
+    const v = e.target.value, r = await api("/api/security/settings", { idle_days: Number(v) });
+    if (r.ok) idle = v; else e.target.value = idle;
+    toast(r.ok ? "Saved" : r.msg || "Could not save", !r.ok);
+  };
   if ($("mk-open")) $("mk-open").onclick = () => masterKeyModal(true);
 }
 
 /* the event log (moved out of app.js in 0.8.17) */
 let logState = { cat: "", level: "", q: "" };
 const LOG_FIRST = 30;
+let logAsk = 0;
 async function setLogs(more) {
   const qs = "cat=" + logState.cat + "&level=" + logState.level + "&q=" + encodeURIComponent(logState.q) + (more ? "&before=" + more : "");
-  const r = await api("/api/logs?" + qs);
+  const n = ++logAsk, r = await api("/api/logs?" + qs);
+  if (n !== logAsk || !setHere("security")) return;   // a newer search, or another section
   if (!r.events) { if (more) toast(r.msg || "The log could not be read", true); else boxFailed($("evlog") || sbox(), r.msg, () => setLogs()); return; }
   const ev = r.events;
   // 0.8.17: the log opens short (30 events); Older events shows the rest of the page, then reads more
   const rows = ev.map((e, n) => `<div class="logrow lg-${esc(e.level)}" ${!more && n >= LOG_FIRST ? "hidden" : ""}><span class="muted">${esc(fmtWhen(e.at, true))}</span><span class="lv-${esc(e.level)}">${esc(e.level)}</span><span class="dim">${esc(e.cat)}</span><span class="m">${esc(e.msg)}</span><span class="dim">${esc(e.user || "")}${e.ip ? " · " + esc(e.ip) : ""}</span></div>`).join("");
   if (more) { $("logbox").insertAdjacentHTML("beforeend", rows); $("logmore").dataset.before = ev.length ? ev[ev.length - 1].id : ""; $("logmore").hidden = ev.length < 150; return; }
+  const q0 = $("lq2"), at = q0 && document.activeElement === q0 ? [q0.selectionStart, q0.selectionEnd] : null, typed = q0 ? q0.value : logState.q;   // the answer never changes what is being typed
   ($("evlog") || sbox()).innerHTML = `<div class="bar"><div class="chips" id="lcat">${[["", "Everything"], ["security", "Security"], ["app", "Activity"]].map(([k, l]) => `<span class="chip ${logState.cat === k ? "on" : ""}" data-k="${k}">${l}</span>`).join("")}</div>
       <div class="chips" id="llev">${[["", "All levels"], ["warn", "Warnings"], ["error", "Errors"]].map(([k, l]) => `<span class="chip ${logState.level === k ? "on" : ""}" data-k="${k}">${l}</span>`).join("")}</div>
-      <span class="sp"></span><input type="search" id="lq2" placeholder="Search…" value="${esc(logState.q)}"><button id="lref">${ico("scan")} Refresh</button></div>
+      <span class="sp"></span><input type="search" id="lq2" placeholder="Search…" value="${esc(typed)}"><button id="lref">${ico("scan")} Refresh</button></div>
     <div class="panel" style="padding:4px 6px" id="logbox">${rows || '<div class="empty" style="border:0">Nothing logged yet.</div>'}</div>
     <div style="text-align:center;margin-top:14px"><button id="logmore" data-before="${esc(ev.length ? ev[ev.length - 1].id : "")}" ${esc(ev.length < 150 && ev.length <= LOG_FIRST ? "hidden" : "")}>Older events</button></div>
     <p class="note" style="margin-top:10px">Kept for 90 days. Keys and tokens are removed from every message before it is stored.</p>`;
   $("lcat").onclick = e => { const c = e.target.closest("[data-k]"); if (c) { logState.cat = c.dataset.k; setLogs(); } };
   $("llev").onclick = e => { const c = e.target.closest("[data-k]"); if (c) { logState.level = c.dataset.k; setLogs(); } };
-  $("lq2").oninput = debounce(e => { logState.q = e.target.value; setLogs().then(() => { const n = $("lq2"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }); }, 350);
+  if (at) { $("lq2").focus({ preventScroll: true }); $("lq2").setSelectionRange(at[0], at[1]); }
+  $("lq2").oninput = debounce(e => { logState.q = e.target.value; setLogs(); }, 350);
   $("lref").onclick = () => setLogs();
   $("logmore").onclick = () => {
     const hid = [...$("logbox").querySelectorAll(".logrow[hidden]")];

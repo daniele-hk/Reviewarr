@@ -32,6 +32,7 @@ let NOTIF = null, chKind = "discord";
 async function setNotifications() {
   if (typeof notifyOpen !== "undefined") notifyOpen.clear();   // 0.8.10: every group of What to tell you starts closed
   NOTIF = await api("/api/notify");
+  if (!setHere("notifications")) return;
   if (NOTIF.login) return;
   if (!NOTIF.channels) return boxFailed(sbox(), NOTIF.msg, setNotifications);   // pagestate.js
   renderNotifications();

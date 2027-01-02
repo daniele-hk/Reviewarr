@@ -39,11 +39,12 @@ function dscButtonsHTML(j) {
 /* ＋ Add to my library, or the first gesture: the record of + Add a title, then its page (where the gesture goes on) */
 async function nyAdopt(j, watched, act) {
   const t = dscMineOf(j); if (!t) return;
-  const r = await api("/api/manual/add", { kind: t.kind, tmdb: t.tmdb, watched: watched || "" });
+  const still = pageStill(), r = await api("/api/manual/add", { kind: t.kind, tmdb: t.tmdb, watched: watched || "" });
   if (!r.ok) { toast(r.msg || "Not added", true); return; }
-  NY_NEXT = act ? { key: r.key, act } : null;
   if (typeof libCache !== "undefined") libCache = { cat: null, items: [] };
   toast(watched ? "Watched on " + fmtDate(watched + "T12:00:00") + " · in your Diary" : "In your library, only for you");
+  if (!still()) return;   // another page is open now: it stays
+  NY_NEXT = act ? { key: r.key, act } : null;
   trailMoved(r.key);   // jumpback.js: the same title at its own address, with the same way back
 }
 

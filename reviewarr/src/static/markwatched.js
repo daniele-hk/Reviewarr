@@ -28,6 +28,7 @@ document.addEventListener("click", async e => {
   const b = e.target.closest("#markw"); if (!b || typeof T === "undefined" || !T || !T.mark) return;
   const watched = !T.mark.watched;
   b.disabled = true;
+  const t = T, still = pageStill();
   const r = await api("/api/watchmark", { key: T.key, watched });
   b.disabled = false;
   if (!r.ok) { toast(r.msg || "Could not mark it", true); return; }
@@ -35,5 +36,7 @@ document.addEventListener("click", async e => {
   if (done.length) toast((watched ? "Marked watched " : "Marked unwatched ") + (done.join("") === "Reviewarr" ? "in Reviewarr" : "on " + joinNames(done)) + (bad.length ? " · " + bad.map(x => x.name + ": " + x.msg).join(" · ") : ""), !!bad.length);
   else toast(bad.map(x => x.name + ": " + x.msg).join(" · ") || "Nothing was changed", true);
   if (done.length) refreshQueueCount();   // app.js
-  if (done.length) route();   // not soft: a soft route never redraws a title page (the button becomes Mark unwatched)
+  if (!done.length || !still()) return;   // another page is open now
+  if (titleBusy()) { t.mark.watched = watched; if (b.isConnected) b.outerHTML = markBtnHTML(t); return; }   // the editor stays open: only the button changes
+  route();   // not soft: a soft route never redraws a title page (the button becomes Mark unwatched)
 });

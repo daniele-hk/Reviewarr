@@ -50,10 +50,10 @@ async function setLook() {
   wirePref("w-pmarks", "rvPostedMarks", false, "My reviews shows the Posted on marks", "Posted on marks hidden in My reviews");
   wirePref("w-hovertr", "hoverTrailers", true, "Trailers play on hover", "Trailers play on click");
   const saveFormats = async one => {   // 0.8.2: the page is drawn again with the new style
-    const was = FORMATS; FORMATS = Object.assign({}, was, one);
+    const was = FORMATS, still = pageStill(); FORMATS = Object.assign({}, was, one);
     const r = await api("/api/me/prefs", { formats: FORMATS });
     toast(r.ok ? "Dates and times updated" : r.msg || "Could not save", !r.ok);
-    if (r.ok) { route(); return; }
+    if (r.ok) { if (still()) route(); return; }
     FORMATS = was; if ($("w-date")) $("w-date").value = was.date;   // what is saved, not what was clicked
   };
   $("w-time").onclick = e => { const o = e.target.closest("[data-m]"); if (!o) return; saveFormats({ time: o.dataset.m }); };
@@ -118,7 +118,15 @@ function lookShow() {
   ["lk-glare", "lk-white"].forEach(id => { const r = $(id) && $(id).closest(".srw"); if (r) r.hidden = m === "dark"; });
 }
 function wireLook() {
-  const save = async (body, msg) => { const r = await api("/api/me/prefs", body); toast(r.ok ? msg : r.msg, !r.ok); if ($("sas")) lookAside(); };
+  let saved = { look: Object.assign({}, LOOK), accent: ACCENT };
+  const row = sbox();
+  const save = async (body, msg) => {
+    const sent = JSON.parse(JSON.stringify(body)), r = await api("/api/me/prefs", body);
+    toast(r.ok ? msg : r.msg || "Could not save", !r.ok);
+    if (r.ok) Object.assign(saved, sent);
+    else { useLook(saved.look, saved.accent); if (row.isConnected && $("lk-mode")) setLook(); return; }   // what is saved, not what was clicked
+    if ($("sas")) lookAside();
+  };
   const saveLook = msg => { useLook(LOOK, ACCENT); save({ look: LOOK }, msg); };
   lookShow();
   $("lk-mode").onclick = e => {
@@ -216,10 +224,13 @@ async function setMyServers() {
 /* ---------------- Sign-in & security ---------------- */
 async function setSignin() {
   const u = await api("/api/users");
+  if (!setHere("signin")) return;
+  if (!u.me) return boxFailed(sbox(), u.msg, setSignin);   // not read: never shown as if two-factor authentication were off
   sbox().innerHTML = `<div class="panel"><h3>Password</h3>
       ${srow("Signed in as", "", `<b class="whoami">${esc(u.me)}</b>`)}
       ${srow("Current password", "", '<input type="password" id="p-cur" autocomplete="current-password" class="sinp">')}
       ${srow("New password", esc(PW_HINT) + ". Changing it signs you out on your other devices.", '<input type="password" id="p-new" autocomplete="new-password" class="sinp">')}
+      ${srow("New password again", "", '<input type="password" id="p-new2" autocomplete="new-password" class="sinp">')}
       ${u.mfa ? srow("Two-factor code", "From your authenticator app, or a recovery code.", '<input type="text" id="p-code" autocomplete="one-time-code" class="sinp">') : ""}
       ${srow("", "", '<span class="row" style="gap:12px;align-items:center"><button class="btn-p" id="p-save">Change password</button><span class="msg" id="p-msg"></span></span>')}</div>
     <div class="panel"><h3>Two-factor authentication</h3>
@@ -231,11 +242,13 @@ async function setSignin() {
       ${srow("Lost your phone?", "", 'Sign in with a recovery code, or ask another admin to reset your two-factor authentication. <a class="score" href="#/help/lost-2fa">More →</a>')}</div>
     <div class="panel"><h3>Where you are signed in</h3><p class="note">Every browser or phone signed in to your account. End the ones you do not recognise.</p><div id="sess"></div></div>`;
   renderSessions();
-  $("p-save").onclick = async () => {
+  $("p-save").onclick = () => rqOnce($("p-save"), async () => {
+    if ($("p-new").value !== $("p-new2").value) { $("p-msg").textContent = "The two passwords are different"; return; }
     const r = await api("/api/users/password", { current: $("p-cur").value, new: $("p-new").value, code: $("p-code") ? $("p-code").value : "" });
+    if (!$("p-msg")) { toast(r.ok ? "Password changed" : r.msg || "Could not change it", !r.ok); return; }   // another page is open now
     $("p-msg").textContent = r.ok ? "Password changed." : (r.msg || "Could not change it");
-    if (r.ok) { $("p-cur").value = $("p-new").value = ""; if ($("p-code")) $("p-code").value = ""; }
-  };
+    if (r.ok) { $("p-cur").value = $("p-new").value = $("p-new2").value = ""; if ($("p-code")) $("p-code").value = ""; }
+  });
   if (u.mfa) {
     $("m-off").onclick = async () => {
       const r = await api("/api/mfa/disable", { password: $("m-pass").value, code: $("m-code").value });

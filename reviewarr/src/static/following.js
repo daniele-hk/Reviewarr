@@ -72,20 +72,21 @@ function renderFollowing() {
       : view === "timeline" ? timeline() : `<div class="folppl">${list.map(f => `<div class="panel fol">${row(f)}</div>`).join("")}</div>`}`;
   $("folc").onclick = e => { const c = e.target.closest("[data-k]"); if (c) { setPref("folCat", c.dataset.k); renderFollowing(); } };
   page.querySelectorAll(".fpm2 [data-arr]").forEach(b => { b.onclick = () => addToArr("radarr", { id: Number(b.dataset.id) || null, title: b.dataset.t }); });
-  page.querySelectorAll(".fst[data-step]").forEach(b => { b.onclick = async () => {
+  const still = pageStill(), again = () => { if (still()) renderFollowing(); };   // an answer never draws over another page
+  page.querySelectorAll(".fst[data-step]").forEach(b => { b.onclick = () => inLine(async () => {
     const f = FOL.items.find(x => x.fkey === b.dataset.fk); if (!f) return;
     const on = f.steps.filter(s => s.on).map(s => s.key), k = b.dataset.step;
     const next = on.includes(k) ? on.filter(x => x !== k) : on.concat(k);
     const r = await api("/api/follow/steps", { fkey: f.fkey, steps: next });
     if (!r.ok) { toast(r.msg || "Could not change it", true); return; }
     f.steps.forEach(s => { s.on = r.steps.includes(s.key); });
-    toast(r.steps.includes(k) ? "You will be told about this release" : "No notification for this release"); renderFollowing();
-  }; });
+    toast(r.steps.includes(k) ? "You will be told about this release" : "No notification for this release"); again();
+  }); });
   page.querySelectorAll(".fmute").forEach(s => { s.onchange = async () => {
     if (s.value === "") return;
     const r = await api("/api/follow/mute", { fkey: s.dataset.fk, days: Number(s.value) });
     if (!r.ok) { toast(r.msg || "Could not change it", true); return; }
     const f = FOL.items.find(x => x.fkey === s.dataset.fk); f.muted = r.muted; f.muted_now = !!r.muted;
-    toast(r.muted ? "Muted: still followed, no notifications" : "Notifications back on"); renderFollowing();
+    toast(r.muted ? "Muted: still followed, no notifications" : "Notifications back on"); again();
   }; });
 }

@@ -132,12 +132,13 @@ function wireManual() {
   if (w) w.onclick = e => { e.stopPropagation(); nyWatchOpen(w, v => maWatch(key, v)); };   // notyet.js
   if (rm) rm.onclick = async () => {
     if (!await ask("Remove it from your library? Your reviews stay in My reviews.", "Remove", true)) return;
+    const anime = T.anime, level = T.level, still = pageStill();
     const res = await api("/api/manual/remove", { key });
     if (!res.ok) { toast(res.msg || "Could not remove it", true); return; }
     toast("Removed from your library");
     refreshQueueCount();
     libCache = { cat: null, items: [] };
-    go("library/" + (T.anime ? "anime" : T.level === "movie" ? "movie" : "show"));
+    if (still()) go("library/" + (anime ? "anime" : level === "movie" ? "movie" : "show"));
   };
   if (!T.manual.ready) setTimeout(() => { if (T && T.manual && !T.manual.ready && location.hash.includes(encodeURIComponent(T.key))) route(); }, 4000);   // the seasons are on their way
 }
@@ -152,7 +153,7 @@ async function maArrived() {
     const j = await api("/api/item?key=" + encodeURIComponent(key));
     if (!T || T.key !== key) return;
     if (!j.found || j.key === key) continue;
-    if (QN.open || (E && (E.dirty || E.tab === "edit"))) { toast("It is on your server now: open the page again when you finish writing"); return; }
+    if (titleBusy()) { toast("It is on your server now: open the page again when you finish writing"); return; }
     toast("It is on your server now");
     libCache = { cat: null, items: [] };
     route();
@@ -160,12 +161,12 @@ async function maArrived() {
   }
 }
 async function maWatch(key, at) {
-  const r = await api("/api/manual/watch", { key, watched: at });
+  const still = pageStill(), r = await api("/api/manual/watch", { key, watched: at });
   if (!r.ok) { toast(r.msg || "Could not save", true); return; }
   toast(at ? "Watched on " + fmtDate(at + "T12:00:00") : T && T.manual ? "Marked as not watched" : "Day removed");
   refreshQueueCount();
   libCache = { cat: null, items: [] };
-  route();
+  if (still()) route();
 }
 /* the seasons of a show added by hand, and the episodes of a season: a Watched switch on each row */
 const maKidSwitch = k => `<span class="maksw ${k.watched || (k.eps_total && k.eps_seen >= k.eps_total) ? "on" : ""}" data-mk="${esc(k.key)}" role="switch" tabindex="0" aria-checked="${k.watched ? "true" : "false"}" title="Watched"><i></i></span>`;
