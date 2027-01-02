@@ -4,7 +4,7 @@
    Uses app.js / reqcenter.js helpers at call time (api, esc, $, go, fmtN, plural, SERVER_NAMES).
    ====================================================================== */
 const HUB_SRV_SUBS = ["servers", "nowplaying"];   // 0.8.16: Now playing (nowplaying.js)
-let hubSrv = "", hubDays = 7;
+let hubSrv = "", hubDays = 7, hubAsk = 0;
 function hubSrvRail(scope) {
   return '<h5>Servers</h5>' + nowRailLink(scope) + '<a href="#/discover/requests/servers" class="' + esc(scope === "servers" ? "on" : "") + '"><svg><use href="#f-chart"/></svg>Server activity</a>';
 }
@@ -18,10 +18,10 @@ function hubTop(rows, what, unit) {   // 0.8.15: unit "view" for the titles (wat
   return rows.map((r, n) => `<div class="htop"><b>${esc(String(n + 1))}</b><span>${r.key ? `<a href="#/title/${esc(encodeURIComponent(r.key))}">${esc(r.title)}</a>` : esc(r.title || r.name)}</span><span>${esc(plural(r.plays, unit || "play"))}</span></div>`).join("");
 }
 async function hubSrvBody() {
-  const j = await api("/api/hub/servers" + (hubSrv ? "?server=" + encodeURIComponent(hubSrv) + "&days=" + hubDays : "?days=" + hubDays));
+  const asked = hubSrv, j = await api("/api/hub/servers" + (hubSrv ? "?server=" + encodeURIComponent(hubSrv) + "&days=" + hubDays : "?days=" + hubDays));
   if (!j || !j.ok) return hubFailed(j, "Could not read the servers.");
   if (!j.servers.length) return emptyGo("What happens on your media server shows here. Connect one first.", ["#/settings/integrations", "Connect a server"]);
-  hubSrv = j.stats.server;
+  if (asked === hubSrv) hubSrv = j.stats.server;   // not when another one was picked meanwhile
   const s = j.stats;
   const list = (j.servers.length > 1 ? [{ server: "all", name: "All" }] : []).concat(j.servers);   // 0.8.14: All, every server together
   const chips = list.map(x => `<button type="button" class="chip${esc(x.server === hubSrv ? " on" : "")}" data-hsrv="${esc(x.server)}">${esc(x.name)}</button>`).join("");
@@ -53,6 +53,7 @@ function hubSrvWire() {
     if (c) hubSrv = c.dataset.hsrv;
     if (d) hubDays = Number(d.dataset.hdays);
     box.innerHTML = `<div class="small muted">${esc("Reading…")}</div>`;
-    box.innerHTML = await hubSrvBody();
+    const n = ++hubAsk, html = await hubSrvBody();
+    if (n === hubAsk && box.isConnected) box.innerHTML = html;   // only the last choice is drawn
   };
 }

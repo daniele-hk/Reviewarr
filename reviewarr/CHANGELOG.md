@@ -23,6 +23,7 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Streak** in Stats: a year counts only its own days, so on 1 January the new year starts from zero (it carried on with the days of December), and a past year shows its longest streak. *All time* has the one that goes on across the years.
 - **Several reviews of one title**: the card melts into the page, so they read as a single one; the cards behind rise under the mouse until their day, rating and title can be read. Each has its own *Posted on* marks (marking an older one changed the newest), and *Review on…* copies and marks the review you are looking at.
 - **Following**, while you follow nothing, says what you can follow and where to find it. A title with up to three ratings shows them in one row.
+- **Coming up** on a day with nothing has a sentence of its own, and a button that opens the next day with something.
 - **Search** finds the directors and the actors of your library too, with their photo: one press opens their page.
 - **Importing reviews on the phone**: the columns of the file stay inside the screen. **Media hub on the phone**: each request says where it stands, and the number beside a section is its own.
 - **Small things**: the number beside *To review* is there whatever page you open first. On the phone *Activity* in Stats opens on today. The pages that wait for Radarr, Sonarr or TMDB say so, and a page that lost one of its files on the way opens itself again. The keyboard shows where it is in your accent colour.
@@ -37,7 +38,11 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Changing a password**, or choosing the first one of a new user, asks for it twice. *Sign-in & security* says when it could not be read (it looked as if two-factor authentication were off).
 - **Radarr and Sonarr**: while they do not answer, saving a user's requests or the default options keeps the quality and the folder (they were lost).
 - **Title page**: *Mark watched*, a match or a move that ends late no longer closes the review you are writing or draws over another page. *Move to Movies* and *Move to Anime* show the change at once, and can always be undone.
-- **Following** and **Notifications**: choices pressed quickly one after the other are all kept (the second undid the first).
+- **Following**, **Notifications**, **Review buttons** and the words of the **Diary**: choices pressed quickly one after the other are all kept (the second undid the first).
+- **Library care**: a rule about a user who is no longer here says so and asks you to choose another (opened and saved, it passed to the first user of the list).
+- **Fix match** saves only the title it shows: another address is looked up first.
+- **Searches** in Discover, *Fix match* and MyAnimeList, and the periods of *Media hub*, always show the answer to the last thing you asked.
+- **Settings**: a channel, an address or a number you are writing stays when another part of the page changes.
 - **Event log**: the search no longer repeats letters while you type.
 - **Media hub**: an answer that arrives late no longer brings you back from another page, and a section that could not be read has *Try again*. *Approve all* uses the quality picked in each card and asks first. The small window of *Decline* stays inside the screen and open while you write.
 - **My lists**: changing a list while Radarr or Sonarr does not answer keeps its quality and folder (they went back to the default).

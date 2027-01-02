@@ -68,3 +68,48 @@ def test_a_title_moved_by_hand_can_be_moved_back(client):
     assert client.get("/api/item?key=" + key).json["moved"] is True
     post(client, "/api/item/kind", {"key": key, "anime": None})
     assert client.get("/api/item?key=" + key).json["moved"] is False
+
+
+def test_a_quiet_day_keeps_its_sentence_and_the_next_ones_change():
+    fn = _part("homecoming.js", "const QUIET", "const SOFA")
+    out = _node(fn + """const day = n => new Date(Date.UTC(2027, 0, 2 + n)).toISOString().slice(0, 10), l = [...Array(60)].map((_, n) => quietLine(day(n), true));
+        console.log(JSON.stringify([l, l.map((_, n) => quietLine(day(n), true)), new Set(l).size, QUIET.length, quietLine(day(0), false), day(0)]))""")
+    line, again, seen, many, other, _ = out
+    assert line == again and seen == many and other
+    assert all(line[n] != line[n + 1] and line[n] != line[n + 7] for n in range(50))
+
+
+def test_fix_match_saves_only_the_title_it_shows():
+    fn = _part("fixmatch.js", "function fixMatchModal", "function malFixModal")
+    assert "asked++; found = null" in fn and "if (n !== asked" in fn
+
+
+def test_the_last_question_is_the_one_answered():
+    for name, start, end in (("dscedit.js", "const load = async add", "if (!add"), ("dsclist.js", '$("dl-kq").oninput', "300)"), ("fixmatch.js", "const search = async", "mf-go")):
+        assert "n !== asked" in _part(name, start, end) if name != "dscedit.js" else "n !== asked" in _read(name), name
+    assert "n === hubAsk" in _read("hubservers.js") and "state !== careAlertState" in _read("care.js")
+    assert "inLine(" in _read("diaryedit.js") and "inLine(" in _part("account.js", "async function renderReviewButtons", "box.onchange")
+
+
+def test_a_rule_about_a_user_who_left_never_passes_to_another():
+    fn = _part("care.js", "const careNames", "\n")
+    out = _node("let CARE = { users: ['anna', 'bob'] };" + fn + "console.log(JSON.stringify([careNames('zoe'), careNames('bob'), careNames(undefined)]))")
+    assert out == [["zoe", "anna", "bob"], ["anna", "bob"], ["anna", "bob"]]
+    assert "careNames(p.v).map(" in _read("care.js")
+    from reviewarr import care
+    rule = {"name": "x", "state": "on", "spec": {"items": [{"p": "asked_by", "v": "zoe-not-here"}]}}
+    assert care.clean_rule(rule, [])[1].startswith("One of the conditions")
+    assert care.clean_rule(dict(rule, spec={"items": []}), [])[1] == "Add at least one piece"
+
+
+def test_what_is_being_typed_stays_when_a_section_is_drawn_again():
+    fn = _part("pagestate.js", "function typedKept", "\n/* something")
+    out = _node("""const mk = (id, type, value, defaultValue) => ({ id, type, value, defaultValue });
+        let now = [mk("a", "text", "new", "old"), mk("b", "number", "9", "9"), mk("c", "password", "x", ""), mk("d", "number", "999", "14")];
+        const document = { querySelectorAll: () => now }, $ = id => now.find(i => i.id === id);""" + fn + """
+        const back = typedKept(); now = [mk("a", "text", "old", "old"), mk("b", "number", "9", "9"), mk("c", "password", "", ""), mk("d", "number", "365", "365")]; back();
+        console.log(JSON.stringify(now.map(i => i.value)))""")
+    assert out == ["new", "9", "", "365"]   # never a password, and never over what was saved meanwhile
+    for name in ("libsettings.js", "users.js", "backups.js"):
+        assert "typedKept()" in _read(name) and "  back();" in _read(name), name
+    assert "renderNotifications()" not in _part("notifyrules.js", "function wireNotifyRules", "0.8.10: no On switch")

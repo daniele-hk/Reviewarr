@@ -32,6 +32,11 @@ function tabName() {
 
 /* 0.9.9: an answer that arrives late. A section of Settings is drawn only while it is the one open */
 const setHere = (...k) => !!setTab && k.includes(setTab.k) && !!$("sbox");
+/* a section drawn again keeps what was typed and not saved yet (never a password): const back = typedKept(); draw; back() */
+function typedKept() {
+  const l = [...document.querySelectorAll("#sbox input[id]")].filter(i => /^(text|number|url|search)$/.test(i.type) && i.value !== i.defaultValue).map(i => [i.id, i.value, i.defaultValue]);
+  return () => l.forEach(([id, v, was]) => { const i = $(id); if (i && i.defaultValue === was) i.value = v; });
+}
 /* something is being written on a title page: it is not drawn again under the user's hands */
 const titleBusy = () => !!(QN.open || (E && (E.dirty || E.tab === "edit")));
 /* choices pressed one after the other: each save waits for the one before and starts from what that one left */

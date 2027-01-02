@@ -78,6 +78,7 @@ async function setLibrary() {
   // 0.8.17: label | control rows; switches and the frequency save at once, the cron text has its own Save
   const modes = Object.keys(MODES).filter(k => k !== "cron" || s.cron_available);
   const short = { "1h": "1 h", "6h": "6 h", "12h": "12 h", "24h": "24 h", cron: "Custom" };
+  const back = typedKept();   // pagestate.js
   sbox().innerHTML = `<div class="cols2"><div><div class="panel"><h3>Automatic scan</h3><p class="note">Reads the library on a schedule to pick up new titles and what you watched.</p>
       ${srow("Automatic scan", sch.enabled ? "Next run: " + esc(fmtWhen(sch.next_run)) : "Off: scans only when you press Scan now", setTog("a-on", sch.enabled))}
       ${srow("How often", ["Or your own schedule, in cron form.", "Custom: minute hour day month weekday, in the server's time zone (" + esc(s.tz) + ")."], `<div class="seg" id="a-mode">${modes.map(k => `<span data-m="${esc(k)}" class="${esc(k === sch.mode ? "on" : "")}" title="${esc(MODES[k])}">${esc(short[k])}</span>`).join("")}</div>`)}
@@ -99,6 +100,7 @@ async function setLibrary() {
       ${srow("Keep unused images", "Then they are removed.", `<input type="number" id="i-days" value="${esc(s.images.keep_days)}" min="7" style="width:80px"> days <button class="btn-s" id="i-save">Save</button>`)}
       ${srow("Clear cache", "Every poster is downloaded again, in the background.", '<button class="btn-g btn-d" id="i-clear">Clear cache</button>')}</div></div>
     <div class="panel" id="fdpanel"></div><div class="panel" id="scanhist">${scanHistoryHTML(h)}</div></div>`;
+  back();
   filedeletePanel();   // serverwatch.js (0.8.10): Delete from title pages
   libServersWire(s);
   const mode = () => ($("a-mode").querySelector(".on") || {}).dataset?.m || "24h";

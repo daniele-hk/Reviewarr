@@ -121,14 +121,14 @@ function wordsTab() {
     ${words.off.length ? '<div class="full"><button type="button" class="tx" data-wback>Bring back the originals</button></div>' : ""}`;
 }
 async function readWords() { const j = await api("/api/diary/words"); if (Array.isArray(j.own)) words = j; return !!words; }
-async function saveWords(make) {   // 0.9.9: on what is saved now: a word added on another device stays
+const saveWords = make => inLine(async () => {   // 0.9.9: on what is saved now: a word added on another device stays, and so does one pressed a moment before
   const now = await api("/api/diary/words");
   if (Array.isArray(now.own)) words = now;
   const r = Array.isArray(now.own) ? await api("/api/diary/words", make()) : { ok: false, msg: now.msg };
   if (!r.ok) { toast(r.msg || "The words could not be saved", true); return; }
   words = r;
   DY.tray();
-}
+});
 async function addWord() {
   const f = page.querySelector("#dyNw"), w = f ? f.value.trim().replace(/\s+/g, " ") : "";
   if (!w) return;

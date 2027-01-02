@@ -325,13 +325,13 @@ async function renderReviewButtons(fresh) {
         <details class="rbadd"><summary>+ Add another site</summary><div class="form" style="margin-top:10px"><input id="rb-name" placeholder="Name, for example Serializd" maxlength="30"><input id="rb-url" placeholder="https://… with {imdb} {tmdb} {mal} {anilist} {title} {year}">
           <div class="row"><div class="chips small" id="rb-secs">${RB.sections.map(s => `<span class="chip ${s === "movie" ? "on" : ""}" data-s="${s}">${SEC_NAMES[s]}</span>`).join("")}</div><span class="sp"></span><button class="btn-p" id="rb-add">Add</button></div>
           <div class="small muted">The placeholders become the title's ids; a site is left out on titles that miss one.</div><div class="msg" id="rb-msg"></div></div></details>`;
-  const send = async make => {   // 0.9.9: the change is made on what is saved now, so a site added on another device stays
+  const send = make => inLine(async () => {   // 0.9.9: the change is made on what is saved now, so a site added on another device stays
     const now = await api("/api/me/review-buttons");
     if (now.buttons) RB = now;
     const r = now.buttons ? await api("/api/me/review-buttons", make()) : now;
     if (!r.ok) { const m = $("rb-msg"); if (m) m.textContent = r.msg || "Could not save"; else toast(r.msg || "Could not save", true); return false; }
     RB = Object.assign(RB, r); renderReviewButtons(false); toast("Review buttons saved"); return true;
-  };
+  });
   const custom = () => RB.buttons.filter(b => !b.builtin).map(b => ({ id: b.id, name: b.name, url: b.url, sections: b.sections }));
   box.onclick = e => {
     const c = e.target.closest("[data-rsec]");

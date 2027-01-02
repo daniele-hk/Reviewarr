@@ -135,10 +135,10 @@ function dlFilterDialog(which, kind, f, j, goWith) {
   $("dl-no").onclick = closeModal;
   const checked = sel => [...document.querySelectorAll(sel + " input[type=checkbox]:checked")].map(i => i.value);
   if (which === "keywords") {
-    let t = 0;
-    $("dl-kq").oninput = e => { clearTimeout(t); t = setTimeout(async () => {
+    let t = 0, asked = 0;
+    $("dl-kq").oninput = e => { clearTimeout(t); const n = ++asked; t = setTimeout(async () => {
       const r = await api("/api/discover/keywords?q=" + encodeURIComponent(e.target.value)).catch(() => null);
-      if (!r || !r.ok || !$("dl-kr")) return;
+      if (n !== asked || !r || !r.ok || !$("dl-kr")) return;   // a newer word
       const have = checked("#dl-ks");
       $("dl-kr").innerHTML = r.items.filter(k => !have.includes(String(k.id))).map(k => `<label class="row small"><input type="checkbox" value="${esc(k.id)}" data-n="${esc(k.name)}"> ${esc(k.name)}</label>`).join("") || '<span class="small muted">No keyword like that.</span>';
     }, 300); };

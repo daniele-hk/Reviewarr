@@ -63,10 +63,10 @@ function notifyChanIcon(c) {   // the channel's own icon, else its platform's lo
 }
 function wireNotifyRules() {
   document.querySelectorAll("[data-ntip]").forEach(el => { el.onmouseenter = () => showTip(el, esc(el.dataset.ntip)); el.onmouseleave = hideTip; });
-  document.querySelectorAll("[data-nft]").forEach(b => b.onclick = () => { const id = b.dataset.nft; notifyOpen.has(id) ? notifyOpen.delete(id) : notifyOpen.add(id); renderNotifications(); });
+  document.querySelectorAll("[data-nft]").forEach(b => b.onclick = () => { const id = b.dataset.nft; notifyOpen.has(id) ? notifyOpen.delete(id) : notifyOpen.add(id); notifDraw(); });   // channels.js: a channel being written stays
   const a = $("nf-all");
   if (a) a.onclick = e => { e.preventDefault(); const ids = NOTIFY_GROUPS.filter(g => !g.admin || isAdmin()).map(g => g.id).concat("quiet");
-    const open = a.textContent === "Expand all"; ids.forEach(id => open ? notifyOpen.add(id) : notifyOpen.delete(id)); renderNotifications(); };
+    const open = a.textContent === "Expand all"; ids.forEach(id => open ? notifyOpen.add(id) : notifyOpen.delete(id)); notifDraw(); };
   // 0.8.10: no On switch: a notice is on while at least one place is ticked (the bell or a channel), off with none
   document.querySelectorAll("[data-nc],[data-napp]").forEach(b => b.onclick = e => {
     e.stopPropagation();

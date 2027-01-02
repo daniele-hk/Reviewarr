@@ -50,6 +50,7 @@ async function setBackups() {
   const result = res ? `<div class="bkres ${res.ok ? "ok" : "bad"}" role="status"><i>${res.ok ? "✓" : "!"}</i><div><b>${esc(WHAT[res.what] || "Backup")} ${res.ok ? (res.what === "full" ? "prepared and sent to your browser" : res.what === "import" || res.what === "restore" ? "done" : "saved") : "failed"}</b>
     <small>${esc(fmtWhen(res.at))}${res.ok ? (res.msg ? " · " + esc(res.msg) : "") : " · " + esc(res.msg || "the log has the details")}</small></div></div>` : "";
   const where = fold.external ? `in <code>${esc(fold.path)}</code>, the backup folder mapped in the Docker template` : "in <code>data/backups</code>, inside the data folder";
+  const back = typedKept();   // pagestate.js
   sbox().innerHTML = `${result}<div class="cols2"><div class="panel"><h3>Daily backups</h3><p class="note">A copy of the database (reviews, users, drafts, each user's settings, encrypted keys) is saved every day ${where}. <a class="score" href="#/help/backups">More →</a></p>
       ${fold.problem ? `<div class="banner"><b>Backup folder</b><span class="muted">${esc(fold.problem)}</span></div>` : ""}
       ${srow("Daily backup", cfg.last ? "Last backup " + esc(fmtWhen(cfg.last)) : "No backup made yet", setTog("b-on", cfg.enabled))}
@@ -64,6 +65,7 @@ async function setBackups() {
       ${srow("Master key", "Only if the backup comes from another installation.", '<input type="password" id="fi-key" placeholder="Master key" autocomplete="off">')}
       ${srow("Passphrase", "Only for backups made with version 0.2.0.", '<input type="password" id="fi-pass" placeholder="Passphrase" autocomplete="off">')}
       ${srow("Restore", "The current state is saved as a backup first, so a restore can be undone.", '<button id="fi-go">Restore</button>')}<div class="msg" id="fi-msg"></div></div></div>`;
+  back();
   $("b-on").onchange = () => { $("b-keep").value = cfg.keep || 14; $("b-save").click(); };   // 0.8.17: the switch saves at once (only itself)
   $("b-save").onclick = async () => { const body = { enabled: $("b-on").checked, keep: Number($("b-keep").value) || null };
     let r = await api("/api/backups/config", body);

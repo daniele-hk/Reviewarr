@@ -150,9 +150,14 @@ async function viewDscMore(what) {
     <div style="text-align:center;margin-top:16px"><button id="dmmore" hidden>More</button></div>`;
   let q = "", pg = 1;
   const card = what === "people" ? dscPersonCard : dscPileCard;
+  let asked = 0;
   const load = async add => {
+    const n = ++asked;
+    $("dmmore").disabled = true;   // one page at a time
     const r = await api("/api/discover/more?what=" + encodeURIComponent(what) + "&page=" + pg + (q ? "&q=" + encodeURIComponent(q) : "")).catch(() => null);
-    if (seq !== dscMoreSeq || !$("dmbox")) return;
+    if (n !== asked || seq !== dscMoreSeq || !$("dmbox")) return;   // a newer search, or another page
+    $("dmmore").disabled = false;
+    if (add && (!r || !r.ok)) { pg--; toast((r && r.msg) || "Could not be read. Try again in a moment.", true); return; }   // what is there stays
     if (!r || !r.ok) { $("dmbox").innerHTML = `<div class="empty">${esc((r && r.msg) || "Could not be read. Try again in a moment.")}</div>`; return; }
     const html = (r.items || []).map(card).join("");
     if (add) $("dmbox").insertAdjacentHTML("beforeend", html);

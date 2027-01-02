@@ -36,10 +36,15 @@ function fixMatchModal(j) {
     $("fx-kind").onclick = e => { const s = e.target.closest("[data-v]"); if (s) { kind = s.dataset.v; show(); } };
     $("fx-anime").onclick = e => { const s = e.target.closest("[data-v]"); if (s) { anime = s.dataset.v === "1"; show(); } };
   };
+  let asked = 0;
+  $("fx-q").oninput = () => {   // what is saved is always the title shown: another text is looked up first
+    asked++; found = null; $("fx-save").disabled = true; $("fx-res").innerHTML = "";
+  };
   const look = async () => {
     const q = $("fx-q").value.trim(); if (!q) return;
     $("fx-msg").textContent = ""; $("fx-save").disabled = true; $("fx-res").innerHTML = '<div class="small muted">Looking it up…</div>';
-    const r = await api("/api/match/lookup?key=" + encodeURIComponent(j.key) + "&q=" + encodeURIComponent(q));
+    const n = ++asked, r = await api("/api/match/lookup?key=" + encodeURIComponent(j.key) + "&q=" + encodeURIComponent(q));
+    if (n !== asked || !$("fx-res")) return;   // something else was typed or looked up meanwhile
     if (!r.ok) { found = null; $("fx-res").innerHTML = `<div class="small bad">${esc(r.msg || "Nothing found")}</div>`; return; }
     found = r.found; kind = found.kind; anime = !!found.anime; show(); $("fx-save").disabled = false;
   };
@@ -70,9 +75,12 @@ function malFixModal(item, after) {
     if (after) after(); else route();
   };
   const set = id => save({ mal: id }, "Match saved");
+  let asked = 0;
   const search = async () => {
+    const n = ++asked;
     $("mf-res").innerHTML = '<div class="small muted">Searching…</div>';
     const r = await api("/api/mal/search?q=" + encodeURIComponent($("mf-q").value));
+    if (n !== asked || !$("mf-res")) return;   // a newer search
     if (!r.ok) { $("mf-res").innerHTML = `<div class="small bad">${esc(r.msg || "Search failed")}</div>`; return; }
     $("mf-res").innerHTML = r.results.length ? r.results.map(x => `<button type="button" class="mfr" data-id="${esc(x.id)}"><b>${esc(x.title_en || x.title)}</b><small>${esc([x.type, x.year, x.title_en && x.title !== x.title_en ? x.title : "", x.score ? "MAL " + x.score : ""].filter(Boolean).join(" · "))}</small></button>`).join("") : '<div class="small muted">Nothing found.</div>';
   };

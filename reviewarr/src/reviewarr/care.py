@@ -243,7 +243,8 @@ def clean_rule(b, rules):
     if not name:
         return None, "Give the rule a name"
     if not spec:
-        return None, "Add at least one piece"
+        given = b.get("spec").get("items") if isinstance(b.get("spec"), dict) else None
+        return None, "One of the conditions is not valid: check its user or its number" if given else "Add at least one piece"
     if not old and len(rules) >= MAX_RULES:
         return None, "Too many rules"
     new_id = rid or (max([r["id"] for r in rules] + [2]) + 1)

@@ -1438,6 +1438,11 @@ a.tlnext[href]:hover b{color:var(--ink)}
 .up2 .tm.mv{color:var(--c-ffc230);font-size:11px;letter-spacing:.07em;text-transform:uppercase}
 .cpanel{display:flex;flex-direction:column}
 .upwin{position:relative;flex:1;min-height:330px}
+@media (max-width:420px){.daystrip small{letter-spacing:-.04em}}   /* "Today" inside its box */
+.quiet{flex:1;min-height:250px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:10px;color:var(--mute)}   /* 0.9.9: a day with nothing */
+.quiet svg{width:112px;margin-bottom:8px;fill:none;stroke:var(--acc);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;opacity:.75}
+.quiet b{font-size:22px;line-height:1.25;color:var(--text);text-wrap:balance}.quiet button{margin-top:10px}
+@media (max-width:700px){.quiet svg{width:84px}.quiet b{font-size:18px}}
 .uplist{position:absolute;inset:0;overflow:hidden}
 .uparr{display:flex;justify-content:center;align-items:center;gap:12px;padding:8px 0 0;border-top:1px solid var(--line)}
 .uparr[hidden]{display:none}

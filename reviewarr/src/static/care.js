@@ -216,12 +216,14 @@ function careJoins(items, op) { return (items || []).map((it, n) => n ? Object.a
 function careJoinHTML(join, dis) {
   return '<select class="cjoin"' + dis + ">" + [["and", "AND"], ["or", "OR"]].map(([v, l]) => '<option value="' + v + '"' + (join === v ? " selected" : "") + ">" + l + "</option>").join("") + "</select>";
 }
+/* 0.9.9: a user who is not here any more stays the choice: a rule that deletes never passes to somebody else by itself */
+const careNames = v => { const l = (CARE && CARE.users) || []; return v && !l.includes(v) ? [v].concat(l) : l; };
 function carePieceHTML(p, dis) {
   const pk = p.p === "rating_under" ? "rating" : p.p;   // a rating condition of the first builder
   const sel = '<select data-pk' + dis + ">" + Object.entries(CARE_PIECES).map(([k, l]) => '<option value="' + k + '"' + (pk === k ? " selected" : "") + ">" + esc(l) + "</option>").join("") + "</select>";
   let v = "";
   if (p.p === "kind") v = '<select data-pv' + dis + ">" + [["movie", "Movie"], ["show", "Show"], ["anime", "Anime"]].map(([k, l]) => '<option value="' + k + '"' + (p.v === k ? " selected" : "") + ">" + l + "</option>").join("") + "</select>";
-  else if (p.p === "asked_by") v = '<select data-pv' + dis + ">" + ((CARE && CARE.users) || []).map(u => '<option value="' + esc(u) + '"' + (p.v === u ? " selected" : "") + ">" + esc(u) + "</option>").join("") + "</select>";
+  else if (p.p === "asked_by") v = '<select data-pv' + dis + ">" + careNames(p.v).map(u => '<option value="' + esc(u) + '"' + (p.v === u ? " selected" : "") + ">" + esc(u + (CARE.users.includes(u) ? "" : " (no longer here)")) + "</option>").join("") + "</select>";
   else if (p.p === "rating" || p.p === "rating_under") {   // each source on its own scale: IMDb 7.5 / 10, Rotten Tomatoes 85 %, Letterboxd 3.75 / 5
     const srcs = (CARE && CARE.rating_sources) || { imdb: { name: "IMDb", of: 10, step: 0.1 } }, src = srcs[p.src] ? p.src : "imdb", sc = srcs[src] || { of: 10, step: 0.1 };
     const n = p.p === "rating_under" && p.n != null ? Math.round(p.n * sc.of / 10 * 100) / 100 : p.n;
@@ -373,7 +375,11 @@ function careWire(scope) {
   const soon = CARE && CARE.titles ? CARE.titles.filter(t => t.plan && t.plan.due).length : 0;
   const rl = $("rc-care-soon"); if (rl && soon && !rl.querySelector("em")) rl.insertAdjacentHTML("beforeend", '<em class="hot">' + esc(soon) + "</em>");
   if (scope === "care-alerts") {
-    main.querySelectorAll("[data-alerts]").forEach(b => b.onclick = async () => { careAlertState = b.dataset.alerts; main.innerHTML = careAlertsHTML(await api("/api/tracearr/alerts?state=" + encodeURIComponent(careAlertState))); careWire(scope); });
+    main.querySelectorAll("[data-alerts]").forEach(b => b.onclick = async () => {
+      const state = careAlertState = b.dataset.alerts, a = await api("/api/tracearr/alerts?state=" + encodeURIComponent(state));
+      if (!main.isConnected || state !== careAlertState) return;   // another page, or another choice meanwhile
+      main.innerHTML = careAlertsHTML(a); careWire(scope);
+    });
     return;
   }
   if (!CARE || !CARE.ok || scope === "care-history") return;
