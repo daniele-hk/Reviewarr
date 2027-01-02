@@ -75,7 +75,8 @@ async function qnEraseClick(e, where) {
   if (z.dataset.qz !== "yes") { qnAsk = z.dataset.qz === "ask" ? where : ""; qnRedraw(); return; }
   qnAsk = "";
   await qnFlush();
-  const r = await api("/api/notes/clear", { ref: T.ref });
+  const t = T, r = await api("/api/notes/clear", { ref: t.ref });
+  if (T !== t) return;   // another title is open now: its notes are its own
   if (!r.ok) { toast(r.msg || "Could not erase the notes", true); qnRedraw(); return; }
   T.notes = []; QN.id = null; QN.text = ""; qnDirty = false;
   toast("Notes erased");
@@ -111,7 +112,8 @@ function qnList() {
     const x = e.target.closest("[data-qx]"), ed = e.target.closest("[data-qe]") || e.target.closest(".qt");
     if (x) {
       if (!await ask("Delete this note? This cannot be undone.", "Delete", true)) return;
-      const r = await api("/api/notes/delete", { id: Number(x.dataset.qx) });
+      const t = T, r = await api("/api/notes/delete", { id: Number(x.dataset.qx) });
+      if (T !== t) return;
       if (!r.ok) { toast(r.msg || "Could not delete the note", true); return; }
       T.notes = T.notes.filter(n => n.id !== Number(x.dataset.qx)); qnCountUpdate(); qnList(); qnFoot();
     } else if (ed) {

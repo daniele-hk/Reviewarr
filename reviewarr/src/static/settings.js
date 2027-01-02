@@ -21,6 +21,14 @@ const SET_TABS = [
   { k: "security", t: "Security & log", g: "srv", d: "How safe the installation is, and everything that happened: sign-ins, changes, deletes and errors.", run: () => setSecurityLog(), help: "security", cw: 1000, noAside: true },
   { k: "system", t: "System", g: "srv", d: "The version and its updates, what runs in the background, and the picture caches.", run: () => setSystem(), help: "system", cw: 1100, noAside: true }
 ];
+/* 0.9.9: a link that is about one part of a tab opens on it: #/settings/reviews/buttons. The start of the panel's title */
+const SET_PARTS = { writing: "Writing", sharing: "Who sees your reviews", marks: "Ratings and watched marks", buttons: "Review buttons", assistant: "Review assistant", country: "Dates and times" };
+function setToPart(part) {
+  const p = Object.hasOwn(SET_PARTS, part) && $("sbox") ? setPanels().find(x => !x.hidden && setPanelTitle(x).startsWith(SET_PARTS[part])) : null;
+  if (!p) { window.scrollTo(0, 0); return; }
+  p.scrollIntoView({ block: "start" });
+  if (p.id && $("six")) { setSpyPick = p.id; setSpyLit(); }
+}
 /* old addresses keep working (links in the guide, bookmarks, the account menu) */
 const SET_ALIAS = { account: "look", assistant: "reviews", logs: "security", servers: "integrations" };
 /* panels drawn without a heading at first (filled later) get their title from their id */
@@ -47,7 +55,7 @@ async function drawSettings(tab) {
     .map(t => t.all && !admin ? Object.assign({}, t, { g: "you", d: "Every play of yours counted in Stats." }) : t);   // 0.8.13: a tab for everybody
   if (!tabs.some(t => t.k === tab)) tab = tabs[0].k;
   const T = tabs.find(t => t.k === tab);
-  setTab = T;
+  setTab = T; setSpyPick = null;
   const phone = lpOn();
   const phoneTabs = g => { const mine = tabs.filter(t => t.g === g); return mine.length ? `<h4 class="lpgrp">${esc(g === "you" ? "You" : "Server")}</h4><div class="lpsecs">${mine.map(t => `<button type="button" data-k="${esc(t.k)}" class="${esc(t.k === tab ? "on" : "")}" ${esc(t.k === tab ? "aria-current=page" : "")}>${esc(t.t)}${t.k === "users" ? '<span class="cnt" data-ain hidden></span>' : ""}</button>`).join("")}</div>` : ""; };
   page.innerHTML = phone ? `<h1 class="h1">Settings</h1><div id="aiwait"></div>

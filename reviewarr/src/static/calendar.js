@@ -130,7 +130,7 @@ async function calDraw(arg) {
     body = `<div class="calgrid">${grid}</div><div class="calagenda panel agenda">${monthEvents.length ? agendaHTML(monthEvents) : '<div class="small muted">Nothing left this month.</div>'}</div>`;
   }
   const errs = Object.entries(j.errors || {});
-  const regNote = src.radarr ? ` · cinema dates: ${reg.cinema ? esc(reg.cinema) : "original release"}, digital: ${reg.digital ? esc(reg.digital) : "original release"} <a class="score" href="#/settings/look">change</a>` : "";
+  const regNote = src.radarr ? ` · cinema dates: ${reg.cinema ? esc(reg.cinema) : "original release"}, digital: ${reg.digital ? esc(reg.digital) : "original release"} <a class="score" href="#/settings/look/country">change</a>` : "";
   page.innerHTML = `<h1 class="h1">Calendar</h1><p class="sub">Movie releases from Radarr and new episodes from Sonarr${src.sonarr ? "" : src.tmdb ? " (TMDB while Sonarr is not connected)" : ""}${regNote}</p>
     ${!src.radarr && !src.sonarr && !src.tmdb ? needBox("The calendar", "arr", "Release dates and new episodes come from Radarr and Sonarr (or TMDB).") : ""}
     ${errs.map(([k, v]) => `<div class="banner"><b>${esc(SRC_NAME[k] || k)}</b><span class="muted">${esc(v)}</span>${checkBtn(k)}</div>`).join("")}

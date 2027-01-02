@@ -20,7 +20,7 @@ function reviewSplit(j) {
   const first = b[0], on = (j.review && j.review.posted) || [];
   const rv = x => `data-rv="${esc(x.id)}" data-rvn="${esc(x.name)}"`;
   return `<span class="rsplit"><a class="btn" href="${esc(safeHref(first.url))}" target="_blank" rel="noopener noreferrer" ${rv(first)} title="Copies your review and opens ${esc(first.name)}">Review on ${esc(first.name)} ↗</a>${b.length > 1 ? `<button type="button" class="btn caret" aria-label="Other review sites" aria-haspopup="menu">▾</button>
-    <span class="rmenu" hidden>${b.slice(1).map(x => `<a href="${esc(safeHref(x.url))}" target="_blank" rel="noopener noreferrer" ${rv(x)}>Review on ${esc(x.name)} ↗${on.includes(x.id) ? '<span class="pm2">posted</span>' : ""}</a>`).join("")}<a class="sep" href="#/settings/reviews">Manage review buttons…</a></span>` : ""}</span>`;
+    <span class="rmenu" hidden>${b.slice(1).map(x => `<a href="${esc(safeHref(x.url))}" target="_blank" rel="noopener noreferrer" ${rv(x)}>Review on ${esc(x.name)} ↗${on.includes(x.id) ? '<span class="pm2">posted</span>' : ""}</a>`).join("")}<a class="sep" href="#/settings/reviews/buttons">Manage review buttons…</a></span>` : ""}</span>`;
 }
 
 /* the user's main media server (Preferences › Title page button): "plex", "jellyfin", "emby" or "silo" */

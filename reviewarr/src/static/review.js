@@ -47,13 +47,25 @@ function renderRead() {
 /* ---------- editor ---------- */
 let draftTimer = null;
 /* 0.8.13: a rating picked with the switch on goes to the servers at once (the draft keeps it too), without Save */
-let pushTimer = 0;
+let pushTimer = 0, pushDone = "";   // the last rating the servers took from here
+/* 0.9.9: Save no longer waits for the media servers (one that sleeps kept it for half a minute): the review first, then its rating */
+function pushAfterSave(key, rating, said) {
+  clearTimeout(pushTimer);
+  const had = pushDone === key + "|" + rating;   // sent when it was picked, a moment ago
+  pushDone = "";
+  if (had) return;
+  api("/api/reviews/rating-push", { key, rating }, { keep: true }).then(r => {
+    const msg = r.ok ? r.push_msg : "rating not sent to the servers: " + (r.msg || "no answer");
+    if (msg) toast(said + " · " + msg, !r.pushed);
+  });
+}
 function pushRatingSoon() {
   clearTimeout(pushTimer);
   if (!T || !T.can_push || !E || !E.push || E.rating == null || !T.key) return;
   const key = T.key, rating = E.rating;
   pushTimer = setTimeout(async () => {
     const r = await api("/api/reviews/rating-push", { key, rating });
+    if (r && r.ok && r.pushed) pushDone = key + "|" + rating;
     if (r && r.ok && r.push_msg) toast(r.push_msg, !r.pushed);
     else if (r && !r.ok && r.msg) toast(r.msg, true);
   }, 1500);
@@ -130,7 +142,7 @@ function renderEditor() {
     <label class="fl" style="margin-top:0">Your rating</label>
     <div class="rate" id="rate">${[...Array(10)].map((_, i) => `<span data-v="${i + 1}" class="${E.rating != null && Math.round(E.rating) === i + 1 ? "on" : ""}">${i + 1}</span>`).join("")}</div>
     <div class="small muted" id="silorate" hidden></div>`;
-  const push = T.can_push ? `<div class="small muted" style="margin-top:8px">${esc(E.push ? "Your rating also goes to the servers as soon as you pick it." : "Your rating stays in Reviewarr.")} <a class="score" href="#/settings/reviews">${esc("Change")}</a></div>` : "";
+  const push = T.can_push ? `<div class="small muted" style="margin-top:8px">${esc(E.push ? "Your rating also goes to the servers as soon as you pick it." : "Your rating stays in Reviewarr.")} <a class="score" href="#/settings/reviews/marks">${esc("Change")}</a></div>` : "";
   const ai = T.in_library ? `<div class="ai">
       <div class="small muted">Your instructions from Settings, your rating and your notes go into the prompt${esc(ASSIST.prefs && ASSIST.prefs.samples ? ", with the start of your last two reviews as voice samples" : "")}.${esc(apiOn && aiWith() ? " Generate here sends it to " + aiWith() + "." : "")} The rating only sets the tone: it never appears in the text.</div>
       <div class="steps">
@@ -293,18 +305,22 @@ async function saveReview(ev, noRating) {
     $("rr-back").onclick = closeModal;
     return;
   }
-  const data = { ref: T.ref, key: T.key, title: E.title, body: E.body, rating: E.rating, push_rating: !!(T.can_push && E.push),
+  const data = { ref: T.ref, key: T.key, title: E.title, body: E.body, rating: E.rating, push_rating: false,
     written: ($("e-date") || {}).value || "", ...shArgs(), ...rvSaveArgs() };
   if ((T.posted_sites || []).length) data.posted = E.posted || [];
   const e = E, t = T, still = pageStill(), here = () => still() && T === t && E === e;
   if (e.saving) return;   // a second click while it is being saved
   e.saving = true;   // no draft of a review that is being saved
+  const push = !!(t.can_push && e.push) && !data.older, btn = $("e-save");
+  if (btn) { btn.disabled = true; btn.textContent = "Saving…"; }
   let r = {};
   E.fresh = false;
   const slot = draftKey(t.ref, e.target);
-  try { try { await draftSent; await dropUnsent(slot); } catch (x) { /* the draft failed: the review is saved all the same */ } r = await opReview(e, data); } finally { if (!r.ok) e.saving = false; }
+  try { try { await draftSent; await dropUnsent(slot); } catch (x) { /* the draft failed: the review is saved all the same */ } r = await opReview(e, data); } finally { if (!r.ok) { e.saving = false; if (btn) { btn.disabled = false; btn.textContent = "Save review"; } } }
+  const said = r.review && !r.review.told ? "Rating saved" : "Review saved";
+  if (r.ok && push && data.rating != null && t.key) pushAfterSave(t.key, data.rating, said);
   if (!here()) {   // another page is open: the answer is about the title of before, and touches nothing of this one
-    if (r.ok) { toast((r.review && !r.review.told ? "Rating saved" : "Review saved") + (r.push_msg ? " · " + r.push_msg : ""), r.push_msg && !r.pushed); return; }
+    if (r.ok) { toast(said); return; }
     const kept = { ref: data.ref, key: data.key, title: data.title, body: data.body, notes: e.notes, rating: data.rating, shared: data.shared, spoilers: data.spoilers,
       ...(data.again ? { again: true } : data.older ? { older: data.older } : {}), ...(e.target ? { written: data.written } : {}) };
     const d = await opDraft(e, kept);
@@ -320,7 +336,7 @@ async function saveReview(ev, noRating) {
   if (wasDraft) T.draft = null;
   resetEditorFromSource();   // the editor follows the newest review again: never the text of the earlier one just saved
   E.dirty = E.saving = false;
-  toast((r.review && !r.review.told ? "Rating saved" : "Review saved") + (r.push_msg ? " · " + r.push_msg : ""), r.push_msg && !r.pushed);
+  toast(said);
   E.tab = "review"; leaveHook = null; renderTitle();
   if (data.shared) shFirst(rvList().find(x => x.shared));
 }

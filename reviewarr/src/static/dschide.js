@@ -35,7 +35,7 @@ async function loadWatch(j) {
   const cinWhere = w.cinema && w.cinema !== w.region && typeof dscRegion === "function" ? " in " + dscRegion(w.cinema) : "";
   const cinPre = w.cinema_state === "now" ? "since " : "from ";
   const cin = w.cinema_day ? `<span class="dhprov dhcin"><span class="dhtk">${ico("ticket")}</span><span><small>${esc(cinWord + cinWhere)}</small>${esc(cinPre)}${esc(fmtDate(w.cinema_day + "T12:00:00"))}</span></span>` : "";
-  if (!w.region) { box.innerHTML = head + (cin ? `<div class="dhwatch">${cin}</div>` : "") + `<div class="small muted">Choose your country in <a class="score" href="#/settings/look">Settings › Profile &amp; look</a> to see where it streams.</div>`; return; }
+  if (!w.region) { box.innerHTML = head + (cin ? `<div class="dhwatch">${cin}</div>` : "") + `<div class="small muted">Choose your country in <a class="score" href="#/settings/look/country">Settings › Profile &amp; look</a> to see where it streams.</div>`; return; }
   if (!streams) { box.innerHTML = head + (cin ? `<div class="dhwatch">${cin}</div><div class="small muted">Not on streaming, rent or buy in ${esc(where)} yet.</div>` : `<div class="small muted">Not in cinemas and not on streaming, rent or buy in ${esc(where)} yet.</div>`); return; }
   box.innerHTML = head + `<div class="dhwatch">` + cin + w.groups.map(g => g.items.map(p =>
     `<span class="dhprov" title="${esc(g.label + " · " + p.name)}">${p.logo ? `<img src="${esc(p.logo)}" alt="" loading="lazy">` : ""}<span><small>${esc(g.label)}</small>${esc(p.name)}</span></span>`).join("")).join("") + `</div>`;

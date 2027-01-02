@@ -108,7 +108,7 @@ function shRowHTML() {
   if (!shOn() || !(T.people.others || E.share)) return "";   // nobody else here: nothing to ask
   return `<div class="sh-who" id="shwho"><label class="fl">Who can read it</label><div class="row" style="gap:10px 22px">${shSeg("e-share", [["me", "Only me", "lock"], ["all", "People here", "eye"]], E.share ? "all" : "me", "Who can read it")}
     <span class="sh-spq" id="e-spq" title="Does it contain spoilers?"><span>Spoilers?<small id="e-spo" ${esc(E.share ? "hidden" : "")}> optional</small></span>${shSeg("e-spoil", [["yes", "Yes"], ["no", "No"]], E.spoil, "Contains spoilers?")}</span></div>
-    ${T.people.ratings ? `<div class="small muted" id="e-shr" style="margin-top:8px" ${esc(E.share ? "hidden" : "")}>The others still see your rating, not the text. <a class="score" href="#/settings/reviews">Change</a></div>` : ""}</div>`;
+    ${T.people.ratings ? `<div class="small muted" id="e-shr" style="margin-top:8px" ${esc(E.share ? "hidden" : "")}>The others still see your rating, not the text. <a class="score" href="#/settings/reviews/sharing">Change</a></div>` : ""}</div>`;
 }
 function shRowWire(touch) {
   if (!$("shwho")) return;

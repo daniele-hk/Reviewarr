@@ -131,11 +131,14 @@ async function viewNews() {
   api("/api/news?part=anime").then(d => { if (d.season && $("nw-anime-h")) $("nw-anime-h").textContent = "This anime season · " + d.season; grid("nw-anime", d, "MyAnimeList cannot be reached."); });}
 
 /* News › Headlines: RSS / Atom feeds, "About you" first, your own feeds and languages */
+let hlAsked = 0;
 async function viewHeadlines() {
   const mine = pref("hlMine", false), lang = pref("hlLang", "");
-  $("nwbody").innerHTML = '<div class="small muted">Loading…</div>';
+  const box0 = $("nwbody"), n = ++hlAsked;
+  if (!box0) return;   // the feeds were read while another page was opened
+  box0.innerHTML = '<div class="small muted">Loading…</div>';
   const j = await hlFetch(mine, lang);
-  if (!$("nwbody")) return;
+  if (n !== hlAsked || !box0.isConnected) return;   // the other tab of Spotlight, another page, or another choice meanwhile
   const langs = [...new Set((j.feeds || []).filter(f => f.on).map(f => f.lang))];
   $("nwtools").innerHTML = `<span class="chips"><span class="chip ${esc(mine ? "on" : "")}" id="hlmine" title="Headlines that name a title of your library or something you follow">About you</span>
     ${langs.length > 1 ? `<select id="hllang"><option value="">All languages</option>${langs.map(l => `<option value="${esc(l)}" ${l === lang ? "selected" : ""}>${esc(l.toUpperCase())}</option>`).join("")}</select>` : ""}
@@ -229,17 +232,20 @@ window.addEventListener("hashchange", () => { if ($("hrov")) closeReader(); });
 function closeReader() {
   const ov = $("hrov"); if (!ov) return;
   ov.classList.remove("open"); ov.id = "";
+  imgQ.paused = false; qPump();   // closed before the site answered: the pictures of the page go on
   document.body.classList.remove("noscroll");
   document.querySelectorAll(".hlc.sel").forEach(x => x.classList.remove("sel"));
   setTimeout(() => ov.remove(), 420);
 }
-async function feedsModal() {
+async function feedsModal(typed) {   // typed: a feed being added, kept while another one is switched
   const j = await api("/api/me/feeds");
   if (!j.items) { toast("Your feeds could not be read. " + (j.msg || ""), true); return; }   // 0.9.9: an empty list here took the place of the saved one
   let items = j.items;
   const custom = () => items.filter(f => !f.builtin).map(f => ({ name: f.name, url: f.url, lang: f.lang, on: f.on }));
   // the change is made on what is saved now: a feed added on another device stays
-  const save = async make => { const now = await api("/api/me/feeds"); if (now.items) items = now.items; const r = now.items ? await api("/api/me/feeds", make()) : now; if (!r.ok) { $("fd-msg").textContent = r.msg || "Could not save"; $("modalbox").querySelectorAll("[data-fon]").forEach(c => { const f = items.find(x => x.id === c.dataset.fon); if (f) c.checked = !!f.on; }); return false; } toast("Feeds saved"); feedsModal(); return true; };
+  const save = make => inLine(async () => { const now = await api("/api/me/feeds"); if (now.items) items = now.items; const r = now.items ? await api("/api/me/feeds", make()) : now; if (!r.ok) { if (!$("fd-msg")) { toast(r.msg || "Could not save", true); return false; } $("fd-msg").textContent = r.msg || "Could not save"; $("modalbox").querySelectorAll("[data-fon]").forEach(c => { const f = items.find(x => x.id === c.dataset.fon); if (f) c.checked = !!f.on; }); return false; } toast("Feeds saved");
+    if ($("fd-url") && $("modalbox").querySelector(".fdl")) feedsModal(make.add ? null : ["fd-url", "fd-name", "fd-lang"].map(i => $(i).value));   // closed meanwhile: it stays closed
+    return true; });
   modal(`<h3 style="margin-top:0">Feeds</h3><p class="note">Headlines come from these feeds (English by default). Add your own: any RSS or Atom address on the internet. Your choice is personal.</p>
     <div class="fdl">${items.map(f => `<div class="fdr"><label class="tog"><input type="checkbox" data-fon="${esc(f.id)}" ${f.on ? "checked" : ""}><i></i></label>
       <div><b>${esc(f.name)}</b><small>${esc(f.lang.toUpperCase())} · ${esc(f.topic || "")}${f.ok === false ? ` · <span class="bad">${esc(f.error || "not working")}</span>` : f.ok ? " · ✓ working" : ""}</small></div>
@@ -249,6 +255,7 @@ async function feedsModal() {
       <div class="small muted">Public internet addresses only${isAdmin() ? "; as an admin you can also add a feed from your home network or Tailscale (for example FreshRSS)" : ""}.</div>
       <div id="fd-res" class="small"></div><div class="msg" id="fd-msg"></div></div>
     <div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn-g" id="fd-close">Close</button></div>`);
+  if (typed) ["fd-url", "fd-name", "fd-lang"].forEach((i, k) => { $(i).value = typed[k]; });
   $("fd-close").onclick = () => { closeModal(); viewHeadlines(); };
   $("modalbox").querySelectorAll("[data-fon]").forEach(c => { c.onchange = () => {
     const on = c.checked, id = c.dataset.fon, builtin = items.some(x => x.id === id && x.builtin);
@@ -266,6 +273,6 @@ async function feedsModal() {
     if (!$("fd-lang").value && r.lang) $("fd-lang").value = r.lang;
     $("fd-res").innerHTML = `<span class="ok">✓ ${esc(r.title || "Feed")}</span> · ${plural(r.count, "headline")}${r.newest ? " · newest " + esc(ago(r.newest)) : ""}${r.lang ? " · language " + esc(r.lang.toUpperCase()) : ""}<ul class="fdlat">${(r.latest || []).map(t => `<li>${esc(t)}</li>`).join("")}</ul>`;
   };
-  $("fd-add").onclick = () => { $("fd-add").disabled = true; save(() => ({ custom: custom().concat({ url: $("fd-url").value, name: $("fd-name").value, lang: $("fd-lang").value || "en" }) })).then(ok => { if (!ok && $("fd-add")) $("fd-add").disabled = false; }); };
+  $("fd-add").onclick = () => { $("fd-add").disabled = true; const one = { url: $("fd-url").value, name: $("fd-name").value, lang: $("fd-lang").value || "en" }; save(Object.assign(() => ({ custom: custom().concat(one) }), { add: true })).then(ok => { if (!ok && $("fd-add")) $("fd-add").disabled = false; }); };
 }
 

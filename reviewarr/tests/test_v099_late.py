@@ -113,3 +113,32 @@ def test_what_is_being_typed_stays_when_a_section_is_drawn_again():
     for name in ("libsettings.js", "users.js", "backups.js"):
         assert "typedKept()" in _read(name) and "  back();" in _read(name), name
     assert "renderNotifications()" not in _part("notifyrules.js", "function wireNotifyRules", "0.8.10: no On switch")
+
+
+def test_links_about_one_part_of_settings_open_on_it():
+    parts = _part("settings.js", "const SET_PARTS", "\n")
+    used = set()
+    for name in ("app.js", "calendar.js", "dschide.js", "titlebuttons.js", "sharedreviews.js", "review.js"):
+        used |= set(re.findall(r'href="#/settings/\w+/(\w+)"', _read(name)))
+    assert {"buttons", "sharing", "marks", "country"} <= used and all(re.search(r"\b%s: " % p, parts) for p in used)
+    assert 'href="#/settings/reviews/buttons">Manage review buttons' in _read("titlebuttons.js")
+    for title, name in (("Review buttons", "account.js"), ("Dates and times", "account.js"), ("Ratings and watched marks", "account.js"), ("Who sees your reviews", "sharedreviews.js"), ("Review assistant", "assistant.js")):
+        assert title in parts and "<h3>" + title in _read(name) or '"' + title in parts and title in _read(name), title
+
+
+def test_saving_a_review_does_not_wait_for_the_servers():
+    js = _read("review.js")
+    fn = js[js.index("async function saveReview"):js.index("/* ---------- Posted on")]
+    assert "push_rating: false" in fn and fn.index("await opReview(") < fn.index("pushAfterSave(")
+    out = _node("""let pushTimer = 0, pushDone = ""; const sent = [], said = []; const toast = (m, bad) => said.push([m, !!bad]);
+        let answer = { ok: true, pushed: true, push_msg: "rating set on Plex" }; const api = async (p, b) => { sent.push(b.rating); return answer; };"""
+                + _part("review.js", "function pushAfterSave", "\nfunction pushRatingSoon")
+                + """(async () => { const w = () => new Promise(r => setTimeout(r, 5)); pushAfterSave("1", 8, "Review saved"); await w(); pushDone = "1|8"; pushAfterSave("1", 8, "Review saved"); await w();
+        answer = { ok: false, msg: "busy" }; pushAfterSave("1", 9, "Review saved"); await w(); console.log(JSON.stringify([sent, said])); })()""")
+    assert out == [[8, 9], [["Review saved · rating set on Plex", False], ["Review saved · rating not sent to the servers: busy", True]]]
+
+
+def test_headlines_never_draw_over_the_other_tab():
+    fn = _part("spotlight.js", "async function viewHeadlines", "const langs")
+    assert "n !== hlAsked || !box0.isConnected" in fn
+    assert "inLine(" in _part("spotlight.js", "async function feedsModal", "modal(`")

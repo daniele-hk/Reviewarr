@@ -176,7 +176,7 @@ def decide(owner, host, port, allow, by):
     log("security", "AI server %s:%d %s for %s" % (host, port, "allowed" if allow else "not allowed", owner), "warn" if allow else "info")
     text = ("Your AI server %s:%d was allowed. Pick a model in Settings › Review assistant." if allow
             else "Your AI server %s:%d is not allowed. Ask an admin, or use a public https:// address.") % (host, port)
-    add_notice(owner, "ai-host", text, "", "#/settings/assistant", "ai-host-done:%s:%d:%s" % (host, port, now()), [])
+    add_notice(owner, "ai-host", text, "", "#/settings/reviews/assistant", "ai-host-done:%s:%d:%s" % (host, port, now()), [])
     return True
 
 

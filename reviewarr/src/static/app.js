@@ -483,7 +483,8 @@ async function routeTo(soft) {
   stopLoading();
   tabName();   // pagestate.js
   syncArrows(page);
-  if (restore != null) restoreScroll(restore);
+  if (v === "settings" && parts[2]) { if (!soft) setToPart(parts[2]); }   // settings.js: always its part, also the second time
+  else if (restore != null) restoreScroll(restore);
   else if (!(v === "help" && parts[1])) window.scrollTo(0, keepScroll);   // the guide scrolls to its own section
 }
 const scrollMem = {};
@@ -1317,7 +1318,7 @@ async function viewTheaters() {
       <div class="thb">${followBtn({ kind: "movie", tmdb: m.tmdb, title: m.title, year: m.year, poster: m.poster, on: m.followed }, true)}${state}<div class="thb2">${ext}</div></div></div>
       ${m.overview ? `<div class="tho">${esc(m.overview)}</div>` : ""}</div>`; };
   page.innerHTML = `<h1 class="h1">Soon in theaters</h1><p class="sub">${j.source === "radarr" ? "Movies opening in cinemas in the next three months"
-      : `Movies opening in cinemas ${esc(where)} in the next three months · <a class="score" href="#/settings/look">change country</a>`}</p>
+      : `Movies opening in cinemas ${esc(where)} in the next three months · <a class="score" href="#/settings/look/country">change country</a>`}</p>
     ${!j.enabled ? needBox("Soon in theaters", "tmdb", "Cinema dates come from TMDB.")
       : j.source === "radarr" ? needBox("Soon in theaters", "tmdb", "This is a light version: only the movies already in your Radarr. With TMDB you see everything that opens in your country.", "This page is better with TMDB") : ""}
     ${j.error ? `<div class="banner"><b>${esc(j.source === "radarr" ? "Radarr" : "TMDB")}</b><span class="muted">${esc(j.error)}</span>${checkBtn(j.source === "radarr" ? "radarr" : "tmdb")}</div>` : ""}

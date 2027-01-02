@@ -34,6 +34,9 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - Updated components.
 
 ### Fixed
+- **Save review** no longer waits for your media servers: the review is saved at once and its rating follows (a server that was asleep kept it waiting, with no sign that it was working).
+- **Links to Settings** open on the part they are about: *Manage review buttons* goes to the review buttons, *change country* to your country, and so on.
+- **Spotlight**: going from *Headlines* to *Lists* while the headlines load no longer brings them back. Feeds switched quickly are all kept, and a feed you are adding stays written.
 - **Settings**: a save that takes a while no longer draws its section over the one you opened meanwhile. A switch or a choice that could not be saved goes back to what is saved. The refusal of a service is said also when its window is closed.
 - **Changing a password**, or choosing the first one of a new user, asks for it twice. *Sign-in & security* says when it could not be read (it looked as if two-factor authentication were off).
 - **Radarr and Sonarr**: while they do not answer, saving a user's requests or the default options keeps the quality and the folder (they were lost).
