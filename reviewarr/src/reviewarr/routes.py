@@ -45,6 +45,7 @@ def api_state():
     for i in lib["items"].values():
         counts[i["level"]] = counts.get(i["level"], 0) + 1
     from .activity import _scan_copy
+    from . import played
     scan_copy = _scan_copy()   # 0.8.14: never waits for the library lock (a scan holds it for seconds)
     adm = is_admin()
     if not adm and str(scan_copy.get("msg") or "").startswith("Scan complete"):
@@ -61,7 +62,7 @@ def api_state():
         from . import activity, aikeys
         bg = activity.brief()
         ai_waiting = aikeys.waiting_count()   # 0.7.4: home AI servers waiting for an admin (the count on Settings)
-    return jsonify(user=owner(), scan=scan_copy, scanned_at=lib["scanned_at"], scan_age=scan_age(), counts=counts, stale=stale(),
+    return jsonify(user=owner(), scan=scan_copy, scanned_at=lib["scanned_at"], seen_at=played.changed(owner(), adm), scan_age=scan_age(), counts=counts, stale=stale(),
                    plex=media_configured(), admin=adm, art=images.job_state(), bg=bg, ai_waiting=ai_waiting, req_waiting=req_waiting, may_issue=may_issue,
                    # 0.7.2: which media servers are set up (names only, never their address): Preferences › Title page button
                    servers=[n for n, m in (("plex", plex), ("jellyfin", jellyfin), ("emby", emby), ("silo", silo)) if m.configured()],

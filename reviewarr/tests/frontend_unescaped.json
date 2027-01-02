@@ -1876,7 +1876,7 @@
 "libselect.js | rest": 1,
 "libselect.js | tag": 1,
 "libsettings.js | !set ? ' <span class=\"pill warn\">No longer set up</span>' : \"\"": 1,
-"libsettings.js | (h.history || []).length ? h.history.map(x => { const sum = !x.ok ? '<span class=\"bad\">failed: ' + esc(x.error) + \"</span>\" : x.first ? esc(x.items) + \" items (first scan)\" : `${esc(x.watched_n)} newl …45601917a2": 1,
+"libsettings.js | (h.history || []).length ? h.history.map(x => { const sum = !x.ok ? '<span class=\"bad\">failed: ' + esc(x.error) + \"</span>\" : x.first ? esc(x.items) + \" items (first scan)\" : `${esc(x.watched_n)} newl …9ba57218c9": 1,
 "libsettings.js | (s.images.sources || [\"plex\"]).filter(k => k in s.images.available).concat(Object.keys(s.images.available).filter(k => !(s.images.sources || []).includes(k))).map((k, i, arr) => { const on = (s.images …553dbff425": 1,
 "libsettings.js | arr.map(x => `<li>${esc(x)}</li>`).join(\"\")": 1,
 "libsettings.js | big.length ? `<details class=\"lartd\"><summary>Large files (${esc(big.length)})</summary><p class=\"note\" style=\"margin:6px 0 0\">Used, but slower to load: a smaller file (under 1 MB) makes the library f …f78a13520e": 1,

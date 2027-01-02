@@ -62,7 +62,7 @@ function tracearrHTML(s) {
   return `<div class="kv" style="margin-top:14px"><span>Plays stored</span><span>${esc((t.plays || 0).toLocaleString())}</span><span>Last sync</span><span>${esc(fmtWhen(t.last_sync))}</span>${t.version ? `<span>Tracearr</span><span>${esc(t.version)}</span>` : ""}</div>
     ${srv ? `<h4>Servers</h4>${srv}` : ""}
     <div class="grid2" style="margin-top:10px"><div><span class="fl">Whose history (admins, by default)</span><select id="tr-user" style="width:100%"><option value="">All people</option>${(t.users || []).map(u => `<option value="${esc(u.id)}" ${t.user_id === u.id ? "selected" : ""}>${esc(u.name)}</option>`).join("")}</select></div>
-    <div><span class="fl">&nbsp;</span><label class="chk"><input type="checkbox" id="tr-scan" ${esc(t.scan_on_new ? "checked" : "")}> Refresh the library when a title is finished</label>
+    <div><span class="fl">&nbsp;</span><label class="chk"><input type="checkbox" id="tr-scan" ${esc(t.scan_on_new ? "checked" : "")}> Update a title as soon as somebody finishes it</label>
     <label class="chk"><input type="checkbox" id="tr-alerts" ${esc(t.alerts_notify ? "checked" : "")}> Tell admins about each new High account alert</label></div></div>
     <div class="row" style="margin-top:10px"><button id="tr-cfg">Save options</button><button id="tr-sync">Sync now</button><button class="btn-g" id="tr-full">Full resync</button></div>`;
 }
@@ -147,7 +147,7 @@ function drawerHTML(s, it) {
     const t = s.tautulli;
     extra = watchSourceHTML(s) + `<div class="kv" style="margin-top:14px"><span>Plays stored</span><span>${esc(t.plays.toLocaleString())}</span><span>Last sync</span><span>${esc(fmtWhen(t.last_sync))}</span></div>
       <div class="grid2" style="margin-top:10px"><div><span class="fl">Whose history</span><select id="tt-user" style="width:100%"><option value="">All users</option>${(t.users || []).map(u => `<option value="${esc(u.id)}" ${String(t.user_id) === String(u.id) ? "selected" : ""}>${esc(u.name)}</option>`).join("")}</select></div>
-      <div><span class="fl">&nbsp;</span><label class="chk"><input type="checkbox" id="tt-scan" ${esc(t.scan_on_new ? "checked" : "")}> Refresh the library when a title is finished</label></div></div>
+      <div><span class="fl">&nbsp;</span><label class="chk"><input type="checkbox" id="tt-scan" ${esc(t.scan_on_new ? "checked" : "")}> Update a title as soon as somebody finishes it</label></div></div>
       <div class="row" style="margin-top:10px"><button id="tt-cfg">Save options</button><button id="tt-sync">Sync now</button><button class="btn-g" id="tt-full">Full resync</button></div>`;
   }
   if (it.id === "mal") extra = `<div class="malwiz"><div class="mode2"><span class="dot2 ${esc(src.mal_client_id ? "ok" : "")}"></span><span>${src.mal_client_id ? "<b>Using the official MyAnimeList API.</b>" : "<b>Now using Jikan</b> (no setup, slower, less reliable). Add a Client ID to use the official MyAnimeList API: the guide shows how, step by step."}</span></div>

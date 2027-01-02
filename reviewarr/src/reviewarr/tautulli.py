@@ -240,18 +240,18 @@ _scanned = {}        # plays that already had their scan
 SCANNED_MAX = 5000
 
 
-def scan_for(res):
-    """Whether what was just read asks for a scan of the library (a title finished). 0.9.9: once for each play: one that the
-    other app gives back in two ways (finished, then not) looked finished again at every reading, a scan every five minutes."""
+def ended_now(res):
+    """The plays just read that were finished. 0.9.9: each only once: one that the other app gives back in two ways (finished,
+    then not) looked finished again at every reading, every five minutes."""
     fresh = [i for i in (res or {}).get("ended") or [] if i not in _scanned]
     _scanned.update(dict.fromkeys(fresh))
     while len(_scanned) > SCANNED_MAX:
         _scanned.pop(next(iter(_scanned)))
-    return bool(fresh)
+    return fresh
 
 
 def tautulli_tick():
-    from .library import start_scan
+    from . import played
     if history_source() != "tautulli" or time.time() < _tt_next[0]:
         return None
     _tt_next[0] = time.time() + 300
@@ -261,8 +261,9 @@ def tautulli_tick():
         res = tautulli_sync()
     except TautulliError:
         return None
-    if scan_for(res) and not first and cfg["tautulli"]["scan_on_new"]:
-        start_scan(cfg["schedule"]["include_episodes"], "tautulli")
+    ended = ended_now(res)
+    if not first and cfg["tautulli"]["scan_on_new"]:
+        played.after(ended, "tautulli")   # that title only
     try:
         quality_tick()
     except TautulliError:

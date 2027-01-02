@@ -41,7 +41,7 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Pages with odd answers**: when TMDB, Radarr or Sonarr leave a piece out (an actor with no name, a date missing), the page shows the rest in place of an error.
 - **A button pressed twice** quickly sends one change, in the whole app.
 - **On the phone**: long titles in the Calendar, long folders in *My lists*, in the requests and in the permissions of a user no longer go past the edge of the screen; *What works here* in Integrations uses the whole width; the day and the week of the Calendar are written in full.
-- **Scans of the library**: a finished title starts one scan. If Tracearr or Tautulli gave the same play back in two ways, a new scan could start every five minutes. *Scan history* says what started each scan (the ones after a play on Tracearr were called manual).
+- **Scans of the library**: when somebody finishes a title, Reviewarr updates only that title (with its season and show) and the watched marks of who watched it. Before, each finished title started a scan of the whole library. A whole scan still runs on your schedule, by hand, and once when the title watched is not in the library yet. *Scan history* says what started each scan.
 - **Cast** and **More like this** on a title page say when they could not be read, with *Try again* (their place stayed empty).
 - **Review buttons** in Settings: a change that could not be saved says so and goes back (the message was hidden in a closed form).
 - **Save review** no longer waits for your media servers: the review is saved at once and its rating follows (a server that was asleep kept it waiting, with no sign that it was working).

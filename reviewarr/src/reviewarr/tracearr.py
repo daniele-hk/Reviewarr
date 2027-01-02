@@ -363,8 +363,8 @@ def sync(full=False):
 
 def tick():
     """Every 5 minutes (scheduler): the new plays, the servers, the account alerts."""
-    from .library import start_scan
-    from .tautulli import scan_for
+    from . import played
+    from .tautulli import ended_now
     if source() != "tracearr" or time.time() < _next[0]:
         return None
     _next[0] = time.time() + 300
@@ -378,8 +378,9 @@ def tick():
         check_alerts()
     except TracearrError:
         pass
-    if scan_for(res) and not first and cfg["tracearr"]["scan_on_new"]:
-        start_scan(cfg["schedule"]["include_episodes"], "tracearr")
+    ended = ended_now(res)
+    if not first and cfg["tracearr"]["scan_on_new"]:
+        played.after(ended, "tracearr")   # that title only
     return res
 
 

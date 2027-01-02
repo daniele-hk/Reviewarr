@@ -303,7 +303,7 @@ $("memenu").addEventListener("click", e => { if (e.target.closest("#logoutMenu")
 document.addEventListener("click", e => { if (!e.target.closest("#meBox,#memenu")) closeMeMenu(); });
 
 /* ---------------- scan status ---------------- */
-let pollTimer = null, lastScanAt = null, wasRunning = false;
+let pollTimer = null, lastScanAt = null, lastSeenAt = null, wasRunning = false;
 async function poll() {
   clearTimeout(pollTimer);
   const s = await api("/api/state");
@@ -332,6 +332,8 @@ async function poll() {
   if (!running && (wasRunning || (lastScanAt && s.scanned_at && s.scanned_at !== lastScanAt))) maArrived();   // manual.js: the open page of a title whose file has just arrived
   if (wasRunning && !running) { if (sc.status === "done") toast(sc.msg); wasRunning = false; route(true); refreshScanHistory(); }
   else if (lastScanAt && s.scanned_at && s.scanned_at !== lastScanAt && !running) route(true);
+  else if (s.seen_at && lastSeenAt !== null && s.seen_at !== lastSeenAt && !running) route(true);   // 0.9.9: a title just finished (played.py)
+  lastSeenAt = s.seen_at || "";
   if (running) wasRunning = true;
   lastScanAt = s.scanned_at || lastScanAt;
   if (artRun) { ["sdot", "sdotM"].forEach(id => { $(id).className = "sdot run"; }); $("progbar").style.width = (art.total ? Math.round(100 * art.done / art.total) : 0) + "%"; }
