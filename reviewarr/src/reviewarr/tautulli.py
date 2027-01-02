@@ -156,6 +156,7 @@ def tautulli_sync(full=False):
             if last and not full:
                 params["after"] = (datetime.fromtimestamp(last) - timedelta(days=2)).strftime("%Y-%m-%d")
             start = fetched = new = new_watched = 0
+            ended = []
             partial = False
             from .tracearr import _key_maps, keys_for
             kmap = _key_maps()   # 0.8.13: Plex ids are no longer the library's keys
@@ -197,7 +198,9 @@ def tautulli_sync(full=False):
                         str(r.get("product") or r.get("player") or "")[:80], str(r.get("platform") or "")[:60], dec,
                         str(r.get("player") or r.get("product") or "")[:80], server, max(1, _int(r.get("group_count")))))
                     new += rid not in before
-                    new_watched += bool(w and not before.get(rid))
+                    if w and not before.get(rid):
+                        new_watched += 1
+                        ended.append(rid)
                 fetched += len(rows)
                 start += len(rows)
                 if len(rows) < PAGE or start >= _int(d.get("recordsFiltered")):
@@ -222,7 +225,7 @@ def tautulli_sync(full=False):
         if new or full:
             from .logs import log
             log("app", "Tautulli sync: %d plays read, %d new%s" % (fetched, new, " (full resync)" if full else ""), user="", ip="")
-        return {"fetched": fetched, "new": new, "new_watched": new_watched}
+        return {"fetched": fetched, "new": new, "new_watched": new_watched, "ended": ended[-SCANNED_MAX:]}
     except TautulliError as e:
         from .logs import log
         if load_settings()["tautulli"].get("error") != str(e):
@@ -231,6 +234,20 @@ def tautulli_sync(full=False):
         raise
     finally:
         tautulli_lock.release()
+
+
+_scanned = {}        # plays that already had their scan
+SCANNED_MAX = 5000
+
+
+def scan_for(res):
+    """Whether what was just read asks for a scan of the library (a title finished). 0.9.9: once for each play: one that the
+    other app gives back in two ways (finished, then not) looked finished again at every reading, a scan every five minutes."""
+    fresh = [i for i in (res or {}).get("ended") or [] if i not in _scanned]
+    _scanned.update(dict.fromkeys(fresh))
+    while len(_scanned) > SCANNED_MAX:
+        _scanned.pop(next(iter(_scanned)))
+    return bool(fresh)
 
 
 def tautulli_tick():
@@ -244,7 +261,7 @@ def tautulli_tick():
         res = tautulli_sync()
     except TautulliError:
         return None
-    if res and res["new_watched"] and not first and cfg["tautulli"]["scan_on_new"]:
+    if scan_for(res) and not first and cfg["tautulli"]["scan_on_new"]:
         start_scan(cfg["schedule"]["include_episodes"], "tautulli")
     try:
         quality_tick()

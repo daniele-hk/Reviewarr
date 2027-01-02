@@ -92,3 +92,37 @@ def test_empty_places_in_the_lists_of_radarr(monkeypatch):
 def test_my_lists_with_none_linked_has_the_form_at_the_left():
     css = _read("app.css")
     assert ".rcgrid:not(:has(>.rclist:not(.rcadd))){display:block}" in css and ".rcgrid>.rcadd:only-child{max-width:620px" in css
+
+
+def test_a_finished_title_starts_one_scan(monkeypatch):
+    """The same play given twice by Tracearr (finished, then not) was newly finished at every reading: a scan every five minutes."""
+    from contextlib import closing
+    from reviewarr import library, tautulli, tracearr
+    cid, scans = "0a1b2c3d-0000-4000-8000-000000000001", []
+    rows = [{"id": cid, "media_type": "movie", "media_title": "Twice", "watched": w, "started_at": "2026-12-30T20:00:00Z"} for w in (True, False)]
+    monkeypatch.setattr(library, "start_scan", lambda *a, **k: scans.append(a[1]) or True)
+    monkeypatch.setattr(tracearr, "source", lambda: "tracearr")
+    monkeypatch.setattr(tracearr, "_pages", lambda path, params, **k: iter(rows if params.get("media_type") == "movie" else []))
+    monkeypatch.setattr(tracearr, "tr_get", lambda *a, **k: {})
+    monkeypatch.setattr(tracearr, "check_alerts", lambda: None)
+    monkeypatch.setattr(tautulli, "_scanned", {})
+    tracearr.update_section("tracearr", last_sync="2026-12-30T10:00:00+00:00", scan_on_new=True)
+    try:
+        for _ in range(3):
+            tracearr._next[0] = 0
+            assert tracearr.tick()["new_watched"] == 1   # it does look newly finished each time
+        assert scans == ["tracearr"]
+        rows.append(dict(rows[0], id=cid.replace("0a", "0c", 1)))
+        tracearr._next[0] = 0
+        tracearr.tick()
+        assert scans == ["tracearr"] * 2   # another title finished: its own scan
+    finally:
+        with closing(tautulli.hdb()) as c:
+            c.execute("DELETE FROM plays WHERE title = 'Twice'")
+            c.commit()
+        tracearr.update_section("tracearr", last_sync=None)
+
+
+def test_scan_history_names_what_started_each_scan():
+    js = _part("libsettings.js", "const trig = {", "|| \"manual\"")
+    assert all(k in js for k in ("auto:", "tautulli:", "tracearr:", "upgrade:", '"fix match":'))

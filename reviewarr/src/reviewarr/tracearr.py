@@ -222,8 +222,8 @@ def remap(c):
     return len(changed)
 
 
-def store(c, rows):
-    """Insert or replace plays (rows of play_row). Returns the ids that were new and the ones newly watched."""
+def store(c, rows, ended=None):
+    """Insert or replace plays (rows of play_row). Returns how many were new and newly watched; the ids of these go in `ended`."""
     jfmap = _key_maps()
     new = new_watched = 0
     for r in rows:
@@ -239,7 +239,10 @@ def store(c, rows):
                       r["segments"], r["resolution"], r.get("player", ""), r.get("decision", ""), r.get("src_res", ""),
                       r.get("vcodec", ""), r.get("scodec", "")))
         new += before is None
-        new_watched += bool(r["watched"] and not (before and before[0]))
+        if r["watched"] and not (before and before[0]):
+            new_watched += 1
+            if ended is not None:
+                ended.append(r["row_id"])
     return new, new_watched
 
 
@@ -303,11 +306,12 @@ def _new_people(idents):
 
 
 def sync(full=False):
-    from .tautulli import hdb, reset_counts
+    from .tautulli import SCANNED_MAX, hdb, reset_counts
     if source() != "tracearr" or not sync_lock.acquire(blocking=False):
         return None
     try:
         fetched = new = new_watched = 0
+        ended = []
         with closing(hdb()) as c:
             last = c.execute("SELECT MAX(started) FROM plays WHERE source != 'builtin'").fetchone()[0]   # 0.8.13: its own plays only
             if c.execute("SELECT COUNT(*) FROM plays WHERE segments IS NULL").fetchone()[0]:
@@ -326,11 +330,11 @@ def sync(full=False):
                         if not partial:
                             update_section("tracearr", rev=0)
                             partial = True
-                        n, w = store(c, batch)
+                        n, w = store(c, batch, ended)
                         c.commit()
                         new, new_watched, batch = new + n, new_watched + w, []
             if batch:
-                n, w = store(c, batch)
+                n, w = store(c, batch, ended)
                 new, new_watched = new + n, new_watched + w
             remap(c)
             from .playlog import mark_dups
@@ -346,7 +350,7 @@ def sync(full=False):
         if new or full:
             from .logs import log
             log("app", "Tracearr sync: %d plays read, %d new%s" % (fetched, new, " (full resync)" if full else ""), user="", ip="")
-        return {"fetched": fetched, "new": new, "new_watched": new_watched}
+        return {"fetched": fetched, "new": new, "new_watched": new_watched, "ended": ended[-SCANNED_MAX:]}
     except TracearrError as e:
         from .logs import log
         if load_settings()["tracearr"].get("error") != str(e):
@@ -360,6 +364,7 @@ def sync(full=False):
 def tick():
     """Every 5 minutes (scheduler): the new plays, the servers, the account alerts."""
     from .library import start_scan
+    from .tautulli import scan_for
     if source() != "tracearr" or time.time() < _next[0]:
         return None
     _next[0] = time.time() + 300
@@ -373,7 +378,7 @@ def tick():
         check_alerts()
     except TracearrError:
         pass
-    if res and res["new_watched"] and not first and cfg["tracearr"]["scan_on_new"]:
+    if scan_for(res) and not first and cfg["tracearr"]["scan_on_new"]:
         start_scan(cfg["schedule"]["include_episodes"], "tracearr")
     return res
 

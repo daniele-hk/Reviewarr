@@ -13,7 +13,7 @@ function scanHistoryHTML(h) {
     const sum = !x.ok ? '<span class="bad">failed: ' + esc(x.error) + "</span>" : x.first ? esc(x.items) + " items (first scan)" : `${esc(x.watched_n)} newly watched · ${esc(x.added_n)} new · ${esc(x.removed_n)} removed`;
     const jf = [["px", "Plex"], ["jf", "Jellyfin"], ["em", "Emby"], ["si", "Silo"]].map(([k, n]) =>   // 0.8.13: every server after the first
       x.ok && x[k] ? ` · ${esc(n)}: ${esc(x[k].matched)} also on another server, ${esc(x[k].added)} only on ${esc(n)}` : "").join("");
-    const trig = { auto: "automatic", tautulli: "after a new play", upgrade: "after the update" }[x.trigger] || "manual";
+    const trig = { auto: "automatic", tautulli: "a title was finished (Tautulli)", tracearr: "a title was finished (Tracearr)", upgrade: "after the update", "fix match": "after Fix match" }[x.trigger] || "manual";
     return `<details style="border-top:1px solid var(--line);padding:9px 0"><summary style="cursor:pointer">${esc(fmtWhen(x.at))} · ${esc(trig)} · ${sum}${jf}</summary>${x.ok && !x.first ? list("Newly watched", x.watched, x.watched_n) + list("New", x.added, x.added_n) + list("Removed", x.removed, x.removed_n) : ""}</details>`;
   }).join("") : '<p class="note">No scans yet.</p>'}`;
 }
