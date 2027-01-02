@@ -31,6 +31,7 @@ Versions 0.x are beta. 1.0.0 will be the first stable release.
 - **Faster**: Home and the pages with many titles open sooner on a big library, My reviews downloads much less, and an open page asks the server for new covers only when some are on their way.
 - **Browser tabs** have the name of the page or of the title, so several open tabs and the history can be told apart.
 - **Settings**: dates and times are written like everywhere else.
+- **My lists** in Media hub, with no list linked yet: the form is at the left and wide enough to read its fields.
 - **Cut titles and names** say themselves whole under the mouse, on every page.
 - **Back** in the browser on a computer closes the window or the menu that was open on the page you leave.
 - Updated components.

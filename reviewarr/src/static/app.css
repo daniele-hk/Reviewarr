@@ -3348,3 +3348,6 @@ body.obopen{overflow:hidden}
 .rcp .poster .ph{font-size:0}   /* like the other small covers: no piece of a title on it */
 /* 0.9.9, the phone: What works here has its services under the name; the table of a user's requests goes without its headings (they wrapped) */
 @media (max-width:620px){.imdots{order:3;flex:1 0 100%}.imchev{margin-left:auto}.agenda .day{grid-template-columns:64px minmax(0,1fr);gap:8px}.agenda .ev b{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}.rqlist .utab tr:has(>th){display:none}}
+/* 0.9.9: My lists with none linked yet: the form at the left, as wide as its fields need; the columns come with the first list */
+.rcgrid:not(:has(>.rclist:not(.rcadd))){display:block}.rcgrid>.rcadd:only-child{max-width:620px;min-height:0}
+@media (min-width:601px){.rcgrid>.rcadd:only-child .rcform{grid-template-columns:150px minmax(0,1fr)}}

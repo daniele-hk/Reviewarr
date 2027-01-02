@@ -87,3 +87,8 @@ def test_empty_places_in_the_lists_of_radarr(monkeypatch):
     monkeypatch.setattr(arr, "_urlopen", lambda *a, **k: io.BytesIO(json.dumps([None, "x", {"title": "A", "inCinemas": 3}]).encode()))
     assert arr._get("radarr", "calendar") == [{"title": "A"}]
     assert arr._get("radarr", "movie") == [{"title": "A", "inCinemas": 3}]   # thousands of rows: as they are
+
+
+def test_my_lists_with_none_linked_has_the_form_at_the_left():
+    css = _read("app.css")
+    assert ".rcgrid:not(:has(>.rclist:not(.rcadd))){display:block}" in css and ".rcgrid>.rcadd:only-child{max-width:620px" in css
